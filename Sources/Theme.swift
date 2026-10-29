@@ -1,0 +1,423 @@
+import AppKit
+import SwiftUI
+import Combine
+
+/// Arc Theme Picker 材质：grain / sand / denim / tweed（点击拨盘切换）。
+enum ThemeMaterial: String, CaseIterable, Codable {
+    case grain, sand, denim, tweed
+    var title: String {
+        switch self {
+        case .grain: return "颗粒"
+        case .sand: return "细沙"
+        case .denim: return "牛仔"
+        case .tweed: return "花呢"
+        }
+    }
+}
+
+/// Arc 风格：最多 3 色渐变 + 强度 + 材质与材质强度。
+struct ThemePalette: Equatable {
+    var paper: Color
+    var paperGlow: Color
+    var gradientEnd: Color
+    var stops: [Color]
+    var ink: Color
+    var muted: Color
+    var accent: Color
+    var onAccent: Color
+    var nsPaper: NSColor
+    var nsInk: NSColor
+    var nsAccent: NSColor
+
+    static let lampSeed = NSColor(calibratedRed: 0.58, green: 0.55, blue: 0.38, alpha: 1)
+
+    static func derive(colors: [NSColor], intensity: Double) -> ThemePalette {
+        let seeds = colors.isEmpty ? [lampSeed] : Array(colors.prefix(3))
+        // 三色时中间是主色（与 21st/Arc 色点一致）
+        let primary = seeds.count == 3 ? seeds[1] : seeds[0]
+        let rgb = primary.usingColorSpace(.sRGB) ?? primary
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        rgb.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        let wash = max(0, min(1, intensity))
+
+        // intensity 越高，纸面染色越深（Arc 的 luminosity / intensity）
+        let paperSat = min(0.28, (s * 0.18 + 0.03) * (0.35 + wash * 0.9))
+        let paperBright = 0.98 - wash * 0.08
+        let paperNS = NSColor(calibratedHue: h, saturation: paperSat, brightness: paperBright, alpha: 1)
+
+        let glowNS = blendStop(primary, wash: wash, satBoost: 0.55, bright: 0.88)
+        let endSource: NSColor = {
+            if seeds.count == 3 { return seeds[2] }
+            if seeds.count == 2 { return seeds[1] }
+            return NSColor(calibratedHue: (h + 0.08).truncatingRemainder(dividingBy: 1), saturation: s, brightness: b, alpha: 1)
+        }()
+        let gradNS = blendStop(endSource, wash: wash, satBoost: 0.45, bright: 0.82)
+        let third: Color? = seeds.count == 3 ? Color(nsColor: blendStop(seeds[0], wash: wash, satBoost: 0.4, bright: 0.8)) : nil
+
+        let inkNS = NSColor(calibratedHue: h, saturation: min(0.35, s * 0.45 + 0.12), brightness: 0.26 + (1 - wash) * 0.04, alpha: 1)
+        let mutedNS = NSColor(calibratedHue: h, saturation: min(0.28, s * 0.35 + 0.08), brightness: 0.50, alpha: 1)
+        // 主按钮色尽量贴近色点：饱和跟种子走，亮度压到可读区间
+        let accentSat = min(0.78, max(0.32, s * 0.95 + 0.05))
+        let accentBright = min(0.56, max(0.34, b < 0.42 ? b + 0.14 : b * 0.72 + 0.04))
+        let accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: accentBright, alpha: 1)
+        // 按钮文字按 accent 相对亮度挑对比色，避免浅紫上白字发糊 / 深色上深字看不见
+        let onAccentNS = contrastingLabel(on: accentNS, hue: h)
+
+        var stops: [Color] = [Color(nsColor: glowNS), Color(nsColor: gradNS)]
+        if let third { stops.append(third) }
+
+        return ThemePalette(
+            paper: Color(nsColor: paperNS),
+            paperGlow: Color(nsColor: glowNS),
+            gradientEnd: Color(nsColor: gradNS),
+            stops: stops,
+            ink: Color(nsColor: inkNS),
+            muted: Color(nsColor: mutedNS),
+            accent: Color(nsColor: accentNS),
+            onAccent: Color(nsColor: onAccentNS),
+            nsPaper: paperNS,
+            nsInk: inkNS,
+            nsAccent: accentNS
+        )
+    }
+
+    private static func blendStop(_ color: NSColor, wash: Double, satBoost: CGFloat, bright: CGFloat) -> NSColor {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        rgb.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        let sat = min(0.75, (s * 0.55 + 0.12) * (0.4 + CGFloat(wash) * 0.85) * satBoost / 0.5)
+        let bri = bright * (0.92 + CGFloat(1 - wash) * 0.06)
+        return NSColor(calibratedHue: h, saturation: sat, brightness: bri, alpha: 1)
+    }
+
+    private static func contrastingLabel(on color: NSColor, hue: CGFloat) -> NSColor {
+        let rgb = color.usingColorSpace(.sRGB) ?? color
+        let r = rgb.redComponent, g = rgb.greenComponent, b = rgb.blueComponent
+        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        if lum > 0.52 {
+            return NSColor(calibratedHue: hue, saturation: 0.22, brightness: 0.20, alpha: 1)
+        }
+        return NSColor(calibratedWhite: 0.99, alpha: 1)
+    }
+}
+
+struct ThemePreset: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let colors: [NSColor]
+    let intensity: Double
+    let material: ThemeMaterial
+    let grain: Double
+
+    /// 套用后真正得到的颜色（色场统一高饱和），色样按它画，所见即所得。
+    var resultColors: [NSColor] {
+        let primary = colors.count == 3 ? colors[1] : colors[0]
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        (primary.usingColorSpace(.sRGB) ?? primary).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return ThemeStore.buildColors(hue: Double(h), radius: ThemeStore.presetRadius(brightness: Double(b)), count: min(3, max(1, colors.count)))
+    }
+}
+
+enum ThemePresets {
+    static let all: [ThemePreset] = [
+        .init(id: "lamp", name: "灯仔", colors: [ThemePalette.lampSeed], intensity: 0.45, material: .grain, grain: 0.75),
+        .init(id: "sunset", name: "日落", colors: [
+            NSColor(calibratedHue: 0.05, saturation: 0.58, brightness: 0.78, alpha: 1),
+            NSColor(calibratedHue: 0.95, saturation: 0.42, brightness: 0.7, alpha: 1)
+        ], intensity: 0.55, material: .sand, grain: 0.55),
+        .init(id: "twilight", name: "暮光", colors: [
+            NSColor(calibratedHue: 0.78, saturation: 0.5, brightness: 0.62, alpha: 1),
+            NSColor(calibratedHue: 0.92, saturation: 0.45, brightness: 0.58, alpha: 1)
+        ], intensity: 0.6, material: .grain, grain: 0.45),
+        .init(id: "aurora", name: "极光", colors: [
+            NSColor(calibratedHue: 0.48, saturation: 0.42, brightness: 0.58, alpha: 1),
+            NSColor(calibratedHue: 0.58, saturation: 0.4, brightness: 0.55, alpha: 1)
+        ], intensity: 0.5, material: .tweed, grain: 0.4),
+        .init(id: "denim", name: "牛仔", colors: [
+            NSColor(calibratedHue: 0.6, saturation: 0.35, brightness: 0.48, alpha: 1),
+            NSColor(calibratedHue: 0.58, saturation: 0.28, brightness: 0.4, alpha: 1)
+        ], intensity: 0.5, material: .denim, grain: 0.7),
+        .init(id: "rose", name: "玫瑰", colors: [
+            NSColor(calibratedHue: 0.95, saturation: 0.42, brightness: 0.68, alpha: 1)
+        ], intensity: 0.48, material: .sand, grain: 0.5),
+    ]
+}
+
+@MainActor final class ThemeStore: ObservableObject {
+    static let shared = ThemeStore()
+
+    /// 主色相 0...1（极坐标角度）
+    @Published private(set) var hue: Double
+    /// 归一化半径 0...1 → 明度
+    @Published private(set) var radius: Double
+    /// 1...3 个和谐色
+    @Published private(set) var colorCount: Int
+    @Published private(set) var colors: [NSColor] = [ThemePalette.lampSeed]
+    /// 染色强度
+    @Published private(set) var intensity: Double
+    /// 材质强度（UI 用量化值，避免拖环每帧重绘纸纹）
+    @Published private(set) var grain: Double
+    @Published private(set) var material: ThemeMaterial
+    @Published private(set) var palette: ThemePalette
+    /// 纸纹用的稳定色相桶（0...23），拖色时不跟着每帧变
+    @Published private(set) var textureHueBucket: Int = 0
+    /// 当前套用的预设；手动调过任一参数即清空
+    @Published private(set) var presetID: String?
+
+    var spreadTurns: Double { Self.harmonySpread(radius: radius) }
+
+    nonisolated static func harmonySpread(radius: Double) -> Double {
+        let ml = min(1, max(0, radius))
+        let wide = 0.28
+        let tight = 0.078
+        let t = pow(1 - ml, 1.35)
+        return tight + (wide - tight) * t
+    }
+
+    var seed: NSColor {
+        colors.count == 3 ? colors[1] : (colors.first ?? ThemePalette.lampSeed)
+    }
+
+    private let defaults = UserDefaults.standard
+    private var liveEditing = false
+    private var persistWork: DispatchWorkItem?
+    private var windowWork: DispatchWorkItem?
+    private var lastPolarHue = -1.0
+    private var lastPolarRadius = -1.0
+    private var rawGrain: Double = 0.7
+
+    init() {
+        let ud = UserDefaults.standard
+        let lamp = ThemePalette.lampSeed
+        var h: CGFloat = 0.12, s: CGFloat = 0.4, b: CGFloat = 0.6, a: CGFloat = 1
+        if let data = ud.data(forKey: "LearningNotes.Theme.seed"),
+           let color = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSColor.self, from: data) {
+            (color.usingColorSpace(.sRGB) ?? color).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        } else {
+            lamp.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        }
+        let savedHue = ud.object(forKey: "LearningNotes.Theme.hue") as? Double ?? Double(h)
+        let savedRadius = (ud.object(forKey: "LearningNotes.Theme.radius") as? Double)
+            ?? min(1, max(0.2, (Double(b) - 0.15) / 0.75))
+        let savedCount = min(3, max(1, ud.object(forKey: "LearningNotes.Theme.colorCount") as? Int ?? 1))
+        let savedIntensity = (ud.object(forKey: "LearningNotes.Theme.intensity") as? Double) ?? 0.5
+        let savedGrain = (ud.object(forKey: "LearningNotes.Theme.grain") as? Double) ?? 0.7
+        let savedMaterial = ThemeMaterial(rawValue: ud.string(forKey: "LearningNotes.Theme.material") ?? "") ?? .grain
+        presetID = ud.string(forKey: "LearningNotes.Theme.preset")
+        hue = savedHue
+        radius = savedRadius
+        colorCount = savedCount
+        intensity = savedIntensity
+        rawGrain = savedGrain
+        grain = Self.quantize(savedGrain, steps: 20)
+        material = savedMaterial
+        textureHueBucket = Self.hueBucket(savedHue)
+        let built = Self.buildColors(hue: savedHue, radius: savedRadius, count: savedCount)
+        colors = built
+        palette = ThemePalette.derive(colors: built, intensity: savedIntensity)
+        lastPolarHue = savedHue
+        lastPolarRadius = savedRadius
+    }
+
+    func beginLiveEdit() {
+        if liveEditing { return }
+        liveEditing = true
+        persistWork?.cancel()
+        windowWork?.cancel()
+    }
+
+    func endLiveEdit() {
+        liveEditing = false
+        textureHueBucket = Self.hueBucket(hue)
+        grain = Self.quantize(rawGrain, steps: 20)
+        rebuildPalette(notifyWindow: true)
+        persistNow()
+    }
+
+    func applyPreset(_ preset: ThemePreset) {
+        let primary = preset.colors.count == 3 ? preset.colors[1] : preset.colors[0]
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        (primary.usingColorSpace(.sRGB) ?? primary).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        hue = Double(h)
+        radius = Self.presetRadius(brightness: Double(b))
+        presetID = preset.id
+        colorCount = min(3, max(1, preset.colors.count))
+        intensity = preset.intensity
+        rawGrain = preset.grain
+        grain = Self.quantize(preset.grain, steps: 20)
+        material = preset.material
+        textureHueBucket = Self.hueBucket(hue)
+        colors = Self.buildColors(hue: hue, radius: radius, count: colorCount)
+        lastPolarHue = hue
+        lastPolarRadius = radius
+        rebuildPalette(notifyWindow: true)
+        persistNow()
+    }
+
+    nonisolated static func presetRadius(brightness: Double) -> Double {
+        min(1, max(0.25, (brightness - 0.15) / 0.75))
+    }
+
+    private func leavePreset() {
+        if presetID != nil { presetID = nil }
+    }
+
+    func cycleMaterial() {
+        let all = ThemeMaterial.allCases
+        guard let idx = all.firstIndex(of: material) else { material = .grain; return }
+        material = all[(idx + 1) % all.count]
+        leavePreset()
+        schedulePersist()
+    }
+
+    func addColor() {
+        guard colorCount < 3 else { return }
+        leavePreset()
+        colorCount += 1
+        colors = Self.buildColors(hue: hue, radius: radius, count: colorCount)
+        rebuildPalette(notifyWindow: !liveEditing)
+        schedulePersist()
+    }
+
+    func removeLastColor() {
+        guard colorCount > 1 else { return }
+        leavePreset()
+        colorCount -= 1
+        colors = Self.buildColors(hue: hue, radius: radius, count: colorCount)
+        rebuildPalette(notifyWindow: !liveEditing)
+        schedulePersist()
+    }
+
+    /// 极坐标点选：拖动中量化 + 不落盘；松手再持久化。
+    func setFromPolar(angleRadians: Double, normalizedRadius: Double) {
+        var a = angleRadians
+        if a < 0 { a += 2 * .pi }
+        let newHue = Self.quantize((a / (2 * .pi)).truncatingRemainder(dividingBy: 1), steps: 180)
+        let newRadius = Self.quantize(min(1, max(0.05, normalizedRadius)), steps: 40)
+        if abs(newHue - lastPolarHue) < 0.0001, abs(newRadius - lastPolarRadius) < 0.0001 { return }
+        lastPolarHue = newHue
+        lastPolarRadius = newRadius
+        leavePreset()
+        hue = newHue
+        radius = newRadius
+        colors = Self.buildColors(hue: newHue, radius: newRadius, count: colorCount)
+        rebuildPalette(notifyWindow: false)
+        if liveEditing {
+            scheduleWindowNotify()
+        } else {
+            textureHueBucket = Self.hueBucket(newHue)
+            schedulePersist()
+            scheduleWindowNotify(immediate: true)
+        }
+    }
+
+    func setIntensity(_ value: Double) {
+        let next = Self.quantize(min(1, max(0, value)), steps: 40)
+        guard abs(next - intensity) > 0.0001 else { return }
+        leavePreset()
+        intensity = next
+        rebuildPalette(notifyWindow: false)
+        if liveEditing {
+            scheduleWindowNotify()
+        } else {
+            schedulePersist()
+            scheduleWindowNotify(immediate: true)
+        }
+    }
+
+    func setGrain(_ value: Double) {
+        let clamped = min(1, max(0, value))
+        rawGrain = clamped
+        let published = liveEditing ? Self.quantize(clamped, steps: 24) : Self.quantize(clamped, steps: 20)
+        if abs(published - grain) > 0.0001 {
+            leavePreset()
+            grain = published
+        }
+        if !liveEditing {
+            schedulePersist()
+        }
+    }
+
+    private func rebuildPalette(notifyWindow: Bool) {
+        palette = ThemePalette.derive(colors: colors, intensity: intensity)
+        if notifyWindow {
+            NotificationCenter.default.post(name: .themeDidChange, object: palette.nsPaper)
+        }
+    }
+
+    private func scheduleWindowNotify(immediate: Bool = false) {
+        windowWork?.cancel()
+        if immediate {
+            NotificationCenter.default.post(name: .themeDidChange, object: palette.nsPaper)
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            NotificationCenter.default.post(name: .themeDidChange, object: self.palette.nsPaper)
+        }
+        windowWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
+    }
+
+    private func schedulePersist() {
+        persistWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.persistNow() }
+        persistWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    private func persistNow() {
+        persistWork?.cancel()
+        defaults.set(hue, forKey: "LearningNotes.Theme.hue")
+        defaults.set(radius, forKey: "LearningNotes.Theme.radius")
+        defaults.set(colorCount, forKey: "LearningNotes.Theme.colorCount")
+        defaults.set(intensity, forKey: "LearningNotes.Theme.intensity")
+        defaults.set(rawGrain, forKey: "LearningNotes.Theme.grain")
+        defaults.set(material.rawValue, forKey: "LearningNotes.Theme.material")
+        defaults.set(presetID, forKey: "LearningNotes.Theme.preset")
+        // 只归档主色，避免每帧整组 colors 归档
+        if let data = try? NSKeyedArchiver.archivedData(withRootObject: seed, requiringSecureCoding: true) {
+            defaults.set(data, forKey: "LearningNotes.Theme.seed")
+        }
+    }
+
+    nonisolated static func buildColors(hue h: Double, radius: Double, count: Int) -> [NSColor] {
+        let sat = 0.92
+        let bright = 0.18 + radius * 0.72
+        let sp = harmonySpread(radius: radius)
+        switch count {
+        case 2:
+            return [
+                NSColor(calibratedHue: h, saturation: sat, brightness: bright, alpha: 1),
+                NSColor(calibratedHue: wrap(h + sp), saturation: sat, brightness: bright, alpha: 1)
+            ]
+        case 3:
+            return [
+                NSColor(calibratedHue: wrap(h - sp), saturation: sat, brightness: bright, alpha: 1),
+                NSColor(calibratedHue: h, saturation: sat, brightness: bright, alpha: 1),
+                NSColor(calibratedHue: wrap(h + sp), saturation: sat, brightness: bright, alpha: 1)
+            ]
+        default:
+            return [NSColor(calibratedHue: h, saturation: sat, brightness: bright, alpha: 1)]
+        }
+    }
+
+    nonisolated static func wrap(_ value: Double) -> Double {
+        var v = value.truncatingRemainder(dividingBy: 1)
+        if v < 0 { v += 1 }
+        return v
+    }
+
+    static func quantize(_ value: Double, steps: Int) -> Double {
+        let s = Double(max(1, steps))
+        return (value * s).rounded() / s
+    }
+
+    static func hueBucket(_ hue: Double) -> Int {
+        Int((wrap(hue) * 24).rounded()) % 24
+    }
+}
+
+extension Notification.Name {
+    static let themeDidChange = Notification.Name("LearningNotes.ThemeDidChange")
+}

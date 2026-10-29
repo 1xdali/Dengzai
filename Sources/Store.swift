@@ -1,0 +1,183 @@
+import AppKit
+import SwiftUI
+import Security
+
+enum Secret {
+    private static var cached: String?
+    static let service = "com.dali.learning-notes.notion"
+    static func read() -> String {
+        if let cached { return cached }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "integration", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return "" }
+        let value = String(data: data, encoding: .utf8) ?? ""
+        cached = value
+        return value
+    }
+    static func write(_ value: String) throws {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "integration"]
+        let update = [kSecValueData as String: Data(value.utf8)]
+        let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
+        if status == errSecItemNotFound {
+            var item = query
+            item[kSecValueData as String] = Data(value.utf8)
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw NoteError(message: "无法将密钥保存到 Mac 钥匙串。") }
+        } else if status != errSecSuccess { throw NoteError(message: "无法更新 Mac 钥匙串中的密钥。") }
+        cached = value
+        UserDefaults.standard.set(true, forKey: "NotionConfigured")
+    }
+}
+
+@MainActor final class NoteStore: ObservableObject {
+    @Published var draft: Draft
+    @Published var busy = false
+    @Published var message = "草稿留在这台 Mac，点击保存才写入 Notion"
+    @Published var isError = false
+    @Published var connected = false
+    @Published var showSettings = false
+    @Published var pinned = true
+    @Published var loadFailed = false
+    let disk: DraftDisk
+    let readToken: () -> String
+    let makeClient: (String) -> any NotionSaving
+    var lastSavedURL: String?
+    /// 正文落盘合并间隔；0 = 每次编辑同步写（测试用）。退出、关窗、保存前都会 flush。
+    let saveDelay: TimeInterval
+    private var pendingWrite: DispatchWorkItem?
+    var locked: Bool { busy || draft.awaitingConfirmation || draft.savedURL != nil || loadFailed }
+
+    init(directory: URL? = nil, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }) {
+        self.readToken = readToken
+        self.saveDelay = saveDelay
+        self.makeClient = makeClient
+        disk = DraftDisk(directory: directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LearningNotes"))
+        do { draft = try disk.load() }
+        catch { draft = Draft(); loadFailed = true; message = "无法读取本地草稿，为保护原文已暂停编辑。请打开草稿文件夹检查。"; isError = true }
+        if draft.awaitingConfirmation { message = "上次保存结果尚未确认，原文仍保留。请点击确认保存结果。" }
+        connected = UserDefaults.standard.bool(forKey: "NotionConfigured")
+        if draft.savedURL != nil { finishSavedDraft() }
+    }
+    func edit(_ keyPath: WritableKeyPath<Draft, String>, _ value: String) {
+        guard !locked, draft[keyPath: keyPath] != value else { return }
+        draft[keyPath: keyPath] = value
+        guard saveDelay > 0 else { writeDraft(); return }
+        pendingWrite?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated { self?.flush() }
+        }
+        pendingWrite = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay, execute: work)
+    }
+    /// 立即写出尚未落盘的编辑。
+    func flush() {
+        guard let work = pendingWrite else { return }
+        work.cancel()
+        pendingWrite = nil
+        writeDraft()
+    }
+    private func writeDraft() {
+        do {
+            try disk.save(draft)
+            setStatus("草稿已留在这台 Mac · 尚未保存到 Notion", error: false)
+        } catch {
+            setStatus("本地草稿保存失败，请先复制正文备份：\(error.localizedDescription)", error: true)
+        }
+    }
+    /// 状态没变就不发布，免得每次按键都让整个界面重算。
+    private func setStatus(_ text: String, error: Bool) {
+        if message != text { message = text }
+        if isError != error { isError = error }
+    }
+    func fail(_ error: Error) { message = error.localizedDescription; isError = true }
+    func finishSavedDraft() {
+        do {
+            try disk.archive(draft)
+            let next = Draft()
+            try disk.save(next)
+            lastSavedURL = draft.savedURL
+            draft = next
+            message = "已保存到 Notion · 新的一页，新的收获"
+            isError = false
+        } catch { fail(NoteError(message: "Notion 已保存，但本地归档失败。原文保留，请再次点击完成保存。")) }
+    }
+    func save() async {
+        guard !busy, !loadFailed else { return }
+        flush()
+        if draft.savedURL != nil { finishSavedDraft(); return }
+        let token = readToken()
+        guard !token.isEmpty else { showSettings = true; return }
+        busy = true; isError = false
+        defer { busy = false }
+        let client = makeClient(token)
+        do {
+            message = "正在核对 Notion…"
+            if let existing = try await client.find(draft.id) {
+                draft.savedURL = existing
+                try disk.save(draft)
+                finishSavedDraft()
+                return
+            }
+            if draft.awaitingConfirmation {
+                message = "暂未找到这篇笔记。为避免重复写入，请稍后再次确认；也可在连接设置中核对后解除等待。"
+                isError = true
+                return
+            }
+            let blocks = NoteMarkup.parse(draft.body)
+            let localImages = NoteMarkup.localImagePaths(blocks)
+            var uploads: [String: String] = [:]
+            if !localImages.isEmpty {
+                message = "正在上传图片…"
+                for path in localImages {
+                    let url = disk.directory.appendingPathComponent(path)
+                    guard FileManager.default.fileExists(atPath: url.path) else {
+                        throw NoteError(message: "找不到本地图片 \(path)，请重新粘贴后再保存。")
+                    }
+                    let data = try Data(contentsOf: url)
+                    let ext = url.pathExtension.lowercased()
+                    let mime = mimeType(for: ext)
+                    uploads[path] = try await client.uploadFile(name: url.lastPathComponent, mime: mime, data: data)
+                }
+            }
+            let payload = try Payload.make(draft, uploads: uploads)
+            try disk.save(draft)
+            draft.awaitingConfirmation = true
+            do { try disk.save(draft) } catch { draft.awaitingConfirmation = false; throw error }
+            message = "正在保存到「学习笔记」…"
+            do {
+                let url = try await client.create(payload)
+                draft.savedURL = url
+                try disk.save(draft)
+                finishSavedDraft()
+            } catch {
+                if let api = error as? APIError, api.definitelyRejected {
+                    draft.awaitingConfirmation = false
+                    try disk.save(draft)
+                }
+                throw error
+            }
+        } catch {
+            if draft.awaitingConfirmation && draft.savedURL == nil {
+                message = "保存结果待确认，原文已保留。请点击「确认保存结果」，不会重复上传。\n" + error.localizedDescription
+                isError = true
+            } else { fail(error) }
+        }
+    }
+    func clearPendingAfterVerification() {
+        guard !busy else { return }
+        var next = draft
+        next.awaitingConfirmation = false
+        do { try disk.save(next); draft = next; message = "已恢复草稿，请确认后重新保存。"; isError = false }
+        catch { fail(error) }
+    }
+    private func mimeType(for ext: String) -> String {
+        switch ext {
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "tif", "tiff": return "image/tiff"
+        case "heic": return "image/heic"
+        default: return "image/png"
+        }
+    }
+}
