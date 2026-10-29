@@ -116,56 +116,68 @@ enum Secret {
         defer { busy = false }
         let client = makeClient(token)
         do {
+            _ = try Payload.properties(draft)
+            var children = try NoteMarkup.children(NoteMarkup.parse(draft.body), deferLocalImages: true)
             message = "正在核对 Notion…"
-            if let existing = try await client.find(draft.id) {
-                draft.savedURL = existing
+            var page = try await client.find(draft.id)
+            var sent = 0
+            if let existing = page {
+                // 已建页：可能是上次中断，数一下已写入的块，从断点续写
+                sent = try await client.childCount(existing.id)
+            } else {
+                if draft.awaitingConfirmation {
+                    message = "暂未找到这篇笔记。为避免重复写入，请稍后再次确认；也可在连接设置中核对后解除等待。"
+                    isError = true
+                    return
+                }
+                let first = Payload.nextBatch(children, from: 0)
+                try await uploadImages(in: first, of: &children, client: client)
+                let payload = try Payload.page(draft, children: Array(children[first]))
                 try disk.save(draft)
-                finishSavedDraft()
-                return
-            }
-            if draft.awaitingConfirmation {
-                message = "暂未找到这篇笔记。为避免重复写入，请稍后再次确认；也可在连接设置中核对后解除等待。"
-                isError = true
-                return
-            }
-            let blocks = NoteMarkup.parse(draft.body)
-            let localImages = NoteMarkup.localImagePaths(blocks)
-            var uploads: [String: String] = [:]
-            if !localImages.isEmpty {
-                message = "正在上传图片…"
-                for path in localImages {
-                    let url = disk.directory.appendingPathComponent(path)
-                    guard FileManager.default.fileExists(atPath: url.path) else {
-                        throw NoteError(message: "找不到本地图片 \(path)，请重新粘贴后再保存。")
+                draft.awaitingConfirmation = true
+                do { try disk.save(draft) } catch { draft.awaitingConfirmation = false; throw error }
+                message = "正在保存到「学习笔记」…"
+                do {
+                    page = try await client.create(payload)
+                } catch {
+                    if let api = error as? APIError, api.definitelyRejected {
+                        draft.awaitingConfirmation = false
+                        try disk.save(draft)
                     }
-                    let data = try Data(contentsOf: url)
-                    let ext = url.pathExtension.lowercased()
-                    let mime = mimeType(for: ext)
-                    uploads[path] = try await client.uploadFile(name: url.lastPathComponent, mime: mime, data: data)
+                    throw error
                 }
+                sent = first.count
             }
-            let payload = try Payload.make(draft, uploads: uploads)
+            guard let page else { return }
+            while sent < children.count {
+                let batch = Payload.nextBatch(children, from: sent)
+                message = "正在写入后续内容（\(sent)/\(children.count)）…"
+                try await uploadImages(in: batch, of: &children, client: client)
+                try await client.append(page.id, children: Payload.append(Array(children[batch])))
+                sent = batch.upperBound
+            }
+            draft.savedURL = page.url
             try disk.save(draft)
-            draft.awaitingConfirmation = true
-            do { try disk.save(draft) } catch { draft.awaitingConfirmation = false; throw error }
-            message = "正在保存到「学习笔记」…"
-            do {
-                let url = try await client.create(payload)
-                draft.savedURL = url
-                try disk.save(draft)
-                finishSavedDraft()
-            } catch {
-                if let api = error as? APIError, api.definitelyRejected {
-                    draft.awaitingConfirmation = false
-                    try disk.save(draft)
-                }
-                throw error
-            }
+            finishSavedDraft()
         } catch {
             if draft.awaitingConfirmation && draft.savedURL == nil {
-                message = "保存结果待确认，原文已保留。请点击「确认保存结果」，不会重复上传。\n" + error.localizedDescription
+                message = "保存结果待确认，原文已保留。请点击「确认保存结果」，会从中断处继续，不会重复写入。\n" + error.localizedDescription
                 isError = true
             } else { fail(error) }
+        }
+    }
+    /// 只上传即将发送那一批里的本地图片，续写时不重复上传已写入部分。
+    private func uploadImages(in range: Range<Int>, of children: inout [[String: Any]], client: any NotionSaving) async throws {
+        for index in range {
+            guard let path = children[index][NoteMarkup.localImageKey] as? String else { continue }
+            let url = disk.directory.appendingPathComponent(path)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                throw NoteError(message: "找不到本地图片 \(path)，请重新粘贴后再保存。")
+            }
+            message = "正在上传图片…"
+            let data = try Data(contentsOf: url)
+            let id = try await client.uploadFile(name: url.lastPathComponent, mime: mimeType(for: url.pathExtension.lowercased()), data: data)
+            children[index] = NoteMarkup.uploadedImage(id)
         }
     }
     func clearPendingAfterVerification() {

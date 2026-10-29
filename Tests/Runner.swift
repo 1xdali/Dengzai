@@ -22,9 +22,11 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try tests.testCorruptedFileIsNeverOverwritten(); print("PASS: damaged draft protection")
         try tests.testLongUnicodeBodyRoundTripsIntoNotionBlocks(); print("PASS: long Unicode payload round trip")
         try tests.testBlankOrNewlineSeparatedParagraphsBecomeSeparateBlocks(); print("PASS: paragraphs become separate Notion blocks")
-        try tests.testInvalidLinkAndOversizedPayloadRejectedWithoutTruncation(); print("PASS: invalid link and oversized payload")
+        try tests.testInvalidLinkRejectedAndLongBodySplitsIntoBatches(); print("PASS: invalid link rejected, long body split into batches")
+        try await tests.testLongNoteResumesAfterInterruptedAppendWithoutDuplicates(); print("PASS: long note resumes after interruption without duplicates")
+        try await tests.testRateLimitedRequestIsRetried(); print("PASS: 429 rate limit retried")
         try tests.testMarkdownAndImageBecomeNotionBlocks(); print("PASS: markdown and image blocks")
         tests.testDividerMarkersParseLikeNotion(); print("PASS: divider markers parse like Notion")
-        print("All 11 tests passed.")
+        print("All 13 tests passed.")
     }
 }

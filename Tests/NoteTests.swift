@@ -4,20 +4,53 @@ import UniformTypeIdentifiers
 final class FakeNotion: NotionSaving {
     var found: String?
     var failure: Error?
+    /// 下一次追加失败（模拟写到一半超时）
+    var appendFailure: Error?
     var calls = 0
     var queryCalls = 0
     var uploads = 0
-    func find(_ id: String) async throws -> String? { queryCalls += 1; return found }
-    func create(_ payload: Data) async throws -> String {
+    var appendCalls = 0
+    /// 页面上已写入的顶层块数
+    var children = 0
+    private func count(_ payload: Data) -> Int {
+        ((try? JSONSerialization.jsonObject(with: payload)) as? [String: Any])?["children"].flatMap { $0 as? [Any] }?.count ?? 0
+    }
+    func find(_ id: String) async throws -> NotionPage? { queryCalls += 1; return found.map { NotionPage(id: "page-1", url: $0) } }
+    func create(_ payload: Data) async throws -> NotionPage {
         calls += 1
         if let failure { throw failure }
-        return "https://www.notion.so/test-page"
+        children = count(payload)
+        found = "https://www.notion.so/test-page"
+        return NotionPage(id: "page-1", url: "https://www.notion.so/test-page")
+    }
+    func childCount(_ pageID: String) async throws -> Int { children }
+    func append(_ pageID: String, children payload: Data) async throws {
+        appendCalls += 1
+        if let error = appendFailure { appendFailure = nil; throw error }
+        children += count(payload)
     }
     func uploadFile(name: String, mime: String, data: Data) async throws -> String {
         uploads += 1
         if let failure { throw failure }
         return "upload-" + name
     }
+}
+
+/// 拦截 URLSession：先回 429，再回 200，验证限流重试。
+final class StubProtocol: URLProtocol {
+    nonisolated(unsafe) static var statuses: [Int] = []
+    nonisolated(unsafe) static var requests = 0
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.requests += 1
+        let status = Self.statuses.isEmpty ? 200 : Self.statuses.removeFirst()
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Retry-After": "0"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"id":"p","url":"https://www.notion.so/p"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
 
 final class NoteTests: XCTestCase {
@@ -133,11 +166,50 @@ final class NoteTests: XCTestCase {
         }
         XCTAssertEqual(texts, ["第一段想法", "第二段补充", "第三段小结"])
     }
-    func testInvalidLinkAndOversizedPayloadRejectedWithoutTruncation() throws {
+    func testInvalidLinkRejectedAndLongBodySplitsIntoBatches() throws {
         var draft = Draft(); draft.body = "记录"; draft.link = "javascript:alert(1)"
         XCTAssertThrowsError(try Payload.make(draft))
-        draft.link = ""; draft.body = String(repeating: "a", count: 160001)
-        XCTAssertThrowsError(try Payload.make(draft))
+        draft.link = ""; draft.body = String(repeating: "a", count: 400_001)
+        let children = try NoteMarkup.children(NoteMarkup.parse(draft.body))
+        var start = 0, batches = 0, total = ""
+        while start < children.count {
+            let batch = Payload.nextBatch(children, from: start)
+            XCTAssertTrue(batch.count <= Payload.maxBlocksPerRequest)
+            XCTAssertTrue(try Payload.append(Array(children[batch])).count < 490_000)
+            start = batch.upperBound; batches += 1
+        }
+        XCTAssertGreaterThan(batches, 1)
+        for block in children {
+            let rich = ((block["paragraph"] as? [String: Any])?["rich_text"] as? [[String: Any]]) ?? []
+            total += rich.compactMap { ($0["text"] as? [String: Any])?["content"] as? String }.joined()
+        }
+        XCTAssertEqual(total, draft.body)
+    }
+    @MainActor func testLongNoteResumesAfterInterruptedAppendWithoutDuplicates() async throws {
+        let api = FakeNotion(); api.appendFailure = URLError(.timedOut)
+        let store = NoteStore(directory: try folder(), readToken: { "test" }, makeClient: { _ in api })
+        store.edit(\.body, (1...250).map { "第 \($0) 行" }.joined(separator: "\n"))
+        await store.save()
+        XCTAssertTrue(store.draft.awaitingConfirmation)
+        XCTAssertEqual(api.children, 100)
+        await store.save()
+        XCTAssertEqual(api.calls, 1)
+        XCTAssertEqual(api.children, 250)
+        XCTAssertEqual(store.draft.body, "")
+        XCTAssertEqual(store.lastSavedURL, "https://www.notion.so/test-page")
+    }
+    func testRateLimitedRequestIsRetried() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        StubProtocol.statuses = [429, 200]; StubProtocol.requests = 0
+        let client = NotionClient(token: "t", session: URLSession(configuration: config))
+        let page = try await client.create(Data("{}".utf8))
+        XCTAssertEqual(page.url, "https://www.notion.so/p")
+        XCTAssertEqual(StubProtocol.requests, 2)
+        StubProtocol.statuses = [429, 429, 429]; StubProtocol.requests = 0
+        do { _ = try await client.create(Data("{}".utf8)); fatalError("expected 429") }
+        catch let error as APIError { XCTAssertEqual(error.status, 429) }
+        XCTAssertEqual(StubProtocol.requests, 3)
     }
     func testMarkdownAndImageBecomeNotionBlocks() throws {
         var draft = Draft()

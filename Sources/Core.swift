@@ -143,7 +143,10 @@ enum NoteMarkup {
         return blocks
     }
 
-    static func children(_ blocks: [NoteBlock], uploads: [String: String] = [:]) throws -> [[String: Any]] {
+    /// 本地图片在 `deferLocalImages` 时先占位（`localImageKey`），等真正要发送那一批再上传。
+    static let localImageKey = "__local_image"
+
+    static func children(_ blocks: [NoteBlock], uploads: [String: String] = [:], deferLocalImages: Bool = false) throws -> [[String: Any]] {
         var result: [[String: Any]] = []
         for block in blocks {
             switch block {
@@ -174,17 +177,19 @@ enum NoteMarkup {
                         "image": ["type": "external", "external": ["url": path]]
                     ])
                 } else if let upload = uploads[path] {
-                    result.append([
-                        "object": "block", "type": "image",
-                        "image": ["type": "file_upload", "file_upload": ["id": upload]]
-                    ])
+                    result.append(uploadedImage(upload))
+                } else if deferLocalImages {
+                    result.append(["object": "block", "type": "image", localImageKey: path])
                 } else {
                     throw NoteError(message: "找不到本地图片 \(path)，请重新粘贴后再保存。")
                 }
             }
         }
-        guard result.count <= 100 else { throw NoteError(message: "这篇笔记块太多了（超过 100 个）。请缩短或合并段落后再保存。原文仍在本地。") }
         return result
+    }
+
+    static func uploadedImage(_ uploadID: String) -> [String: Any] {
+        ["object": "block", "type": "image", "image": ["type": "file_upload", "file_upload": ["id": uploadID]]]
     }
 
     static func localImagePaths(_ blocks: [NoteBlock]) -> [String] {
@@ -336,24 +341,61 @@ enum Payload {
         if !part.isEmpty { parts.append(part) }
         return parts
     }
-    static func make(_ draft: Draft, uploads: [String: String] = [:]) throws -> Data {
+    /// Notion 单次请求最多 100 个子块；体积再留余量，避免 500KB 上限。
+    static let maxBlocksPerRequest = 100
+    static let maxBytesPerRequest = 400_000
+
+    /// 校验标题与链接，生成页面属性。
+    static func properties(_ draft: Draft) throws -> [String: Any] {
         guard !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteError(message: "先写下一点感想，再保存。") }
         guard !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, draft.title.utf16.count <= 2000 else { throw NoteError(message: "标题不能为空，且不能超过 2,000 字符。") }
         let link = draft.link.trimmingCharacters(in: .whitespacesAndNewlines)
         if !link.isEmpty {
             guard link.utf16.count <= 2000, let url = URLComponents(string: link), ["https", "http"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { throw NoteError(message: "请填写完整的 http 或 https 链接，或将链接留空。") }
         }
-        let blocks = NoteMarkup.parse(draft.body)
-        let children = try NoteMarkup.children(blocks, uploads: uploads)
-        let properties: [String: Any] = [
+        return [
             "标题": ["title": rich(draft.title)],
             "来源链接": ["url": link.isEmpty ? NSNull() : link as Any],
             "创建时间": ["date": ["start": ISO8601DateFormatter().string(from: draft.created)]],
             "草稿标识": ["rich_text": rich(draft.id)]
         ]
-        let data = try JSONSerialization.data(withJSONObject: ["parent": ["type": "data_source_id", "data_source_id": Notebook.dataSource], "properties": properties, "children": children])
-        guard data.count < 490_000 else { throw NoteError(message: "正文超过 Notion 单次保存容量，请适当缩短。草稿已保留。") }
+    }
+
+    /// 建页请求：属性 + 第一批子块。
+    static func page(_ draft: Draft, children: [[String: Any]]) throws -> Data {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "parent": ["type": "data_source_id", "data_source_id": Notebook.dataSource],
+            "properties": try properties(draft),
+            "children": children
+        ])
+        guard data.count < 490_000 else { throw NoteError(message: "单段内容超过 Notion 单次保存容量，请适当缩短。草稿已保留。") }
         return data
+    }
+
+    /// 追加请求：`PATCH blocks/{id}/children`。
+    static func append(_ children: [[String: Any]]) throws -> Data {
+        let data = try JSONSerialization.data(withJSONObject: ["children": children])
+        guard data.count < 490_000 else { throw NoteError(message: "单段内容超过 Notion 单次保存容量，请适当缩短。草稿已保留。") }
+        return data
+    }
+
+    /// 从 `start` 开始切出下一批：不超过 100 块，也不超过体积上限（至少 1 块）。
+    static func nextBatch(_ children: [[String: Any]], from start: Int) -> Range<Int> {
+        var end = start, bytes = 0
+        while end < children.count, end - start < maxBlocksPerRequest {
+            let size = (try? JSONSerialization.data(withJSONObject: children[end]).count) ?? 0
+            if end > start, bytes + size > maxBytesPerRequest { break }
+            bytes += size
+            end += 1
+        }
+        return start..<end
+    }
+
+    /// 测试与小篇幅用：整篇正文一次成页（只取第一批）。
+    static func make(_ draft: Draft, uploads: [String: String] = [:]) throws -> Data {
+        _ = try properties(draft)
+        let children = try NoteMarkup.children(NoteMarkup.parse(draft.body), uploads: uploads)
+        return try page(draft, children: Array(children[nextBatch(children, from: 0)]))
     }
 }
 
@@ -371,9 +413,17 @@ struct APIError: LocalizedError {
     }
 }
 
+struct NotionPage: Equatable {
+    let id: String
+    let url: String
+}
+
 protocol NotionSaving {
-    func find(_ id: String) async throws -> String?
-    func create(_ payload: Data) async throws -> String
+    func find(_ id: String) async throws -> NotionPage?
+    func create(_ payload: Data) async throws -> NotionPage
+    /// 页面已有的顶层子块数；续写时据此跳过已写入的部分，超时重试也不会重复。
+    func childCount(_ pageID: String) async throws -> Int
+    func append(_ pageID: String, children payload: Data) async throws
     func uploadFile(name: String, mime: String, data: Data) async throws -> String
 }
 
@@ -381,6 +431,8 @@ struct NotionClient: NotionSaving {
     let token: String
     var session: URLSession = .shared
     let version = "2025-09-03"
+    /// 429 限流时按 Retry-After 等待后重发的次数；429 表示请求未被处理，重发不会重复写入。
+    var rateLimitRetries = 2
 
     func request(_ path: String, method: String = "GET", body: Data? = nil, contentType: String = "application/json") async throws -> [String: Any] {
         var request = URLRequest(url: URL(string: "https://api.notion.com/v1/" + path)!)
@@ -390,7 +442,14 @@ struct NotionClient: NotionSaving {
         request.setValue(version, forHTTPHeaderField: "Notion-Version")
         if body != nil { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         request.httpBody = body
-        let (data, response) = try await session.data(for: request)
+        var attempt = 0
+        var (data, response) = try await session.data(for: request)
+        while let http = response as? HTTPURLResponse, http.statusCode == 429, attempt < rateLimitRetries {
+            attempt += 1
+            let wait = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? Double(attempt)
+            try await Task.sleep(nanoseconds: UInt64(min(10, max(0.5, wait)) * 1_000_000_000))
+            (data, response) = try await session.data(for: request)
+        }
         guard let http = response as? HTTPURLResponse else { throw NoteError(message: "未收到 Notion 响应，请稍后确认保存结果。") }
         guard (200..<300).contains(http.statusCode) else { throw APIError(status: http.statusCode) }
         if data.isEmpty { return [:] }
@@ -406,19 +465,41 @@ struct NotionClient: NotionSaving {
         }
     }
 
-    func find(_ id: String) async throws -> String? {
+    func find(_ id: String) async throws -> NotionPage? {
         let body = try JSONSerialization.data(withJSONObject: ["filter": ["property": "草稿标识", "rich_text": ["equals": id]], "page_size": 2])
         let result = try await request("data_sources/\(Notebook.dataSource)/query", method: "POST", body: body)
         guard let rows = result["results"] as? [[String: Any]] else { throw NoteError(message: "无法确认 Notion 中的保存记录。") }
         guard let row = rows.first else { return nil }
-        guard let url = row["url"] as? String else { throw NoteError(message: "已找到记录，但无法读取其地址。") }
-        return url
+        guard let page = Self.page(row) else { throw NoteError(message: "已找到记录，但无法读取其地址。") }
+        return page
     }
 
-    func create(_ payload: Data) async throws -> String {
+    func create(_ payload: Data) async throws -> NotionPage {
         let result = try await request("pages", method: "POST", body: payload)
-        guard let url = result["url"] as? String else { throw NoteError(message: "保存响应不完整，请确认保存结果。") }
-        return url
+        guard let page = Self.page(result) else { throw NoteError(message: "保存响应不完整，请确认保存结果。") }
+        return page
+    }
+
+    func childCount(_ pageID: String) async throws -> Int {
+        var count = 0
+        var cursor: String?
+        repeat {
+            var path = "blocks/\(pageID)/children?page_size=100"
+            if let cursor { path += "&start_cursor=" + cursor }
+            let result = try await request(path)
+            count += (result["results"] as? [Any])?.count ?? 0
+            cursor = (result["has_more"] as? Bool == true) ? result["next_cursor"] as? String : nil
+        } while cursor != nil
+        return count
+    }
+
+    func append(_ pageID: String, children payload: Data) async throws {
+        _ = try await request("blocks/\(pageID)/children", method: "PATCH", body: payload)
+    }
+
+    private static func page(_ object: [String: Any]) -> NotionPage? {
+        guard let id = object["id"] as? String, let url = object["url"] as? String else { return nil }
+        return NotionPage(id: id, url: url)
     }
 
     func uploadFile(name: String, mime: String, data: Data) async throws -> String {
