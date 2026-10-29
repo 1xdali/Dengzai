@@ -1,11 +1,11 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
-mkdir -p /tmp/learning-notes-release
-swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path /tmp/learning-notes-clang Sources/*.swift -o /tmp/learning-notes-release/LearningNotes
+mkdir -p .build/release
+swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang Sources/*.swift -o .build/release/LearningNotes
 APP="$PWD/dist/灯仔.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp /tmp/learning-notes-release/LearningNotes "$APP/Contents/MacOS/LearningNotes"
+cp .build/release/LearningNotes "$APP/Contents/MacOS/LearningNotes"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
