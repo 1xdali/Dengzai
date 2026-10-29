@@ -1053,21 +1053,24 @@ final class ConnectionForm: ObservableObject {
     @Published var status = ""
     @Published var succeeded = false
     @Published var confirmReset = false
+    /// 已连接时点「更换密钥」才展开输入区
+    @Published var editingKey = false
 }
 
-/// 设置页：Notion 连接 / 写作 / 本地数据 三个分区，左右边缘与正文对齐。
+/// 设置页：紧凑分组列表，默认窗口内一屏放下；连接步骤只在需要时展开。
 struct SettingsView: View {
     @ObservedObject var store: NoteStore
     @ObservedObject private var theme = ThemeStore.shared
     @StateObject private var form = ConnectionForm()
     private var palette: ThemePalette { theme.palette }
+    private var showsKeyForm: Bool { !store.connected || form.editingKey }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center) {
                     Text("设置")
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
                         .foregroundStyle(palette.ink)
                     Spacer(minLength: 0)
                     Button("完成") { store.showSettings = false }
@@ -1075,15 +1078,60 @@ struct SettingsView: View {
                         .keyboardShortcut(.cancelAction)
                         .help("回到笔记（Esc）")
                 }
-                .padding(.bottom, 2)
 
-                notionSection
-                writingSection
-                localSection
+                group {
+                    row {
+                        label("Notion", detail: nil)
+                        statusBadge
+                        Spacer(minLength: 0)
+                        if store.connected {
+                            Button(form.editingKey ? "收起" : "更换密钥") {
+                                withAnimation(.easeInOut(duration: 0.15)) { form.editingKey.toggle(); form.status = "" }
+                            }
+                            .buttonStyle(GhostButton(ink: palette.ink, accent: palette.accent))
+                        }
+                    }
+                    if showsKeyForm {
+                        separator
+                        keyForm.padding(.vertical, 10)
+                    }
+                }
+
+                group {
+                    row {
+                        label("标题自动带日期", detail: store.titleIncludesDate ? Draft.datePrefix(Date()) + "…" : "关闭时用正文第一行")
+                        Spacer(minLength: 0)
+                        Toggle("标题自动带日期", isOn: Binding(get: { store.titleIncludesDate }, set: { store.setTitleIncludesDate($0) }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .tint(palette.accent)
+                    }
+                    separator
+                    row {
+                        label("本地草稿", detail: "收好后自动清空草稿与图片")
+                        Spacer(minLength: 0)
+                        Button("打开") { NSWorkspace.shared.open(store.disk.directory) }
+                            .buttonStyle(GhostButton(ink: palette.ink, accent: palette.accent))
+                            .help("在访达中打开草稿文件夹")
+                    }
+                }
+
+                if store.draft.awaitingConfirmation {
+                    group {
+                        row {
+                            label("保存结果待确认", detail: "核对 Notion 里确实没有这篇后再解除", color: palette.danger)
+                            Spacer(minLength: 0)
+                            Button("解除等待") { form.confirmReset = true }
+                                .buttonStyle(GhostButton(ink: palette.danger, accent: palette.danger, enabled: !store.busy))
+                                .disabled(store.busy)
+                        }
+                    }
+                }
             }
             .padding(.horizontal, contentSideInset)
-            .padding(.top, 4)
-            .padding(.bottom, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 16)
         }
         .alert("已确认 Notion 中没有这篇笔记？", isPresented: $form.confirmReset) {
             Button("取消", role: .cancel) {}
@@ -1091,37 +1139,23 @@ struct SettingsView: View {
         } message: { Text("请先在数据库里核对确实没有这篇，再解除等待，以免重复保存。") }
     }
 
-    // MARK: 分区
-
-    private var notionSection: some View {
-        section("Notion 连接", trailing: AnyView(statusBadge)) {
-            Text("笔记保存到 Notion 的「学习笔记」数据库。连接一次即可，密钥只存在这台 Mac 的钥匙串里。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(alignment: .leading, spacing: 10) {
-                step(1, "创建一个内部集成，开启「读取内容」和「插入内容」权限。",
-                     link: ("前往创建", "https://www.notion.so/profile/integrations"))
-                step(2, "打开「学习笔记」页面，在右上角「···」→「连接」里添加这个集成。",
-                     link: ("打开页面", Notebook.databaseURL))
-                step(3, "复制集成密钥，粘贴到下面。", link: nil)
-            }
-            .padding(.top, 2)
-
-            SecureField("Notion 集成密钥", text: $form.token, prompt: Text(""))
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .foregroundStyle(palette.ink)
-                .placeholder(store.connected ? "已连接 · 粘贴新密钥可替换" : "粘贴集成密钥（ntn_ 开头）",
-                             shown: form.token.isEmpty, color: palette.muted)
-                .padding(.horizontal, 11)
-                .frame(height: 32)
-                .background(palette.paper.opacity(palette.isFlat ? 1 : 0.7), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.ink.opacity(0.16), lineWidth: 0.8))
-                .onSubmit(verify)
-
-            HStack(spacing: 10) {
+    /// 三步各占一行，链接贴在行尾；密钥框和按钮同一行。
+    private var keyForm: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            step(1, "创建内部集成，开读取和插入权限", link: ("创建", "https://www.notion.so/profile/integrations"))
+            step(2, "在「学习笔记」··· → 连接 里添加它", link: ("打开", Notebook.databaseURL))
+            step(3, "粘贴密钥（只存本机钥匙串）", link: nil)
+            HStack(spacing: 8) {
+                SecureField("Notion 集成密钥", text: $form.token, prompt: Text(""))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.ink)
+                    .placeholder("ntn_…", shown: form.token.isEmpty, color: palette.muted)
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .background(palette.paper.opacity(palette.isFlat ? 1 : 0.7), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.ink.opacity(0.16), lineWidth: 0.8))
+                    .onSubmit(verify)
                 Button(action: verify) {
                     HStack(spacing: 5) {
                         if form.checking { ProgressView().controlSize(.mini).tint(palette.onAccent) }
@@ -1130,74 +1164,52 @@ struct SettingsView: View {
                 }
                 .buttonStyle(PressedButton(accent: palette.accent, onAccent: palette.onAccent, enabled: canVerify))
                 .disabled(!canVerify)
-
-                if !form.status.isEmpty {
-                    Label(form.status, systemImage: form.succeeded ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(form.succeeded ? palette.success : palette.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
             }
-        }
-    }
-
-    private var writingSection: some View {
-        section("写作") {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("新篇标题自动带日期")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(palette.ink.opacity(0.9))
-                    Text(store.titleIncludesDate
-                         ? "新篇以「\(Draft.datePrefix(Date()))」开头，再补上主题。"
-                         : "标题留空；保存时没写标题就用正文第一行。")
-                        .font(.system(size: 11))
-                        .foregroundStyle(palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Toggle("新篇标题自动带日期", isOn: Binding(get: { store.titleIncludesDate }, set: { store.setTitleIncludesDate($0) }))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(palette.accent)
-            }
-        }
-    }
-
-    private var localSection: some View {
-        section("本地数据") {
-            Text("草稿只存在这台 Mac。点「收好」成功写入 Notion 后，本地草稿、历史记录和图片会全部清除。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("打开草稿文件夹") { NSWorkspace.shared.open(store.disk.directory) }
-                    .buttonStyle(GhostButton(ink: palette.ink, accent: palette.accent))
-                Spacer(minLength: 0)
-            }
-
-            if store.draft.awaitingConfirmation {
-                Rectangle().fill(palette.ink.opacity(0.08)).frame(height: 0.7).padding(.vertical, 2)
-                Text("上一次保存的结果还没确认，正文已锁定以防重复写入。若已在 Notion 核对过没有这篇，可以解除等待。")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(palette.danger)
+            .padding(.top, 2)
+            if !form.status.isEmpty {
+                Label(form.status, systemImage: form.succeeded ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(form.succeeded ? palette.success : palette.danger)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button("已核对，解除等待") { form.confirmReset = true }
-                        .buttonStyle(GhostButton(ink: palette.danger, accent: palette.danger, enabled: !store.busy))
-                        .disabled(store.busy)
-                    Spacer(minLength: 0)
-                }
             }
         }
     }
 
     // MARK: 组件
 
+    private var separator: some View {
+        Rectangle().fill(palette.ink.opacity(0.07)).frame(height: 0.7)
+    }
+
+    private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0, content: content)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(palette.ink.opacity(0.06), lineWidth: 0.8))
+    }
+
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 8, content: content)
+            .frame(minHeight: 44)
+    }
+
+    private func label(_ title: String, detail: String?, color: Color? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(color ?? palette.ink.opacity(0.9))
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+            }
+        }
+    }
+
     private var statusBadge: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Circle()
                 .fill(store.connected ? palette.success : palette.muted.opacity(0.6))
                 .frame(width: 6, height: 6)
@@ -1207,47 +1219,29 @@ struct SettingsView: View {
         }
     }
 
-    private func section<Content: View>(_ title: String, trailing: AnyView? = nil, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(palette.ink.opacity(0.75))
-                Spacer(minLength: 0)
-                if let trailing { trailing }
-            }
-            content()
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.ink.opacity(0.06), lineWidth: 0.8))
-    }
-
     private func step(_ number: Int, _ text: String, link: (String, String)?) -> some View {
-        HStack(alignment: .top, spacing: 9) {
+        HStack(alignment: .center, spacing: 7) {
             Text("\(number)")
-                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                .font(.system(size: 9.5, weight: .bold).monospacedDigit())
                 .foregroundStyle(palette.onAccent)
-                .frame(width: 17, height: 17)
+                .frame(width: 15, height: 15)
                 .background(palette.accent.opacity(0.85), in: Circle())
-                .padding(.top, 0.5)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(text)
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.ink.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
-                if let link, let url = URL(string: link.1) {
-                    Link(destination: url) {
-                        HStack(spacing: 2) {
-                            Text(link.0)
-                            Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .bold))
-                        }
+            Text(text)
+                .font(.system(size: 11.5))
+                .foregroundStyle(palette.ink.opacity(0.82))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            if let link, let url = URL(string: link.1) {
+                Link(destination: url) {
+                    HStack(spacing: 1) {
+                        Text(link.0)
+                        Image(systemName: "arrow.up.right").font(.system(size: 8.5, weight: .bold))
                     }
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.accent)
-                    .tint(palette.accent)
                 }
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(palette.accent)
+                .tint(palette.accent)
             }
         }
     }
@@ -1256,8 +1250,8 @@ struct SettingsView: View {
 
     private var verifyTitle: String {
         if form.checking { return "验证中…" }
-        if !store.connected { return "验证并连接" }
-        return form.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "重新验证" : "更新密钥"
+        if !store.connected { return "连接" }
+        return form.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "重新验证" : "更新"
     }
 
     private var canVerify: Bool {
@@ -1275,8 +1269,8 @@ struct SettingsView: View {
                 guard !candidate.isEmpty else { throw NoteError(message: "请先粘贴集成密钥。") }
                 try await NotionClient(token: candidate).checkConnection()
                 try Secret.write(candidate)
-                form.token = ""; store.connected = true
-                form.succeeded = true; form.status = "已连接，可以开始收好笔记。"
+                form.token = ""; store.connected = true; form.editingKey = false
+                form.succeeded = true; form.status = ""
             } catch {
                 form.succeeded = false; form.status = error.localizedDescription
             }
