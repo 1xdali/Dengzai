@@ -7,7 +7,12 @@ enum PaperGrain {
     /// 平铺单元（pt）。线条步长都取它的约数，左右上下接缝对得上。
     static let tile: CGFloat = 192
     private static let scale: CGFloat = 2
-    private static let cache = NSCache<NSString, CGImage>()
+    private static let cache: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 24 * 1024 * 1024
+        cache.countLimit = 40
+        return cache
+    }()
 
     struct Key: Hashable {
         var material: ThemeMaterial
@@ -37,7 +42,7 @@ enum PaperGrain {
         var painter = Painter(ctx: ctx, key: key)
         painter.draw()
         guard let image = ctx.makeImage() else { return nil }
-        cache.setObject(image, forKey: id)
+        cache.setObject(image, forKey: id, cost: image.bytesPerRow * image.height)
         return image
     }
 
@@ -60,7 +65,7 @@ enum PaperGrain {
         var overall: CGFloat { 0.55 + 0.45 * strength }
 
         func color(_ base: NSColor, _ alpha: CGFloat) -> CGColor {
-            base.withAlphaComponent(min(1, alpha * overall)).cgColor
+            base.withAlphaComponent(min(1, base.alphaComponent * alpha * overall)).cgColor
         }
         var tint: NSColor { NSColor(calibratedHue: CGFloat(key.hue) / 24, saturation: 0.22, brightness: 0.48, alpha: 1) }
         /// 夜间高光压暗、暗点换成黑：深色纸上不会像满天星

@@ -343,7 +343,20 @@ struct ArcPolarField: View {
                 Rectangle().fill(palette.ink.opacity(0.07)).frame(height: 0.7)
             }
         }
-        .background(palette.card)
+        .background {
+            ZStack {
+                palette.card
+                if !palette.isFlat {
+                    PaperGrainView(key: .init(
+                        material: theme.material,
+                        amount: theme.grain,
+                        hue: theme.textureHueBucket,
+                        dark: palette.isDark
+                    ))
+                    .equatable()
+                }
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(palette.ink.opacity(0.08), lineWidth: 0.8))
     }

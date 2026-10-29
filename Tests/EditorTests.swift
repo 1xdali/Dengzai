@@ -102,6 +102,27 @@ import AppKit
         XCTAssertFalse(a === night)
     }
 
+    func testNightTextureHighlightsAreDimmer() throws {
+        func brightness(_ image: CGImage) throws -> Double {
+            let data = try XCTUnwrap(image.dataProvider?.data)
+            let bytes = try XCTUnwrap(CFDataGetBytePtr(data))
+            var total: Double = 0
+            for y in 0..<image.height {
+                for x in 0..<image.width {
+                    let offset = y * image.bytesPerRow + x * 4
+                    // Premultiplied RGB measures the light contributed over black.
+                    total += Double(bytes[offset]) + Double(bytes[offset + 1]) + Double(bytes[offset + 2])
+                }
+            }
+            return total
+        }
+        for material in ThemeMaterial.allCases {
+            let day = try XCTUnwrap(PaperGrain.image(.init(material: material, amount: 0.8, hue: 3, dark: false)))
+            let night = try XCTUnwrap(PaperGrain.image(.init(material: material, amount: 0.8, hue: 3, dark: true)))
+            XCTAssertTrue(try brightness(night) < brightness(day) * 0.8)
+        }
+    }
+
     func testTitleDateIsOptionalAndFallsBackToFirstLine() throws {
         let plain = Draft(datedTitle: false)
         XCTAssertEqual(plain.title, "")
