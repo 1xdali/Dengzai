@@ -27,6 +27,15 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try await tests.testRateLimitedRequestIsRetried(); print("PASS: 429 rate limit retried")
         try tests.testMarkdownAndImageBecomeNotionBlocks(); print("PASS: markdown and image blocks")
         tests.testDividerMarkersParseLikeNotion(); print("PASS: divider markers parse like Notion")
-        print("All 13 tests passed.")
+        let editor = EditorTests()
+        editor.testListContinuationAndExit(); print("PASS: list continuation and exit")
+        editor.testDividerNormalizedAndSmartDashOff(); print("PASS: divider normalized, smart dashes off")
+        editor.testBoldShortcutWrapsSelection(); print("PASS: ⌘B wraps selection")
+        editor.testMarkdownStyling(); print("PASS: markdown styling")
+        editor.testCodeFenceRestylesFollowingLines(); print("PASS: code fence restyles following lines")
+        try editor.testImageLineShowsThumbnailOnlyWhenFileExists(); print("PASS: image thumbnails only for existing files")
+        editor.testButtonLabelsMeetContrastOnEveryPreset(); print("PASS: button label contrast on every preset")
+        try editor.testTitleDateIsOptionalAndFallsBackToFirstLine(); print("PASS: optional dated title with first-line fallback")
+        print("All 21 tests passed.")
     }
 }

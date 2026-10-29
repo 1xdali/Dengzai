@@ -103,13 +103,13 @@ struct ThemePalette: Equatable {
         let accentSat = min(0.78, max(0.32, s * 0.95 + 0.05))
         let accentBright = min(0.56, max(0.34, b < 0.42 ? b + 0.14 : b * 0.72 + 0.04))
         // 按钮字统一用白色；底色逐步压暗，直到与白字对比度 ≥ 4.5:1（WCAG AA），中间调也不发糊
+        let onAccentNS = NSColor(calibratedWhite: 0.99, alpha: 1)
         var bright = accentBright
         var accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: bright, alpha: 1)
-        while contrast(accentNS, .white) < 4.5, bright > 0.12 {
+        while contrast(accentNS, onAccentNS) < 4.6, bright > 0.12 {
             bright -= 0.02
             accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: bright, alpha: 1)
         }
-        let onAccentNS = NSColor(calibratedWhite: 0.99, alpha: 1)
 
         var stops: [Color] = [Color(nsColor: glowNS), Color(nsColor: gradNS)]
         if let third { stops.append(third) }

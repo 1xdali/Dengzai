@@ -28,8 +28,23 @@ if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Content
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"
 SIGNING_IDENTITY="${DENGZAI_SIGNING_IDENTITY:-${LOCAL_IDENTITY:--}}"
-codesign --force --options runtime --sign "$SIGNING_IDENTITY" "$APP"
+NOTARY_PROFILE="${DENGZAI_NOTARY_PROFILE:-}"
+if [[ -n "$NOTARY_PROFILE" && "$SIGNING_IDENTITY" == "-" ]]; then
+    echo "灯仔：公证需要 Developer ID Application 证书，请设置 DENGZAI_SIGNING_IDENTITY。" >&2
+    exit 1
+fi
+# 公证要求带安全时间戳；本地自用签名不需要
+TIMESTAMP=()
+[[ -n "$NOTARY_PROFILE" ]] && TIMESTAMP=(--timestamp)
+codesign --force --options runtime "${TIMESTAMP[@]}" --sign "$SIGNING_IDENTITY" "$APP"
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then
     echo "灯仔：当前无固定签名证书，使用临时签名。" >&2
+fi
+if [[ -n "$NOTARY_PROFILE" ]]; then
+    ZIP=".build/灯仔-notarize.zip"
+    ditto -c -k --keepParent "$APP" "$ZIP"
+    xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$APP"
+    echo "灯仔：已公证并装订票据，可分发给其他 Mac。" >&2
 fi
 echo "$APP"
