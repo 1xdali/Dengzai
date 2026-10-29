@@ -43,12 +43,12 @@ struct DraftDisk {
         try JSONEncoder().encode(draft).write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
-    func archive(_ draft: Draft) throws {
-        let folder = directory.appendingPathComponent("Saved")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appendingPathComponent(draft.id + ".json")
-        try JSONEncoder().encode(draft).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    /// 收好后清掉本机留存：历史归档（旧版本留下的 Saved/）与粘贴的图片。
+    func purgeLocalCopies() throws {
+        for folder in [directory.appendingPathComponent("Saved", isDirectory: true), media] {
+            guard FileManager.default.fileExists(atPath: folder.path) else { continue }
+            try FileManager.default.removeItem(at: folder)
+        }
     }
     func ensureMedia() throws {
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)

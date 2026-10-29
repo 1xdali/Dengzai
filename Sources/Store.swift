@@ -90,16 +90,21 @@ enum Secret {
         if isError != error { isError = error }
     }
     func fail(_ error: Error) { message = error.localizedDescription; isError = true }
+    /// Notion 已确认收到：换新篇，并清掉本地草稿、历史与图片，本机不再留副本。
     func finishSavedDraft() {
         do {
-            try disk.archive(draft)
             let next = Draft()
             try disk.save(next)
             lastSavedURL = draft.savedURL
             draft = next
-            message = "已保存到 Notion · 新的一页，新的收获"
-            isError = false
-        } catch { fail(NoteError(message: "Notion 已保存，但本地归档失败。原文保留，请再次点击完成保存。")) }
+            do {
+                try disk.purgeLocalCopies()
+                message = "已保存到 Notion · 本地记录已清空"
+                isError = false
+            } catch {
+                fail(NoteError(message: "已保存到 Notion，但部分本地图片未能清除：\(error.localizedDescription)"))
+            }
+        } catch { fail(NoteError(message: "Notion 已保存，但本地草稿未能清空。原文保留，请再次点击完成保存。")) }
     }
     func save() async {
         guard !busy, !loadFailed else { return }

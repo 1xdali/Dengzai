@@ -15,7 +15,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
     @MainActor static func main() async throws {
         let tests = NoteTests()
         try tests.testEditingNeverSendsAndRelaunchRestoresSameDraft(); print("PASS: local editing and relaunch")
-        try await tests.testSuccessfulSaveStartsFreshOnlyAfterResponse(); print("PASS: explicit successful save and archive")
+        try await tests.testSuccessfulSaveStartsFreshOnlyAfterResponse(); print("PASS: successful save clears local draft, history and images")
         try await tests.testRejectedSaveRetainsEditableDraft(); print("PASS: failed write preserves editable draft")
         try await tests.testTimeoutAndRestartCannotDuplicatePage(); print("PASS: timeout, relaunch, confirmation without duplicate")
         try await tests.testNoTokenOpensSettingsWithoutUploading(); print("PASS: missing credentials never uploads")

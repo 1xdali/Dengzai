@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 final class FakeNotion: NotionSaving {
     var found: String?
@@ -40,14 +41,18 @@ final class NoteTests: XCTestCase {
     @MainActor func testSuccessfulSaveStartsFreshOnlyAfterResponse() async throws {
         let api = FakeNotion(), url = try folder()
         let store = NoteStore(directory: url, readToken: { "test" }, makeClient: { _ in api })
-        store.edit(\.body, "我的感想")
+        let image = try store.disk.saveImage(Data([0x89, 0x50]), type: .png)
+        try FileManager.default.createDirectory(at: url.appendingPathComponent("Saved"), withIntermediateDirectories: true)
+        store.edit(\.body, "我的感想\n![](\(image))")
         let id = store.draft.id
         await store.save()
         XCTAssertEqual(api.calls, 1)
+        XCTAssertEqual(api.uploads, 1)
         XCTAssertNotEqual(id, store.draft.id)
         XCTAssertEqual(store.draft.body, "")
         XCTAssertEqual(try store.disk.load(), store.draft)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: url.appendingPathComponent("Saved/\(id).json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.appendingPathComponent("Saved").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.disk.media.path))
     }
     @MainActor func testRejectedSaveRetainsEditableDraft() async throws {
         let api = FakeNotion(); api.failure = APIError(status: 403)
