@@ -38,6 +38,7 @@ enum Secret {
     @Published var showSettings = false
     @Published var pinned = true
     @Published var loadFailed = false
+    @Published private(set) var titleIncludesDate = Draft.titleIncludesDate
     let disk: DraftDisk
     let readToken: () -> String
     let makeClient: (String) -> any NotionSaving
@@ -68,6 +69,14 @@ enum Secret {
         }
         pendingWrite = work
         DispatchQueue.main.asyncAfter(deadline: .now() + saveDelay, execute: work)
+    }
+    /// 设置：新篇标题是否带日期。当前这篇若还没改过标题，也立即跟着变。
+    func setTitleIncludesDate(_ on: Bool) {
+        titleIncludesDate = on
+        UserDefaults.standard.set(on, forKey: Draft.titleDateKey)
+        let prefix = Draft.datePrefix(draft.created)
+        if on, draft.title.isEmpty { edit(\.title, prefix) }
+        if !on, draft.title == prefix { edit(\.title, "") }
     }
     /// 立即写出尚未落盘的编辑。
     func flush() {

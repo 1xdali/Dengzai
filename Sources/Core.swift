@@ -16,12 +16,21 @@ struct Draft: Codable, Equatable {
     var awaitingConfirmation = false
     var savedURL: String? = nil
 
-    init(now: Date = Date()) {
+    init(now: Date = Date(), datedTitle: Bool = Draft.titleIncludesDate) {
         created = now
+        title = datedTitle ? Self.datePrefix(now) : ""
+    }
+
+    static let titleDateKey = "LearningNotes.TitleIncludesDate"
+    /// 设置项：新篇标题是否自动带日期（默认开启）
+    static var titleIncludesDate: Bool {
+        UserDefaults.standard.object(forKey: titleDateKey) as? Bool ?? true
+    }
+    static func datePrefix(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
-        title = formatter.string(from: now) + " · "
+        return formatter.string(from: date) + " · "
     }
 }
 
@@ -348,17 +357,28 @@ enum Payload {
     /// 校验标题与链接，生成页面属性。
     static func properties(_ draft: Draft) throws -> [String: Any] {
         guard !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteError(message: "先写下一点感想，再保存。") }
-        guard !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, draft.title.utf16.count <= 2000 else { throw NoteError(message: "标题不能为空，且不能超过 2,000 字符。") }
+        let title = resolvedTitle(draft)
+        guard !title.isEmpty, title.utf16.count <= 2000 else { throw NoteError(message: "标题不能超过 2,000 字符。") }
         let link = draft.link.trimmingCharacters(in: .whitespacesAndNewlines)
         if !link.isEmpty {
             guard link.utf16.count <= 2000, let url = URLComponents(string: link), ["https", "http"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { throw NoteError(message: "请填写完整的 http 或 https 链接，或将链接留空。") }
         }
         return [
-            "标题": ["title": rich(draft.title)],
+            "标题": ["title": rich(title)],
             "来源链接": ["url": link.isEmpty ? NSNull() : link as Any],
             "创建时间": ["date": ["start": ISO8601DateFormatter().string(from: draft.created)]],
             "草稿标识": ["rich_text": rich(draft.id)]
         ]
+    }
+
+    /// 标题留空时取正文第一行（去掉 # > - 等标记，最多 60 字）。
+    static func resolvedTitle(_ draft: Draft) -> String {
+        let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !title.isEmpty { return title }
+        let first = draft.body.split(separator: "\n").lazy
+            .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#>-*+` ")) }
+            .first { !$0.isEmpty } ?? ""
+        return String(first.prefix(60))
     }
 
     /// 建页请求：属性 + 第一批子块。

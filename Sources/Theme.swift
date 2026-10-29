@@ -41,6 +41,9 @@ struct ThemePalette: Equatable {
     /// 面板里的卡片底（色场、拨盘按钮）；深色时用半透明白，避免一块刺眼白板
     var card: Color { isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.82) }
     var cardStrong: Color { isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.92) }
+    /// 设置页分区底色：浅色压一点灰，深色提一点亮
+    var panel: Color { isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.035) }
+    var success: Color { isDark ? Color(red: 0.45, green: 0.85, blue: 0.55) : Color(red: 0.16, green: 0.55, blue: 0.30) }
     /// 错误提示色：按明暗分别取，深色底上也读得清
     var danger: Color { isDark ? Color(red: 1.0, green: 0.55, blue: 0.45) : Color(red: 0.70, green: 0.27, blue: 0.20) }
 
@@ -99,9 +102,14 @@ struct ThemePalette: Equatable {
         // 主按钮色尽量贴近色点：饱和跟种子走，亮度压到可读区间
         let accentSat = min(0.78, max(0.32, s * 0.95 + 0.05))
         let accentBright = min(0.56, max(0.34, b < 0.42 ? b + 0.14 : b * 0.72 + 0.04))
-        let accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: accentBright, alpha: 1)
-        // 按钮文字按 accent 相对亮度挑对比色，避免浅紫上白字发糊 / 深色上深字看不见
-        let onAccentNS = contrastingLabel(on: accentNS, hue: h)
+        // 按钮字统一用白色；底色逐步压暗，直到与白字对比度 ≥ 4.5:1（WCAG AA），中间调也不发糊
+        var bright = accentBright
+        var accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: bright, alpha: 1)
+        while contrast(accentNS, .white) < 4.5, bright > 0.12 {
+            bright -= 0.02
+            accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: bright, alpha: 1)
+        }
+        let onAccentNS = NSColor(calibratedWhite: 0.99, alpha: 1)
 
         var stops: [Color] = [Color(nsColor: glowNS), Color(nsColor: gradNS)]
         if let third { stops.append(third) }
@@ -130,14 +138,16 @@ struct ThemePalette: Equatable {
         return NSColor(calibratedHue: h, saturation: sat, brightness: bri, alpha: 1)
     }
 
-    private static func contrastingLabel(on color: NSColor, hue: CGFloat) -> NSColor {
+    static func luminance(_ color: NSColor) -> CGFloat {
         let rgb = color.usingColorSpace(.sRGB) ?? color
-        let r = rgb.redComponent, g = rgb.greenComponent, b = rgb.blueComponent
-        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        if lum > 0.52 {
-            return NSColor(calibratedHue: hue, saturation: 0.22, brightness: 0.20, alpha: 1)
-        }
-        return NSColor(calibratedWhite: 0.99, alpha: 1)
+        func channel(_ c: CGFloat) -> CGFloat { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * channel(rgb.redComponent) + 0.7152 * channel(rgb.greenComponent) + 0.0722 * channel(rgb.blueComponent)
+    }
+
+    /// WCAG 对比度
+    static func contrast(_ a: NSColor, _ b: NSColor) -> CGFloat {
+        let la = luminance(a), lb = luminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
     }
 }
 
