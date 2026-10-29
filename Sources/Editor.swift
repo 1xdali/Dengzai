@@ -1,0 +1,584 @@
+import AppKit
+import SwiftUI
+import ImageIO
+import UniformTypeIdentifiers
+
+/// 正文固定行高（min=max）；字形与光标在行内垂直居中，见 PaperLayoutDelegate。
+private let bodyFixedLineHeight: CGFloat = 25
+private let bodyTopInset: CGFloat = 2
+private let listContinuation = try! NSRegularExpression(pattern: #"^(\s*)([-+*]|[0-9]+[.)]) (\[[ xX]\] )?(.*)$"#)
+
+extension NSAttributedString.Key {
+    /// 图片行：值为相对路径（如 media/x.png），绘制缩略图代替源码
+    static let paperImage = NSAttributedString.Key("LearningNotes.image")
+    /// 分割线行：绘制整行横线代替 `---`
+    static let paperDivider = NSAttributedString.Key("LearningNotes.divider")
+}
+
+/// Markdown 轻排版：源码一字不改（保存时照常解析），只用字体、字色、行高呈现层级。
+enum PaperStyle {
+    static let body = NSFont.systemFont(ofSize: 16)
+    static let mono = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+    /// 图片行的源码缩成极小字号，光标停在行首而不是一长串隐形路径后面
+    static let hidden = NSFont.systemFont(ofSize: 1)
+    static let headings: [NSFont] = [22, 19, 17].map { NSFont.systemFont(ofSize: $0, weight: .bold) }
+    static let headingLineHeights: [CGFloat] = [36, 31, 28]
+    static let imageHeight: CGFloat = 140
+    static let imageLineHeight: CGFloat = imageHeight + 12
+
+    static func glyphHeight(_ font: NSFont) -> CGFloat { ceil(font.ascender - font.descender) }
+    /// 行顶到基线：字形盒在行内垂直居中；中英混排（PingFang 回退）也用同一条基线。
+    static func baseline(_ font: NSFont, lineHeight: CGFloat) -> CGFloat {
+        (lineHeight - glyphHeight(font)) / 2 + font.ascender
+    }
+
+    private static var paragraphs: [CGFloat: NSParagraphStyle] = [:]
+    static func paragraph(_ height: CGFloat) -> NSParagraphStyle {
+        if let cached = paragraphs[height] { return cached }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = height
+        paragraph.maximumLineHeight = height
+        let style = paragraph.copy() as! NSParagraphStyle
+        paragraphs[height] = style
+        return style
+    }
+    static var bodyParagraph: NSParagraphStyle { paragraph(bodyFixedLineHeight) }
+
+    private static var derived: [String: NSFont] = [:]
+    static func font(_ base: NSFont, adding trait: NSFontTraitMask) -> NSFont {
+        let key = "\(base.fontName)-\(base.pointSize)-\(trait.rawValue)"
+        if let cached = derived[key] { return cached }
+        var font = NSFontManager.shared.convert(base, toHaveTrait: trait)
+        if trait == .boldFontMask, font == base { font = NSFont.systemFont(ofSize: base.pointSize, weight: .semibold) }
+        derived[key] = font
+        return font
+    }
+
+    static func isFence(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .whitespaces).hasPrefix("```")
+    }
+
+    fileprivate static let inlineCode = try! NSRegularExpression(pattern: #"`([^`\n]+)`"#)
+    fileprivate static let bold = try! NSRegularExpression(pattern: #"\*\*([^*\n]+?)\*\*"#)
+    fileprivate static let italic = try! NSRegularExpression(pattern: #"(?<![*\w])\*([^*\n]+?)\*(?![*\w])"#)
+    fileprivate static let strike = try! NSRegularExpression(pattern: #"~~([^~\n]+?)~~"#)
+    fileprivate static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(([^)\n]+)\)"#)
+    fileprivate static let heading = try! NSRegularExpression(pattern: #"^(#{1,3}) "#)
+    fileprivate static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
+    fileprivate static let listMarker = try! NSRegularExpression(pattern: #"^\s*([-*+]|[0-9]+[.)]) (\[[ xX]\] )?"#)
+}
+
+/// 粘贴图片的缩略图：ImageIO 直接解码成小图，不把原图整张读进内存。
+final class ThumbnailCache {
+    static let shared = ThumbnailCache()
+    private let cache = NSCache<NSURL, NSImage>()
+
+    func image(at url: URL, maxPixel: Int = 600) -> NSImage? {
+        if let hit = cache.object(forKey: url as NSURL) { return hit }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: maxPixel
+              ] as CFDictionary)
+        else { return nil }
+        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        cache.setObject(image, forKey: url as NSURL)
+        return image
+    }
+}
+
+/// 每行按段落样式取行高，按该行字体把基线居中：系统默认把字形压在行底，上方空一截。
+final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate {
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in textContainer: NSTextContainer,
+        forGlyphRange glyphRange: NSRange
+    ) -> Bool {
+        var height = bodyFixedLineHeight
+        var font = PaperStyle.body
+        if let storage = layoutManager.textStorage, storage.length > 0 {
+            let index = min(layoutManager.characterIndexForGlyph(at: glyphRange.location), storage.length - 1)
+            if let paragraph = storage.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle,
+               paragraph.minimumLineHeight > 0 {
+                height = paragraph.minimumLineHeight
+            }
+            if let lineFont = storage.attribute(.font, at: index, effectiveRange: nil) as? NSFont { font = lineFont }
+        }
+        lineFragmentRect.pointee.size.height = height
+        lineFragmentUsedRect.pointee.size.height = height
+        baselineOffset.pointee = PaperStyle.baseline(font, lineHeight: height)
+        return true
+    }
+}
+
+final class PaperTextView: NSTextView, NSTextStorageDelegate {
+    private let layoutDelegate = PaperLayoutDelegate()
+    private(set) var ink: NSColor = .labelColor
+    /// 图片相对路径的根目录（草稿目录）
+    var baseDirectory: URL?
+    /// 文中 ``` 行数；变化时代码块范围会移动，需要从编辑处重排到文末
+    private var fenceCount = 0
+
+    /// 显式走 TextKit 1：避免先建 TextKit 2、首次访问 layoutManager 时再中途降级（光标/行高会跳一次）。
+    static func make() -> PaperTextView {
+        let view = PaperTextView(usingTextLayoutManager: false)
+        view.layoutManager?.delegate = view.layoutDelegate
+        view.layoutManager?.allowsNonContiguousLayout = true
+        view.textStorage?.delegate = view
+        view.isRichText = false
+        view.allowsUndo = true
+        // Markdown 源码：智能引号/破折号会把 `---` 换成「—」，分割线就失效了
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.textContainerInset = NSSize(width: 0, height: bodyTopInset)
+        view.textContainer?.lineFragmentPadding = 0
+        return view
+    }
+
+    // MARK: 光标
+
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        // 系统给的是整行高；收成该行字形高度并居中，跨行、空行、标题、中英混排都一致
+        var caret = rect
+        caret.size.height = min(rect.height, PaperStyle.glyphHeight(caretFont()))
+        caret.origin.y = rect.midY - caret.height / 2
+        super.drawInsertionPoint(in: caret, color: color, turnedOn: flag)
+    }
+
+    private func caretFont() -> NSFont {
+        guard let storage = textStorage, storage.length > 0 else { return PaperStyle.body }
+        let ns = storage.string as NSString
+        let start = ns.paragraphRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0)).location
+        guard start < ns.length, ns.character(at: start) != 10,
+              let font = storage.attribute(.font, at: start, effectiveRange: nil) as? NSFont,
+              font.pointSize > PaperStyle.hidden.pointSize
+        else { return PaperStyle.body }
+        return font
+    }
+
+    // MARK: 绘制
+
+    override func draw(_ rect: NSRect) {
+        super.draw(rect)
+        drawLineDecorations(in: rect)
+        guard string.isEmpty, !hasMarkedText() else { return }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: PaperStyle.body,
+            .foregroundColor: NSColor.secondaryLabelColor
+        ]
+        // 与正文同一条基线：按行手动定位，占位符不会比光标低半行
+        let font = PaperStyle.body
+        for (index, line) in ["刚刚想到什么？", "先放在这里。"].enumerated() {
+            let top = textContainerOrigin.y + CGFloat(index) * bodyFixedLineHeight
+            let y = top + PaperStyle.baseline(font, lineHeight: bodyFixedLineHeight) - font.ascender
+            (line as NSString).draw(at: NSPoint(x: textContainerOrigin.x, y: y), withAttributes: attrs)
+        }
+    }
+
+    /// 分割线画成整行横线、图片行画缩略图（源码仍是 markdown）。只处理脏区内的行。
+    private func drawLineDecorations(in dirtyRect: NSRect) {
+        guard let layoutManager, let textContainer, let storage = textStorage, storage.length > 0 else { return }
+        let containerRect = dirtyRect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y)
+        let glyphs = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: containerRect, in: textContainer)
+        guard glyphs.length > 0 else { return }
+        let ns = storage.string as NSString
+        let chars = ns.paragraphRange(for: layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+        var location = chars.location
+        while location < NSMaxRange(chars) {
+            let lineRange = ns.lineRange(for: NSRange(location: location, length: 0))
+            let image = storage.attribute(.paperImage, at: location, effectiveRange: nil) as? String
+            let divider = storage.attribute(.paperDivider, at: location, effectiveRange: nil) != nil
+            if image != nil || divider {
+                let glyphIndex = layoutManager.glyphIndexForCharacter(at: location)
+                let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
+                    .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+                if fragment.intersects(dirtyRect) {
+                    if let image { drawThumbnail(image, in: fragment) } else { drawDivider(in: fragment) }
+                }
+            }
+            let next = NSMaxRange(lineRange)
+            if next <= location { break }
+            location = next
+        }
+    }
+
+    private func drawDivider(in fragment: NSRect) {
+        let y = fragment.midY.rounded(.down) + 0.5
+        let path = NSBezierPath()
+        path.lineWidth = 1
+        path.move(to: NSPoint(x: fragment.minX, y: y))
+        path.line(to: NSPoint(x: max(fragment.minX, bounds.maxX - textContainerOrigin.x), y: y))
+        ink.withAlphaComponent(0.28).setStroke()
+        path.stroke()
+    }
+
+    private func drawThumbnail(_ path: String, in fragment: NSRect) {
+        guard let baseDirectory, let image = ThumbnailCache.shared.image(at: baseDirectory.appendingPathComponent(path)) else { return }
+        let maxWidth = max(1, bounds.width - textContainerOrigin.x * 2)
+        let scale = min(PaperStyle.imageHeight / max(1, image.size.height), maxWidth / max(1, image.size.width))
+        let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        let frame = NSRect(x: fragment.minX, y: fragment.minY + (fragment.height - size.height) / 2, width: size.width, height: size.height)
+        let clip = NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6)
+        NSGraphicsContext.saveGraphicsState()
+        clip.addClip()
+        image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+        NSGraphicsContext.restoreGraphicsState()
+        ink.withAlphaComponent(0.12).setStroke()
+        clip.lineWidth = 0.8
+        clip.stroke()
+    }
+
+    // MARK: 排版
+
+    private static func contentRange(of lineRange: NSRange, in ns: NSString) -> NSRange {
+        var range = lineRange
+        while range.length > 0 {
+            let last = ns.character(at: NSMaxRange(range) - 1)
+            if last == 10 || last == 13 { range.length -= 1; continue }
+            break
+        }
+        return range
+    }
+
+    private static func countFences(_ ns: NSString) -> Int {
+        var count = 0
+        var search = NSRange(location: 0, length: ns.length)
+        while true {
+            let hit = ns.range(of: "```", options: .literal, range: search)
+            guard hit.location != NSNotFound else { break }
+            let line = ns.lineRange(for: NSRange(location: hit.location, length: 0))
+            if PaperStyle.isFence(ns.substring(with: line)) { count += 1 }
+            let next = NSMaxRange(line)
+            guard next > search.location, next <= ns.length else { break }
+            search = NSRange(location: next, length: ns.length - next)
+        }
+        return count
+    }
+
+    /// `location` 之前是否处在未闭合的代码块里。全文没有 ``` 时直接返回。
+    private static func insideCode(before location: Int, in ns: NSString) -> Bool {
+        guard location > 0, ns.range(of: "```", options: .literal, range: NSRange(location: 0, length: location)).location != NSNotFound else { return false }
+        var inside = false
+        var cursor = 0
+        while cursor < location {
+            let line = ns.lineRange(for: NSRange(location: cursor, length: 0))
+            if PaperStyle.isFence(ns.substring(with: line)) { inside.toggle() }
+            let next = NSMaxRange(line)
+            if next <= cursor { break }
+            cursor = next
+        }
+        return inside
+    }
+
+    /// 给若干整行套样式。`colorsOnly` 时只换字色（换主题用），不动字体与行高，避免整篇重新排版。
+    func style(_ storage: NSTextStorage, lines range: NSRange, colorsOnly: Bool = false) {
+        guard storage.length > 0 else { return }
+        let ns = storage.string as NSString
+        let start = min(range.location, ns.length)
+        let target = ns.paragraphRange(for: NSRange(location: start, length: min(range.length, ns.length - start)))
+        let muted = ink.withAlphaComponent(0.38)
+        var inCode = Self.insideCode(before: target.location, in: ns)
+
+        func apply(_ attrs: [NSAttributedString.Key: Any], _ range: NSRange) {
+            guard range.length > 0 else { return }
+            if colorsOnly {
+                let colors = attrs.filter { $0.key == .foregroundColor || $0.key == .backgroundColor }
+                if !colors.isEmpty { storage.addAttributes(colors, range: range) }
+            } else {
+                storage.addAttributes(attrs, range: range)
+            }
+        }
+
+        var location = target.location
+        while location < NSMaxRange(target) {
+            let lineRange = ns.lineRange(for: NSRange(location: location, length: 0))
+            let content = Self.contentRange(of: lineRange, in: ns)
+            let text = ns.substring(with: content)
+            let base: [NSAttributedString.Key: Any] = [.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph]
+            if !colorsOnly {
+                storage.setAttributes(base, range: lineRange)
+            } else {
+                storage.addAttribute(.foregroundColor, value: ink, range: lineRange)
+                storage.removeAttribute(.backgroundColor, range: lineRange)
+            }
+            let whole = NSRange(location: 0, length: (text as NSString).length)
+            func local(_ r: NSRange) -> NSRange { NSRange(location: content.location + r.location, length: r.length) }
+
+            if PaperStyle.isFence(text) {
+                apply([.font: PaperStyle.mono, .foregroundColor: muted], content)
+                inCode.toggle()
+            } else if inCode {
+                apply([.font: PaperStyle.mono], content)
+            } else if content.length >= 3, NoteMarkup.isDividerMarker(text) {
+                apply([.foregroundColor: NSColor.clear, .paperDivider: true], content)
+            } else if let path = imagePath(text) {
+                let isLocal = !path.hasPrefix("http://") && !path.hasPrefix("https://")
+                if isLocal, let baseDirectory, FileManager.default.fileExists(atPath: baseDirectory.appendingPathComponent(path).path) {
+                    apply([.font: PaperStyle.hidden, .foregroundColor: NSColor.clear, .paperImage: path], content)
+                    apply([.paragraphStyle: PaperStyle.paragraph(PaperStyle.imageLineHeight)], lineRange)
+                } else {
+                    apply([.foregroundColor: muted], content)
+                }
+            } else {
+                var font = PaperStyle.body
+                var textRange = whole
+                if let m = PaperStyle.heading.firstMatch(in: text, range: whole) {
+                    let level = m.range(at: 1).length - 1
+                    font = PaperStyle.headings[level]
+                    apply([.font: font, .paragraphStyle: PaperStyle.paragraph(PaperStyle.headingLineHeights[level])], lineRange)
+                    apply([.foregroundColor: muted], local(m.range))
+                    textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
+                } else if let m = PaperStyle.quote.firstMatch(in: text, range: whole) {
+                    apply([.foregroundColor: muted], local(m.range))
+                    apply([.foregroundColor: ink.withAlphaComponent(0.72)], local(NSRange(location: m.range.length, length: whole.length - m.range.length)))
+                    textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
+                } else if let m = PaperStyle.listMarker.firstMatch(in: text, range: whole) {
+                    apply([.foregroundColor: ink.withAlphaComponent(0.5)], local(m.range))
+                    textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
+                }
+                styleInline(text, range: textRange, font: font, muted: muted, offset: content.location, apply: apply)
+            }
+
+            let next = NSMaxRange(lineRange)
+            if next <= location { break }
+            location = next
+        }
+    }
+
+    private func styleInline(
+        _ text: String, range: NSRange, font: NSFont, muted: NSColor, offset: Int,
+        apply: ([NSAttributedString.Key: Any], NSRange) -> Void
+    ) {
+        guard range.length > 1 else { return }
+        func shifted(_ r: NSRange) -> NSRange { NSRange(location: offset + r.location, length: r.length) }
+        var code: [NSRange] = []
+        for m in PaperStyle.inlineCode.matches(in: text, range: range) {
+            code.append(m.range)
+            apply([.font: PaperStyle.mono, .backgroundColor: ink.withAlphaComponent(0.07)], shifted(m.range))
+            apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: 1)))
+            apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range) - 1, length: 1)))
+        }
+        func outsideCode(_ r: NSRange) -> Bool { !code.contains { NSIntersectionRange($0, r).length > 0 } }
+        func wrapped(_ regex: NSRegularExpression, marker: Int, inner: [NSAttributedString.Key: Any]) {
+            for m in regex.matches(in: text, range: range) where outsideCode(m.range) {
+                apply(inner, shifted(m.range(at: 1)))
+                apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: marker)))
+                apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range) - marker, length: marker)))
+            }
+        }
+        wrapped(PaperStyle.bold, marker: 2, inner: [.font: PaperStyle.font(font, adding: .boldFontMask)])
+        wrapped(PaperStyle.italic, marker: 1, inner: [.font: PaperStyle.font(font, adding: .italicFontMask)])
+        wrapped(PaperStyle.strike, marker: 2, inner: [.strikethroughStyle: NSUnderlineStyle.single.rawValue])
+        for m in PaperStyle.link.matches(in: text, range: range) where outsideCode(m.range) {
+            apply([.underlineStyle: NSUnderlineStyle.single.rawValue], shifted(m.range(at: 1)))
+            apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: 1)))
+            apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))))
+        }
+    }
+
+    private func imagePath(_ line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("!["), trimmed.hasSuffix(")"), let close = trimmed.range(of: "](") else { return nil }
+        let path = trimmed[close.upperBound..<trimmed.index(before: trimmed.endIndex)].trimmingCharacters(in: .whitespaces)
+        return path.isEmpty ? nil : path
+    }
+
+    /// 只重排被编辑的行：原先每次按键都给全文重设属性，长文会整篇重新排版。
+    /// 代码块围栏增减时，后面的行归属会变，才从编辑处排到文末。
+    func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
+        guard editedMask.contains(.editedCharacters) else { return }
+        let ns = textStorage.string as NSString
+        var range = editedRange
+        let fences = Self.countFences(ns)
+        if fences != fenceCount {
+            fenceCount = fences
+            range = NSRange(location: editedRange.location, length: ns.length - editedRange.location)
+        }
+        style(textStorage, lines: range)
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        // 打字属性回到正文：避免标题/粗体后回车，新的空行沿用大字号与行高
+        typingAttributes = [.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph]
+    }
+
+    func applyBodyTypography(ink: NSColor) {
+        self.ink = ink
+        font = PaperStyle.body
+        insertionPointColor = ink
+        defaultParagraphStyle = PaperStyle.bodyParagraph
+        typingAttributes = [.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph]
+        if let storage = textStorage, storage.length > 0 {
+            fenceCount = Self.countFences(storage.string as NSString)
+            storage.beginEditing()
+            style(storage, lines: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
+        }
+        needsDisplay = true
+    }
+
+    /// 换主题只换字色，不动字体与行高，避免整篇重新排版。
+    func applyInk(_ ink: NSColor) {
+        guard ink != self.ink else { return }
+        self.ink = ink
+        insertionPointColor = ink
+        typingAttributes[.foregroundColor] = ink
+        if let storage = textStorage, storage.length > 0 {
+            storage.beginEditing()
+            style(storage, lines: NSRange(location: 0, length: storage.length), colorsOnly: true)
+            storage.endEditing()
+        }
+        needsDisplay = true
+    }
+
+    // MARK: 输入
+
+    override func insertNewline(_ sender: Any?) {
+        guard !hasMarkedText(), selectedRange().length == 0 else { super.insertNewline(sender); return }
+        let ns = string as NSString, cursor = selectedRange().location
+        let line = ns.lineRange(for: NSRange(location: cursor, length: 0))
+        let contentRange = Self.contentRange(of: line, in: ns)
+        let lineText = ns.substring(with: contentRange)
+        // 回车确认分割线：规范化为 ---，并另起一行（与 Notion 块行为接近）
+        if NoteMarkup.isDividerMarker(lineText) {
+            if lineText != "---" {
+                replaceCharacters(in: contentRange, with: "---")
+            }
+            let insertAt = contentRange.location + 3
+            setSelectedRange(NSRange(location: insertAt, length: 0))
+            insertText("\n", replacementRange: selectedRange())
+            return
+        }
+        let prefix = ns.substring(with: NSRange(location: line.location, length: cursor - line.location)) as NSString
+        guard let m = listContinuation.firstMatch(in: prefix as String, range: NSRange(location: 0, length: prefix.length)) else { super.insertNewline(sender); return }
+        if prefix.substring(with: m.range(at: 4)).trimmingCharacters(in: .whitespaces).isEmpty {
+            insertText("", replacementRange: NSRange(location: line.location, length: cursor - line.location)); return
+        }
+        let marker = prefix.substring(with: m.range(at: 2))
+        let next = Int(marker.dropLast()).map { String($0 + 1) + marker.suffix(1) } ?? marker
+        let task = m.range(at: 3).location == NSNotFound ? "" : "[ ] "
+        insertText("\n" + prefix.substring(with: m.range(at: 1)) + next + " " + task, replacementRange: selectedRange())
+    }
+
+    var onPasteImage: ((Data, UTType) -> Void)?
+    override func paste(_ sender: Any?) {
+        let board = NSPasteboard.general
+        if let data = board.data(forType: .png) {
+            onPasteImage?(data, .png); return
+        }
+        if let data = board.data(forType: .tiff) {
+            onPasteImage?(data, .tiff); return
+        }
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: nil) as? [URL],
+           let url = urls.first,
+           let type = UTType(filenameExtension: url.pathExtension),
+           type.conforms(to: .image),
+           let data = try? Data(contentsOf: url) {
+            onPasteImage?(data, type); return
+        }
+        if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation {
+            onPasteImage?(tiff, .tiff); return
+        }
+        super.paste(sender)
+    }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard isEditable, !hasMarkedText(), event.modifierFlags.contains(.command), let chars = event.charactersIgnoringModifiers else {
+            return super.performKeyEquivalent(with: event)
+        }
+        switch chars {
+        case "b": wrapSelection(open: "**", close: "**"); return true
+        case "i": wrapSelection(open: "*", close: "*"); return true
+        default: return super.performKeyEquivalent(with: event)
+        }
+    }
+    func wrapSelection(open: String, close: String) {
+        let range = selectedRange()
+        let selected = (string as NSString).substring(with: range)
+        let replacement = open + selected + close
+        if shouldChangeText(in: range, replacementString: replacement) {
+            replaceCharacters(in: range, with: replacement)
+            didChangeText()
+            let cursor = range.location + open.utf16.count
+            setSelectedRange(NSRange(location: cursor, length: selected.utf16.count))
+        }
+    }
+}
+
+struct PaperEditor: NSViewRepresentable {
+    @Binding var text: String
+    var editable: Bool
+    var mediaDirectory: URL
+    var inkColor: NSColor
+    var onImagePasted: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let editor = PaperTextView.make()
+        editor.baseDirectory = mediaDirectory.deletingLastPathComponent()
+        editor.drawsBackground = false
+        editor.isHorizontallyResizable = false
+        editor.isVerticallyResizable = true
+        editor.autoresizingMask = [.width]
+        editor.textContainer?.widthTracksTextView = true
+        editor.applyBodyTypography(ink: inkColor)
+        editor.delegate = context.coordinator
+        editor.setAccessibilityLabel("笔记正文")
+        context.coordinator.editor = editor
+        editor.onPasteImage = { [weak coordinator = context.coordinator] data, type in
+            coordinator?.pasteImage(data, type: type)
+        }
+        scroll.documentView = editor
+        return scroll
+    }
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let editor = view.documentView as? PaperTextView else { return }
+        context.coordinator.editor = editor
+        // 打字时 text 正是刚从编辑器回传的值，先比长度再比内容，省掉大多数整串比较
+        if !editor.hasMarkedText(), (editor.string as NSString).length != (text as NSString).length || editor.string != text {
+            editor.string = text
+            editor.undoManager?.removeAllActions()
+            editor.applyBodyTypography(ink: inkColor)
+        } else {
+            editor.applyInk(inkColor)
+        }
+        if editor.isEditable != editable { editor.isEditable = editable }
+    }
+    class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: PaperEditor
+        weak var editor: PaperTextView?
+        init(_ parent: PaperEditor) { self.parent = parent }
+        func textDidChange(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView else { return }
+            parent.text = view.string
+        }
+        func pasteImage(_ data: Data, type: UTType) {
+            guard let editor else { return }
+            do {
+                let disk = DraftDisk(directory: parent.mediaDirectory.deletingLastPathComponent())
+                let relative = try disk.saveImage(data, type: type)
+                let location = editor.selectedRange().location
+                let needsBreak = location > 0 && (editor.string as NSString).character(at: location - 1) != 10
+                let marker = (needsBreak ? "\n" : "") + "![](\(relative))\n"
+                let range = editor.selectedRange()
+                if editor.shouldChangeText(in: range, replacementString: marker) {
+                    editor.replaceCharacters(in: range, with: marker)
+                    editor.didChangeText()
+                    let cursor = range.location + marker.utf16.count
+                    editor.setSelectedRange(NSRange(location: cursor, length: 0))
+                    parent.onImagePasted()
+                }
+            } catch {
+                NSSound.beep()
+            }
+        }
+    }
+}
