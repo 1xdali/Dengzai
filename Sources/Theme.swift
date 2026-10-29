@@ -15,9 +15,21 @@ enum ThemeMaterial: String, CaseIterable, Codable {
     }
 }
 
-/// 无彩色主题：纯白对应日间，纯黑对应夜间。
+/// 两个独立的无彩色主题：纯白、纯黑。它们本身就是亮/暗，不随日夜切换变化。
 enum MonoTheme: String, Codable {
     case white, black
+}
+
+/// 外观：自动跟随系统，或固定日间 / 夜间。每个彩色配色都有日、夜两套。
+enum AppearanceMode: String, CaseIterable, Codable {
+    case system, light, dark
+    var title: String {
+        switch self {
+        case .system: return "自动"
+        case .light: return "日间"
+        case .dark: return "夜间"
+        }
+    }
 }
 
 /// Arc 风格：最多 3 色渐变 + 强度 + 材质与材质强度。
@@ -74,7 +86,8 @@ struct ThemePalette: Equatable {
 
     static let lampSeed = NSColor(calibratedRed: 0.58, green: 0.55, blue: 0.38, alpha: 1)
 
-    static func derive(colors: [NSColor], intensity: Double) -> ThemePalette {
+    /// `dark`：同一套配色的夜间版——色相不变，纸面压暗、字色提亮、按钮改为亮底深字。
+    static func derive(colors: [NSColor], intensity: Double, dark: Bool = false) -> ThemePalette {
         let seeds = colors.isEmpty ? [lampSeed] : Array(colors.prefix(3))
         // 三色时中间是主色（与 21st/Arc 色点一致）
         let primary = seeds.count == 3 ? seeds[1] : seeds[0]
@@ -84,31 +97,51 @@ struct ThemePalette: Equatable {
         let wash = max(0, min(1, intensity))
 
         // intensity 越高，纸面染色越深（Arc 的 luminosity / intensity）
-        let paperSat = min(0.28, (s * 0.18 + 0.03) * (0.35 + wash * 0.9))
-        let paperBright = 0.98 - wash * 0.08
+        let paperSat = dark
+            ? min(0.32, (s * 0.26 + 0.05) * (0.4 + wash * 0.8))
+            : min(0.28, (s * 0.18 + 0.03) * (0.35 + wash * 0.9))
+        let paperBright = dark ? 0.12 + wash * 0.05 : 0.98 - wash * 0.08
         let paperNS = NSColor(calibratedHue: h, saturation: paperSat, brightness: paperBright, alpha: 1)
 
-        let glowNS = blendStop(primary, wash: wash, satBoost: 0.55, bright: 0.88)
+        // 夜间渐变压到低亮度，只留一层色光，不抢正文
+        let stopScale: CGFloat = dark ? 0.42 : 1
+        let glowNS = blendStop(primary, wash: wash, satBoost: 0.55, bright: 0.88 * stopScale)
         let endSource: NSColor = {
             if seeds.count == 3 { return seeds[2] }
             if seeds.count == 2 { return seeds[1] }
             return NSColor(calibratedHue: (h + 0.08).truncatingRemainder(dividingBy: 1), saturation: s, brightness: b, alpha: 1)
         }()
-        let gradNS = blendStop(endSource, wash: wash, satBoost: 0.45, bright: 0.82)
-        let third: Color? = seeds.count == 3 ? Color(nsColor: blendStop(seeds[0], wash: wash, satBoost: 0.4, bright: 0.8)) : nil
+        let gradNS = blendStop(endSource, wash: wash, satBoost: 0.45, bright: 0.82 * stopScale)
+        let third: Color? = seeds.count == 3 ? Color(nsColor: blendStop(seeds[0], wash: wash, satBoost: 0.4, bright: 0.8 * stopScale)) : nil
 
-        let inkNS = NSColor(calibratedHue: h, saturation: min(0.35, s * 0.45 + 0.12), brightness: 0.26 + (1 - wash) * 0.04, alpha: 1)
-        let mutedNS = NSColor(calibratedHue: h, saturation: min(0.28, s * 0.35 + 0.08), brightness: 0.50, alpha: 1)
-        // 主按钮色尽量贴近色点：饱和跟种子走，亮度压到可读区间
+        let inkNS = dark
+            ? NSColor(calibratedHue: h, saturation: min(0.14, s * 0.16 + 0.03), brightness: 0.92, alpha: 1)
+            : NSColor(calibratedHue: h, saturation: min(0.35, s * 0.45 + 0.12), brightness: 0.21 + (1 - wash) * 0.03, alpha: 1)
+        let mutedNS = dark
+            ? NSColor(calibratedHue: h, saturation: min(0.16, s * 0.2 + 0.05), brightness: 0.64, alpha: 1)
+            : NSColor(calibratedHue: h, saturation: min(0.28, s * 0.35 + 0.08), brightness: 0.50, alpha: 1)
+        // 主按钮色尽量贴近色点：饱和跟种子走
         let accentSat = min(0.78, max(0.32, s * 0.95 + 0.05))
-        let accentBright = min(0.56, max(0.34, b < 0.42 ? b + 0.14 : b * 0.72 + 0.04))
-        // 按钮字统一用白色；底色逐步压暗，直到与白字对比度 ≥ 4.5:1（WCAG AA），中间调也不发糊
-        let onAccentNS = NSColor(calibratedWhite: 0.99, alpha: 1)
-        var bright = accentBright
-        var accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: bright, alpha: 1)
-        while contrast(accentNS, onAccentNS) < 4.6, bright > 0.12 {
-            bright -= 0.02
+        let onAccentNS: NSColor
+        var accentNS: NSColor
+        if dark {
+            // 夜间：亮色按钮 + 深色字；不够清楚就继续提亮、降饱和，直到对比度 ≥ 4.5:1
+            onAccentNS = NSColor(calibratedHue: h, saturation: 0.3, brightness: 0.12, alpha: 1)
+            var sat = accentSat * 0.75, bright: CGFloat = 0.78
+            accentNS = NSColor(calibratedHue: h, saturation: sat, brightness: bright, alpha: 1)
+            while contrast(accentNS, onAccentNS) < 4.6, bright < 1 || sat > 0.1 {
+                bright = min(1, bright + 0.02); sat = max(0.1, sat - 0.03)
+                accentNS = NSColor(calibratedHue: h, saturation: sat, brightness: bright, alpha: 1)
+            }
+        } else {
+            // 日间：按钮字统一白色；底色逐步压暗，直到对比度 ≥ 4.5:1（WCAG AA），中间调也不发糊
+            onAccentNS = NSColor(calibratedWhite: 0.99, alpha: 1)
+            var bright = min(0.56, max(0.34, b < 0.42 ? b + 0.14 : b * 0.72 + 0.04))
             accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: bright, alpha: 1)
+            while contrast(accentNS, onAccentNS) < 4.6, bright > 0.12 {
+                bright -= 0.02
+                accentNS = NSColor(calibratedHue: h, saturation: accentSat, brightness: bright, alpha: 1)
+            }
         }
 
         var stops: [Color] = [Color(nsColor: glowNS), Color(nsColor: gradNS)]
@@ -125,7 +158,8 @@ struct ThemePalette: Equatable {
             onAccent: Color(nsColor: onAccentNS),
             nsPaper: paperNS,
             nsInk: inkNS,
-            nsAccent: accentNS
+            nsAccent: accentNS,
+            isDark: dark
         )
     }
 
@@ -220,8 +254,9 @@ enum ThemePresets {
     @Published private(set) var presetID: String?
     /// 纯白 / 纯黑；nil 表示彩色主题
     @Published private(set) var mono: MonoTheme?
-    /// 日夜自动切换：系统浅色用纯白，深色用纯黑
-    @Published private(set) var followsSystem: Bool
+    /// 外观模式；`night` 是解析后的结果（自动时看系统）
+    @Published private(set) var appearance: AppearanceMode
+    @Published private(set) var night: Bool
 
     var spreadTurns: Double { Self.harmonySpread(radius: radius) }
 
@@ -263,12 +298,12 @@ enum ThemePresets {
         let savedGrain = (ud.object(forKey: "LearningNotes.Theme.grain") as? Double) ?? 0.7
         let savedMaterial = ThemeMaterial(rawValue: ud.string(forKey: "LearningNotes.Theme.material") ?? "") ?? .grain
         presetID = ud.string(forKey: "LearningNotes.Theme.preset")
-        let savedFollows = ud.bool(forKey: "LearningNotes.Theme.followsSystem")
-        let savedMono: MonoTheme? = savedFollows
-            ? (Self.systemIsDark ? .black : .white)
-            : MonoTheme(rawValue: ud.string(forKey: "LearningNotes.Theme.mono") ?? "")
-        followsSystem = savedFollows
+        let savedMono = MonoTheme(rawValue: ud.string(forKey: "LearningNotes.Theme.mono") ?? "")
+        let savedAppearance = AppearanceMode(rawValue: ud.string(forKey: "LearningNotes.Theme.appearance") ?? "") ?? .system
+        let savedNight = Self.resolveNight(savedAppearance)
         mono = savedMono
+        appearance = savedAppearance
+        night = savedNight
         hue = savedHue
         radius = savedRadius
         colorCount = savedCount
@@ -279,8 +314,7 @@ enum ThemePresets {
         textureHueBucket = Self.hueBucket(savedHue)
         let built = Self.buildColors(hue: savedHue, radius: savedRadius, count: savedCount)
         colors = built
-        palette = savedMono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: built, intensity: savedIntensity)
-        if let savedMono { presetID = savedMono.rawValue }
+        palette = savedMono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: built, intensity: savedIntensity, dark: savedNight)
         lastPolarHue = savedHue
         lastPolarRadius = savedRadius
     }
@@ -301,8 +335,6 @@ enum ThemePresets {
     }
 
     func applyPreset(_ preset: ThemePreset) {
-        // 手动选主题即退出自动切换，免得系统一换外观又被盖掉
-        followsSystem = false
         if let theme = preset.mono {
             mono = theme
             presetID = preset.id
@@ -336,7 +368,6 @@ enum ThemePresets {
 
     private func leavePreset() {
         if presetID != nil { presetID = nil }
-        if followsSystem { followsSystem = false }
         // 从纯白/纯黑上直接调色：回到彩色主题
         if mono != nil {
             mono = nil
@@ -351,21 +382,30 @@ enum ThemePresets {
         return UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
     }
 
-    func setFollowsSystem(_ on: Bool) {
-        followsSystem = on
-        if on { applySystemAppearance() } else { persistNow() }
+    static func resolveNight(_ mode: AppearanceMode) -> Bool {
+        switch mode {
+        case .light: return false
+        case .dark: return true
+        case .system: return systemIsDark
+        }
     }
 
-    /// 系统外观变化时调用；只在自动切换开启时生效。
-    func applySystemAppearance() {
-        guard followsSystem else { return }
-        let next: MonoTheme = Self.systemIsDark ? .black : .white
-        presetID = next.rawValue
-        if mono != next {
-            mono = next
-            rebuildPalette(notifyWindow: true)
-        }
+    func setAppearance(_ mode: AppearanceMode) {
+        appearance = mode
+        refreshNight()
         persistNow()
+    }
+
+    /// 系统外观变化时调用；只有「自动」模式会跟着切日/夜版。
+    func applySystemAppearance() {
+        refreshNight()
+    }
+
+    private func refreshNight() {
+        let next = Self.resolveNight(appearance)
+        guard next != night else { return }
+        night = next
+        rebuildPalette(notifyWindow: true)
     }
 
     func cycleMaterial() {
@@ -445,7 +485,7 @@ enum ThemePresets {
     }
 
     private func rebuildPalette(notifyWindow: Bool) {
-        palette = mono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: colors, intensity: intensity)
+        palette = mono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: colors, intensity: intensity, dark: night)
         if notifyWindow {
             NotificationCenter.default.post(name: .themeDidChange, object: palette.nsPaper)
         }
@@ -482,7 +522,7 @@ enum ThemePresets {
         defaults.set(material.rawValue, forKey: "LearningNotes.Theme.material")
         defaults.set(presetID, forKey: "LearningNotes.Theme.preset")
         defaults.set(mono?.rawValue, forKey: "LearningNotes.Theme.mono")
-        defaults.set(followsSystem, forKey: "LearningNotes.Theme.followsSystem")
+        defaults.set(appearance.rawValue, forKey: "LearningNotes.Theme.appearance")
         // 只归档主色，避免每帧整组 colors 归档
         if let data = try? NSKeyedArchiver.archivedData(withRootObject: seed, requiringSecureCoding: true) {
             defaults.set(data, forKey: "LearningNotes.Theme.seed")

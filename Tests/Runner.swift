@@ -34,7 +34,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         editor.testMarkdownStyling(); print("PASS: markdown styling")
         editor.testCodeFenceRestylesFollowingLines(); print("PASS: code fence restyles following lines")
         try editor.testImageLineShowsThumbnailOnlyWhenFileExists(); print("PASS: image thumbnails only for existing files")
-        editor.testButtonLabelsMeetContrastOnEveryPreset(); print("PASS: button label contrast on every preset")
+        editor.testEveryPresetReadableByDayAndNight(); print("PASS: every preset readable by day and night")
         try editor.testTitleDateIsOptionalAndFallsBackToFirstLine(); print("PASS: optional dated title with first-line fallback")
         print("All 21 tests passed.")
     }

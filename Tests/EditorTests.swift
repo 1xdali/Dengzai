@@ -79,11 +79,16 @@ import AppKit
         XCTAssertTrue(view.textStorage?.attribute(.paperImage, at: missing, effectiveRange: nil) == nil)
     }
 
-    func testButtonLabelsMeetContrastOnEveryPreset() {
+    func testEveryPresetReadableByDayAndNight() {
+        // 每个配色的日间、夜间两套都要满足：按钮字 ≥ 4.5:1，正文与纸面 ≥ 7:1
         for preset in ThemePresets.all {
-            let palette = preset.mono.map(ThemePalette.mono)
-                ?? ThemePalette.derive(colors: preset.resultColors, intensity: preset.intensity)
-            XCTAssertTrue(ThemePalette.contrast(palette.nsAccent, NSColor(palette.onAccent)) >= 4.5)
+            for dark in [false, true] {
+                let palette = preset.mono.map(ThemePalette.mono)
+                    ?? ThemePalette.derive(colors: preset.resultColors, intensity: preset.intensity, dark: dark)
+                XCTAssertTrue(ThemePalette.contrast(palette.nsAccent, NSColor(palette.onAccent)) >= 4.5)
+                XCTAssertTrue(ThemePalette.contrast(palette.nsInk, palette.nsPaper) >= 7)
+                if preset.mono == nil { XCTAssertEqual(palette.isDark, dark) }
+            }
         }
     }
 

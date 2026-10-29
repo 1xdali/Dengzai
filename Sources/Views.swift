@@ -16,6 +16,8 @@ struct PaperTexture: View, Equatable {
     var tintHueBucket: Int = 6
     /// 画布尺寸按 canvasStep 向上取整：拖动窗口大小时只在跨档时重画，而不是每帧重撒上万个点
     var canvasSize: CGSize = .zero
+    /// 夜间纸面：高光颗粒压暗，否则深色底上像满天星
+    var dark = false
 
     static let canvasStep: CGFloat = 192
     static func canvasSize(for size: CGSize) -> CGSize {
@@ -30,7 +32,11 @@ struct PaperTexture: View, Equatable {
             && Int((lhs.intensity * 20).rounded()) == Int((rhs.intensity * 20).rounded())
             && lhs.tintHueBucket == rhs.tintHueBucket
             && lhs.canvasSize == rhs.canvasSize
+            && lhs.dark == rhs.dark
     }
+
+    private var highlight: Color { dark ? Color.white.opacity(0.28) : .white }
+    private var speck: Color { dark ? .black : .brown }
 
     private var tint: Color {
         Color(hue: Double(tintHueBucket) / 24, saturation: 0.22, brightness: 0.48)
@@ -79,8 +85,8 @@ struct PaperTexture: View, Equatable {
             let length = 0.35 + random() * 1.25
             let rect = CGRect(x: x, y: y, width: length, height: 0.35 + random() * 0.7)
             let shade: Color = index % 4 == 0
-                ? Color.brown.opacity(0.08 + 0.14 * strength)
-                : index % 4 == 1 ? Color.white.opacity(0.22 + 0.32 * strength) : tint.opacity(0.06 + 0.12 * strength)
+                ? speck.opacity(0.08 + 0.14 * strength)
+                : index % 4 == 1 ? highlight.opacity(0.22 + 0.32 * strength) : tint.opacity(0.06 + 0.12 * strength)
             context.fill(Path(ellipseIn: rect), with: .color(shade))
         }
     }
@@ -93,7 +99,7 @@ struct PaperTexture: View, Equatable {
             let rect = CGRect(x: x, y: y, width: r, height: r * (0.55 + random() * 0.7))
             let shade: Color = index % 3 == 0
                 ? tint.opacity(0.10 + 0.18 * strength)
-                : Color.white.opacity(0.16 + 0.26 * strength)
+                : highlight.opacity(0.16 + 0.26 * strength)
             context.fill(Path(ellipseIn: rect), with: .color(shade))
         }
     }
@@ -113,7 +119,7 @@ struct PaperTexture: View, Equatable {
             var path = Path()
             path.move(to: CGPoint(x: 0, y: y))
             path.addLine(to: CGPoint(x: size.width, y: y - size.width * 0.35))
-            context.stroke(path, with: .color(Color.white.opacity(0.05 + 0.10 * strength)), lineWidth: 0.55)
+            context.stroke(path, with: .color(highlight.opacity(0.05 + 0.10 * strength)), lineWidth: 0.55)
             y += step * 1.6
         }
         for _ in 0..<Int(size.width * size.height / 420) {
@@ -137,7 +143,7 @@ struct PaperTexture: View, Equatable {
             var path = Path()
             path.move(to: CGPoint(x: 0, y: y))
             path.addLine(to: CGPoint(x: size.width, y: y))
-            context.stroke(path, with: .color(Color.white.opacity(0.05 + 0.10 * strength)), lineWidth: 0.55)
+            context.stroke(path, with: .color(highlight.opacity(0.05 + 0.10 * strength)), lineWidth: 0.55)
             y += step
         }
         for _ in 0..<Int(size.width * size.height / 300) {
@@ -152,7 +158,7 @@ struct PaperTexture: View, Equatable {
     private func indexColor(random: () -> CGFloat, tint: Color, strength: Double) -> Color {
         random() > 0.5
             ? tint.opacity(0.08 + 0.14 * strength)
-            : Color.white.opacity(0.08 + 0.12 * strength)
+            : highlight.opacity(0.08 + 0.12 * strength)
     }
 }
 
@@ -281,23 +287,23 @@ struct ThemePickerPopover: View {
             .padding(.horizontal, -3)
             .padding(.bottom, 10)
 
+            // 外观：每个彩色配色都有日、夜两套；纯白 / 纯黑固定不变
             HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("日夜自动切换")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.ink.opacity(0.85))
-                    Text("跟随系统外观：白天纯白，夜里纯黑")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(palette.muted)
-                }
+                Text("外观")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.ink.opacity(0.55))
                 Spacer(minLength: 0)
-                Toggle("日夜自动切换", isOn: Binding(get: { theme.followsSystem }, set: { on in
-                    withAnimation(.easeInOut(duration: 0.18)) { theme.setFollowsSystem(on) }
-                }))
+                Picker("外观", selection: Binding(get: { theme.appearance }, set: { mode in
+                    withAnimation(.easeInOut(duration: 0.18)) { theme.setAppearance(mode) }
+                })) {
+                    ForEach(AppearanceMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .tint(palette.accent)
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .frame(width: 168)
+                .disabled(theme.mono != nil)
+                .help(theme.mono != nil ? "纯白、纯黑不随日夜变化" : "自动：跟随系统外观切换日间 / 夜间")
             }
             .padding(.bottom, 14)
 
@@ -927,7 +933,8 @@ struct NotebookView: View {
                         material: theme.material,
                         intensity: theme.grain,
                         tintHueBucket: theme.textureHueBucket,
-                        canvasSize: PaperTexture.canvasSize(for: geo.size)
+                        canvasSize: PaperTexture.canvasSize(for: geo.size),
+                        dark: palette.isDark
                     )
                     .equatable()
                 }
