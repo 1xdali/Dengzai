@@ -181,6 +181,7 @@ final class ThemeOrbModel: ObservableObject {
 struct ThemeSwatch: View {
     let colors: [Color]
     var selected = false
+    var ring: Color = .black
     var size: CGFloat = 22
 
     var body: some View {
@@ -188,10 +189,12 @@ struct ThemeSwatch: View {
             .fill(AngularGradient(colors: colors + [colors.first ?? .gray], center: .center, angle: .degrees(-90)))
             .frame(width: size, height: size)
             .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2))
+            // 纯白/纯黑色样在同色纸面上也有轮廓
+            .overlay(Circle().stroke(Color.gray.opacity(0.35), lineWidth: 0.5))
             .shadow(color: (colors.first ?? .black).opacity(0.3), radius: selected ? 4 : 1.5, y: 0.5)
             .padding(3)
             .overlay(
-                Circle().strokeBorder(Color.black.opacity(selected ? 0.32 : 0), lineWidth: 1.5)
+                Circle().strokeBorder(ring.opacity(selected ? 0.55 : 0), lineWidth: 1.5)
             )
             .contentShape(Circle())
     }
@@ -265,7 +268,8 @@ struct ThemePickerPopover: View {
                     } label: {
                         ThemeSwatch(
                             colors: preset.resultColors.map { Color(nsColor: $0) },
-                            selected: theme.presetID == preset.id
+                            selected: theme.presetID == preset.id,
+                            ring: palette.ink
                         )
                         .frame(maxWidth: .infinity)
                     }
@@ -275,6 +279,26 @@ struct ThemePickerPopover: View {
                 }
             }
             .padding(.horizontal, -3)
+            .padding(.bottom, 10)
+
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("日夜自动切换")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.ink.opacity(0.85))
+                    Text("跟随系统外观：白天纯白，夜里纯黑")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(palette.muted)
+                }
+                Spacer(minLength: 0)
+                Toggle("日夜自动切换", isOn: Binding(get: { theme.followsSystem }, set: { on in
+                    withAnimation(.easeInOut(duration: 0.18)) { theme.setFollowsSystem(on) }
+                }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .tint(palette.accent)
+            }
             .padding(.bottom, 14)
 
             // 2. 色场 + 拨盘（拨盘相对上半拖色区垂直居中）
@@ -468,7 +492,7 @@ struct ArcPolarField: View {
                 let maxR = min(center.x, center.y) - 12
 
                 ZStack {
-                    Color.white.opacity(0.82)
+                    palette.card
 
                     // 色相盘：角度 = 色相，半径 = 明度（与 ThemeStore.buildColors 一致），拖之前就知道往哪走
                     Circle()
@@ -570,14 +594,13 @@ struct ArcPolarField: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: footerHeight)
-            .background(Color.white.opacity(0.72))
+            .background(palette.card)
             .overlay(alignment: .top) {
                 Rectangle()
                     .fill(palette.ink.opacity(0.07))
                     .frame(height: 0.7)
             }
         }
-        .background(Color.white.opacity(0.35))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -746,7 +769,7 @@ struct ArcTextureDial: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(palette.ink.opacity(0.82))
                         .frame(width: 34, height: 34)
-                        .background(Color.white.opacity(0.92), in: Circle())
+                        .background(palette.cardStrong, in: Circle())
                         .overlay(Circle().stroke(palette.ink.opacity(0.08), lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
@@ -892,19 +915,22 @@ struct NotebookView: View {
     var body: some View {
         ZStack {
             palette.paper
-            LinearGradient(
-                colors: palette.stops.map { $0.opacity(0.38) } + [.clear],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            GeometryReader { geo in
-                PaperTexture(
-                    material: theme.material,
-                    intensity: theme.grain,
-                    tintHueBucket: theme.textureHueBucket,
-                    canvasSize: PaperTexture.canvasSize(for: geo.size)
+            // 纯白/纯黑是平整纸面：不叠渐变与纸纹
+            if !palette.isFlat {
+                LinearGradient(
+                    colors: palette.stops.map { $0.opacity(0.38) } + [.clear],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
                 )
-                .equatable()
+                GeometryReader { geo in
+                    PaperTexture(
+                        material: theme.material,
+                        intensity: theme.grain,
+                        tintHueBucket: theme.textureHueBucket,
+                        canvasSize: PaperTexture.canvasSize(for: geo.size)
+                    )
+                    .equatable()
+                }
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 2) {
@@ -940,7 +966,7 @@ struct NotebookView: View {
             }
         }
         .frame(minWidth: 320, minHeight: 380)
-        .preferredColorScheme(.light)
+        .preferredColorScheme(palette.isDark ? .dark : .light)
     }
 
     private var noteBody: some View {

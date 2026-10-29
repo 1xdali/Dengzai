@@ -20,6 +20,7 @@ import Darwin
     var eventHandler: EventHandlerRef?
     var pinObserver: NSObjectProtocol?
     var themeObserver: NSObjectProtocol?
+    var appearanceObserver: NSKeyValueObservation?
     var lockFD: Int32 = -1
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -42,6 +43,7 @@ import Darwin
         window.isOpaque = true
         window.isMovableByWindowBackground = true
         window.backgroundColor = ThemeStore.shared.palette.nsPaper
+        window.appearance = NSAppearance(named: ThemeStore.shared.palette.isDark ? .darkAqua : .aqua)
         let hosting = NSHostingView(rootView: NotebookView(store: store).ignoresSafeArea())
         if #available(macOS 13.3, *) { hosting.safeAreaRegions = [] }
         hosting.frame = NSRect(origin: .zero, size: window.contentLayoutRect.size)
@@ -64,8 +66,15 @@ import Darwin
                 if let paper = notification.object as? NSColor {
                     self?.window.backgroundColor = paper
                 }
+                // 红绿灯、滚动条、弹窗等系统控件跟着纸面明暗走
+                self?.window.appearance = NSAppearance(named: ThemeStore.shared.palette.isDark ? .darkAqua : .aqua)
             }
         }
+        // 系统外观切换（含自动日落切换）时，自动模式在纯白/纯黑间切换
+        appearanceObserver = NSApp.observe(\.effectiveAppearance) { _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { ThemeStore.shared.applySystemAppearance() } }
+        }
+        ThemeStore.shared.applySystemAppearance()
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, data in
             guard let data else { return noErr }
