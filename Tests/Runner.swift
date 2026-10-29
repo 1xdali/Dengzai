@@ -36,6 +36,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try editor.testImageLineShowsThumbnailOnlyWhenFileExists(); print("PASS: image thumbnails only for existing files")
         editor.testEveryPresetReadableByDayAndNight(); print("PASS: every preset readable by day and night")
         try editor.testTitleDateIsOptionalAndFallsBackToFirstLine(); print("PASS: optional dated title with first-line fallback")
-        print("All 21 tests passed.")
+        try editor.testPaperGrainTilesAreCachedPerQuantizedKey(); print("PASS: paper grain tiles cached per quantized key")
+        print("All 22 tests passed.")
     }
 }

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 
-/// Arc Theme Picker 材质：grain / sand / denim / tweed（点击拨盘切换）。
+/// 纸纹材质：颗粒 / 细沙 / 牛仔斜纹 / 花呢交错（渲染见 PaperGrain）。
 enum ThemeMaterial: String, CaseIterable, Codable {
     case grain, sand, denim, tweed
     var title: String {
@@ -244,7 +244,7 @@ enum ThemePresets {
     @Published private(set) var colors: [NSColor] = [ThemePalette.lampSeed]
     /// 染色强度
     @Published private(set) var intensity: Double
-    /// 材质强度（UI 用量化值，避免拖环每帧重绘纸纹）
+    /// 纹理强度（20 档量化值，对应纸纹贴图缓存）
     @Published private(set) var grain: Double
     @Published private(set) var material: ThemeMaterial
     @Published private(set) var palette: ThemePalette
@@ -408,10 +408,9 @@ enum ThemePresets {
         rebuildPalette(notifyWindow: true)
     }
 
-    func cycleMaterial() {
-        let all = ThemeMaterial.allCases
-        guard let idx = all.firstIndex(of: material) else { material = .grain; return }
-        material = all[(idx + 1) % all.count]
+    func setMaterial(_ next: ThemeMaterial) {
+        guard next != material || mono != nil else { return }
+        material = next
         leavePreset()
         schedulePersist()
     }
@@ -471,17 +470,14 @@ enum ThemePresets {
         }
     }
 
+    /// 纹理强度：20 档量化，与纸纹贴图缓存的档位一致；拖动中不落盘。
     func setGrain(_ value: Double) {
-        let clamped = min(1, max(0, value))
-        rawGrain = clamped
-        let published = liveEditing ? Self.quantize(clamped, steps: 24) : Self.quantize(clamped, steps: 20)
-        if abs(published - grain) > 0.0001 {
-            leavePreset()
-            grain = published
-        }
-        if !liveEditing {
-            schedulePersist()
-        }
+        rawGrain = min(1, max(0, value))
+        let next = Self.quantize(rawGrain, steps: 20)
+        guard abs(next - grain) > 0.0001 else { return }
+        leavePreset()
+        grain = next
+        if !liveEditing { schedulePersist() }
     }
 
     private func rebuildPalette(notifyWindow: Bool) {

@@ -92,6 +92,16 @@ import AppKit
         }
     }
 
+    func testPaperGrainTilesAreCachedPerQuantizedKey() throws {
+        let a = try XCTUnwrap(PaperGrain.image(.init(material: .denim, amount: 0.51, hue: 3, dark: false)))
+        // 20 档量化：0.51 与 0.52 落在同一档，复用同一张贴图
+        let b = try XCTUnwrap(PaperGrain.image(.init(material: .denim, amount: 0.52, hue: 3, dark: false)))
+        XCTAssertTrue(a === b)
+        XCTAssertEqual(a.width, Int(PaperGrain.tile * 2))
+        let night = try XCTUnwrap(PaperGrain.image(.init(material: .denim, amount: 0.52, hue: 3, dark: true)))
+        XCTAssertFalse(a === night)
+    }
+
     func testTitleDateIsOptionalAndFallsBackToFirstLine() throws {
         let plain = Draft(datedTitle: false)
         XCTAssertEqual(plain.title, "")
