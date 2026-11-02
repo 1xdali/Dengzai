@@ -58,6 +58,20 @@ enum Secret {
         if draft.awaitingConfirmation { message = "上次保存结果尚未确认，原文仍保留。请点击确认保存结果。" }
         connected = UserDefaults.standard.bool(forKey: "NotionConfigured")
         if draft.savedURL != nil { finishSavedDraft() }
+        refreshDefaultDate()
+    }
+    /// 空白便签跨天后使用今天的日期；已有内容、自定义标题和待确认保存保持原样。
+    func refreshDefaultDate(now: Date = Date()) {
+        guard !locked, titleIncludesDate,
+              draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              draft.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              draft.title == Draft.datePrefix(draft.created),
+              !Calendar.current.isDate(draft.created, inSameDayAs: now) else { return }
+        draft.created = now
+        draft.title = Draft.datePrefix(now)
+        pendingWrite?.cancel()
+        pendingWrite = nil
+        writeDraft()
     }
     func edit(_ keyPath: WritableKeyPath<Draft, String>, _ value: String) {
         guard !locked, draft[keyPath: keyPath] != value else { return }

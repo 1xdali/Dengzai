@@ -60,6 +60,42 @@ final class NoteTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
     }
+    @MainActor func testDefaultDateRefreshesOnlyUntouchedDrafts() throws {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: Draft.titleDateKey)
+        defaults.set(true, forKey: Draft.titleDateKey)
+        defer { defaults.set(previous, forKey: Draft.titleDateKey) }
+        let today = Date()
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!
+        let dir = try folder()
+        let disk = DraftDisk(directory: dir)
+        let original = Draft(now: yesterday, datedTitle: true)
+        try disk.save(original)
+        let store = NoteStore(directory: dir, readToken: { "" })
+        XCTAssertEqual(store.draft.title, Draft.datePrefix(today))
+        XCTAssertEqual(store.draft.id, original.id)
+        XCTAssertEqual(try disk.load(), store.draft)
+        store.refreshDefaultDate(now: tomorrow)
+        XCTAssertEqual(store.draft.title, Draft.datePrefix(tomorrow))
+        XCTAssertEqual(try disk.load(), store.draft)
+        for kind in 0..<5 {
+            var draft = original
+            switch kind {
+            case 0: draft.body = "昨天写下的想法"
+            case 1: draft.title += "自定义标题"
+            case 2: draft.link = "https://example.com"
+            case 3: draft.awaitingConfirmation = true
+            default: defaults.set(false, forKey: Draft.titleDateKey)
+            }
+            try disk.save(draft)
+            let restored = NoteStore(directory: dir, readToken: { "" })
+            restored.refreshDefaultDate(now: tomorrow)
+            XCTAssertEqual(restored.draft, draft)
+            XCTAssertEqual(try disk.load(), draft)
+        }
+    }
+
     @MainActor func testEditingNeverSendsAndRelaunchRestoresSameDraft() throws {
         let api = FakeNotion(), url = try folder()
         let store = NoteStore(directory: url, readToken: { "test" }, makeClient: { _ in api })

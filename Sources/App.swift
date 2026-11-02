@@ -120,6 +120,7 @@ import Darwin
     }
     @objc func saveNote() { Task { await store.save() } }
     @objc func show() {
+        store.refreshDefaultDate()
         window.deminiaturize(nil)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -134,6 +135,7 @@ import Darwin
     func windowWillClose(_ notification: Notification) { store.flush() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func windowDidBecomeKey(_ notification: Notification) {
+        store.refreshDefaultDate()
         clearTitlebarMaterial(window)
         layoutTrafficLights(window)
     }

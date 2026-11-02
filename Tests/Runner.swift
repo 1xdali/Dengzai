@@ -38,6 +38,10 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try editor.testTitleDateIsOptionalAndFallsBackToFirstLine(); print("PASS: optional dated title with first-line fallback")
         try editor.testPaperGrainTilesAreCachedPerQuantizedKey(); print("PASS: paper grain tiles cached per quantized key")
         try editor.testNightTextureHighlightsAreDimmer(); print("PASS: night texture highlights are dimmer for every material")
-        print("All 23 tests passed.")
+        try tests.testDefaultDateRefreshesOnlyUntouchedDrafts(); print("PASS: default date refreshes on launch and wake, preserving existing notes")
+        editor.testEditingInMiddlePreservesInsertionPoint(); print("PASS: middle insertion, deletion and emoji preserve caret")
+        editor.testMarkedTextSurvivesCompositionInMiddle(); print("PASS: Chinese composition in middle preserves marked text and caret")
+        editor.testDoubleReturnEndsLists(); print("PASS: double Return exits ordered and unordered lists")
+        print("All 27 tests passed.")
     }
 }

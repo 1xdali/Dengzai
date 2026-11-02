@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// 正文固定行高（min=max）；字形与光标在行内垂直居中，见 PaperLayoutDelegate。
 private let bodyFixedLineHeight: CGFloat = 25
 private let bodyTopInset: CGFloat = 2
-private let listContinuation = try! NSRegularExpression(pattern: #"^(\s*)([-+*]|[0-9]+[.)]) (\[[ xX]\] )?(.*)$"#)
+private let listContinuation = try! NSRegularExpression(pattern: #"^([ \t]*)([-+*•]|[0-9]+[.)])(?:[ \t]+(\[[ xX]\][ \t]+)?(.*))?$"#)
 
 extension NSAttributedString.Key {
     /// 图片行：值为相对路径（如 media/x.png），绘制缩略图代替源码
@@ -122,6 +122,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     var baseDirectory: URL?
     /// 文中 ``` 行数；变化时代码块范围会移动，需要从编辑处重排到文末
     private var fenceCount = 0
+    private var pendingStyleRange: NSRange?
 
     /// 显式走 TextKit 1：避免先建 TextKit 2、首次访问 layoutManager 时再中途降级（光标/行高会跳一次）。
     static func make() -> PaperTextView {
@@ -398,11 +399,31 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
             fenceCount = fences
             range = NSRange(location: editedRange.location, length: ns.length - editedRange.location)
         }
-        style(textStorage, lines: range)
+        // 此时只记录范围。把样式修改混入字符编辑事务会扩大 editedRange，
+        // 让 TextKit 按整段更新插入点；输入法的 marked text 也可能被重置。
+        pendingStyleRange = pendingStyleRange.map { NSUnionRange($0, range) } ?? range
     }
 
     override func didChangeText() {
         super.didChangeText()
+        finishPendingStyling()
+    }
+
+    override func unmarkText() {
+        super.unmarkText()
+        finishPendingStyling()
+    }
+
+    private func finishPendingStyling() {
+        guard !hasMarkedText() else { return }
+        if let range = pendingStyleRange, let storage = textStorage {
+            pendingStyleRange = nil
+            let selection = selectedRanges
+            storage.beginEditing()
+            style(storage, lines: range)
+            storage.endEditing()
+            selectedRanges = selection
+        }
         // 打字属性回到正文：避免标题/粗体后回车，新的空行沿用大字号与行高
         typingAttributes = [.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph]
     }
@@ -424,7 +445,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
 
     /// 换主题只换字色，不动字体与行高，避免整篇重新排版。
     func applyInk(_ ink: NSColor) {
-        guard ink != self.ink else { return }
+        guard !hasMarkedText(), ink != self.ink else { return }
         self.ink = ink
         insertionPointColor = ink
         typingAttributes[.foregroundColor] = ink
@@ -454,10 +475,21 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
             insertText("\n", replacementRange: selectedRange())
             return
         }
+        // 代码块里的序号是原文，不自动续项或退出。
+        guard !Self.insideCode(before: line.location, in: ns) else { super.insertNewline(sender); return }
         let prefix = ns.substring(with: NSRange(location: line.location, length: cursor - line.location)) as NSString
         guard let m = listContinuation.firstMatch(in: prefix as String, range: NSRange(location: 0, length: prefix.length)) else { super.insertNewline(sender); return }
-        if prefix.substring(with: m.range(at: 4)).trimmingCharacters(in: .whitespaces).isEmpty {
-            insertText("", replacementRange: NSRange(location: line.location, length: cursor - line.location)); return
+        let itemRange = m.range(at: 4)
+        let beforeCursor = itemRange.location == NSNotFound ? "" : prefix.substring(with: itemRange)
+        let afterCursor = ns.substring(with: NSRange(location: cursor, length: NSMaxRange(contentRange) - cursor))
+        if (beforeCursor + afterCursor).trimmingCharacters(in: .whitespaces).isEmpty {
+            // 空项整行清掉，包括缩进和残留空格；停在原行，下一次输入就是正文。
+            if shouldChangeText(in: contentRange, replacementString: "") {
+                replaceCharacters(in: contentRange, with: "")
+                setSelectedRange(NSRange(location: contentRange.location, length: 0))
+                didChangeText()
+            }
+            return
         }
         let marker = prefix.substring(with: m.range(at: 2))
         let next = Int(marker.dropLast()).map { String($0 + 1) + marker.suffix(1) } ?? marker

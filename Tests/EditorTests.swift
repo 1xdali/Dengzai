@@ -14,6 +14,38 @@ import AppKit
         view.textStorage?.attribute(.font, at: index, effectiveRange: nil) as? NSFont
     }
 
+    func testEditingInMiddlePreservesInsertionPoint() {
+        let view = editor("# 标题前后\n普通 **粗体** 结尾")
+        view.setSelectedRange(NSRange(location: 4, length: 0))
+        view.insertText("中", replacementRange: view.selectedRange())
+        XCTAssertEqual(view.string, "# 标题中前后\n普通 **粗体** 结尾")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 5, length: 0))
+        view.deleteBackward(nil)
+        XCTAssertEqual(view.string, "# 标题前后\n普通 **粗体** 结尾")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 4, length: 0))
+        view.setSelectedRange(NSRange(location: 4, length: 1))
+        view.insertText("😀", replacementRange: view.selectedRange())
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 6, length: 0))
+        view.deleteBackward(nil)
+        XCTAssertEqual(view.string, "# 标题后\n普通 **粗体** 结尾")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 4, length: 0))
+    }
+
+    func testMarkedTextSurvivesCompositionInMiddle() {
+        let view = editor("# 前后")
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        view.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(view.hasMarkedText())
+        XCTAssertEqual(view.markedRange(), NSRange(location: 3, length: 5))
+        view.setMarkedText("zhon", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertEqual(view.string, "# 前zhon后")
+        view.insertText("中", replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertFalse(view.hasMarkedText())
+        XCTAssertEqual(view.string, "# 前中后")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 4, length: 0))
+        XCTAssertEqual(font(view, at: 3)?.pointSize, 22)
+    }
+
     func testListContinuationAndExit() {
         let bullet = editor("- 第一条")
         bullet.insertNewline(nil)
@@ -23,6 +55,32 @@ import AppKit
         let numbered = editor("1. 编号")
         numbered.insertNewline(nil)
         XCTAssertEqual(numbered.string, "1. 编号\n2. ")
+    }
+
+    func testDoubleReturnEndsLists() {
+        for marker in ["1.", "1)", "-", "*", "+", "•"] {
+            let text = "\(marker) 第一项\n\(marker == "1." ? "4." : marker) 最后一项"
+            let view = editor(text)
+            view.insertNewline(nil)
+            view.insertNewline(nil)
+            XCTAssertEqual(view.string, text + "\n")
+            XCTAssertEqual(view.selectedRange(), NSRange(location: (view.string as NSString).length, length: 0))
+            view.insertText("普通正文", replacementRange: view.selectedRange())
+            XCTAssertEqual(view.string, text + "\n普通正文")
+        }
+        for empty in ["5.", "5. ", "5.   ", "  5.\t", "-", "- ", "• ", "- [ ] "] {
+            let view = editor("4. 已完成\n" + empty)
+            view.insertNewline(nil)
+            XCTAssertEqual(view.string, "4. 已完成\n")
+        }
+        let middle = editor("5. 保留后面的内容")
+        middle.setSelectedRange(NSRange(location: 3, length: 0))
+        middle.insertNewline(nil)
+        XCTAssertTrue(middle.string.contains("保留后面的内容"))
+        XCTAssertTrue(middle.string.hasPrefix("5. "))
+        let code = editor("```\n5. ")
+        code.insertNewline(nil)
+        XCTAssertEqual(code.string, "```\n5. \n")
     }
 
     func testDividerNormalizedAndSmartDashOff() {
