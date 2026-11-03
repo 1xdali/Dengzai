@@ -84,6 +84,21 @@ struct ThemePalette: Equatable {
         )
     }
 
+    /// Fixed Glint colors retain their original dark paper and luminous accent.
+    static func glint(_ theme: ClockTheme) -> ThemePalette {
+        let top = rgb(theme.baseTop), bottom = rgb(theme.baseBottom), accent = rgb(theme.glow)
+        let ink = NSColor(white: 0.95, alpha: 1)
+        return ThemePalette(paper: Color(nsColor: top), paperGlow: Color(nsColor: top),
+            gradientEnd: Color(nsColor: bottom), stops: [Color(nsColor: top), Color(nsColor: bottom)],
+            ink: Color(nsColor: ink), muted: Color(white: 0.68), accent: Color(nsColor: accent),
+            onAccent: Color(nsColor: bottom), nsPaper: top, nsInk: ink, nsAccent: accent,
+            isDark: true, isFlat: true)
+    }
+    static func rgb(_ value: UInt) -> NSColor {
+        NSColor(srgbRed: Double((value >> 16) & 255) / 255,
+                green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255, alpha: 1)
+    }
+
     static let lampSeed = NSColor(calibratedRed: 0.58, green: 0.55, blue: 0.38, alpha: 1)
 
     /// `dark`：同一套配色的夜间版——色相不变，纸面压暗、字色提亮、按钮改为亮底深字。
@@ -193,18 +208,30 @@ struct ThemePreset: Identifiable, Equatable {
     let material: ThemeMaterial
     let grain: Double
     var mono: MonoTheme? = nil
+    var glintIndex: Int? = nil
 
     /// 套用后真正得到的颜色（色场统一高饱和），色样按它画，所见即所得。
     var resultColors: [NSColor] {
+        if let glintIndex { let t = clockThemes[glintIndex]; return [ThemePalette.rgb(t.baseTop), ThemePalette.rgb(t.glow), ThemePalette.rgb(t.baseBottom)] }
         if let mono { return [NSColor(white: mono == .black ? 0 : 1, alpha: 1)] }
         let primary = colors.count == 3 ? colors[1] : colors[0]
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
         (primary.usingColorSpace(.sRGB) ?? primary).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         return ThemeStore.buildColors(hue: Double(h), radius: ThemeStore.presetRadius(brightness: Double(b)), count: min(3, max(1, colors.count)))
     }
+    func palette(dark: Bool) -> ThemePalette {
+        if let glintIndex { return .glint(clockThemes[glintIndex]) }
+        return mono.map(ThemePalette.mono) ?? .derive(colors: resultColors, intensity: intensity, dark: dark)
+    }
+
 }
 
 enum ThemePresets {
+    static let glint: [ThemePreset] = clockThemes.enumerated().map { index, theme in
+        ThemePreset(id: "glint-" + theme.name.lowercased(), name: theme.name,
+            colors: [ThemePalette.rgb(theme.glow)], intensity: 0.5, material: .grain, grain: 0,
+            glintIndex: index)
+    }
     static let white = ThemePreset(id: "white", name: "纯白", colors: [NSColor(white: 1, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .white)
     static let black = ThemePreset(id: "black", name: "纯黑", colors: [NSColor(white: 0, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .black)
     static let all: [ThemePreset] = [
@@ -229,7 +256,7 @@ enum ThemePresets {
         .init(id: "rose", name: "玫瑰", colors: [
             NSColor(calibratedHue: 0.95, saturation: 0.42, brightness: 0.68, alpha: 1)
         ], intensity: 0.48, material: .sand, grain: 0.5),
-    ]
+    ] + glint
 }
 
 @MainActor final class ThemeStore: ObservableObject {
@@ -257,6 +284,9 @@ enum ThemePresets {
     /// 外观模式；`night` 是解析后的结果（自动时看系统）
     @Published private(set) var appearance: AppearanceMode
     @Published private(set) var night: Bool
+    @Published private(set) var companionColorMode: CompanionColorMode
+
+    var isGlint: Bool { ThemePresets.glint.contains { $0.id == presetID } }
 
     var spreadTurns: Double { Self.harmonySpread(radius: radius) }
 
@@ -272,7 +302,7 @@ enum ThemePresets {
         colors.count == 3 ? colors[1] : (colors.first ?? ThemePalette.lampSeed)
     }
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private var liveEditing = false
     private var persistWork: DispatchWorkItem?
     private var windowWork: DispatchWorkItem?
@@ -280,8 +310,10 @@ enum ThemePresets {
     private var lastPolarRadius = -1.0
     private var rawGrain: Double = 0.7
 
-    init() {
-        let ud = UserDefaults.standard
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        companionColorMode = CompanionColorMode(rawValue: defaults.string(forKey: "LearningNotes.Theme.companionColorMode") ?? "") ?? .contrast
+        let ud = defaults
         let lamp = ThemePalette.lampSeed
         var h: CGFloat = 0.12, s: CGFloat = 0.4, b: CGFloat = 0.6, a: CGFloat = 1
         if let data = ud.data(forKey: "LearningNotes.Theme.seed"),
@@ -297,7 +329,8 @@ enum ThemePresets {
         let savedIntensity = (ud.object(forKey: "LearningNotes.Theme.intensity") as? Double) ?? 0.5
         let savedGrain = (ud.object(forKey: "LearningNotes.Theme.grain") as? Double) ?? 0.7
         let savedMaterial = ThemeMaterial(rawValue: ud.string(forKey: "LearningNotes.Theme.material") ?? "") ?? .grain
-        presetID = ud.string(forKey: "LearningNotes.Theme.preset")
+        let savedPreset = ud.string(forKey: "LearningNotes.Theme.preset")
+        presetID = savedPreset
         let savedMono = MonoTheme(rawValue: ud.string(forKey: "LearningNotes.Theme.mono") ?? "")
         let savedAppearance = AppearanceMode(rawValue: ud.string(forKey: "LearningNotes.Theme.appearance") ?? "") ?? .system
         let savedNight = Self.resolveNight(savedAppearance)
@@ -314,9 +347,16 @@ enum ThemePresets {
         textureHueBucket = Self.hueBucket(savedHue)
         let built = Self.buildColors(hue: savedHue, radius: savedRadius, count: savedCount)
         colors = built
-        palette = savedMono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: built, intensity: savedIntensity, dark: savedNight)
+        palette = ThemePresets.glint.first { $0.id == savedPreset }.map { $0.palette(dark: savedNight) }
+            ?? savedMono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: built, intensity: savedIntensity, dark: savedNight)
         lastPolarHue = savedHue
         lastPolarRadius = savedRadius
+    }
+
+    func setCompanionColorMode(_ mode: CompanionColorMode) {
+        guard companionColorMode != mode else { return }
+        companionColorMode = mode
+        defaults.set(mode.rawValue, forKey: "LearningNotes.Theme.companionColorMode")
     }
 
     func beginLiveEdit() {
@@ -367,7 +407,9 @@ enum ThemePresets {
     }
 
     private func leavePreset() {
+        let wasGlint = isGlint
         if presetID != nil { presetID = nil }
+        if wasGlint { rebuildPalette(notifyWindow: true) }
         // 从纯白/纯黑上直接调色：回到彩色主题
         if mono != nil {
             mono = nil
@@ -481,7 +523,8 @@ enum ThemePresets {
     }
 
     private func rebuildPalette(notifyWindow: Bool) {
-        palette = mono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: colors, intensity: intensity, dark: night)
+        palette = ThemePresets.glint.first { $0.id == presetID }.map { $0.palette(dark: night) }
+            ?? mono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: colors, intensity: intensity, dark: night)
         if notifyWindow {
             NotificationCenter.default.post(name: .themeDidChange, object: palette.nsPaper)
         }

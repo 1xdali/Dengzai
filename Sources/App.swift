@@ -2,7 +2,9 @@ import AppKit
 import SwiftUI
 import Carbon
 import Darwin
+import Combine
 
+#if !WINDOW_TRANSITION_TEST && !UNIT_TEST
 @main struct LearningNotesMain {
     static func main() {
         let app = NSApplication.shared
@@ -11,6 +13,8 @@ import Darwin
         withExtendedLifetime(delegate) { app.run() }
     }
 }
+
+#endif
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var store: NoteStore!
@@ -22,7 +26,30 @@ import Darwin
     var themeObserver: NSObjectProtocol?
     var appearanceObserver: NSKeyValueObservation?
     var lockFD: Int32 = -1
+    let glint: GlintController
+    let market: MarketStore?
+    let foreignExchange: ForeignExchangeStore?
+    let modes = ModeState()
+    var noteHost: NSView!
+    var settingsHost: NSView!
+    var clockHost: NSView!
+    var noteSize = NSSize(width: 360, height: 420)
+    var appliedMode: WindowMode?
+    var modeTransitioning = false
+    var pendingModeUpdate = false
+    private var modeUpdateScheduled = false
+    var transitionTimer: Timer?
+    var preparedSnapshot: NSImageView?
+    var modeSubscriptions = Set<AnyCancellable>()
 
+    override convenience init() { self.init(clockModel: ClockModel(), market: MarketStore(), foreignExchange: ForeignExchangeStore()) }
+    init(clockModel: ClockModel, market: MarketStore? = nil, foreignExchange: ForeignExchangeStore? = nil) {
+        self.foreignExchange = foreignExchange
+        self.market = market
+        glint = GlintController(model: clockModel)
+        super.init()
+        modes.beforeSurfaceChange = { [weak self] in self?.prepareSurfaceTransition() }
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LearningNotes")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -34,7 +61,7 @@ import Darwin
         NSApp.setActivationPolicy(.regular)
         store = NoteStore(saveDelay: 0.4)
         _ = ThemeStore.shared
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = DengzaiPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
         window.title = "灯仔"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -44,30 +71,64 @@ import Darwin
         window.isMovableByWindowBackground = true
         window.backgroundColor = ThemeStore.shared.palette.nsPaper
         window.appearance = NSAppearance(named: ThemeStore.shared.palette.isDark ? .darkAqua : .aqua)
-        let hosting = NSHostingView(rootView: NotebookView(store: store).ignoresSafeArea())
-        if #available(macOS 13.3, *) { hosting.safeAreaRegions = [] }
-        hosting.frame = NSRect(origin: .zero, size: window.contentLayoutRect.size)
-        window.contentView = hosting
+        noteHost = makeNotebookHost(surface: .editor)
+        settingsHost = makeNotebookHost(surface: .settings)
+        window.contentView = noteHost
         clearTitlebarMaterial(window)
-        layoutTrafficLights(window)
+        hideWindowControls(window)
         window.minSize = NSSize(width: 320, height: 380)
         window.isReleasedWhenClosed = false
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.delegate = self
-        window.setFrameAutosaveName("LearningNotes.CompactWindow")
         if !window.setFrameUsingName("LearningNotes.CompactWindow") { window.center() }
+        noteSize = window.frame.size
+        clockHost = makeClockHost()
+        modes.$mode.dropFirst().sink { [weak self] _ in
+            self?.scheduleModeUpdate()
+        }.store(in: &modeSubscriptions)
+        Publishers.MergeMany([
+            glint.model.$fontStyle.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$size.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$use24Hour.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$showElapsed.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$numberVisibilityRaw.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$depletionStyleRaw.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$showDepletion.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$focusEnd.map { $0 != nil }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$stopwatchText.map { $0.count }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$elapsedText.map { $0.count }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$focusRemaining.map { $0.count }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$timeTimerMode.map { _ in () }.eraseToAnyPublisher()
+        ]).sink { [weak self] in
+            self?.scheduleModeUpdate(clockOnly: true)
+        }.store(in: &modeSubscriptions)
+        modes.$settingsTab.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refreshWindowPalette() }
+        }.store(in: &modeSubscriptions)
+        store.$showSettings.dropFirst().sink { [weak self] _ in
+            self?.scheduleModeUpdate()
+        }.store(in: &modeSubscriptions)
+        glint.model.$themeIndex.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refreshWindowPalette() }
+        }.store(in: &modeSubscriptions)
+        glint.soundAllowed = { [weak self] in !NSApp.isHidden && self?.modes.mode == .clock && self?.window.isVisible == true }
+        glint.model.$muted.dropFirst().sink { [weak self] muted in
+            if muted { self?.glint.silence() }
+        }.store(in: &modeSubscriptions)
+        if let market {
+            market.$enabled.dropFirst().sink { [weak self] _ in
+                self?.scheduleModeUpdate(clockOnly: true)
+            }.store(in: &modeSubscriptions)
+        }
+        glint.start()
         buildMenu()
         pinObserver = NotificationCenter.default.addObserver(forName: .pinNote, object: nil, queue: .main) { [weak self] notification in
-            MainActor.assumeIsolated { self?.window.level = (notification.object as? Bool == true) ? .floating : .normal }
+            MainActor.assumeIsolated { self?.window.level = self?.modes.mode == .clock || (notification.object as? Bool == true) ? .floating : .normal }
         }
         themeObserver = NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] notification in
             MainActor.assumeIsolated {
-                if let paper = notification.object as? NSColor {
-                    self?.window.backgroundColor = paper
-                }
-                // 红绿灯、滚动条、弹窗等系统控件跟着纸面明暗走
-                self?.window.appearance = NSAppearance(named: ThemeStore.shared.palette.isDark ? .darkAqua : .aqua)
+                self?.refreshWindowPalette()
             }
         }
         // 系统外观切换（含自动日落切换）时，自动模式在纯白/纯黑间切换
@@ -84,7 +145,18 @@ import Darwin
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
         let result = RegisterEventHotKey(UInt32(kVK_ANSI_N), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x4C4E4F54, id: 1), GetApplicationEventTarget(), 0, &hotkey)
         if result != noErr { store.message = "快捷键被占用，可从菜单栏铅笔图标打开便签。" }
-        show()
+        applyMode()
+    }
+    /// Merge simultaneous preference/mode publications into one layout pass.
+    func scheduleModeUpdate(clockOnly: Bool = false) {
+        guard !clockOnly || modes.mode == .clock else { return }
+        guard !modeUpdateScheduled else { return }
+        modeUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.modeUpdateScheduled = false
+            self.applyMode()
+        }
     }
     func buildMenu() {
         let menu = NSMenu()
@@ -97,7 +169,7 @@ import Darwin
         let root = NSMenuItem(); root.submenu = appMenu; menu.addItem(root)
         let fileMenu = NSMenu(title: "文件")
         fileMenu.addItem(withTitle: "保存到 Notion", action: #selector(saveNote), keyEquivalent: "s").target = self
-        fileMenu.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        fileMenu.addItem(withTitle: "收回时钟", action: #selector(returnToClock), keyEquivalent: "w").target = self
         let fileItem = NSMenuItem(title: "文件", action: nil, keyEquivalent: ""); fileItem.submenu = fileMenu; menu.addItem(fileItem)
         let edit = NSMenu(title: "编辑")
         for (title, action, key) in [("撤销", Selector(("undo:")), "z"), ("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"), ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
@@ -109,7 +181,7 @@ import Darwin
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = menu
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "lamp.desk", accessibilityDescription: "灯仔")
+        item.button?.image = PhosphorIcon.image("lamp", size: 18)
         let statusMenu = NSMenu()
         statusMenu.addItem(withTitle: "打开灯仔", action: #selector(show), keyEquivalent: "").target = self
         statusMenu.addItem(withTitle: "连接 Notion…", action: #selector(settings), keyEquivalent: "").target = self
@@ -118,58 +190,27 @@ import Darwin
         statusMenu.addItem(withTitle: "退出", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = statusMenu
     }
-    @objc func saveNote() { Task { await store.save() } }
+    @objc func saveNote() { show(); modes.settingsTab = .text; Task { await store.save() } }
     @objc func show() {
+        modes.showText(store)
+        applyMode()
         store.refreshDefaultDate()
         window.deminiaturize(nil)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         clearTitlebarMaterial(window)
-        layoutTrafficLights(window)
+        hideWindowControls(window)
     }
-    @objc func settings() { show(); store.showSettings = true }
+    @objc func settings() { modes.openSettings(store, tab: modes.mode == .clock ? .clock : .text); applyMode() }
     @objc func openDatabase() { NSWorkspace.shared.open(URL(string: Notebook.databaseURL)!) }
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { show(); return true }
-    func applicationWillTerminate(_ notification: Notification) { store?.flush() }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { applyMode(); return true }
+    func applicationWillTerminate(_ notification: Notification) { market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
-    func windowWillClose(_ notification: Notification) { store.flush() }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    func windowDidBecomeKey(_ notification: Notification) {
-        store.refreshDefaultDate()
-        clearTitlebarMaterial(window)
-        layoutTrafficLights(window)
-    }
-    func windowDidResize(_ notification: Notification) { layoutTrafficLights(window) }
-    private func clearTitlebarMaterial(_ window: NSWindow) {
-        guard let titlebar = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
-        titlebar.wantsLayer = true
-        func scrub(_ view: NSView) {
-            let name = String(describing: type(of: view))
-            if name.contains("VisualEffect") || name.contains("Decoration") || name.contains("Background") || name.contains("Glass") {
-                view.isHidden = true
-                view.alphaValue = 0
-                view.layer?.opacity = 0
-            }
-            view.subviews.forEach(scrub)
-        }
-        scrub(titlebar)
-    }
-    /// 让红绿灯的左边距、上边距更接近正文与右侧图标的呼吸感。
-    private func layoutTrafficLights(_ window: NSWindow) {
-        guard let close = window.standardWindowButton(.closeButton),
-              let mini = window.standardWindowButton(.miniaturizeButton),
-              let zoom = window.standardWindowButton(.zoomButton),
-              let container = close.superview else { return }
-        let left: CGFloat = 16
-        let top: CGFloat = 13
-        let gap: CGFloat = 8
-        let buttons = [close, mini, zoom]
-        let height = buttons.map(\.frame.height).max() ?? 12
-        let y = max(0, container.bounds.height - top - height)
-        var x = left
-        for button in buttons {
-            button.setFrameOrigin(NSPoint(x: x, y: y + (height - button.frame.height) / 2))
-            x += button.frame.width + gap
-        }
+    func applicationDidHide(_ notification: Notification) { glint.silence(); updateDataVisibility() }
+    func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }
+    @objc func returnToClock() {
+        window.makeFirstResponder(nil)
+        modes.showClock(store)
+        applyMode()
     }
 }

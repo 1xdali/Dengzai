@@ -126,6 +126,19 @@ import AppKit
         XCTAssertEqual(font(view, at: index)?.pointSize, PaperStyle.body.pointSize)
     }
 
+    func testThumbnailCacheRespectsRequestedResolution() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("thumbnail-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 800, pixelsHigh: 600, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try bitmap.representation(using: .png, properties: [:])!.write(to: url)
+        let cache = ThumbnailCache()
+        let small = try XCTUnwrap(cache.image(at: url, maxPixel: 100))
+        let large = try XCTUnwrap(cache.image(at: url, maxPixel: 300))
+        XCTAssertEqual(small.size.width, 100)
+        XCTAssertEqual(large.size.width, 300)
+        XCTAssertTrue(cache.image(at: url, maxPixel: 100) === small)
+    }
+
     func testImageLineShowsThumbnailOnlyWhenFileExists() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("EditorTests-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("media"), withIntermediateDirectories: true)
@@ -141,11 +154,10 @@ import AppKit
         // 每个配色的日间、夜间两套都要满足：按钮字 ≥ 4.5:1，正文与纸面 ≥ 7:1
         for preset in ThemePresets.all {
             for dark in [false, true] {
-                let palette = preset.mono.map(ThemePalette.mono)
-                    ?? ThemePalette.derive(colors: preset.resultColors, intensity: preset.intensity, dark: dark)
+                let palette = preset.palette(dark: dark)
                 XCTAssertTrue(ThemePalette.contrast(palette.nsAccent, NSColor(palette.onAccent)) >= 4.5)
                 XCTAssertTrue(ThemePalette.contrast(palette.nsInk, palette.nsPaper) >= 7)
-                if preset.mono == nil { XCTAssertEqual(palette.isDark, dark) }
+                if preset.mono == nil && preset.glintIndex == nil { XCTAssertEqual(palette.isDark, dark) }
             }
         }
     }

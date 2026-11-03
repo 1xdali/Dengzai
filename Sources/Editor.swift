@@ -68,26 +68,6 @@ enum PaperStyle {
     fileprivate static let listMarker = try! NSRegularExpression(pattern: #"^\s*([-*+]|[0-9]+[.)]) (\[[ xX]\] )?"#)
 }
 
-/// 粘贴图片的缩略图：ImageIO 直接解码成小图，不把原图整张读进内存。
-final class ThumbnailCache {
-    static let shared = ThumbnailCache()
-    private let cache = NSCache<NSURL, NSImage>()
-
-    func image(at url: URL, maxPixel: Int = 600) -> NSImage? {
-        if let hit = cache.object(forKey: url as NSURL) { return hit }
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: maxPixel
-              ] as CFDictionary)
-        else { return nil }
-        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-        cache.setObject(image, forKey: url as NSURL)
-        return image
-    }
-}
-
 /// 每行按段落样式取行高，按该行字体把基线居中：系统默认把字形压在行底，上方空一截。
 final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate {
     func layoutManager(
@@ -116,6 +96,39 @@ final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate {
 }
 
 final class PaperTextView: NSTextView, NSTextStorageDelegate {
+    var maximumLength: Int?
+    private var composing = false
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        composing = true
+        defer { composing = false }
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+    }
+
+    override func insertText(_ insertString: Any, replacementRange: NSRange) {
+        guard let maximumLength, !composing else {
+            super.insertText(insertString, replacementRange: replacementRange); return
+        }
+        let inserted = (insertString as? NSAttributedString)?.string ?? (insertString as? String ?? "")
+        let range = replacementRange.location == NSNotFound
+            ? (hasMarkedText() ? markedRange() : selectedRange()) : replacementRange
+        let accepted = ShortNotePolicy.acceptedInsertion(in: string, range: range, insertion: inserted, maximum: maximumLength)
+        guard inserted.isEmpty || !accepted.isEmpty else {
+            // Discard only the temporary composition; do not strand pinyin at
+            // the limit or remove any already committed text.
+            if hasMarkedText() { super.insertText("", replacementRange: markedRange()) }
+            return
+        }
+        super.insertText(accepted, replacementRange: range)
+    }
+
+    override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        if let maximumLength, !composing, let replacementString {
+            let proposed = (string as NSString).replacingCharacters(in: affectedCharRange, with: replacementString)
+            if proposed.count > maximumLength { return false }
+        }
+        return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+    }
     private let layoutDelegate = PaperLayoutDelegate()
     private(set) var ink: NSColor = .labelColor
     /// 图片相对路径的根目录（草稿目录）
@@ -218,7 +231,8 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     }
 
     private func drawThumbnail(_ path: String, in fragment: NSRect) {
-        guard let baseDirectory, let image = ThumbnailCache.shared.image(at: baseDirectory.appendingPathComponent(path)) else { return }
+        guard let baseDirectory, let url = try? MediaFiles.imageURL(path, directory: baseDirectory),
+              let image = ThumbnailCache.shared.image(at: url) else { return }
         let maxWidth = max(1, bounds.width - textContainerOrigin.x * 2)
         let scale = min(PaperStyle.imageHeight / max(1, image.size.height), maxWidth / max(1, image.size.width))
         let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -318,7 +332,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
                 apply([.foregroundColor: NSColor.clear, .paperDivider: true], content)
             } else if let path = imagePath(text) {
                 let isLocal = !path.hasPrefix("http://") && !path.hasPrefix("https://")
-                if isLocal, let baseDirectory, FileManager.default.fileExists(atPath: baseDirectory.appendingPathComponent(path).path) {
+                if isLocal, let baseDirectory, (try? MediaFiles.imageURL(path, directory: baseDirectory)) != nil {
                     apply([.font: PaperStyle.hidden, .foregroundColor: NSColor.clear, .paperImage: path], content)
                     apply([.paragraphStyle: PaperStyle.paragraph(PaperStyle.imageLineHeight)], lineRange)
                 } else {
@@ -498,23 +512,27 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     }
 
     var onPasteImage: ((Data, UTType) -> Void)?
+    var onPasteImageError: ((String) -> Void)?
     override func paste(_ sender: Any?) {
         let board = NSPasteboard.general
+        // Inspect file size before loading it or asking AppKit to decode it.
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: nil) as? [URL],
+           let url = urls.first, let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) {
+            do { onPasteImage?(try MediaFiles.importImage(url), type) }
+            catch { onPasteImageError?(error.localizedDescription) }
+            return
+        }
         if let data = board.data(forType: .png) {
             onPasteImage?(data, .png); return
         }
         if let data = board.data(forType: .tiff) {
             onPasteImage?(data, .tiff); return
         }
-        if let urls = board.readObjects(forClasses: [NSURL.self], options: nil) as? [URL],
-           let url = urls.first,
-           let type = UTType(filenameExtension: url.pathExtension),
-           type.conforms(to: .image),
-           let data = try? Data(contentsOf: url) {
-            onPasteImage?(data, type); return
-        }
         if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation {
             onPasteImage?(tiff, .tiff); return
+        }
+        if maximumLength != nil, let text = board.string(forType: .string) {
+            insertText(text, replacementRange: selectedRange()); return
         }
         super.paste(sender)
     }
@@ -546,7 +564,9 @@ struct PaperEditor: NSViewRepresentable {
     var editable: Bool
     var mediaDirectory: URL
     var inkColor: NSColor
+    var maximumLength: Int? = nil
     var onImagePasted: () -> Void
+    var onImageError: (String) -> Void = { _ in NSSound.beep() }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -564,8 +584,12 @@ struct PaperEditor: NSViewRepresentable {
         editor.delegate = context.coordinator
         editor.setAccessibilityLabel("笔记正文")
         context.coordinator.editor = editor
+        editor.maximumLength = maximumLength.map { max($0, text.count) }
         editor.onPasteImage = { [weak coordinator = context.coordinator] data, type in
             coordinator?.pasteImage(data, type: type)
+        }
+        editor.onPasteImageError = { [weak coordinator = context.coordinator] message in
+            coordinator?.parent.onImageError(message)
         }
         scroll.documentView = editor
         return scroll
@@ -574,6 +598,7 @@ struct PaperEditor: NSViewRepresentable {
         context.coordinator.parent = self
         guard let editor = view.documentView as? PaperTextView else { return }
         context.coordinator.editor = editor
+        editor.maximumLength = maximumLength.map { max($0, text.count) }
         // 打字时 text 正是刚从编辑器回传的值，先比长度再比内容，省掉大多数整串比较
         if !editor.hasMarkedText(), (editor.string as NSString).length != (text as NSString).length || editor.string != text {
             editor.string = text
@@ -590,6 +615,7 @@ struct PaperEditor: NSViewRepresentable {
         init(_ parent: PaperEditor) { self.parent = parent }
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
+            guard !view.hasMarkedText() else { return }
             parent.text = view.string
         }
         func pasteImage(_ data: Data, type: UTType) {
@@ -607,9 +633,14 @@ struct PaperEditor: NSViewRepresentable {
                     let cursor = range.location + marker.utf16.count
                     editor.setSelectedRange(NSRange(location: cursor, length: 0))
                     parent.onImagePasted()
+                } else {
+                    // This unique file was just created and never referenced.
+                    let unused = try MediaFiles.imageURL(relative, directory: disk.directory)
+                    try? FileManager.default.removeItem(at: unused)
+                    parent.onImageError("正文剩余空间不足以插入图片，请删减后再粘贴，或在 Notion 编辑。")
                 }
             } catch {
-                NSSound.beep()
+                parent.onImageError(error.localizedDescription)
             }
         }
     }

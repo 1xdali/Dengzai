@@ -1,0 +1,226 @@
+import SwiftUI
+
+extension Color {
+    /// Build a color from a 0xRRGGBB literal.
+    init(hex: UInt) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+}
+
+/// The floating clock face: big `H:MM` on top, smaller `SS` + `AM`/`PM` below.
+///
+/// High-contrast, high-saturation states so a time change grabs the eye:
+///  - Normal: deep indigo card, white digits with a cyan glow.
+///  - Seconds 50–59: a warm amber→red wash fades in and the glow reddens.
+///  - Minute change: a teal/cyan burst flash.
+///  - Hour change: a bigger, longer orange→magenta burst.
+final class ClockFlashState: ObservableObject {
+    @Published var opacity: Double = 0
+    @Published var gradient = LinearGradient(colors: [Color(hex: 0x2EC4B6), Color(hex: 0x00F5D4)], startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
+struct ClockView: View {
+    var header = AnyView(EmptyView())
+    var footer = AnyView(EmptyView())
+    var showsBorder = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject var model: ClockModel
+
+    @StateObject private var flashState = ClockFlashState()
+
+    // Palette
+    private static let warnGradient = LinearGradient(
+        colors: [Color(hex: 0xFF9F1C), Color(hex: 0xE71D36)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    private static let minuteFlash = LinearGradient(
+        colors: [Color(hex: 0x2EC4B6), Color(hex: 0x00F5D4)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    private static let hourFlash = LinearGradient(
+        colors: [Color(hex: 0xFB5607), Color(hex: 0xFF006E)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    private static let nudgeFlash = LinearGradient(
+        colors: [Color(hex: 0x7B2FF7), Color(hex: 0x00F5D4)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    private static let glowRed = Color(hex: 0xFF1744)
+
+    // Theme-driven palette.
+    private var themeBase: LinearGradient {
+        LinearGradient(colors: [Color(hex: model.theme.baseTop), Color(hex: model.theme.baseBottom)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    private var themeGlow: Color { Color(hex: model.theme.glow) }
+
+    private static let hourMinute12 = makeFormatter("h:mm")
+    private static let hourMinute24 = makeFormatter("H:mm")
+    private static let secondsFormatter = makeFormatter("ss")
+    private static let periodFormatter = makeFormatter("a")
+
+    private static func makeFormatter(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = format
+        return f
+    }
+
+    private var second: Int { Calendar.current.component(.second, from: model.date) }
+    private var scale: CGFloat { CGFloat(model.size.scale) }
+    private var sectionGap: CGFloat { 12 * scale }
+
+    /// 0 until :50, then ramps 0.1 → 1.0 across the final ten seconds.
+    private var anticipation: Double {
+        second >= 50 ? Double(second - 49) / 10.0 : 0
+    }
+
+    private var glowColor: Color {
+        anticipation > 0 ? Self.glowRed : themeGlow
+    }
+
+    private var minute: Int { Calendar.current.component(.minute, from: model.date) }
+    private var hourMinute: String { (model.use24Hour ? Self.hourMinute24 : Self.hourMinute12).string(from: model.date) }
+    private var period: String { Self.periodFormatter.string(from: model.date) }
+    private var formatSwitchHelp: String { model.use24Hour ? "点击切换为 12 小时制" : "点击切换为 24 小时制" }
+
+    private var depletionActive: Bool { model.showsTimeProgress }
+    private var depletionColor: Color { themeGlow }
+
+    var body: some View { normalCard }
+
+    private var showsSeconds: Bool { model.numberVisibility == .full }
+    private var periodFont: Font {
+        .system(size: 12 * scale, weight: .bold, design: model.fontStyle == .digital ? .monospaced : .rounded)
+    }
+    private var secondaryTimeReadout: some View {
+        VStack(alignment: .leading, spacing: 1 * scale) {
+            if showsSeconds {
+                ClockDigits(text: Self.secondsFormatter.string(from: model.date), size: 20 * scale, style: model.fontStyle, alignsVisibleLeading: true)
+            }
+            if !model.use24Hour { Text(period).font(periodFont) }
+        }
+        .foregroundStyle(anticipation > 0 ? .white : themeGlow)
+    }
+    private var timeReadout: some View {
+        Button { ClockClick.perform { model.use24Hour.toggle() } } label: {
+            HStack(alignment: .center, spacing: 8 * scale) {
+                ClockDigits(text: hourMinute, size: 48 * scale, style: model.fontStyle)
+                    .foregroundStyle(.white)
+                    .shadow(color: glowColor.opacity(0.9), radius: (6 + anticipation * 8) * scale)
+                if showsSeconds || !model.use24Hour { secondaryTimeReadout }
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(formatSwitchHelp)
+        .accessibilityLabel("当前时间 " + hourMinute + (model.use24Hour ? "" : " " + period) + "，" + formatSwitchHelp)
+    }
+    private var dialCurrentTime: some View {
+        Button { ClockClick.perform { model.use24Hour.toggle() } } label: {
+            Text(model.use24Hour ? hourMinute : hourMinute + " " + period)
+                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                .padding(.vertical, 3).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(formatSwitchHelp)
+            .accessibilityLabel("当前时间，" + formatSwitchHelp)
+    }
+
+    private var normalCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+        return VStack(spacing: 0) {
+            header
+            if model.timeTimerMode {
+                VStack(spacing: 6) {
+                    TimeTimerFace(fraction: model.dialFraction, size: 190 * scale, accent: themeGlow, appearance: model.dialAppearance)
+                    HStack(spacing: 5) {
+                        Text(model.progressTitle)
+                        Text(model.progressText).monospacedDigit()
+                    }.font(.system(size: 12, weight: .medium)).foregroundStyle(themeGlow)
+                    dialCurrentTime
+                }.padding(.horizontal, 12).padding(.vertical, sectionGap)
+            } else {
+                HStack(alignment: .top, spacing: 12 * scale) {
+                    timeReadout
+                    if depletionActive && model.depletionStyle == .disk {
+                        TimerDisk(fraction: model.progressFraction, color: depletionColor, diameter: max(40, 44 * scale))
+                            .overlay {
+                                Text(model.progressText)
+                                    .font(.system(size: max(8.5, 9 * scale), weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 4).padding(.vertical, 2)
+                                    .background(Color(hex: model.theme.baseBottom).opacity(0.95), in: Capsule())
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.top, max(0, (48 * scale * 1.2 - max(40, 44 * scale)) / 2))
+                            .accessibilityLabel(model.progressTitle + " " + model.progressText)
+                            .help(model.progressTitle + " " + model.progressText)
+                    }
+                }
+                .padding(.horizontal, 20 * scale)
+                .padding(.vertical, sectionGap)
+            }
+            footer
+                .foregroundStyle(anticipation > 0 ? .white : themeGlow)
+        }
+        .fixedSize()
+        // Order matters: warm wash sits in front of the base, behind the text.
+        .background {
+            shape.fill(Self.warnGradient).opacity(anticipation * model.intensity.scale)
+                .animation(.easeInOut(duration: 0.3), value: anticipation)
+        }
+        .background(themeBase, in: shape)                               // themed base
+        .overlay(shape.fill(flashState.gradient).opacity(flashState.opacity).allowsHitTesting(false))       // burst flash
+        .overlay(
+            shape.strokeBorder(glowColor.opacity(0.4 + anticipation * 0.6),
+                               lineWidth: 1.5).opacity(showsBorder ? 1 : 0).allowsHitTesting(false)
+        )
+        .overlay {
+            if showsBorder && depletionActive && model.depletionStyle == .ring {
+                TimerRing(fraction: model.progressFraction, color: depletionColor,
+                          lineWidth: 3 * scale, cornerRadius: 20)
+                    .allowsHitTesting(false)
+            }
+        }
+        // Calm Mode suppresses the alarm bursts — depletion + wash carry the cue.
+        .onChange(of: model.minuteTick) { _ in
+            if !model.calmMode && !reduceMotion { flash(Self.minuteFlash, peak: 0.9 * model.intensity.scale, duration: 0.8) }
+        }
+        .onChange(of: model.hourTick) { _ in
+            if !model.calmMode && !reduceMotion { flash(Self.hourFlash, peak: 0.95 * model.intensity.scale, duration: 1.4) }
+        }
+        .onChange(of: model.nudgeTick) { _ in
+            if !model.calmMode && !reduceMotion { nudge(peak: 0.95 * model.intensity.scale) }
+        }
+        .onChange(of: model.focusEndedTick) { _ in
+            nudge(peak: model.calmMode ? 0.4 : max(0.85, model.intensity.scale))
+        }
+        .help("拖动空白区域移动时钟；底栏可编辑、控制声音与计时")
+    }
+
+    /// Interval-nudge blink: pulse the whole card several times so a scheduled
+    /// time-check is impossible to miss. Even repeat count settles back at 0.
+    private func nudge(peak: Double) {
+        guard !reduceMotion else { return }
+        flashState.gradient = Self.nudgeFlash
+        flashState.opacity = 0
+        withAnimation(.easeInOut(duration: 0.22).repeatCount(6, autoreverses: true)) {
+            flashState.opacity = peak
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { flashState.opacity = 0 }
+    }
+
+    /// Snap the flash overlay to full color, then fade it back to transparent.
+    private func flash(_ gradient: LinearGradient, peak: Double, duration: Double) {
+        flashState.gradient = gradient
+        flashState.opacity = peak
+        withAnimation(.easeOut(duration: duration)) {
+            flashState.opacity = 0
+        }
+    }
+}
+

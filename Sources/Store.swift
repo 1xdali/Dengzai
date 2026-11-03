@@ -140,13 +140,22 @@ enum Secret {
         let client = makeClient(token)
         do {
             _ = try Payload.properties(draft)
-            var children = try NoteMarkup.children(NoteMarkup.parse(draft.body), deferLocalImages: true)
+            // Validate every local reference before any remote write, including
+            // references that would otherwise occur in a later batch.
+            let blocks = NoteMarkup.parse(draft.body)
+            for path in NoteMarkup.localImagePaths(blocks) {
+                _ = try MediaFiles.imageURL(path, directory: disk.directory)
+            }
+            var children = try NoteMarkup.children(blocks, deferLocalImages: true)
             message = "正在核对 Notion…"
             var page = try await client.find(draft.id)
             var sent = 0
             if let existing = page {
                 // 已建页：可能是上次中断，数一下已写入的块，从断点续写
                 sent = try await client.childCount(existing.id)
+                guard sent <= children.count else {
+                    throw NoteError(message: "Notion 中的内容已发生变化，请先打开 Notion 核对。原文已保留，未追加或清空。")
+                }
             } else {
                 if draft.awaitingConfirmation {
                     message = "暂未找到这篇笔记。为避免重复写入，请稍后再次确认；也可在连接设置中核对后解除等待。"
@@ -193,13 +202,15 @@ enum Secret {
     private func uploadImages(in range: Range<Int>, of children: inout [[String: Any]], client: any NotionSaving) async throws {
         for index in range {
             guard let path = children[index][NoteMarkup.localImageKey] as? String else { continue }
-            let url = disk.directory.appendingPathComponent(path)
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                throw NoteError(message: "找不到本地图片 \(path)，请重新粘贴后再保存。")
-            }
+            let url = try MediaFiles.imageURL(path, directory: disk.directory)
             message = "正在上传图片…"
-            let data = try Data(contentsOf: url)
-            let id = try await client.uploadFile(name: url.lastPathComponent, mime: mimeType(for: url.pathExtension.lowercased()), data: data)
+            // File IO must not hold the main actor while the interface animates.
+            let directory = disk.directory
+            let data = try await Task.detached(priority: .userInitiated) {
+                try MediaFiles.readImage(path, directory: directory)
+            }.value
+            guard let mime = MediaFiles.mimeTypes[url.pathExtension.lowercased()] else { throw NoteError(message: "不支持的图片格式，请重新粘贴图片。") }
+            let id = try await client.uploadFile(name: url.lastPathComponent, mime: mime, data: data)
             children[index] = NoteMarkup.uploadedImage(id)
         }
     }
@@ -209,15 +220,5 @@ enum Secret {
         next.awaitingConfirmation = false
         do { try disk.save(next); draft = next; message = "已恢复草稿，请确认后重新保存。"; isError = false }
         catch { fail(error) }
-    }
-    private func mimeType(for ext: String) -> String {
-        switch ext {
-        case "jpg", "jpeg": return "image/jpeg"
-        case "gif": return "image/gif"
-        case "webp": return "image/webp"
-        case "tif", "tiff": return "image/tiff"
-        case "heic": return "image/heic"
-        default: return "image/png"
-        }
     }
 }

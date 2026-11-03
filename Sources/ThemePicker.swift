@@ -8,6 +8,8 @@ final class ThemeOrbModel: ObservableObject {
     @Published var open = false
     @Published var hovering = false
     @Published var dragging = false
+    @Published var contentHeight: CGFloat = 600
+    @Published var availableHeight: CGFloat = 680
 }
 
 /// 标题栏 Arc 风格主题色球。
@@ -16,7 +18,16 @@ struct ThemeOrbButton: View {
     @StateObject private var model = ThemeOrbModel()
 
     var body: some View {
-        Button { model.open.toggle() } label: {
+        Button {
+            if !model.open {
+                let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
+                model.availableHeight = max(240, (screen?.visibleFrame.height ?? 800) - 96)
+                let measurement = NSHostingView(rootView: ThemePickerContent(theme: theme, model: model))
+                measurement.layoutSubtreeIfNeeded()
+                model.contentHeight = ceil(measurement.fittingSize.height)
+            }
+            model.open.toggle()
+        } label: {
             ZStack {
                 Circle()
                     .fill(AngularGradient(
@@ -47,7 +58,33 @@ struct ThemeOrbButton: View {
 }
 
 /// 预设 → 外观 → 色场 → 材质 → 纹理 / 染色。所有行左右边缘对齐同一条内容线。
+private struct ThemePanelHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct ThemePickerPopover: View {
+    @ObservedObject var theme: ThemeStore
+    @ObservedObject var model: ThemeOrbModel
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: model.contentHeight > model.availableHeight) {
+            ThemePickerContent(theme: theme, model: model)
+                .background(GeometryReader { geometry in
+                    Color.clear.preference(key: ThemePanelHeight.self, value: geometry.size.height)
+                })
+        }
+        .onPreferenceChange(ThemePanelHeight.self) { height in
+            if height > 0 && abs(model.contentHeight - ceil(height)) > 0.5 {
+                model.contentHeight = ceil(height)
+            }
+        }
+        .frame(width: 320, height: min(model.contentHeight, model.availableHeight))
+        .background(theme.palette.paper)
+        .modifier(PopoverPaper(color: theme.palette.paper))
+    }
+}
+
+private struct ThemePickerContent: View {
     @ObservedObject var theme: ThemeStore
     @ObservedObject var model: ThemeOrbModel
     private var palette: ThemePalette { theme.palette }
@@ -59,7 +96,7 @@ struct ThemePickerPopover: View {
             header("预设", trailing: ThemePresets.all.first { $0.id == theme.presetID }?.name ?? "自定义")
             // 色样均分整行；-3 抵消选中描边留出的外圈，让首尾色样贴齐内容线
             HStack(spacing: 0) {
-                ForEach(ThemePresets.all) { preset in
+                ForEach(ThemePresets.all.filter { $0.glintIndex == nil }) { preset in
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { theme.applyPreset(preset) }
                     } label: {
@@ -78,20 +115,42 @@ struct ThemePickerPopover: View {
             .padding(.horizontal, -3)
             .padding(.top, 6)
 
-            HStack(spacing: 0) {
+            header("时钟同款", trailing: "五款深色主题").padding(.top, 12)
+            HStack(spacing: 8) {
+                ForEach(ThemePresets.glint) { preset in
+                    Button { theme.applyPreset(preset) } label: {
+                        VStack(spacing: 4) {
+                            ThemeSwatch(colors: preset.resultColors.map { Color(nsColor: $0) },
+                                selected: theme.presetID == preset.id, ring: palette.ink)
+                            Text(preset.name).font(.system(size: 8)).foregroundStyle(palette.ink)
+                        }.frame(maxWidth: .infinity)
+                    }.buttonStyle(.plain).help(preset.name).accessibilityLabel("预设：" + preset.name)
+                }
+            }.padding(.top, 6)
+
+            HStack(spacing: 6) {
                 Text("外观")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(palette.ink.opacity(0.55))
-                Spacer(minLength: 8)
                 PillPicker(
                     options: AppearanceMode.allCases.map { ($0, $0.title) },
                     selection: theme.appearance,
                     palette: palette,
-                    enabled: theme.mono == nil
+                    enabled: theme.mono == nil && !theme.isGlint,
+                    horizontalPadding: 5
                 ) { mode in
                     withAnimation(.easeInOut(duration: 0.18)) { theme.setAppearance(mode) }
                 }
-                .help(theme.mono != nil ? "纯白、纯黑不随日夜变化" : "自动：跟随系统外观切换日间 / 夜间")
+                .help(theme.mono != nil || theme.isGlint ? "固定主题不随日夜变化" : "自动：跟随系统外观切换日间 / 夜间")
+                Spacer(minLength: 8)
+                Text("小形象")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.ink.opacity(0.55))
+                PillPicker(options: CompanionColorMode.allCases.map { ($0, $0 == .contrast ? "反差" : "主题") },
+                    selection: theme.companionColorMode, palette: palette, horizontalPadding: 5) { mode in
+                    theme.setCompanionColorMode(mode)
+                }
+                .help("小形象配色：强烈反差 / 跟随主题")
             }
             .padding(.top, 14)
 
@@ -140,9 +199,8 @@ struct ThemePickerPopover: View {
         .padding(.horizontal, Self.inset)
         .padding(.top, 14)
         .padding(.bottom, 16)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(width: Self.width)
-        .background(palette.paper)
-        .modifier(PopoverPaper(color: palette.paper))
     }
 
     private func header(_ title: String, trailing: String) -> some View {
@@ -196,6 +254,7 @@ struct PillPicker<Value: Hashable>: View {
     let selection: Value
     let palette: ThemePalette
     var enabled = true
+    var horizontalPadding: CGFloat = 11
     let onSelect: (Value) -> Void
 
     var body: some View {
@@ -206,7 +265,7 @@ struct PillPicker<Value: Hashable>: View {
                     Text(title)
                         .font(.system(size: 11, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? palette.ink : palette.muted)
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, horizontalPadding)
                         .frame(height: 22)
                         .background {
                             if selected {
@@ -364,7 +423,7 @@ struct ArcPolarField: View {
     private func countButton(_ symbol: String, enabled: Bool, help: String, action: @escaping () -> Void) -> some View {
         let ink = theme.palette.ink
         return Button(action: action) {
-            Image(systemName: symbol)
+            PhosphorIcon(symbol, size: 11)
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(ink.opacity(enabled ? 0.82 : 0.28))
                 .frame(width: 26, height: 26)
