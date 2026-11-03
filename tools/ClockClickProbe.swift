@@ -13,6 +13,7 @@ import SwiftUI
         let panel = DengzaiPanel(contentRect: NSRect(x: mouse.x - 130, y: mouse.y - 100, width: 260, height: 200),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.filtersClockClicks = true
+        panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false
         let target = ClickTarget()
         let host = NSHostingView(rootView:
@@ -37,13 +38,17 @@ import SwiftUI
             while let e = NSApp.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
         }
         let start = NSPoint(x: 130, y: 100), moved = NSPoint(x: 150, y: 100)
+        let originBeforeDrag = panel.frame.origin
         gesture([start]); precondition(target.calls == 1, "Plain click must trigger")
         gesture([start, moved]); precondition(target.calls == 1, "Dragging within a button must not trigger")
+        precondition(abs(panel.frame.origin.x - (originBeforeDrag.x + 20)) < 0.5
+                     && abs(panel.frame.origin.y - originBeforeDrag.y) < 0.5,
+                     "Clock drag must move the window")
         gesture([start, moved, start]); precondition(target.calls == 1, "Returning to start is still a drag")
         gesture([start]); precondition(target.calls == 2, "The next normal click must work")
         panel.filtersClockClicks = false
         gesture([start]); precondition(target.calls == 3, "Text/settings mode keeps native button behavior")
         panel.orderOut(nil)
-        print("PASS: native button clicks work; drags and return trips do not activate; next click works; text/settings unaffected")
+        print("PASS: native button clicks work; drags move the window and do not activate; next click works; text/settings unaffected")
     }
 }

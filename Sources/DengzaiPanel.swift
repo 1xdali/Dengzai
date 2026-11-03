@@ -4,18 +4,21 @@ final class DengzaiPanel: NSPanel, ClockClickFiltering {
     var filtersClockClicks = false
     private var clickGate = ClockClickGate()
     private var pointerMonitor: Any?
+    private var dragMouseStart: NSPoint?
+    private var dragOriginStart: NSPoint?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
     var allowsClockClick: Bool {
         guard filtersClockClicks else { return true }
-        // Also catch AppKit's native window-drag loop, which may consume events
-        // before they reach this window's sendEvent override.
+        // Prefer the current left-mouse event. Falling back to the live pointer is
+        // only for AppKit's native drag loop, which may not expose that event here.
         if let event = NSApp.currentEvent, event.window === self,
            [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) {
             clickGate.moved(to: convertPoint(toScreen: event.locationInWindow))
+        } else {
+            clickGate.moved(to: NSEvent.mouseLocation)
         }
-        clickGate.moved(to: NSEvent.mouseLocation)
         clickGate.windowMoved(to: frame.origin)
         return !clickGate.dragged
     }
@@ -23,8 +26,12 @@ final class DengzaiPanel: NSPanel, ClockClickFiltering {
         if filtersClockClicks {
             switch event.type {
             case .leftMouseDown:
-                clickGate.begin(at: convertPoint(toScreen: event.locationInWindow), windowOrigin: frame.origin)
+                let screenPoint = convertPoint(toScreen: event.locationInWindow)
+                clickGate.begin(at: screenPoint, windowOrigin: frame.origin)
+                dragMouseStart = screenPoint
+                dragOriginStart = frame.origin
                 if pointerMonitor == nil {
+                    // Gate-only: moving the window here would double-apply with sendEvent.
                     pointerMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
                         if let self, self.filtersClockClicks, event.window === self {
                             self.clickGate.moved(to: self.convertPoint(toScreen: event.locationInWindow))
@@ -32,13 +39,43 @@ final class DengzaiPanel: NSPanel, ClockClickFiltering {
                         return event
                     }
                 }
-            case .leftMouseDragged, .leftMouseUp:
-                clickGate.moved(to: convertPoint(toScreen: event.locationInWindow))
-            case .keyDown, .rightMouseDown: clickGate.reset()
+            case .leftMouseDragged:
+                trackClockPointer(event, moveWindow: true)
+            case .leftMouseUp:
+                trackClockPointer(event, moveWindow: false)
+                endClockPointerTracking()
+            case .keyDown, .rightMouseDown:
+                endClockPointerTracking()
+                clickGate.reset()
             default: break
             }
         }
         super.sendEvent(event)
+    }
+    private func trackClockPointer(_ event: NSEvent, moveWindow: Bool) {
+        let screenPoint = convertPoint(toScreen: event.locationInWindow)
+        clickGate.moved(to: screenPoint)
+        guard moveWindow else { return }
+        moveClockWindowIfNeeded(to: screenPoint)
+    }
+    /// SwiftUI hosting views often swallow background hits, so `isMovableByWindowBackground`
+    /// alone is unreliable across Macs. Once the click gate marks a drag, move the panel ourselves.
+    private func moveClockWindowIfNeeded(to screenPoint: NSPoint) {
+        guard clickGate.dragged,
+              let dragMouseStart,
+              let dragOriginStart else { return }
+        let origin = NSPoint(
+            x: dragOriginStart.x + (screenPoint.x - dragMouseStart.x),
+            y: dragOriginStart.y + (screenPoint.y - dragMouseStart.y)
+        )
+        if origin != frame.origin {
+            setFrameOrigin(origin)
+            clickGate.windowMoved(to: origin)
+        }
+    }
+    private func endClockPointerTracking() {
+        dragMouseStart = nil
+        dragOriginStart = nil
     }
     func recordClockWindowMove() {
         if filtersClockClicks { clickGate.windowMoved(to: frame.origin) }

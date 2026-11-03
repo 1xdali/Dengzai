@@ -85,6 +85,9 @@ import SwiftUI
         let old = window.frame
         window.minSize = .zero
         window.styleMask = clock ? [.borderless, .nonactivatingPanel] : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView, .nonactivatingPanel]
+        // Clock mode moves via DengzaiPanel once a drag is detected; background-move alone
+        // fails on some Macs when SwiftUI hosts the entire face.
+        window.isMovableByWindowBackground = !clock
         window.isOpaque = !clock
         window.backgroundColor = clock ? .clear : currentPalette.nsPaper
         window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)
