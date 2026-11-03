@@ -146,7 +146,7 @@ private struct ThemePickerContent: View {
                 Text("小形象")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(palette.ink.opacity(0.55))
-                PillPicker(options: CompanionColorMode.allCases.map { ($0, $0 == .contrast ? "反差" : "主题") },
+                PillPicker(options: CompanionColorMode.allCases.map { ($0, $0.compactTitle) },
                     selection: theme.companionColorMode, palette: palette, horizontalPadding: 5) { mode in
                     theme.setCompanionColorMode(mode)
                 }

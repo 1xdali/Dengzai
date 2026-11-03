@@ -21,6 +21,7 @@ enum CompanionColorMode: String, CaseIterable {
     case contrast, theme
 
     var title: String { self == .contrast ? "强烈反差" : "跟随主题" }
+    var compactTitle: String { self == .contrast ? "反差" : "主题" }
 }
 
 /// Both styles preserve a readable silhouette and independently contrasted eyes.

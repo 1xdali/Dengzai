@@ -64,12 +64,12 @@ swiftc -parse-as-library -D WINDOW_TRANSITION_TEST -target arm64-apple-macos13.0
 
 ## 版本归档
 
-本次行情功能前的版本归档为 2.0：
+开发期间曾生成以下 2.0 本地归档（不随仓库发布，也不作为当前版本的运行或回退要求）：
 
 - `dist/releases/灯仔-2.0.app`：旧功能构建副本，归档版本号 2.0.0，重新做本地签名。
 - `dist/releases/灯仔-2.0-source.zip`：引入本次行情代码之前的源码快照。
 
-3.0 输出仍是 `dist/灯仔.app`，版本号 3.0.0。本轮构建没有覆盖 `/Applications/灯仔.app`。
+3.0 输出仍是 `dist/灯仔.app`，版本号 3.0.0。用户确认试用后，已安装至 `/Applications/灯仔.app`，并验证从该路径启动。替换时生成的旧版备份已按用户要求删除。
 
 `dist/releases` 是本机备份，被 Git 忽略，不随源码提交。2026-11-03 审查进一步补齐切换标的后的时效判断、未来时间校验和等待中的对象释放；通用 Retry-After 解析集中到 HTTPRetryAfter.swift，币安自己的连接预算与退避规则保持独立。拖拽不会触发行情跳转或合约切换。
 
