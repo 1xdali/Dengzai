@@ -29,4 +29,3 @@ struct MovingStandingFigure: View {
             .accessibilityHidden(true)
     }
 }
-
