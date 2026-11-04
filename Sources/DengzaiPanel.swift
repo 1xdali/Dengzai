@@ -6,6 +6,12 @@ final class DengzaiPanel: NSPanel, ClockClickFiltering {
     private var pointerMonitor: Any?
     private var dragMouseStart: NSPoint?
     private var dragOriginStart: NSPoint?
+    override func performClose(_ sender: Any?) {
+        // A borderless panel has no close button for AppKit's default action.
+        // Preserve the delegate's close-to-clock behavior for Cmd-W/native close.
+        if delegate?.windowShouldClose?(self) == false { return }
+        close()
+    }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 

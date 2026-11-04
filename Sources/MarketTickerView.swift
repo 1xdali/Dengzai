@@ -37,8 +37,8 @@ struct MarketHeaderView: View {
     var body: some View {
         if store.enabled {
             MarketTickerView(store: store, theme: theme, scale: scale)
-                .frame(width: max(174, 186 * min(1, scale)))
-                .padding(.horizontal, 12).padding(.top, 8)
+                .frame(width: max(150, 160 * min(1, scale)))
+
         }
     }
 }
@@ -66,18 +66,15 @@ struct MarketTickerView: View {
     }
     var body: some View {
         HStack(spacing: 4) {
-            arrow(previous: true)
             Button(action: openTradingView) {
                 HStack(spacing: 3) {
                     MarketAssetIcon(asset: store.asset, size: 14)
                     Text(store.asset.rawValue)
                         .font(.system(size: 9.5, weight: .semibold)).fixedSize()
-                    Spacer(minLength: 1)
                     Text(store.quote.map { MarketFormat.price($0.price, asset: store.asset) } ?? "—")
                         .font(.system(size: 10.5, weight: .medium, design: .rounded))
                         .monospacedDigit().foregroundStyle(priceColor)
                         .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
-                    Spacer(minLength: 1)
                     Text(store.quote.map { MarketFormat.change($0.changePercent) } ?? "—")
                         .font(.system(size: 9, weight: .semibold, design: .monospaced))
                         .foregroundStyle(changeColor).lineLimit(1).minimumScaleFactor(0.8)
@@ -85,11 +82,13 @@ struct MarketTickerView: View {
                 .frame(maxWidth: .infinity, minHeight: 28)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(details)
+            .buttonStyle(.plain)
             // Dim only stale quotes, keeping navigation controls discoverable.
             .opacity(store.connection == .live || store.quote == nil ? 1 : 0.6)
             .accessibilityLabel("\(store.asset.symbol) 永续合约，\(store.quote.map { MarketFormat.price($0.price, asset: store.asset) } ?? "暂无报价")，24 小时涨跌幅 \(store.quote.map { MarketFormat.change($0.changePercent) } ?? "暂无数据")，\(store.connection.label)，打开 TradingView")
-            arrow(previous: false)
+            Button { ClockClick.perform { interaction.notice = nil; store.step(1) } } label: {
+                PhosphorIcon("skip-forward", size: 12).frame(width: 20, height: 24).contentShape(Rectangle())
+            }.buttonStyle(MarketNavigationButtonStyle(tint: accent)).accessibilityLabel("下一个合约")
         }
         .foregroundStyle(.white.opacity(0.85))
         .onAppear { interaction.receive(priceSample, reducedMotion: reduceMotion) }
@@ -114,21 +113,6 @@ struct MarketTickerView: View {
         let update = store.quote.map { "更新于 " + $0.time.formatted(date: .omitted, time: .standard) } ?? "等待报价"
         let state = store.connection == .limited ? "限流暂停至 \(store.nextConnectionAt.formatted(date: .omitted, time: .standard))" : store.connection.label
         return "\(store.asset.symbol) · 币安 USDT 永续 · \(state)\n最新成交价，滚动 24 小时涨跌幅；\(update)\n点击打开 Mac 版 TradingView"
-    }
-    private func arrow(previous: Bool) -> some View {
-        Button {
-            ClockClick.perform {
-                interaction.notice = nil
-                store.step(previous ? -1 : 1)
-            }
-        } label: {
-            // Use the same Phosphor vector on both sides, mirrored for Previous.
-            PhosphorIcon("caret-right", size: 11)
-                .rotationEffect(.degrees(previous ? 180 : 0))
-                .frame(width: 18, height: 24).contentShape(Circle())
-        }.buttonStyle(MarketNavigationButtonStyle(tint: accent))
-            .help(previous ? "上一个合约" : "下一个合约")
-            .accessibilityLabel(previous ? "上一个合约" : "下一个合约")
     }
     private func openTradingView() {
         ClockClick.perform {
@@ -155,11 +139,10 @@ struct MarketSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("显示合约行情").font(.system(size: 12))
+                Text("显示合约行情").font(.system(size: 12)).foregroundStyle(palette.ink.opacity(0.85))
                 Spacer(minLength: 8)
                 Toggle("显示合约行情", isOn: $store.enabled).labelsHidden().fixedSize()
             }
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.panel, in: RoundedRectangle(cornerRadius: 10))
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -26,6 +26,7 @@ enum MarketConnection: Equatable {
             refreshFreshness()
         }
     }
+    @Published private(set) var btcQuote: MarketQuote?
     @Published private(set) var quote: MarketQuote?
     @Published private(set) var connection: MarketConnection = .paused
     @Published private(set) var lastReceived: Date?
@@ -34,6 +35,7 @@ enum MarketConnection: Equatable {
     private let provider: any MarketDataProviding
     private var limitedUntil: Date
     private var visible = false
+    private var overrideEnabled = false
     private var task: Task<Void, Never>?
     private var freshnessTask: Task<Void, Never>?
     private var generation = UUID()
@@ -49,8 +51,9 @@ enum MarketConnection: Equatable {
     }
     deinit { task?.cancel(); freshnessTask?.cancel() }
     func step(_ offset: Int) { asset = asset.shifted(by: offset) }
-    func setVisible(_ value: Bool) {
-        guard visible != value else { return }
+    func setVisible(_ value: Bool, overrideEnabled: Bool = false) {
+        guard visible != value || self.overrideEnabled != overrideEnabled else { return }
+        self.overrideEnabled = overrideEnabled
         visible = value
         restart()
     }
@@ -64,7 +67,7 @@ enum MarketConnection: Equatable {
         task?.cancel(); task = nil
         freshnessTask?.cancel(); freshnessTask = nil
         generation = UUID()
-        guard visible && enabled else { connection = .paused; return }
+        guard visible && (enabled || overrideEnabled) else { connection = .paused; return }
         connection = limitedUntil > Date() ? .limited : .connecting
         let token = generation, provider = provider
         task = Task { [weak self] in
@@ -125,6 +128,7 @@ enum MarketConnection: Equatable {
     private func receive(_ asset: MarketAsset, _ next: MarketQuote) {
         guard cache[asset] == nil || next.time >= cache[asset]!.time else { return }
         cache[asset] = next; received[asset] = Date()
+        if asset == .btc, btcQuote != next { btcQuote = next }
         guard asset == self.asset else { return }
         if quote != next { quote = next }
         lastReceived = received[asset]

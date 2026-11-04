@@ -12,8 +12,9 @@ struct TitlebarIcon: View {
     var active = false
     var ink: Color = Color(red: 0.30, green: 0.26, blue: 0.20)
     var accent: Color? = nil
+    var compact = false
     var body: some View {
-        PhosphorIcon(systemName == "gearshape" ? "gear" : systemName == "pin.fill" ? "push-pin-fill" : systemName.hasPrefix("pin") ? "push-pin" : systemName, size: titlebarIconSize)
+        PhosphorIcon(systemName == "gearshape" ? "gear" : systemName == "pin.fill" ? "push-pin-fill" : systemName.hasPrefix("pin") ? "push-pin" : systemName, size: compact ? 15 : titlebarIconSize)
             .font(.system(size: titlebarIconSize, weight: .medium))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle((accent ?? ink).opacity(active ? 0.95 : 0.78))
@@ -67,15 +68,16 @@ struct GhostButton: ButtonStyle {
     var ink: Color
     var accent: Color
     var enabled = true
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: compact ? 11 : 12, weight: .semibold))
             .foregroundStyle(ink.opacity(configuration.isPressed ? 1 : 0.85))
             .tint(ink)
             .lineLimit(1)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 30)
+            .padding(.horizontal, compact ? 9 : 12)
+            .frame(minHeight: compact ? 28 : 30)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(ink.opacity(configuration.isPressed ? 0.12 : 0.06))
@@ -118,7 +120,7 @@ struct NotebookView: View {
             store.edit(key, value)
         }) }
     }
-    private var clockSettings: Bool { surface == .settings && modes.settingsTab == .clock }
+    private var clockSettings: Bool { surface == .settings && modes.settingsTab != .text }
     private var palette: ThemePalette {
         surface == .settings ? modes.settingsTab.palette(text: theme.palette, clock: clockPalette.theme) : theme.palette
     }
@@ -144,42 +146,37 @@ struct NotebookView: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 2) {
-                    Button { modes.showClock(store) } label: {
-                        HStack(alignment: .center, spacing: 5) {
-                            PhosphorIcon("clock", size: titlebarIconSize)
-                            Text("时钟").font(.system(size: 12, weight: .medium))
-                                .frame(height: titlebarIconSize, alignment: .center)
-                        }.frame(height: titlebarHeight, alignment: .center).contentShape(Rectangle())
-                    }
-                        .buttonStyle(ReturnClockButtonStyle(accent: palette.accent))
-                        .help("收回时钟，草稿会保留（⌘W）")
-                        .accessibilityLabel("返回时钟")
+                    ModeJumpControl(ink: palette.ink, compact: store.showSettings, clock: {
+                        NotchPreferences.shared.enabled = false; modes.showClock(store)
+                    }, notch: {
+                        NotchPreferences.shared.enabled = true; modes.showClock(store)
+                    })
                     if surface == .editor, let foreignExchange {
                         ForeignExchangeCapsule(store: foreignExchange, palette: palette)
-                            .padding(.leading, 8)
+                            .padding(.leading, 4)
                     }
-                    Spacer(minLength: 12)
+                    Spacer(minLength: 4)
                     Button {
                         store.pinned.toggle()
                         NotificationCenter.default.post(name: .pinNote, object: store.pinned)
                     } label: {
-                        TitlebarIcon(systemName: store.pinned ? "pin.fill" : "pin", active: store.pinned, ink: palette.ink, accent: palette.accent)
+                        TitlebarIcon(systemName: store.pinned ? "pin.fill" : "pin", active: store.pinned, ink: palette.ink, accent: palette.accent, compact: store.showSettings)
                     }
                     .buttonStyle(.plain)
-                    .help(store.pinned ? "取消置顶" : "置顶窗口")
+
                     .accessibilityLabel("置顶")
                     .accessibilityValue(store.pinned ? "已置顶" : "未置顶")
 
-                    ThemeOrbButton(theme: theme)
+                    ThemeOrbButton(theme: theme, compact: store.showSettings)
 
                     Button {
                         if store.showSettings { modes.closeSettings(store) }
                         else { modes.openSettings(store, tab: .text) }
                     } label: {
-                        TitlebarIcon(systemName: "gearshape", active: store.showSettings, ink: palette.ink, accent: palette.accent)
+                        TitlebarIcon(systemName: "gearshape", active: store.showSettings, ink: palette.ink, accent: palette.accent, compact: store.showSettings)
                     }
                     .buttonStyle(.plain)
-                    .help("连接 Notion 与设置")
+
                     .accessibilityLabel("设置")
                     .keyboardShortcut(",", modifiers: .command)
                 }
@@ -194,7 +191,8 @@ struct NotebookView: View {
                 }
             }
         }
-        .frame(minWidth: 320, minHeight: 380)
+        .frame(minWidth: 280, minHeight: 380)
+        .overlay(EditorResizeEdges())
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
 
@@ -226,17 +224,10 @@ struct NotebookView: View {
                 )
             }
             .frame(minHeight: 100)
-            HStack(spacing: 7) {
-                PhosphorIcon("link", size: 14)
-                    .font(.system(size: titlebarIconSize, weight: .regular))
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(palette.muted.opacity(0.9))
-                TextField("原文链接", text: binding(\.link), prompt: Text("")).textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(palette.ink)
-                    .placeholder("贴一个链接…", shown: store.draft.link.isEmpty, color: palette.muted).disabled(store.locked).accessibilityLabel("原文链接")
-            }.padding(.vertical, 8).padding(.horizontal, 10)
-                .background(palette.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.accent.opacity(0.16), lineWidth: 0.7))
-                .padding(.top, 8)
+            if store.showsLink {
+                NoteLinkInput(text: binding(\.link), palette: palette, locked: store.locked)
+                    .padding(.top, 8)
+            }
             HStack(alignment: .center, spacing: 8) {
                 HStack(spacing: 4) {
                     NoteCompanion(palette: palette, writing: writingActivity.isWriting, colorMode: theme.companionColorMode)
@@ -249,7 +240,7 @@ struct NotebookView: View {
                     }
                     .font(.system(size: 11))
                     .foregroundStyle(store.draft.textCount >= ShortNotePolicy.limit ? palette.danger : palette.muted)
-                }.frame(height: 30, alignment: .center).help(store.message)
+                }.frame(height: 30, alignment: .center)
                 Spacer(minLength: 0)
                 Button { modes.settingsTab = .text; Task { await store.save() } } label: {
                     HStack(spacing: 5) {
@@ -263,7 +254,7 @@ struct NotebookView: View {
                     }
                 }
                 .buttonStyle(PressedButton(accent: palette.accent, onAccent: palette.onAccent, enabled: canSave))
-                .help("保存到 Notion")
+
                     .accessibilityLabel(store.draft.awaitingConfirmation ? "确认保存结果" : "保存到 Notion")
                     .disabled(!canSave).keyboardShortcut("s", modifiers: .command)
             }.padding(.top, noteSectionGap)
@@ -275,6 +266,31 @@ struct NotebookView: View {
         .padding(.horizontal, contentSideInset)
         .padding(.top, noteSectionGap)
         .padding(.bottom, noteSectionGap * 2)
+        .task { await store.refreshTargetCapabilities() }
+    }
+}
+
+/// A fixed-height single-line field: placeholder and AppKit field editor must
+/// never compete with the flexible body editor for vertical space.
+struct NoteLinkInput: View {
+    @Binding var text: String
+    var palette: ThemePalette
+    var locked: Bool
+    var body: some View {
+        HStack(spacing: 7) {
+            PhosphorIcon("link", size: 14)
+                .foregroundStyle(palette.muted.opacity(0.9))
+            TextField("原文链接", text: $text, prompt: Text(""))
+                .textFieldStyle(.plain).font(.system(size: 12))
+                .foregroundStyle(palette.ink)
+                .placeholder("贴一个链接…", shown: text.isEmpty, color: palette.muted)
+                .disabled(locked).accessibilityLabel("原文链接")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(palette.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.accent.opacity(0.16), lineWidth: 0.7))
     }
 }
 

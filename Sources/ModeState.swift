@@ -2,9 +2,9 @@ import SwiftUI
 
 enum WindowMode { case clock, text }
 enum SettingsTab: String, CaseIterable {
-    case text = "文本模式", clock = "时钟模式"
+    case text = "创作", clock = "陪伴"
     func palette(text: ThemePalette, clock: ClockTheme) -> ThemePalette {
-        self == .clock ? .glint(clock) : text
+        self != .text ? .glint(clock) : text
     }
 }
 

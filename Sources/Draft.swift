@@ -10,6 +10,9 @@ struct Draft: Codable, Equatable {
     // Persist before a write: a lost response must never silently duplicate a page.
     var awaitingConfirmation = false
     var savedURL: String? = nil
+    var notionTarget: NotionTarget?
+    var remotePageID: String?
+    var remotePageURL: String?
     var textCount: Int { body.count }
 
     init(now: Date = Date(), datedTitle: Bool = Draft.titleIncludesDate) {

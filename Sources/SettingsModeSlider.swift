@@ -11,7 +11,7 @@ struct SettingsModeSlider: View {
     var body: some View {
         GeometryReader { geometry in
             let inset: CGFloat = 3
-            let width = (geometry.size.width - inset * 2) / 2
+            let width = (geometry.size.width - inset * 2) / CGFloat(SettingsTab.allCases.count)
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(palette.ink.opacity(0.07))

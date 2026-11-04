@@ -41,20 +41,21 @@ enum Payload {
     static let maxBytesPerRequest = 400_000
 
     /// 校验标题与链接，生成页面属性。
-    static func properties(_ draft: Draft) throws -> [String: Any] {
+    static func properties(_ draft: Draft, target: NotionTarget = .legacy) throws -> [String: Any] {
         guard !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteError(message: "先写下一点感想，再保存。") }
         let title = resolvedTitle(draft)
         guard !title.isEmpty, title.utf16.count <= 2000 else { throw NoteError(message: "标题不能超过 2,000 字符。") }
-        let link = draft.link.trimmingCharacters(in: .whitespacesAndNewlines)
+        let link = target.linkProperty == nil ? "" : draft.link.trimmingCharacters(in: .whitespacesAndNewlines)
         if !link.isEmpty {
             guard link.utf16.count <= 2000, let url = URLComponents(string: link), ["https", "http"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { throw NoteError(message: "请填写完整的 http 或 https 链接，或将链接留空。") }
         }
-        return [
-            "标题": ["title": rich(title)],
-            "来源链接": ["url": link.isEmpty ? NSNull() : link as Any],
-            "创建时间": ["date": ["start": ISO8601DateFormatter().string(from: draft.created)]],
-            "草稿标识": ["rich_text": rich(draft.id)]
-        ]
+        var result: [String: Any] = [target.titleProperty: ["title": rich(title)]]
+        if let property = target.linkProperty { result[property] = ["url": link.isEmpty ? NSNull() : link as Any] }
+        if target.legacyMetadata {
+            result["创建时间"] = ["date": ["start": ISO8601DateFormatter().string(from: draft.created)]]
+            result["草稿标识"] = ["rich_text": rich(draft.id)]
+        }
+        return result
     }
 
     /// 标题留空时取正文第一行（去掉 # > - 等标记，最多 60 字）。
@@ -68,10 +69,10 @@ enum Payload {
     }
 
     /// 建页请求：属性 + 第一批子块。
-    static func page(_ draft: Draft, children: [[String: Any]]) throws -> Data {
+    static func page(_ draft: Draft, children: [[String: Any]], target: NotionTarget = .legacy) throws -> Data {
         let data = try JSONSerialization.data(withJSONObject: [
-            "parent": ["type": "data_source_id", "data_source_id": Notebook.dataSource],
-            "properties": try properties(draft),
+            "parent": ["type": "data_source_id", "data_source_id": target.dataSource],
+            "properties": try properties(draft, target: target),
             "children": children
         ])
         guard data.count < 490_000 else { throw NoteError(message: "单段内容超过 Notion 单次保存容量，请适当缩短。草稿已保留。") }

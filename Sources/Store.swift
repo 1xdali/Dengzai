@@ -35,6 +35,28 @@ enum Secret {
     @Published var message = "草稿留在这台 Mac，点击保存才写入 Notion"
     @Published var isError = false
     @Published var connected = false
+    @Published private(set) var target: NotionTarget
+    private let targetDefaults: UserDefaults
+    var showsLink: Bool { target.linkProperty != nil }
+    var canChangeTarget: Bool { !busy && !draft.awaitingConfirmation && draft.savedURL == nil }
+    func setTarget(_ value: NotionTarget) throws {
+        guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换目标库。") }
+        target = value; value.persist(defaults: targetDefaults)
+    }
+    /// Refresh cached capabilities on editor entry, without changing the selected destination.
+    func refreshTargetCapabilities() async {
+        guard canChangeTarget else { return }
+        let original = target
+        let token = readToken()
+        guard !token.isEmpty else { return }
+        do {
+            let refreshed = try await makeClient(token).targeting(original).destination()
+            try Task.checkCancellation()
+            guard canChangeTarget, target == original, refreshed.dataSource == original.dataSource,
+                  !refreshed.legacyMetadata, refreshed != target else { return }
+            target = refreshed; refreshed.persist(defaults: targetDefaults)
+        } catch { /* Keep the last verified schema when offline. */ }
+    }
     @Published var showSettings = false
     @Published var pinned = true
     @Published var loadFailed = false
@@ -48,7 +70,9 @@ enum Secret {
     private var pendingWrite: DispatchWorkItem?
     var locked: Bool { busy || draft.awaitingConfirmation || draft.savedURL != nil || loadFailed }
 
-    init(directory: URL? = nil, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }) {
+    init(directory: URL? = nil, targetDefaults: UserDefaults = .standard, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }) {
+        self.targetDefaults = targetDefaults
+        self.target = NotionTarget.load(defaults: targetDefaults)
         self.readToken = readToken
         self.saveDelay = saveDelay
         self.makeClient = makeClient
@@ -137,9 +161,13 @@ enum Secret {
         guard !token.isEmpty else { showSettings = true; return }
         busy = true; isError = false
         defer { busy = false }
-        let client = makeClient(token)
+        let pendingTarget = draft.awaitingConfirmation ? (draft.notionTarget ?? .legacy) : target
+        let initialClient = makeClient(token).targeting(pendingTarget)
         do {
-            _ = try Payload.properties(draft)
+            let destination = draft.awaitingConfirmation ? pendingTarget : try await initialClient.destination()
+            let client = initialClient.targeting(destination)
+            if !draft.awaitingConfirmation && !destination.legacyMetadata { target = destination; destination.persist(defaults: targetDefaults) }
+            _ = try Payload.properties(draft, target: destination)
             // Validate every local reference before any remote write, including
             // references that would otherwise occur in a later batch.
             let blocks = NoteMarkup.parse(draft.body)
@@ -148,7 +176,9 @@ enum Secret {
             }
             var children = try NoteMarkup.children(blocks, deferLocalImages: true)
             message = "正在核对 Notion…"
-            var page = try await client.find(draft.id)
+            var page: NotionPage?
+            if let id = draft.remotePageID, let url = draft.remotePageURL { page = NotionPage(id: id, url: url) }
+            else { page = try await client.find(draft.id) }
             var sent = 0
             if let existing = page {
                 // 已建页：可能是上次中断，数一下已写入的块，从断点续写
@@ -158,19 +188,23 @@ enum Secret {
                 }
             } else {
                 if draft.awaitingConfirmation {
-                    message = "暂未找到这篇笔记。为避免重复写入，请稍后再次确认；也可在连接设置中核对后解除等待。"
+                    message = "无法自动确认这篇笔记。请先打开目标库核对；确定未保存后，在连接设置中解除等待，避免重复写入。"
                     isError = true
                     return
                 }
                 let first = Payload.nextBatch(children, from: 0)
                 try await uploadImages(in: first, of: &children, client: client)
-                let payload = try Payload.page(draft, children: Array(children[first]))
+                let payload = try Payload.page(draft, children: Array(children[first]), target: destination)
                 try disk.save(draft)
+                draft.notionTarget = destination
                 draft.awaitingConfirmation = true
                 do { try disk.save(draft) } catch { draft.awaitingConfirmation = false; throw error }
-                message = "正在保存到「学习笔记」…"
                 do {
+                    message = "正在保存到「\(destination.name)」…"
                     page = try await client.create(payload)
+                    draft.remotePageID = page?.id
+                    draft.remotePageURL = page?.url
+                    try disk.save(draft)
                 } catch {
                     if let api = error as? APIError, api.definitelyRejected {
                         draft.awaitingConfirmation = false
@@ -218,6 +252,9 @@ enum Secret {
         guard !busy else { return }
         var next = draft
         next.awaitingConfirmation = false
+        next.notionTarget = nil
+        next.remotePageID = nil
+        next.remotePageURL = nil
         do { try disk.save(next); draft = next; message = "已恢复草稿，请确认后重新保存。"; isError = false }
         catch { fail(error) }
     }

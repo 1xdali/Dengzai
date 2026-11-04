@@ -13,18 +13,17 @@ private actor FakeForeignExchange: ForeignExchangeProviding {
 }
 
 final class ForeignExchangeTests: XCTestCase {
-    func testIntradayQuoteUsesActualRateAndShanghaiTimestamp() throws {
-        let data = Data(#"var hq_str_fx_susdcny="20:22:00,6.6480,6.6485,6.6558,111,6.6560,6.6560,6.6449,6.6480,USDCNY,-0.1172,-0.0078,0.0111,Sina,0,0,,2026-11-02";"#.utf8)
+    func testDailyReferenceDecoding() throws {
         let now = Date(timeIntervalSince1970: 1793622300)
-        let quote = try SinaForeignExchange.decode(data, now: now)
-        XCTAssertEqual(quote.rate, 6.648)
-        XCTAssertEqual(quote.formattedRate, "6.6480")
-        XCTAssertEqual(quote.timestamp, Date(timeIntervalSince1970: 1793622120))
-        XCTAssertThrowsError(try SinaForeignExchange.decode(Data(#"var hq_str_fx_susdcny="";"#.utf8)))
-        XCTAssertThrowsError(try SinaForeignExchange.decode(data, now: Date(timeIntervalSince1970: 1000)))
-        XCTAssertThrowsError(try SinaForeignExchange.decode(Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "6.6480,USDCNY", with: "NaN,USDCNY").utf8), now: now))
-        XCTAssertThrowsError(try SinaForeignExchange.decode(Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "fx_susdcny", with: "fx_susdcnh").utf8), now: now))
-        XCTAssertThrowsError(try SinaForeignExchange.decode(Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: ",USDCNY,", with: ",USDCNH,").utf8), now: now))
+        let json = Data(#"{"date":"2026-11-02","base":"USD","quote":"CNY","rate":7.12}"#.utf8)
+        let quote = try ReferenceForeignExchange.decode(json, now: now)
+        XCTAssertEqual(quote.rate, 7.12); XCTAssertTrue(quote.isReference)
+        XCTAssertThrowsError(try ReferenceForeignExchange.decode(json, now: Date(timeIntervalSince1970: 1000)))
+        XCTAssertThrowsError(try ReferenceForeignExchange.decode(Data(#"{"date":"2026-11-02","base":"CNY","quote":"USD","rate":7.12}"#.utf8), now: now))
+        let xml = Data(#"<Envelope><Cube><Cube time="2026-11-02"><Cube currency="USD" rate="1.25"/><Cube currency="CNY" rate="8.9"/></Cube></Cube></Envelope>"#.utf8)
+        XCTAssertEqual(try ECBForeignExchange.decode(xml, now: now).rate, 7.12)
+        XCTAssertThrowsError(try ECBForeignExchange.decode(Data("<Envelope/>".utf8), now: now))
+        XCTAssertThrowsError(try ECBForeignExchange.decode(Data(String(decoding: xml, as: UTF8.self).replacingOccurrences(of: "1.25", with: "0").utf8), now: now))
     }
 
     @MainActor func testFXVisibilityCacheAndRequestBudgetSurviveRelaunch() async {
@@ -62,8 +61,8 @@ final class ForeignExchangeTests: XCTestCase {
         for _ in 0..<100 { if store.status == .limited { break }; await Task.yield() }
         XCTAssertEqual(store.status, .limited)
         let now = Date(timeIntervalSince1970: 1793622300)
-        XCTAssertEqual(SinaForeignExchange.cooldown(status: 429, retryAfter: "3600", now: now), now.addingTimeInterval(3600))
-        XCTAssertEqual(SinaForeignExchange.cooldown(status: 429, retryAfter: "Mon, 02 Nov 2026 13:25:00 GMT", now: now), now.addingTimeInterval(3600))
+        XCTAssertEqual(ForeignExchangeRetry.cooldown(status: 429, retryAfter: "3600", now: now), now.addingTimeInterval(3600))
+        XCTAssertEqual(ForeignExchangeRetry.cooldown(status: 429, retryAfter: "Mon, 02 Nov 2026 13:25:00 GMT", now: now), now.addingTimeInterval(3600))
         XCTAssertTrue(store.nextRequestAt.timeIntervalSinceNow > 290)
         for _ in 0..<20 { store.setVisible(false); store.setVisible(true) }
         for _ in 0..<30 { await Task.yield() }

@@ -13,6 +13,7 @@ final class GlintController {
         self.model = model; self.makePlayer = makePlayer
     }
     var soundAllowed: () -> Bool = { false }
+    var postureReminder: () -> Void = {}
     private let makePlayer: () -> any ClockSoundPlaying
     private var audioPlayer: (any ClockSoundPlaying)?
     private var ticker: any ClockSoundPlaying {
@@ -38,6 +39,10 @@ final class GlintController {
         if model.stopwatchRunning { model.updateStopwatch(at: date) }
         let silent = model.soundSuppressed || !soundAllowed()
         if silent { silence() }
+        if model.consumePostureReminder(at: date) {
+            postureReminder()
+            if !silent { ticker.playChime(times: 3) }
+        }
         if model.updateFocus(at: date) {
             model.focusEndedTick += 1
             if !silent { ticker.playChime(times: 4) }

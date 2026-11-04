@@ -1,8 +1,13 @@
 import AppKit
 import SwiftUI
+import QuartzCore
 
 @MainActor extension AppDelegate {
     func prepareSurfaceTransition() {
+        // The clock does not observe the mode/settings route. Keep its existing
+        // fixed-size host as the source instead of synchronously redrawing it
+        // into a bitmap on the click path.
+        if let window, window.contentView === clockHost || window.contentView === noteHost { return }
         guard let window, window.isVisible, !modeTransitioning, preparedSnapshot == nil,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let content = window.contentView, let snapshot = snapshotView(content) else { return }
@@ -14,7 +19,9 @@ import SwiftUI
     }
     func updateDataVisibility() {
         let visible = !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
-        market?.setVisible(modes.mode == .clock && visible)
+        let notch = NotchPreferences.shared.enabled
+        market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
+        AppleMusicStore.shared.setVisible(modes.mode == .clock && notch && NotchPreferences.shared.displaysMusic && visible)
         foreignExchange?.setVisible(modes.mode == .text && store?.showSettings == false && visible)
     }
     func windowDidChangeOcclusionState(_ notification: Notification) {
@@ -22,6 +29,12 @@ import SwiftUI
     }
     func windowDidMove(_ notification: Notification) {
         (window as? DengzaiPanel)?.recordClockWindowMove()
+        if !modeTransitioning, appliedMode == .text, modes.mode == .text, !store.showSettings, window.contentView === noteHost {
+            noteFrame = window.frame
+            window.saveFrame(usingName: "LearningNotes.EditorWindow")
+            window.saveFrame(usingName: "LearningNotes.CompactWindow")
+        }
+        if let window { feedbackToast.reposition(below: window) }
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard sender === window else { return true }
@@ -35,9 +48,14 @@ import SwiftUI
         clearTitlebarMaterial(window)
         hideWindowControls(window)
     }
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        // Clock presets control its dimensions; only text mode permits live resizing.
+        modes.mode == .clock && sender.inLiveResize ? sender.frame.size : frameSize
+    }
     func windowDidResize(_ notification: Notification) {
-        if !modeTransitioning && modes.mode == .text && appliedMode == .text { noteSize = window.frame.size; window.saveFrame(usingName: "LearningNotes.CompactWindow") }
+        if !modeTransitioning && modes.mode == .text && appliedMode == .text { noteSize = window.frame.size; if window.contentView === noteHost && !store.showSettings { noteFrame = window.frame; window.saveFrame(usingName: "LearningNotes.EditorWindow") }; window.saveFrame(usingName: "LearningNotes.CompactWindow") }
         hideWindowControls(window)
+        if let window { feedbackToast.reposition(below: window) }
     }
     private var currentPalette: ThemePalette {
         if modes.mode == .clock { return .glint(glint.model.theme) }
@@ -46,7 +64,7 @@ import SwiftUI
     }
     func refreshWindowPalette() {
         guard let window, !modeTransitioning, preparedSnapshot == nil else { return }
-        window.backgroundColor = modes.mode == .clock ? .clear : currentPalette.nsPaper
+        window.backgroundColor = .clear
         window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)
     }
     func makeNotebookHost(surface: NotebookSurface) -> NSView {
@@ -55,8 +73,33 @@ import SwiftUI
         host.identifier = NSUserInterfaceItemIdentifier(surface == .settings ? "settings.surface" : "text.surface")
         return host
     }
+    /// Build TextKit, glyphs and the current paper tile before the first expansion.
+    /// The existing editor stays retained, so draft/undo state is not reconstructed.
+    func warmNotebookHost() {
+        guard let noteHost else { return }
+        noteHost.frame = NSRect(origin: .zero, size: noteSize)
+        noteHost.layoutSubtreeIfNeeded()
+        _ = snapshotView(noteHost) // warm drawing resources; no image is retained or displayed
+    }
+    func currentNotchGeometry() -> NotchGeometry {
+        NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, showsMusic: NotchPreferences.shared.displaysMusic, showsMarket: NotchPreferences.shared.displaysMarket, showsSeconds: glint.model.numberVisibility == .full, expandable: NotchPreferences.shared.allowsExpansion)
+            .expanded(NotchPreferences.shared.allowsExpansion && notchExpansion.expanded)
+    }
     func makeClockHost(showsBorder: Bool = true) -> NSView {
-        NSHostingView(rootView: ClockModeView(model: glint.model, showsBorder: showsBorder, market: market, write: { [weak self] in
+        renderedNotch = NotchPreferences.shared.enabled
+        if renderedNotch {
+            let geometry = currentNotchGeometry()
+            renderedNotchGeometry = geometry
+            let host = NotchHostingView(rootView: NotchPresentationView(model: glint.model, preferences: .shared, music: .shared, market: market, geometry: geometry, expansion: notchExpansion, write: { [weak self] in
+                guard let self else { return }; self.modes.showText(self.store)
+            }, settings: { [weak self] in
+                guard let self else { return }; self.modes.openSettings(self.store, tab: .clock)
+            }).ignoresSafeArea())
+            host.sizingOptions = []
+            if #available(macOS 13.3, *) { host.safeAreaRegions = [] }
+            return host
+        }
+        return NSHostingView(rootView: ClockModeView(model: glint.model, showsBorder: showsBorder, market: market, write: { [weak self] in
             guard let self else { return }; self.modes.showText(self.store)
         }, settings: { [weak self] in
             guard let self else { return }; self.modes.openSettings(self.store, tab: .clock)
@@ -66,12 +109,22 @@ import SwiftUI
         guard window != nil else { return }
         if modeTransitioning { pendingModeUpdate = true; return }
         let modeChanged = appliedMode != nil && appliedMode != modes.mode
-        let animate = (modeChanged || preparedSnapshot != nil) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if modeChanged || preparedSnapshot != nil { feedbackToast.hide() }
+        let notch = modes.mode == .clock && NotchPreferences.shared.enabled
+        let wasNotch = renderedNotch
+        let animate = !notch && !wasNotch && (modeChanged || preparedSnapshot != nil) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let outgoing = animate ? window.contentView : nil
-        let snapshot = preparedSnapshot ?? outgoing.flatMap { snapshotView($0) }
+        let snapshot: NSView?
+        if let preparedSnapshot { snapshot = preparedSnapshot }
+        else if outgoing === clockHost || outgoing === noteHost { snapshot = outgoing }
+        else { snapshot = outgoing.flatMap { snapshotView($0) } }
         preparedSnapshot = nil
         let clock = modes.mode == .clock
-        (window as? DengzaiPanel)?.filtersClockClicks = clock
+        (window as? DengzaiPanel)?.filtersClockClicks = clock && !notch
+        window.hasShadow = !notch
+        if appliedMode == .clock && !wasNotch { classicClockFrame = window.frame }
+        let expectedNotchGeometry = currentNotchGeometry()
+        if clock && (wasNotch != notch || (notch && renderedNotchGeometry != expectedNotchGeometry)) { clockHost = makeClockHost() }
         if appliedMode == .text && clock {
             window.makeFirstResponder(nil)
             store.flush()
@@ -83,21 +136,32 @@ import SwiftUI
             clockHost = makeClockHost(showsBorder: !animate || snapshot == nil)
         }
         let old = window.frame
+        #if WINDOW_TRANSITION_TEST
+        var preparationStart = ProcessInfo.processInfo.systemUptime
+        #endif
         window.minSize = .zero
-        window.styleMask = clock ? [.borderless, .nonactivatingPanel] : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView, .nonactivatingPanel]
+        let sharedStyle: NSWindow.StyleMask = [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel]
+        if window.styleMask != sharedStyle { window.styleMask = sharedStyle }
         // Clock mode moves via DengzaiPanel once a drag is detected; background-move alone
         // fails on some Macs when SwiftUI hosts the entire face.
         window.isMovableByWindowBackground = !clock
-        window.isOpaque = !clock
-        window.backgroundColor = clock ? .clear : currentPalette.nsPaper
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)
-        window.level = clock || store.pinned ? .floating : .normal
+        window.level = notch ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : clock || store.pinned ? .floating : .normal
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
+        #if WINDOW_TRANSITION_TEST
+        transitionPreparation["window style"] = (ProcessInfo.processInfo.systemUptime - preparationStart) * 1000
+        preparationStart = ProcessInfo.processInfo.systemUptime
+        #endif
         let size: NSSize
-        if clock { clockHost.layoutSubtreeIfNeeded(); size = clockHost.fittingSize }
-        else { size = noteSize }
+        if clock { clockHost.layoutSubtreeIfNeeded(); size = notch ? currentNotchGeometry().size : clockHost.fittingSize }
+        else {
+            let preferred = !store.showSettings ? (noteFrame?.size ?? noteSize) : noteSize
+            size = NSSize(width: max(280, preferred.width), height: max(380, preferred.height))
+        }
         let screen = window.screen ?? NSScreen.main
         var origin = NSPoint(x: old.maxX - size.width, y: old.maxY - size.height)
         if appliedMode == nil, let area = screen?.visibleFrame {
@@ -108,11 +172,29 @@ import SwiftUI
             origin.y = min(max(area.minY, origin.y), max(area.minY, area.maxY - size.height))
         }
         appliedMode = modes.mode
-        let target = NSRect(origin: origin, size: size)
+        var target = NSRect(origin: origin, size: size)
+        if notch, let screen {
+            target = currentNotchGeometry().frame(on: screen.frame)
+        } else if !clock && wasNotch && modeChanged, let saved = noteFrame {
+            target = NSRect(origin: saved.origin, size: size)
+            let area = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: saved.midX, y: saved.midY)) })?.visibleFrame ?? screen?.visibleFrame
+            if let area {
+                target.origin.x = min(max(area.minX, target.minX), max(area.minX, area.maxX - size.width))
+                target.origin.y = min(max(area.minY, target.minY), max(area.minY, area.maxY - size.height))
+            }
+        } else if clock && wasNotch, let saved = classicClockFrame {
+            target.origin = NSPoint(x: saved.maxX - size.width, y: saved.maxY - size.height)
+        }
         if !clock && store.showSettings && settingsHost == nil {
             settingsHost = makeNotebookHost(surface: .settings)
         }
         let incoming = (clock ? clockHost : store.showSettings ? settingsHost : noteHost)!
+        if !clock {
+            incoming.wantsLayer = true
+            incoming.layer?.cornerRadius = 10
+            incoming.layer?.cornerCurve = .continuous
+            incoming.layer?.masksToBounds = true
+        }
         if animate, let snapshot {
             modeTransitioning = true
             window.isOpaque = false
@@ -129,55 +211,55 @@ import SwiftUI
             window.contentView = stage
             snapshot.frame = NSRect(origin: .zero, size: old.size)
             snapshot.autoresizingMask = [.minXMargin, .minYMargin]
-            incoming.frame = NSRect(x: old.width - size.width, y: old.height - size.height, width: size.width, height: size.height)
-            incoming.autoresizingMask = [.minXMargin, .minYMargin]
-            incoming.alphaValue = 0
-            stage.addSubview(snapshot)
-            stage.addSubview(incoming)
+            // Keep live content at its final size. Only its origin and opacity
+            // change during the native window animation; no bitmap is scaled.
+            incoming.frame = NSRect(origin: .zero, size: size)
+            incoming.alphaValue = 1
             incoming.layoutSubtreeIfNeeded()
-            let start = ProcessInfo.processInfo.systemUptime
-            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-                guard let self else { timer.invalidate(); return }
+            let transitionContent = incoming
+            transitionContent.frame = NSRect(x: old.width - size.width, y: old.height - size.height, width: size.width, height: size.height)
+            transitionContent.autoresizingMask = [.minXMargin, .minYMargin]
+            transitionContent.alphaValue = 0
+            stage.addSubview(snapshot)
+            stage.addSubview(transitionContent)
+            #if WINDOW_TRANSITION_TEST
+            transitionPreparation["live stage"] = (ProcessInfo.processInfo.systemUptime - preparationStart) * 1000
+            #endif
+            // AppKit schedules window and opacity animation together. A 60Hz
+            // main-run-loop Timer both capped high-refresh displays and competed
+            // with window resize/layout work for each frame.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                context.allowsImplicitAnimation = true
+                window.animator().setFrame(target, display: true)
+                transitionContent.animator().alphaValue = 1
+            } completionHandler: { [weak self] in
                 MainActor.assumeIsolated {
-                    let elapsed = ProcessInfo.processInfo.systemUptime - start
-                    let t = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : min(1, elapsed / 0.22)
-                    let progress = 1 - pow(1 - t, 3)
-                    func blend(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
-                    let frame = NSRect(x: blend(old.minX, target.minX), y: blend(old.minY, target.minY),
-                        width: blend(old.width, target.width), height: blend(old.height, target.height))
-                    self.window.setFrame(frame, display: true)
-                    let opacityProgress = t * t * (3 - 2 * t)
-                    // Keep the source opaque beneath the fade-in: fading both
-                    // surfaces would expose the desktop and shift the colors.
-                    snapshot.alphaValue = 1
-                    incoming.alphaValue = opacityProgress
-                    if t >= 1 {
-                        timer.invalidate()
-                        self.transitionTimer = nil
-                        self.window.setFrame(target, display: true)
-                        let finalContent: NSView
-                        if clock {
-                            finalContent = self.makeClockHost()
-                            self.clockHost = finalContent
-                        } else { finalContent = incoming }
-                        finalContent.frame = NSRect(origin: .zero, size: target.size)
-                        finalContent.alphaValue = 1
-                        finalContent.autoresizingMask = [.width, .height]
-                        self.window.contentView = finalContent
-                        self.window.minSize = clock ? NSSize(width: 80, height: 80) : NSSize(width: 320, height: 380)
-                        self.modeTransitioning = false
-                        self.updateDataVisibility()
-                        self.window.isOpaque = !clock
-                        self.hideWindowControls(self.window)
-                        if self.pendingModeUpdate {
-                            self.pendingModeUpdate = false
-                            self.applyMode()
-                        } else { self.refreshWindowPalette() }
-                    }
+                    guard let self else { return }
+                    self.window.setFrame(target, display: true)
+                    let finalContent: NSView
+                    if clock {
+                        finalContent = self.makeClockHost()
+                        self.clockHost = finalContent
+                    } else { finalContent = incoming }
+                    finalContent.frame = NSRect(origin: .zero, size: target.size)
+                    finalContent.alphaValue = 1
+                    finalContent.autoresizingMask = [.width, .height]
+                    self.window.contentView = finalContent
+                    self.window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: 380)
+                    self.modeTransitioning = false
+                    self.updateDataVisibility()
+                    self.window.isOpaque = false
+                    self.window.invalidateShadow()
+                    self.hideWindowControls(self.window)
+                    if self.pendingModeUpdate {
+                        self.pendingModeUpdate = false
+                        self.applyMode()
+                    } else { self.refreshWindowPalette() }
                 }
             }
-            transitionTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
+
         } else {
             // Set the final frame before attaching live SwiftUI content.
             if window.contentView !== incoming {
@@ -185,12 +267,21 @@ import SwiftUI
                 incoming.frame = NSRect(origin: .zero, size: size)
                 incoming.autoresizingMask = [.width, .height]
                 incoming.alphaValue = 1
-                window.setFrame(target, display: false)
-                window.contentView = incoming
+                if notch && wasNotch && !modeChanged && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    window.contentView = incoming
+                    NSAnimationContext.runAnimationGroup { context in
+                        context.duration = 0.22
+                        context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                        window.animator().setFrame(target, display: true)
+                    }
+                } else {
+                    window.setFrame(target, display: false)
+                    window.contentView = incoming
+                }
             } else if window.frame != target {
                 window.setFrame(target, display: true)
             }
-            window.minSize = clock ? NSSize(width: 80, height: 80) : NSSize(width: 320, height: 380)
+            window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: 380)
         }
         window.deminiaturize(nil)
         if clock { window.orderFrontRegardless() }

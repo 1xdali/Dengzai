@@ -15,6 +15,7 @@ final class ThemeOrbModel: ObservableObject {
 /// 标题栏 Arc 风格主题色球。
 struct ThemeOrbButton: View {
     @ObservedObject var theme: ThemeStore
+    var compact = false
     @StateObject private var model = ThemeOrbModel()
 
     var body: some View {
@@ -40,7 +41,7 @@ struct ThemeOrbButton: View {
                         center: .topLeading, startRadius: 0, endRadius: 10
                     ))
             }
-            .frame(width: 14, height: 14)
+            .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
             .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
             .shadow(color: theme.palette.accent.opacity(0.35), radius: model.hovering ? 5 : 2, y: 0.5)
             .scaleEffect(model.hovering ? 1.08 : 1)
@@ -49,7 +50,7 @@ struct ThemeOrbButton: View {
         }
         .buttonStyle(.plain)
         .onHover { model.hovering = $0 }
-        .help("主题")
+
         .accessibilityLabel("主题")
         .popover(isPresented: $model.open, arrowEdge: .bottom) {
             ThemePickerPopover(theme: theme, model: model)
@@ -108,7 +109,7 @@ private struct ThemePickerContent: View {
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
-                    .help(preset.name)
+
                     .accessibilityLabel("预设：\(preset.name)")
                 }
             }
@@ -124,7 +125,7 @@ private struct ThemePickerContent: View {
                                 selected: theme.presetID == preset.id, ring: palette.ink)
                             Text(preset.name).font(.system(size: 8)).foregroundStyle(palette.ink)
                         }.frame(maxWidth: .infinity)
-                    }.buttonStyle(.plain).help(preset.name).accessibilityLabel("预设：" + preset.name)
+                    }.buttonStyle(.plain).accessibilityLabel("预设：" + preset.name)
                 }
             }.padding(.top, 6)
 
@@ -141,7 +142,7 @@ private struct ThemePickerContent: View {
                 ) { mode in
                     withAnimation(.easeInOut(duration: 0.18)) { theme.setAppearance(mode) }
                 }
-                .help(theme.mono != nil || theme.isGlint ? "固定主题不随日夜变化" : "自动：跟随系统外观切换日间 / 夜间")
+
                 Spacer(minLength: 8)
                 Text("小形象")
                     .font(.system(size: 11, weight: .semibold))
@@ -150,7 +151,7 @@ private struct ThemePickerContent: View {
                     selection: theme.companionColorMode, palette: palette, horizontalPadding: 5) { mode in
                     theme.setCompanionColorMode(mode)
                 }
-                .help("小形象配色：强烈反差 / 跟随主题")
+
             }
             .padding(.top, 14)
 
@@ -433,7 +434,7 @@ struct ArcPolarField: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .help(help)
+
     }
 
     private static let hueRing: [Color] = stride(from: 0.0, through: 1.0, by: 1.0 / 12).map {

@@ -35,10 +35,6 @@ struct ClockView: View {
     @StateObject private var flashState = ClockFlashState()
 
     // Palette
-    private static let warnGradient = LinearGradient(
-        colors: [Color(hex: 0xFF9F1C), Color(hex: 0xE71D36)],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
     private static let minuteFlash = LinearGradient(
         colors: [Color(hex: 0x2EC4B6), Color(hex: 0x00F5D4)],
         startPoint: .topLeading, endPoint: .bottomTrailing
@@ -51,7 +47,6 @@ struct ClockView: View {
         colors: [Color(hex: 0x7B2FF7), Color(hex: 0x00F5D4)],
         startPoint: .topLeading, endPoint: .bottomTrailing
     )
-    private static let glowRed = Color(hex: 0xFF1744)
 
     // Theme-driven palette.
     private var themeBase: LinearGradient {
@@ -78,11 +73,11 @@ struct ClockView: View {
 
     /// 0 until :50, then ramps 0.1 → 1.0 across the final ten seconds.
     private var anticipation: Double {
-        second >= 50 ? Double(second - 49) / 10.0 : 0
+        ClockAnticipation.fraction(at: model.date)
     }
 
     private var glowColor: Color {
-        anticipation > 0 ? Self.glowRed : themeGlow
+        anticipation > 0 ? ClockAnticipation.glowRed : themeGlow
     }
 
     private var minute: Int { Calendar.current.component(.minute, from: model.date) }
@@ -117,15 +112,27 @@ struct ClockView: View {
                 if showsSeconds || !model.use24Hour { secondaryTimeReadout }
             }.contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(formatSwitchHelp)
-        .accessibilityLabel("当前时间 " + hourMinute + (model.use24Hour ? "" : " " + period) + "，" + formatSwitchHelp)
+        .buttonStyle(.plain)
+        .opacity(model.postureDue ? 0 : 1)
+        .overlay { postureReminderOverlay }
+        .disabled(model.postureDue)
+
+        .accessibilityLabel(model.postureDue ? model.postureReminderText : "当前时间 " + hourMinute + (model.use24Hour ? "" : " " + period) + "，" + formatSwitchHelp)
+    }
+    @ViewBuilder private var postureReminderOverlay: some View {
+        if model.postureDue {
+            Text(model.postureReminderText)
+                .font(.system(size: 26 * scale, weight: .bold, design: .rounded))
+                .foregroundStyle(themeGlow).lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
     private var dialCurrentTime: some View {
         Button { ClockClick.perform { model.use24Hour.toggle() } } label: {
             Text(model.use24Hour ? hourMinute : hourMinute + " " + period)
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
                 .padding(.vertical, 3).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(formatSwitchHelp)
+        }.buttonStyle(.plain)
             .accessibilityLabel("当前时间，" + formatSwitchHelp)
     }
 
@@ -137,11 +144,19 @@ struct ClockView: View {
             if model.timeTimerMode {
                 VStack(spacing: 6) {
                     TimeTimerFace(fraction: model.dialFraction, size: 190 * scale, accent: themeGlow, appearance: model.dialAppearance)
+                        .opacity(model.postureDue ? 0 : 1)
+                        .overlay { postureReminderOverlay }
                     HStack(spacing: 5) {
                         Text(model.progressTitle)
                         Text(model.progressText).monospacedDigit()
                     }.font(.system(size: 12, weight: .medium)).foregroundStyle(themeGlow)
-                    dialCurrentTime
+                    HStack(spacing: 8) {
+                        dialCurrentTime.opacity(model.postureDue ? 0 : 1).disabled(model.postureDue)
+                        if model.stopwatchActive {
+                            Label { StopwatchReadout(model: model) } icon: { Image(systemName: model.stopwatchRunning ? "stopwatch" : "pause.fill") }
+                                .font(.system(size: 11)).monospacedDigit().foregroundStyle(themeGlow)
+                        }
+                    }.frame(height: 20)
                 }.padding(.horizontal, 12).padding(.vertical, sectionGap)
             } else {
                 HStack(alignment: .top, spacing: 12 * scale) {
@@ -158,11 +173,17 @@ struct ClockView: View {
                             }
                             .padding(.top, max(0, (48 * scale * 1.2 - max(40, 44 * scale)) / 2))
                             .accessibilityLabel(model.progressTitle + " " + model.progressText)
-                            .help(model.progressTitle + " " + model.progressText)
+
                     }
                 }
                 .padding(.horizontal, 20 * scale)
                 .padding(.vertical, sectionGap)
+                .overlay(alignment: .bottom) {
+                    if model.focusActive || model.stopwatchActive || model.showsTimeProgress {
+                        ClockActivityStrip(model: model)
+                            .padding(.horizontal, 20 * scale).offset(y: -1)
+                    }
+                }
             }
             footer
                 .foregroundStyle(anticipation > 0 ? .white : themeGlow)
@@ -170,7 +191,7 @@ struct ClockView: View {
         .fixedSize()
         // Order matters: warm wash sits in front of the base, behind the text.
         .background {
-            shape.fill(Self.warnGradient).opacity(anticipation * model.intensity.scale)
+            shape.fill(ClockAnticipation.gradient).opacity(anticipation * model.intensity.scale)
                 .animation(.easeInOut(duration: 0.3), value: anticipation)
         }
         .background(themeBase, in: shape)                               // themed base
@@ -199,7 +220,7 @@ struct ClockView: View {
         .onChange(of: model.focusEndedTick) { _ in
             nudge(peak: model.calmMode ? 0.4 : max(0.85, model.intensity.scale))
         }
-        .help("拖动空白区域移动时钟；底栏可编辑、控制声音与计时")
+
     }
 
     /// Interval-nudge blink: pulse the whole card several times so a scheduled
@@ -224,3 +245,13 @@ struct ClockView: View {
     }
 }
 
+
+/// The card and highlighted editing control share the exact warm-wash policy.
+enum ClockAnticipation {
+    static let glowRed = Color(hex: 0xFF1744)
+    static let gradient = LinearGradient(colors: [Color(hex: 0xFF9F1C), Color(hex: 0xE71D36)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static func fraction(at date: Date) -> Double {
+        let second = Calendar.current.component(.second, from: date)
+        return second >= 50 ? Double(second - 49) / 10 : 0
+    }
+}

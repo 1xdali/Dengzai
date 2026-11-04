@@ -7,7 +7,7 @@ struct APIError: LocalizedError {
     var errorDescription: String? {
         switch status {
         case 401: return "Notion 密钥无效，请在连接设置中更新。"
-        case 403, 404: return "无法访问「学习笔记」。请在 Notion 数据库的「连接」中添加你的集成。"
+        case 403, 404: return "无法访问目标库。请在 Notion 数据库的「连接」中添加你的集成。"
         case 429: return retryBlocked ? "Notion API 访问被限制，请检查集成的状态。草稿已保留。" : "Notion 暂时限流，请稍后再点击保存。草稿已保留。"
         case 529: return "Notion 暂时繁忙，请稍后再保存。草稿已保留。"
         case 400, 413, 422: return "Notion 未接受这篇笔记，请检查数据库字段和内容长度。草稿已保留。"
@@ -22,6 +22,8 @@ struct NotionPage: Equatable {
 }
 
 protocol NotionSaving {
+    func destination() async throws -> NotionTarget
+    func targeting(_ target: NotionTarget) -> any NotionSaving
     func find(_ id: String) async throws -> NotionPage?
     func create(_ payload: Data) async throws -> NotionPage
     /// 页面已有的顶层子块数；续写时据此跳过已写入的部分，超时重试也不会重复。
@@ -30,9 +32,15 @@ protocol NotionSaving {
     func uploadFile(name: String, mime: String, data: Data) async throws -> String
 }
 
+extension NotionSaving {
+    func destination() async throws -> NotionTarget { .legacy }
+    func targeting(_ target: NotionTarget) -> any NotionSaving { self }
+}
+
 struct NotionClient: NotionSaving {
     let token: String
     var session: URLSession = .shared
+    var target: NotionTarget = .legacy
     let version = "2025-09-03"
     /// Retry only explicit 429/529 rejection/overload responses, not ambiguous write failures.
     var rateLimitRetries = 2
@@ -66,17 +74,70 @@ struct NotionClient: NotionSaving {
         return result
     }
 
-    func checkConnection() async throws {
-        let result = try await request("data_sources/" + Notebook.dataSource)
-        let properties = result["properties"] as? [String: [String: Any]] ?? [:]
-        for (name, type) in ["标题": "title", "来源链接": "url", "创建时间": "date", "草稿标识": "rich_text"] {
-            guard properties[name]?["type"] as? String == type else { throw NoteError(message: "数据库缺少「\(name)」字段或类型不匹配。") }
-        }
+    func targeting(_ target: NotionTarget) -> any NotionSaving {
+        var copy = self; copy.target = target; return copy
     }
 
+    func destination() async throws -> NotionTarget {
+        if target.legacyMetadata { return target }
+        return try NotionTarget.schema(await request("data_sources/" + target.dataSource))
+    }
+
+    func availableTargets() async throws -> [NotionTargetChoice] {
+        var choices: [NotionTargetChoice] = []
+        var ids = Set<String>(), cursors = Set<String>()
+        var cursor: String?
+        repeat {
+            try Task.checkCancellation()
+            var body: [String: Any] = ["filter": ["property": "object", "value": "data_source"], "page_size": 100]
+            if let cursor { body["start_cursor"] = cursor }
+            let result = try await request("search", method: "POST", body: JSONSerialization.data(withJSONObject: body))
+            guard let rows = result["results"] as? [[String: Any]], let more = result["has_more"] as? Bool else {
+                throw NoteError(message: "无法完整读取目标库列表，请重试。")
+            }
+            for row in rows {
+                guard row["object"] as? String == "data_source",
+                      row["archived"] as? Bool != true, row["in_trash"] as? Bool != true,
+                      let id = row["id"] as? String, ids.insert(id).inserted else { continue }
+                let name = (row["title"] as? [[String: Any]] ?? []).map {
+                    $0["plain_text"] as? String ?? (($0["text"] as? [String: Any])?["content"] as? String ?? "")
+                }.joined()
+                let parent = (row["parent"] as? [String: Any])?["database_id"] as? String
+                let url = row["url"] as? String ?? parent.map { "https://www.notion.so/" + $0.replacingOccurrences(of: "-", with: "") }
+                choices.append(NotionTargetChoice(id: id, name: name.isEmpty ? "未命名数据库" : name, url: url))
+            }
+            if more {
+                guard let next = result["next_cursor"] as? String, !next.isEmpty, cursors.insert(next).inserted else {
+                    throw NoteError(message: "目标库列表分页异常，请重试。")
+                }
+                cursor = next
+            } else { cursor = nil }
+        } while cursor != nil
+        return choices.sorted { $0.name == $1.name ? $0.id < $1.id : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func resolveTarget(_ input: String) async throws -> NotionTarget {
+        let id = try NotionTarget.identifier(input)
+        let database: [String: Any]
+        do { database = try await request("databases/" + id) }
+        catch let error as APIError where error.status == 404 {
+            return try NotionTarget.schema(await request("data_sources/" + id))
+        }
+        guard let sources = database["data_sources"] as? [[String: Any]], !sources.isEmpty else {
+            throw NoteError(message: "目标库没有可用的数据源。")
+        }
+        guard sources.count == 1, let source = sources.first?["id"] as? String else {
+            throw NoteError(message: "这个库有多个数据源，请粘贴要使用的数据源 ID。")
+        }
+        return try NotionTarget.schema(await request("data_sources/" + source))
+    }
+
+    func checkConnection() async throws { _ = try NotionTarget.schema(await request("data_sources/" + target.dataSource)) }
+
     func find(_ id: String) async throws -> NotionPage? {
+        guard target.legacyMetadata else { return nil }
         let body = try JSONSerialization.data(withJSONObject: ["filter": ["property": "草稿标识", "rich_text": ["equals": id]], "page_size": 2])
-        let result = try await request("data_sources/\(Notebook.dataSource)/query", method: "POST", body: body)
+        let result = try await request("data_sources/\(target.dataSource)/query", method: "POST", body: body)
         guard let rows = result["results"] as? [[String: Any]] else { throw NoteError(message: "无法确认 Notion 中的保存记录。") }
         guard rows.count <= 1 else { throw NoteError(message: "Notion 中存在多篇相同草稿标识的笔记，请先核对。原文已保留。") }
         guard let row = rows.first else { return nil }

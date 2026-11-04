@@ -33,13 +33,24 @@ import Combine
     var noteHost: NSView!
     var settingsHost: NSView!
     var clockHost: NSView!
+    let notchExpansion = NotchExpansionState()
+    var renderedNotch = false
+    var renderedNotchGeometry: NotchGeometry?
+    var classicClockFrame: NSRect?
+    var screenObserver: NSObjectProtocol?
+    private var terminationPending = false
+    private var terminationReplied = false
+    var noteFrame: NSRect?
     var noteSize = NSSize(width: 360, height: 420)
     var appliedMode: WindowMode?
     var modeTransitioning = false
     var pendingModeUpdate = false
     private var modeUpdateScheduled = false
-    var transitionTimer: Timer?
+    let feedbackToast = FeedbackToastPresenter()
     var preparedSnapshot: NSImageView?
+    #if WINDOW_TRANSITION_TEST
+    var transitionPreparation: [String: Double] = [:]
+    #endif
     var modeSubscriptions = Set<AnyCancellable>()
 
     override convenience init() { self.init(clockModel: ClockModel(), market: MarketStore(), foreignExchange: ForeignExchangeStore()) }
@@ -48,6 +59,7 @@ import Combine
         self.market = market
         glint = GlintController(model: clockModel)
         super.init()
+        AppleMusicStore.shared.bindClock(clockModel)
         modes.beforeSurfaceChange = { [weak self] in self?.prepareSurfaceTransition() }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -61,30 +73,35 @@ import Combine
         NSApp.setActivationPolicy(.regular)
         store = NoteStore(saveDelay: 0.4)
         _ = ThemeStore.shared
-        window = DengzaiPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
+        window = DengzaiPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420), styleMask: [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         window.title = "灯仔"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
         window.hasShadow = true
-        window.isOpaque = true
+        window.isOpaque = false
         window.isMovableByWindowBackground = true
-        window.backgroundColor = ThemeStore.shared.palette.nsPaper
+        window.backgroundColor = .clear
         window.appearance = NSAppearance(named: ThemeStore.shared.palette.isDark ? .darkAqua : .aqua)
         noteHost = makeNotebookHost(surface: .editor)
         settingsHost = makeNotebookHost(surface: .settings)
         window.contentView = noteHost
         clearTitlebarMaterial(window)
         hideWindowControls(window)
-        window.minSize = NSSize(width: 320, height: 380)
+        window.minSize = NSSize(width: 280, height: 380)
         window.isReleasedWhenClosed = false
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.delegate = self
-        if !window.setFrameUsingName("LearningNotes.CompactWindow") { window.center() }
+        if !window.setFrameUsingName("LearningNotes.EditorWindow") && !window.setFrameUsingName("LearningNotes.CompactWindow") { window.center() }
         noteSize = window.frame.size
+        noteFrame = window.frame
+        warmNotebookHost()
+        // Avoid the first keychain lookup on the first editor transition.
+        if store.connected { _ = Secret.read() }
         clockHost = makeClockHost()
-        modes.$mode.dropFirst().sink { [weak self] _ in
+        modes.$mode.dropFirst().sink { [weak self] mode in
+            if mode != .clock { self?.notchExpansion.expanded = false }
             self?.scheduleModeUpdate()
         }.store(in: &modeSubscriptions)
         Publishers.MergeMany([
@@ -112,19 +129,59 @@ import Combine
         glint.model.$themeIndex.dropFirst().sink { [weak self] _ in
             DispatchQueue.main.async { self?.refreshWindowPalette() }
         }.store(in: &modeSubscriptions)
-        glint.soundAllowed = { [weak self] in !NSApp.isHidden && self?.modes.mode == .clock && self?.window.isVisible == true }
+        glint.soundAllowed = { [weak self] in !NSApp.isHidden && self?.modes.mode == .clock && self?.window.isVisible == true && !AppleMusicStore.shared.snapshot.playing }
         glint.model.$muted.dropFirst().sink { [weak self] muted in
             if muted { self?.glint.silence() }
+            else if let self, AppleMusicStore.shared.snapshot.playing { AppleMusicStore.shared.toggleClockSound(self.glint.model) }
         }.store(in: &modeSubscriptions)
         if let market {
             market.$enabled.dropFirst().sink { [weak self] _ in
                 self?.scheduleModeUpdate(clockOnly: true)
             }.store(in: &modeSubscriptions)
         }
+        glint.postureReminder = { [weak self] in
+            guard let self else { return }
+            PostureNotifications.shared.remind(message: self.glint.model.postureReminderText, sound: !self.glint.model.soundSuppressed)
+            if NotchPreferences.shared.enabled, self.modes.mode == .clock {
+                self.feedbackToast.show(self.glint.model.postureReminderText, below: self.window, accent: Color(hex: 0x91D4DF))
+            }
+        }
+        glint.model.$focusEndedTick.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, NotchPreferences.shared.enabled, self.modes.mode == .clock else { return }
+                self.feedbackToast.show("专注完成，做得不错", below: self.window, accent: Color(hex: 0x91D4DF))
+            }
+        }.store(in: &modeSubscriptions)
+        AppleMusicStore.shared.$message.dropFirst().sink { [weak self] message in
+            DispatchQueue.main.async {
+                guard let self, let message, NotchPreferences.shared.enabled, self.modes.mode == .clock else { return }
+                self.feedbackToast.show(message, below: self.window, accent: Color(hex: 0x91D4DF))
+            }
+        }.store(in: &modeSubscriptions)
+        notchExpansion.objectWillChange.sink { [weak self] _ in self?.scheduleModeUpdate(clockOnly: true) }.store(in: &modeSubscriptions)
+        NotchPreferences.shared.objectWillChange.sink { [weak self] _ in self?.scheduleModeUpdate(clockOnly: true) }.store(in: &modeSubscriptions)
+        screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, NotchPreferences.shared.enabled else { return }
+                self.clockHost = self.makeClockHost(); self.scheduleModeUpdate(clockOnly: true)
+            }
+        }
+        glint.model.$postureEnabled.dropFirst().removeDuplicates().sink { enabled in
+            if enabled { Task { @MainActor in await PostureNotifications.shared.prepare() } }
+        }.store(in: &modeSubscriptions)
+        glint.model.$celebrationText.dropFirst().sink { [weak self] text in
+            DispatchQueue.main.async {
+                guard let self, let window = self.window else { return }
+                self.feedbackToast.show(text, below: window, accent: Color(hex: self.glint.model.theme.glow))
+            }
+        }.store(in: &modeSubscriptions)
         glint.start()
         buildMenu()
         pinObserver = NotificationCenter.default.addObserver(forName: .pinNote, object: nil, queue: .main) { [weak self] notification in
-            MainActor.assumeIsolated { self?.window.level = self?.modes.mode == .clock || (notification.object as? Bool == true) ? .floating : .normal }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.window.level = self.modes.mode == .clock && NotchPreferences.shared.enabled ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : self.modes.mode == .clock || (notification.object as? Bool == true) ? .floating : .normal
+            }
         }
         themeObserver = NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] notification in
             MainActor.assumeIsolated {
@@ -204,9 +261,26 @@ import Combine
     @objc func settings() { modes.openSettings(store, tab: modes.mode == .clock ? .clock : .text); applyMode() }
     @objc func openDatabase() { NSWorkspace.shared.open(URL(string: Notebook.databaseURL)!) }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { applyMode(); return true }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !terminationPending else { return .terminateLater }
+        terminationPending = true
+        store?.flush(); glint.silence(); glint.soundAllowed = { false }
+        Task { [weak self] in
+            await AppleMusicStore.shared.pauseForTermination()
+            self?.finishTermination(sender)
+        }
+        // An unresponsive Music process must not indefinitely prevent quitting.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.finishTermination(sender) }
+        return .terminateLater
+    }
+    private func finishTermination(_ sender: NSApplication) {
+        guard !terminationReplied else { return }
+        terminationReplied = true
+        sender.reply(toApplicationShouldTerminate: true)
+    }
     func applicationWillTerminate(_ notification: Notification) { market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
-    func applicationDidHide(_ notification: Notification) { glint.silence(); updateDataVisibility() }
+    func applicationDidHide(_ notification: Notification) { feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }
     @objc func returnToClock() {
         window.makeFirstResponder(nil)

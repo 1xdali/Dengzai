@@ -8,6 +8,9 @@ import SwiftUI
         let domain = "dengzai-window-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
+        let previousNotch = NotchPreferences.shared.enabled
+        NotchPreferences.shared.enabled = false
+        defer { NotchPreferences.shared.enabled = previousNotch }
         let model = ClockModel(defaults: defaults)
         model.showDepletion = true
         model.depletionStyleRaw = DepletionStyle.ring.rawValue
@@ -15,11 +18,13 @@ import SwiftUI
         let app = AppDelegate(clockModel: model)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        app.store = NoteStore(directory: directory, readToken: { "" })
+        app.store = NoteStore(directory: directory, targetDefaults: defaults, readToken: { "" })
+        app.store.connected = false
+        try app.store.setTarget(NotionTarget(dataSource: Notebook.dataSource, name: "测试笔记", titleProperty: "title", linkProperty: "any-url-id"))
         app.store.edit(\.body, "切换后应保留的草稿")
         app.glint.model.startFocus(minutes: 25)
         let deadline = app.glint.model.focusEnd
-        app.window = DengzaiPanel(contentRect: NSRect(x: 300, y: 250, width: 360, height: 420), styleMask: [.titled, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
+        app.window = DengzaiPanel(contentRect: NSRect(x: 300, y: 250, width: 360, height: 420), styleMask: [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         app.window.isReleasedWhenClosed = false
         app.window.delegate = app
         let note = NSHostingView(rootView: NotebookView(store: app.store, modes: app.modes, clock: app.glint.model).ignoresSafeArea())
@@ -30,10 +35,30 @@ import SwiftUI
             view is PaperTextView || view.subviews.contains { hasEditor($0) }
         }
         func wait(_ seconds: Double = 0.4) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        let warmStart = ProcessInfo.processInfo.systemUptime
+        app.warmNotebookHost()
+        print(String(format: "Editor warm-up: %.1f ms", (ProcessInfo.processInfo.systemUptime - warmStart) * 1000))
+        precondition(hasEditor(note), "Startup warm-up must instantiate the retained editor")
         app.applyMode(); wait()
         let window = app.window!
-        for _ in 0..<3 {
-            app.modes.showText(app.store); app.applyMode(); wait()
+        for iteration in 0..<3 {
+            var lastSample = ProcessInfo.processInfo.systemUptime
+            var longestGap = 0.0
+            let sampler = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in
+                let now = ProcessInfo.processInfo.systemUptime
+                longestGap = max(longestGap, now - lastSample)
+                lastSample = now
+            }
+            RunLoop.main.add(sampler, forMode: .common)
+            let expansionStart = ProcessInfo.processInfo.systemUptime
+            app.modes.showText(app.store); app.applyMode()
+            precondition(hasEditor(window.contentView!), "Expansion must display the live editor rather than a cached bitmap")
+            let setupMilliseconds = (ProcessInfo.processInfo.systemUptime - expansionStart) * 1000
+            wait(); sampler.invalidate()
+            if iteration == 0 {
+                print(String(format: "First expansion setup: %.1f ms; longest main-loop sample gap: %.1f ms", setupMilliseconds, longestGap * 1000))
+                print("Preparation detail (ms):", app.transitionPreparation)
+            }
             for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 precondition(window.standardWindowButton(kind)?.isHidden != false)
             }
@@ -113,8 +138,38 @@ import SwiftUI
         precondition(window.contentView?.subviews.first?.alphaValue == 1)
         wait()
         precondition(window.contentView === app.noteHost && app.modes.mode == .text)
-        precondition(!app.modeTransitioning && window.isOpaque)
+        precondition(!app.modeTransitioning && !window.isOpaque)
+        precondition(window.contentView?.layer?.cornerRadius == 10)
         print("PASS: dedicated settings surface; editor never mounts during Done-to-clock; duplicate refresh retains content; Done follows selected tab; Done-to-text crossfade")
+        var link = ""
+        let linkHost = NSHostingView(rootView: NoteLinkInput(text: Binding(get: { link }, set: { link = $0 }), palette: ThemeStore.shared.palette, locked: false))
+        for width in [280.0, 360.0, 600.0] {
+            for value in ["", "https://example.com/" + String(repeating: "long-path", count: 30), ""] {
+                link = value
+                linkHost.rootView = NoteLinkInput(text: Binding(get: { link }, set: { link = $0 }), palette: ThemeStore.shared.palette, locked: false)
+                linkHost.frame = NSRect(x: 0, y: 0, width: width, height: 32)
+                linkHost.layoutSubtreeIfNeeded()
+                precondition(abs(linkHost.fittingSize.height - 32) < 0.5, "Link row must remain 32pt for placeholder, long paste and clearing")
+            }
+        }
+        print("PASS: link row stays 32pt across placeholder, long pasted URL, clearing and window widths")
+        func findEditor(_ view: NSView) -> PaperTextView? {
+            if let editor = view as? PaperTextView { return editor }
+            return view.subviews.lazy.compactMap { findEditor($0) }.first
+        }
+        guard let editor = findEditor(note) else { fatalError("Missing retained editor") }
+        precondition(window.makeFirstResponder(editor), "Borderless text panel must accept keyboard input")
+        precondition(window.firstResponder === editor)
+        let resized = window.frame.insetBy(dx: -20, dy: -20)
+        window.setFrame(resized, display: true); wait(0.05)
+        precondition(abs(window.frame.width - resized.width) < 1)
+        precondition(abs(window.frame.height - resized.height) < 1)
+        print("PASS: shared borderless text panel accepts editor focus and resizing")
+        if let image = app.snapshotView(note)?.image,
+           let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: ".build/text-transition-check.png"))
+        }
         window.orderOut(nil)
         print("PASS: border absent during contraction, freshly mounted at final size; fixed anchor, repeated switching, rapid reversal, draft and focus preserved")
     }

@@ -12,12 +12,12 @@ import Combine
 
     func snap(to tab: SettingsTab) {
         timer?.invalidate(); timer = nil
-        target = tab == .text ? 0 : 1
+        target = Double(SettingsTab.allCases.firstIndex(of: tab) ?? 0)
         position = target; velocity = 0
     }
     func move(to tab: SettingsTab, animated: Bool) {
         guard animated else { snap(to: tab); return }
-        let next: Double = tab == .text ? 0 : 1
+        let next: Double = Double(SettingsTab.allCases.firstIndex(of: tab) ?? 0)
         guard next != target || abs(position - next) > 0.001 else { return }
         target = next
         guard timer == nil else { return }
@@ -41,7 +41,7 @@ import Combine
         let decay = exp(-omega * dt)
         let next = target + (offset + b * dt) * decay
         velocity = (velocity - omega * b * dt) * decay
-        position = min(1, max(0, next))
+        position = min(Double(SettingsTab.allCases.count - 1), max(0, next))
         if abs(position - target) < 0.001 && abs(velocity) < 0.005 {
             position = target; velocity = 0
             timer?.invalidate(); timer = nil

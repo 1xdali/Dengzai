@@ -3,6 +3,8 @@ set -eu
 cd "${0:A:h}"
 mkdir -p .build/release
 swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang Sources/*.swift -o .build/release/LearningNotes
+# Strip release-only symbols before packaging/signing. Runtime metadata is retained.
+xcrun strip -S -x .build/release/LearningNotes 2> .build/release/strip.log
 APP="$PWD/dist/灯仔.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/LearningNotes "$APP/Contents/MacOS/LearningNotes"
@@ -15,12 +17,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>灯仔</string>
 <key>CFBundleDisplayName</key><string>灯仔</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.0</string>
-<key>CFBundleVersion</key><string>300</string>
+<key>CFBundleShortVersionString</key><string>4.1.0</string>
+<key>CFBundleVersion</key><string>411</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 dali</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>NSAppleEventsUsageDescription</key><string>灯仔需要控制 Apple Music，以显示播放信息、切歌和选择播放列表。</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -40,7 +43,7 @@ fi
 # 公证要求带安全时间戳；本地自用签名不需要
 TIMESTAMP=()
 [[ -n "$NOTARY_PROFILE" ]] && TIMESTAMP=(--timestamp)
-codesign --force --options runtime "${TIMESTAMP[@]}" --sign "$SIGNING_IDENTITY" "$APP"
+codesign --force --entitlements Resources/Automation.entitlements --options runtime "${TIMESTAMP[@]}" --sign "$SIGNING_IDENTITY" "$APP"
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then
     echo "灯仔：当前无固定签名证书，使用临时签名。" >&2
 fi
@@ -52,3 +55,8 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
     echo "灯仔：已公证并装订票据，可分发给其他 Mac。" >&2
 fi
 echo "$APP"
+
+# Optional styled DMG for distributing to another Mac.
+if [[ "${DENGZAI_MAKE_DMG:-}" == "1" ]]; then
+    zsh "$PWD/tools/make-dmg.sh" "$APP"
+fi

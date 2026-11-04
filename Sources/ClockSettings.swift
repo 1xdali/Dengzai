@@ -14,9 +14,11 @@ struct UnifiedSettingsView: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 SettingsModeSlider(selection: $modes.settingsTab, palette: palette, indicator: modes.tabIndicator)
-                    .frame(width: 196, height: 30)
+                    .frame(maxWidth: 196).frame(height: 30)
                 Spacer(minLength: 8)
-                Button("完成") { modes.closeSettings(store) }
+                Button("完成") {
+                    modes.closeSettings(store)
+                }
                     .buttonStyle(GhostButton(ink: palette.ink, accent: palette.accent))
                     .keyboardShortcut(.cancelAction)
             }.padding(.horizontal, 20)
@@ -66,7 +68,7 @@ struct ClockSettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let market { MarketSettingsView(store: market, palette: p) }
+                NotchDisplaySettingsCard(palette: p)
                 section("时钟配色", detail: "五套深色配色，也可在文本主题中选用") {
                     HStack(spacing: 5) {
                         ForEach(clockThemes.indices, id: \.self) { i in
@@ -85,6 +87,7 @@ struct ClockSettingsView: View {
                     }
                 }
                 section("时钟外观") {
+                    if let market { MarketSettingsView(store: market, palette: p) }
                     choiceRow("显示方式", options: [(false, "数字时钟"), (true, "分钟表盘")], selection: $model.timeTimerMode)
                     choiceRow("窗口大小", options: ClockSize.allCases.map { ($0, $0.label) }, selection: $model.size)
                     if model.timeTimerMode {
@@ -118,7 +121,7 @@ struct ClockSettingsView: View {
                         }
                     }
                 }
-                section("提醒与声音", detail: "在文本模式和设置页保持安静") {
+                section("提醒与声音", detail: "在创作和设置页保持安静") {
                     HStack(spacing: 12) {
                         Text("定时提醒").foregroundStyle(p.ink.opacity(0.85))
                         Spacer(minLength: 8)
@@ -164,15 +167,25 @@ struct ClockSettingsView: View {
             }.padding(2).background(p.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).fixedSize()
         }
     }
-    private func section<Content: View>(_ title: String, detail: String? = nil, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, detail: String? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        SettingsSection(title: title, detail: detail, palette: p, content: content)
+    }
+}
+
+struct SettingsSection<Content: View>: View {
+    let title: String
+    var detail: String? = nil
+    let palette: ThemePalette
+    @ViewBuilder let content: () -> Content
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 12, weight: .semibold))
-                if let detail { Text(detail).font(.system(size: 10)).foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true) }
+                if let detail { Text(detail).font(.system(size: 10)).foregroundStyle(palette.muted).fixedSize(horizontal: false, vertical: true) }
             }
             content()
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(p.panel, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.ink.opacity(0.06), lineWidth: 0.8))
+            .background(palette.panel, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.ink.opacity(0.06), lineWidth: 0.8))
     }
 }
