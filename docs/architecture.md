@@ -1,12 +1,12 @@
 # 代码职责与边界
 
-更新：2026-11-03。保持原生 AppKit 窗口 + SwiftUI 界面，不引入额外框架。
+更新：2026-11-05。保持原生 AppKit 窗口 + SwiftUI 界面，不引入额外框架。
 
 | 职责 | 文件 | 边界 |
 | --- | --- | --- |
 | 启动、菜单、应用生命周期 | `App.swift` | 创建一个窗口，连接各状态对象；隐藏时暂停数据请求与声音 |
 | 原生窗口及指针序列 | `DengzaiPanel.swift`、`ClockClickGate.swift` | 拖拽判定集中，按钮统一检查，避免每个按钮各写一套手势 |
-| 模式、设置返回路径、窗口过渡 | `ModeState.swift`、`WindowPresentation.swift` | 先冻结来源画面，目标内容固定尺寸，最后重建边框，保持右上角锚点 |
+| 模式、设置返回路径、窗口过渡 | `ModeState.swift`、`WindowPresentation.swift` | 实时编辑器与独立设置宿主，目标内容固定尺寸，末帧重建边框，保持右上角锚点 |
 | 当前笔记与保存事务 | `Store.swift` | 本地合并写入、保存检查点、失败恢复、防重复；仅这里协调远端写入 |
 | 草稿数据、磁盘文件 | `Draft.swift` | JSON 字段与原有目录兼容；成功后清理本地副本 |
 | 正文输入规则 | `ShortNotePolicy.swift` | 1000 个可见字符的插入预算；正文之外不占额度 |
@@ -19,7 +19,7 @@
 | 编辑器、样式、光标与输入法 | `Editor.swift` | 原生 TextKit；不把正文排版搬入逐帧 SwiftUI 刷新 |
 | 图片缩略图缓存 | `ThumbnailCache.swift` | ImageIO 下采样，24MiB/40 项的逐出预算 |
 | 时钟、数据、配色 | `GlintClockModel.swift`、`GlintController.swift`、`ClockPaletteState.swift` | 秒级数据与文本主题隔离；音频按需创建、静音暂停 |
-| 合约行情与汇率 | `MarketData.swift`、`MarketStore.swift`、`ForeignExchange.swift` | WebSocket 与分钟查询保持独立；持久化请求预算与限流期限 |
+| 合约行情与汇率 | `MarketData.swift`、`MarketStore.swift`、`ForeignExchange.swift`、`ForeignExchangeFallback.swift` | WebSocket 与六小时参考汇率查询保持独立；持久化请求预算与限流期限 |
 | 写作头像 | `NoteCompanion.swift`、`CompanionDrawing.swift`、`CompanionFace.swift` | 输入状态、原生局部重绘、纯时间采样的轮廓和视线；不逐帧刷新编辑器 |
 | 保留宿主的可见性 | `WindowVisibility.swift` | 窗口隐藏、最小化、脱离宿主与应用隐藏时暂停局部动画 |
 
@@ -48,3 +48,30 @@
 创作与设置窗口的最小宽度均为 280pt。编辑器尺寸取独立保存的 editor frame；设置页的程序化缩放不会覆盖此尺寸，返回后恢复原宽度。标题栏模式控件与汇率之间减少留白以适应窄窗。
 
 经典时钟背景与强调编辑按钮共用 ClockAnticipation：暖色渐变、现有秒数进度、提醒强度和 0.3 秒过渡保持同步，按钮光晕也使用时钟的暖色；无独立秒数门槛。
+
+
+## Notch、音乐与输入命中
+
+`NotchPreferences.swift` 管理持久化显示偏好；`NotchGeometry` 以 NSScreen 安全区域和辅助顶栏区域处理摄像头、无刘海及非零原点。`ExpandableNotchView.swift` 使用与窗口尺寸一致的展开状态、固定顶栏高度和 32pt 操作行，外层允许缩到动画当前尺寸，避免顶部漂移。Notch 黑色表面与摄像头区域保持一致。
+
+原生无激活 Notch 宿主接受首次点击。所有图形按钮必须给标签完整的 `contentShape`；只画 Path／像素图形会导致透明区域点不到。BTC 价格、模式切换和活动按钮的命中检查位于对应原生 Probe。
+
+音乐逻辑见 [外部服务](integrations.md#apple-music)。菜单拆卸必须移除计时器、订阅和委托；异步回写检查 generation，断连或退出清理待执行命令。
+
+`EditorResizeEdges.swift` 为创作／设置提供 10pt 边缘和 18pt 四角命中区，中心透传编辑事件，拖动遵守最小尺寸。视觉图标可以缩小，点击区域不跟着缩到图案轮廓。
+
+## 缓存与后台工作
+
+纸纹预渲染为 192pt 无缝贴图，按材质、档位、色相和日夜缓存，缩放只平铺；预算 24MiB／40 项。缩略图单独使用 ImageIO 下采样缓存，预算同样有界。本地图片只允许草稿 media 目录，读取与上传共享路径、软链接、格式及 20MiB 检查。
+
+写作头像的输入状态只在动静切换时发布；20pt 原生 NSView 单独重绘，活动与过渡约 60Hz，默认态约 20Hz，隐藏暂停，不逐帧刷新编辑器。轮廓以 64 个径向采样缓动，视线、投影与眨眼按时间采样。声音按需建立，隐藏或静音时清队列并暂停引擎。
+
+本机历史性能样本（2026-11-03／04）：60 次模拟秒级刷新对应 60 次时钟通知、0 次文本配色通知；约十万字符兼容草稿插入 p95 约 2.1–2.5ms；小头像 CPU 绘制 p95 约 0.08–0.09ms；20MiB 原子写入约 6–8ms、读取约 2–3ms。十万字首次排版仍可能约 150ms。它们不是整机帧率、能耗或跨设备性能承诺；新笔记限制为 1000 字。
+
+优先在有真实证据时检查超长兼容草稿首次显示、图像导入和后台唤醒；不为降低单文件行数增加通用管理器，不重复跑未修改的低风险路径。
+
+## 来源与许可
+
+- 时钟参考 [Glint](https://github.com/salahu01/glint-app)，引入版本 `dcc072e33b540f9b748168a624f5ab432fa83813`；保留 `Resources/Glint-LICENSE.txt`。复用时间模型、提示、合成音频和设备运行状态检测；灯仔使用自己的窗口、菜单、保存与更新入口。
+- 写作头像轮廓与眼睛参考 [Bloub](https://github.com/jeremy-prt/bloub)，MIT，作者 Jérémy Perret，许可为 `Resources/Bloub-LICENSE.txt`；非官方 Grok 代码，不声称完全复现。
+- Phosphor 及行情图标分别见 `Resources/Phosphor-LICENSE.txt`、`Resources/MarketIcons/ATTRIBUTION.md`。

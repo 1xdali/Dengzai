@@ -1,6 +1,6 @@
-# 灯仔 4.1.0 发布检查
+# 构建、发布与版本记录
 
-2026-11-04，构建 411。Apple Silicon，最低 macOS 13。
+当前正式版本：4.1.0，构建 411，2026-11-04 发布。Apple Silicon，最低 macOS 13。
 
 ## 功能与界面
 
@@ -37,3 +37,56 @@
 `dist/releases/灯仔-4.1.0.dmg`，相邻 `.dmg.sha256` 用于传输校验。DMG 校验、只读挂载、包内版本与严格签名核对，以及包内主程序与本机构建比对均通过，检查后卸载。
 
 固定本地证书签名，未做 Developer ID 公证。另一台 Mac 首次运行可能需要系统安全设置确认；Apple Music 首次连接需要自动化授权。钥匙串密钥不随安装包转移。
+
+
+## 开发与构建
+
+需 Xcode Command Line Tools，使用原生 Swift／AppKit／SwiftUI，无第三方运行时。
+
+```sh
+zsh build.sh
+open dist/灯仔.app
+```
+
+`build.sh` 编译 arm64 / macOS 13 优化版本，剥离非必要符号，复制图标与许可并签名。`Package.swift` 可用于源码工具，SwiftPM 裸可执行文件不等同完整 App 包。预览不替换 `/Applications/灯仔.app`。
+
+按改动运行 `zsh test.sh`（逻辑）、`zsh test-window.sh`（原生窗口）或 `tools/*Probe.swift`（定向事件／界面）；`zsh performance-check.sh` 仅在性能相关改动时使用。它们会在 `.build/` 生成可删除的缓存、截图与程序，不访问真实草稿；联网 Probe 必须显式单次运行，不做循环压测。
+
+## 打包与提交
+
+仅用户要求打包时执行：
+
+```sh
+DENGZAI_MAKE_DMG=1 zsh build.sh
+# 或在已有签名 App 上执行：
+zsh tools/make-dmg.sh
+```
+
+输出为 `dist/releases/灯仔-<版本>.dmg`。脚本需要 Finder 图形会话：生成背景 → 暂存 App 和 Applications 符号链接 → 创建可写磁盘映像 → 写入 Finder 布局 → 压缩为 UDZO。没有第三方 create-dmg 依赖；`DENGZAI_DMG_OUTPUT_DIR` 可指定输出目录。
+
+安装页源图为 `Resources/dmg/background-source.jpg`；PNG 为 1280×720、144 DPI，对应 640×360pt 窗口。App／Applications 图标中心分别是 (190,172)／(440,172)，图标大小 128pt；换背景需同步脚本坐标。
+
+完成后校验 DMG、只读挂载，核对包内版本、构建号、严格签名与主程序一致性，然后卸载；生成相邻 SHA-256 文件。随后将对应源码、资源、测试和文档提交到本地 Git，无需再确认；未经要求不推送远程。`.build/`、`dist/` 不提交。
+
+## 签名与公证
+
+优先使用本机 `Sidebrain Local Signing`，缺失则临时签名。要获得 Developer ID 公证，配置自己的身份与 Keychain profile 后构建：
+
+```sh
+DENGZAI_SIGNING_IDENTITY="Developer ID Application: <名字> (<团队 ID>)" DENGZAI_NOTARY_PROFILE=<profile> zsh build.sh
+```
+
+脚本会带时间戳签名、提交公证并装订票据。不要把开发者账户凭据写进源码或文档。公证完成后再生成 DMG。
+
+## 历史摘要
+
+| 版本 | 主要变化 | 当时验证 |
+| --- | --- | --- |
+| 3.0 | 共用创作／时钟窗口、合约行情、写作头像与短笔记 | 2026-11-03 审查：62 项逻辑测试及相关原生 Probe；完成路径、图片与重试边界整理 |
+| 3.1（310） | Notion 目标库、专注与活动、无箭头面板 | 73 项逻辑测试、窗口切换及 13 组原生检查 |
+| 4.0（400） | 固定 Notch、Apple Music、像素时间、ECB 双通道汇率 | 78 项逻辑测试及 18 组原生检查，DMG 校验通过 |
+| 4.1（411） | 简洁 Notch、音乐模式同步、像素行情、输入命中与设置整理 | 本页前文的 78 项逻辑、窗口和 7 组原生检查 |
+
+2026-11-05 的 Prism 玻璃实验因需要屏幕录制权限已完整撤回，未进入正式安装包。网页原型及临时构建产物已清理；清理不改变发布版本。
+
+旧版逐次修复、测量与截图说明可从 Git 历史读取，例如 `git show 7203ea0:docs/review-2026-11-03.md`。文档合并不删除 Git 历史，也不把旧测量当成当前重新执行的结果。
