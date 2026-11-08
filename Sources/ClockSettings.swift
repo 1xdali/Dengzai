@@ -84,6 +84,9 @@ struct ClockSettingsView: View {
                             .font(.system(size: 10)).foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
                     } else {
                         choiceRow("数字字体", options: ClockFontStyle.allCases.map { ($0, $0.label) }, selection: $model.fontStyle)
+                            .disabled(model.theme.isPhosphor)
+                            .opacity(model.theme.isPhosphor ? 0.4 : 1)
+                        if model.theme.isPhosphor { Text("终端主题固定使用等宽字体").font(.system(size: 10)).foregroundStyle(p.muted) }
                         ClockDigits(text: "12:30", size: 28, style: model.fontStyle)
                             .foregroundStyle(Color(hex: model.theme.glow))
                             .frame(maxWidth: .infinity).padding(.vertical, 8)

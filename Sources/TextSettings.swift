@@ -47,14 +47,6 @@ struct SettingsView: View {
 
                 group {
                     row {
-                        label("显示网格线", detail: "每行文字下方显示横线，像笔记本一样")
-                        Spacer(minLength: 0)
-                        Toggle("显示网格线", isOn: $notebookLines).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
-                    }
-                }
-
-                group {
-                    row {
                         label("Notion", detail: nil)
                         statusBadge
                         Spacer(minLength: 0)
@@ -133,6 +125,12 @@ struct SettingsView: View {
                             .toggleStyle(.switch)
                             .controlSize(.mini)
                             .tint(palette.accent)
+                    }
+                    separator
+                    row {
+                        label("显示网格线", detail: "每行文字下方显示横线，像笔记本一样")
+                        Spacer(minLength: 0)
+                        Toggle("显示网格线", isOn: $notebookLines).labelsHidden().toggleStyle(.switch).controlSize(.mini).tint(palette.accent)
                     }
                     separator
                     row {

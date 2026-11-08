@@ -84,6 +84,9 @@ struct ThemePickerPopover: View {
         }
         .frame(width: 320, height: min(model.contentHeight, model.availableHeight))
         .background(theme.palette.paper)
+        .foregroundStyle(theme.palette.ink)
+        .tint(theme.palette.accent)
+        .preferredColorScheme(theme.palette.isDark ? .dark : .light)
         .modifier(PopoverPaper(color: theme.palette.paper))
     }
 }
