@@ -53,6 +53,7 @@ struct ClockView: View {
         LinearGradient(colors: [Color(hex: model.theme.baseTop), Color(hex: model.theme.baseBottom)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
+    private var phosphorFlash: LinearGradient { LinearGradient(colors: [Color(hex: 0x46F08A), Color(hex: 0xA6FFBC)], startPoint: .topLeading, endPoint: .bottomTrailing) }
     private var themeGlow: Color { Color(hex: model.theme.glow) }
 
     private static let hourMinute12 = makeFormatter("h:mm")
@@ -77,7 +78,7 @@ struct ClockView: View {
     }
 
     private var glowColor: Color {
-        anticipation > 0 ? ClockAnticipation.glowRed : themeGlow
+        anticipation > 0 ? (model.theme.isPhosphor ? Color(hex: 0x5DFF8A) : ClockAnticipation.glowRed) : themeGlow
     }
 
     private var minute: Int { Calendar.current.component(.minute, from: model.date) }
@@ -97,17 +98,17 @@ struct ClockView: View {
     private var secondaryTimeReadout: some View {
         VStack(alignment: .leading, spacing: 1 * scale) {
             if showsSeconds {
-                ClockDigits(text: Self.secondsFormatter.string(from: model.date), size: 20 * scale, style: model.fontStyle, alignsVisibleLeading: true)
+                ClockDigits(text: Self.secondsFormatter.string(from: model.date), size: 20 * scale, style: model.fontStyle, alignsVisibleLeading: true, terminal: model.theme.isPhosphor)
             }
             if !model.use24Hour { Text(period).font(periodFont) }
         }
-        .foregroundStyle(anticipation > 0 ? .white : themeGlow)
+        .foregroundStyle(anticipation > 0 ? (model.theme.isPhosphor ? Color(hex: 0xA6FFBC) : .white) : themeGlow)
     }
     private var timeReadout: some View {
         Button { ClockClick.perform { model.use24Hour.toggle() } } label: {
             HStack(alignment: .center, spacing: 8 * scale) {
-                ClockDigits(text: hourMinute, size: 48 * scale, style: model.fontStyle)
-                    .foregroundStyle(.white)
+                ClockDigits(text: hourMinute, size: 48 * scale, style: model.fontStyle, terminal: model.theme.isPhosphor)
+                    .foregroundStyle(model.theme.isPhosphor ? (anticipation > 0 ? Color(hex: 0xA6FFBC) : themeGlow) : .white)
                     .shadow(color: glowColor.opacity(0.9), radius: (6 + anticipation * 8) * scale)
                 if showsSeconds || !model.use24Hour { secondaryTimeReadout }
             }.contentShape(Rectangle())
@@ -137,7 +138,7 @@ struct ClockView: View {
     }
 
     private var normalCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: model.theme.isPhosphor ? 0 : 20, style: .continuous)
 
         return VStack(spacing: 0) {
             header
@@ -166,7 +167,7 @@ struct ClockView: View {
                             .overlay {
                                 Text(model.progressText)
                                     .font(.system(size: max(8.5, 9 * scale), weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(model.theme.isPhosphor ? (anticipation > 0 ? Color(hex: 0xA6FFBC) : themeGlow) : .white)
                                     .padding(.horizontal, 4).padding(.vertical, 2)
                                     .background(Color(hex: model.theme.baseBottom).opacity(0.95), in: Capsule())
                                     .accessibilityHidden(true)
@@ -186,14 +187,15 @@ struct ClockView: View {
                 }
             }
             footer
-                .foregroundStyle(anticipation > 0 ? .white : themeGlow)
+                .foregroundStyle(anticipation > 0 ? (model.theme.isPhosphor ? Color(hex: 0xA6FFBC) : .white) : themeGlow)
         }
         .fixedSize()
         // Order matters: warm wash sits in front of the base, behind the text.
         .background {
-            shape.fill(ClockAnticipation.gradient).opacity(anticipation * model.intensity.scale)
+            shape.fill(model.theme.isPhosphor ? phosphorFlash : ClockAnticipation.gradient).opacity(anticipation * model.intensity.scale)
                 .animation(.easeInOut(duration: 0.3), value: anticipation)
         }
+        .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
         .background(themeBase, in: shape)                               // themed base
         .overlay(shape.fill(flashState.gradient).opacity(flashState.opacity).allowsHitTesting(false))       // burst flash
         .overlay(
@@ -209,10 +211,10 @@ struct ClockView: View {
         }
         // Calm Mode suppresses the alarm bursts — depletion + wash carry the cue.
         .onChange(of: model.minuteTick) { _ in
-            if !model.calmMode && !reduceMotion { flash(Self.minuteFlash, peak: 0.9 * model.intensity.scale, duration: 0.8) }
+            if !model.calmMode && !reduceMotion { flash(model.theme.isPhosphor ? phosphorFlash : Self.minuteFlash, peak: 0.9 * model.intensity.scale, duration: 0.8) }
         }
         .onChange(of: model.hourTick) { _ in
-            if !model.calmMode && !reduceMotion { flash(Self.hourFlash, peak: 0.95 * model.intensity.scale, duration: 1.4) }
+            if !model.calmMode && !reduceMotion { flash(model.theme.isPhosphor ? phosphorFlash : Self.hourFlash, peak: 0.95 * model.intensity.scale, duration: 1.4) }
         }
         .onChange(of: model.nudgeTick) { _ in
             if !model.calmMode && !reduceMotion { nudge(peak: 0.95 * model.intensity.scale) }
@@ -227,7 +229,7 @@ struct ClockView: View {
     /// time-check is impossible to miss. Even repeat count settles back at 0.
     private func nudge(peak: Double) {
         guard !reduceMotion else { return }
-        flashState.gradient = Self.nudgeFlash
+        flashState.gradient = model.theme.isPhosphor ? phosphorFlash : Self.nudgeFlash
         flashState.opacity = 0
         withAnimation(.easeInOut(duration: 0.22).repeatCount(6, autoreverses: true)) {
             flashState.opacity = peak

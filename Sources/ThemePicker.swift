@@ -98,6 +98,9 @@ private struct ThemePickerContent: View {
             // 色样均分整行；-3 抵消选中描边留出的外圈，让首尾色样贴齐内容线
             HStack(spacing: 0) {
                 ForEach(ThemePresets.all.filter { $0.glintIndex == nil }) { preset in
+                    if preset.id == "white" {
+                        Rectangle().fill(palette.ink.opacity(0.18)).frame(width: 1, height: 24).padding(.horizontal, 5)
+                    }
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { theme.applyPreset(preset) }
                     } label: {
@@ -116,7 +119,7 @@ private struct ThemePickerContent: View {
             .padding(.horizontal, -3)
             .padding(.top, 6)
 
-            header("时钟同款", trailing: "五款深色主题").padding(.top, 12)
+            header("时钟同款", trailing: "六款深色主题").padding(.top, 12)
             HStack(spacing: 8) {
                 ForEach(ThemePresets.glint) { preset in
                     Button { theme.applyPreset(preset) } label: {

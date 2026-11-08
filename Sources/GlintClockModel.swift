@@ -9,6 +9,7 @@ struct ClockTheme {
     let baseTop: UInt
     let baseBottom: UInt
     let glow: UInt
+    var isPhosphor: Bool { name == "Phosphor" }
 }
 
 let clockThemes: [ClockTheme] = [
@@ -17,6 +18,7 @@ let clockThemes: [ClockTheme] = [
     .init(name: "Forest",   baseTop: 0x1B2A1B, baseBottom: 0x14241C, glow: 0x95D5B2),
     .init(name: "Slate",    baseTop: 0x2B2D42, baseBottom: 0x1D1E2C, glow: 0x8ECAE6),
     .init(name: "Crimson",  baseTop: 0x2A0E0E, baseBottom: 0x1A0606, glow: 0xFF6B6B),
+    .init(name: "Phosphor", baseTop: 0x050b07, baseBottom: 0x08120b, glow: 0x74DC8F),
 ]
 
 /// Clock face size presets.

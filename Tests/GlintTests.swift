@@ -291,7 +291,7 @@ final class GlintTests: XCTestCase {
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         let theme = ThemeStore(defaults: defaults)
-        XCTAssertEqual(ThemePresets.glint.count, 5)
+        XCTAssertEqual(ThemePresets.glint.count, 6)
         for preset in ThemePresets.glint {
             theme.applyPreset(preset)
             let restored = ThemeStore(defaults: defaults)
@@ -359,7 +359,7 @@ final class GlintTests: XCTestCase {
         clock.dialAppearance = .classicWhite
         XCTAssertEqual(clock.fontStyle, .rounded)
         clock.fontStyle = .digital
-        XCTAssertEqual(clockThemes.map(\.name), ["Indigo", "Midnight", "Forest", "Slate", "Crimson"])
+        XCTAssertEqual(clockThemes.map(\.name), ["Indigo", "Midnight", "Forest", "Slate", "Crimson", "Phosphor"])
         clock.themeIndex = 4
         clock.calmMode = true
         clock.nudgeInterval = 25
@@ -387,7 +387,7 @@ final class GlintTests: XCTestCase {
         XCTAssertFalse(clock.stopwatchActive)
         // Corrupt persisted theme indices cannot crash the face.
         clock.themeIndex = 999
-        XCTAssertEqual(clock.theme.name, "Crimson")
+        XCTAssertEqual(clock.theme.name, "Phosphor")
         clock.themeIndex = -1
         XCTAssertEqual(clock.theme.name, "Indigo")
     }

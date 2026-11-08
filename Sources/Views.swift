@@ -192,6 +192,9 @@ struct NotebookView: View {
             }
         }
         .frame(minWidth: 280, minHeight: 380)
+        .overlay {
+            if theme.mono == .terminal && !clockSettings { PhosphorScreenTexture().allowsHitTesting(false) }
+        }
         .overlay(EditorResizeEdges())
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
@@ -311,3 +314,15 @@ extension View {
 }
 
 extension Notification.Name { static let pinNote = Notification.Name("LearningNotes.Pin") }
+
+struct PhosphorScreenTexture: View {
+    var body: some View {
+        Canvas { context, size in
+            var lines = Path()
+            for y in stride(from: CGFloat(0), to: size.height, by: 3) {
+                lines.move(to: CGPoint(x: 0, y: y)); lines.addLine(to: CGPoint(x: size.width, y: y))
+            }
+            context.stroke(lines, with: .color(.black.opacity(0.16)), lineWidth: 1)
+        }.accessibilityHidden(true)
+    }
+}

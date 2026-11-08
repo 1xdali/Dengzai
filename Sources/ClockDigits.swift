@@ -8,6 +8,7 @@ struct ClockDigits: View {
     let size: CGFloat
     let style: ClockFontStyle
     var alignsVisibleLeading = false
+    var terminal = false
 
     var body: some View {
         Group {
@@ -21,6 +22,7 @@ struct ClockDigits: View {
 
     private var leadingInkInset: CGFloat {
         guard let first = text.first else { return 0 }
+        if terminal { return 0 }
         if style == .digital {
             return SevenSegmentGlyph(character: first)
                 .path(in: CGRect(x: 0, y: 0, width: size * 0.5, height: size * 0.9)).boundingRect.minX
@@ -38,7 +40,9 @@ struct ClockDigits: View {
 
     private var digits: some View {
         Group {
-            if style == .digital {
+            if terminal {
+                Text(text).font(.system(size: size, weight: .medium, design: .monospaced))
+            } else if style == .digital {
                 HStack(spacing: size * 0.09) {
                     ForEach(Array(text.enumerated()), id: \.offset) { _, character in
                         if character == ":" {

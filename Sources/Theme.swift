@@ -17,7 +17,7 @@ enum ThemeMaterial: String, CaseIterable, Codable {
 
 /// 两个独立的无彩色主题：纯白、纯黑。它们本身就是亮/暗，不随日夜切换变化。
 enum MonoTheme: String, Codable {
-    case white, black
+    case white, black, terminal
 }
 
 /// 外观：自动跟随系统，或固定日间 / 夜间。每个彩色配色都有日、夜两套。
@@ -60,6 +60,14 @@ struct ThemePalette: Equatable {
     var danger: Color { isDark ? Color(red: 1.0, green: 0.55, blue: 0.45) : Color(red: 0.70, green: 0.27, blue: 0.20) }
 
     static func mono(_ theme: MonoTheme) -> ThemePalette {
+        if theme == .terminal {
+            let paper = rgb(0x050b07), ink = rgb(0xa6ffbc), accent = rgb(0x46f08a)
+            return ThemePalette(paper: Color(nsColor: paper), paperGlow: Color(hex: 0x08120b),
+                gradientEnd: Color(nsColor: paper), stops: [Color(hex: 0x050b07), Color(hex: 0x0b170e)],
+                ink: Color(nsColor: ink), muted: Color(hex: 0x74dc8f), accent: Color(nsColor: accent),
+                onAccent: Color(nsColor: paper), nsPaper: paper, nsInk: ink, nsAccent: accent,
+                isDark: true, isFlat: true)
+        }
         let dark = theme == .black
         let paper = NSColor(white: dark ? 0 : 1, alpha: 1)
         let ink = NSColor(white: dark ? 0.93 : 0.11, alpha: 1)
@@ -86,6 +94,11 @@ struct ThemePalette: Equatable {
 
     /// Fixed Glint colors retain their original dark paper and luminous accent.
     static func glint(_ theme: ClockTheme) -> ThemePalette {
+        if theme.isPhosphor {
+            var palette = ThemePalette.mono(.terminal)
+            palette.accent = Color(hex: theme.glow); palette.nsAccent = rgb(theme.glow)
+            return palette
+        }
         let top = rgb(theme.baseTop), bottom = rgb(theme.baseBottom), accent = rgb(theme.glow)
         let ink = NSColor(white: 0.95, alpha: 1)
         return ThemePalette(paper: Color(nsColor: top), paperGlow: Color(nsColor: top),
@@ -213,6 +226,7 @@ struct ThemePreset: Identifiable, Equatable {
     /// 套用后真正得到的颜色（色场统一高饱和），色样按它画，所见即所得。
     var resultColors: [NSColor] {
         if let glintIndex { let t = clockThemes[glintIndex]; return [ThemePalette.rgb(t.baseTop), ThemePalette.rgb(t.glow), ThemePalette.rgb(t.baseBottom)] }
+        if mono == .terminal { return [ThemePalette.rgb(0x050b07), ThemePalette.rgb(0xa6ffbc)] }
         if let mono { return [NSColor(white: mono == .black ? 0 : 1, alpha: 1)] }
         let primary = colors.count == 3 ? colors[1] : colors[0]
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
@@ -234,8 +248,8 @@ enum ThemePresets {
     }
     static let white = ThemePreset(id: "white", name: "纯白", colors: [NSColor(white: 1, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .white)
     static let black = ThemePreset(id: "black", name: "纯黑", colors: [NSColor(white: 0, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .black)
+    static let terminal = ThemePreset(id: "terminal", name: "终端", colors: [ThemePalette.rgb(0x46f08a)], intensity: 0, material: .grain, grain: 0, mono: .terminal)
     static let all: [ThemePreset] = [
-        white, black,
         .init(id: "lamp", name: "灯仔", colors: [ThemePalette.lampSeed], intensity: 0.45, material: .grain, grain: 0.75),
         .init(id: "sunset", name: "日落", colors: [
             NSColor(calibratedHue: 0.05, saturation: 0.58, brightness: 0.78, alpha: 1),
@@ -256,7 +270,7 @@ enum ThemePresets {
         .init(id: "rose", name: "玫瑰", colors: [
             NSColor(calibratedHue: 0.95, saturation: 0.42, brightness: 0.68, alpha: 1)
         ], intensity: 0.48, material: .sand, grain: 0.5),
-    ] + glint
+    ] + [white, black, terminal] + glint
 }
 
 @MainActor final class ThemeStore: ObservableObject {

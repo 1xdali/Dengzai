@@ -69,7 +69,7 @@ struct ClockSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 NotchDisplaySettingsCard(palette: p)
-                section("时钟配色", detail: "五套深色配色，也可在文本主题中选用") {
+                section("时钟配色", detail: "六套深色配色，Phosphor 变色时使用更亮的荧光绿") {
                     HStack(spacing: 5) {
                         ForEach(clockThemes.indices, id: \.self) { i in
                             let t = clockThemes[i]
