@@ -96,6 +96,33 @@ final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate {
 }
 
 final class PaperTextView: NSTextView, NSTextStorageDelegate {
+    var showsNotebookLines = false { didSet { if oldValue != showsNotebookLines { needsDisplay = true } } }
+    var notebookLineColor = NSColor.labelColor.withAlphaComponent(0.12)
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard showsNotebookLines, let manager = layoutManager, let container = textContainer else { return }
+        manager.ensureLayout(for: container)
+        let origin = textContainerOrigin
+        let lines = NSBezierPath()
+        lines.lineWidth = 0.5
+        var bottom = origin.y
+        let range = manager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
+        manager.enumerateLineFragments(forGlyphRange: range) { fragment, _, _, _, _ in
+            let y = origin.y + fragment.maxY - 1
+            if fragment.height < 10 { return }
+            lines.move(to: NSPoint(x: origin.x, y: y))
+            lines.line(to: NSPoint(x: self.bounds.width - origin.x, y: y))
+            bottom = max(bottom, origin.y + fragment.maxY)
+        }
+        // Fill the unused paper with the same ruling as body text.
+        let used = manager.usedRect(for: container).maxY + origin.y
+        var y = max(used, origin.y) + bodyFixedLineHeight - 1
+        while y < rect.maxY {
+            if y >= rect.minY { lines.move(to: NSPoint(x: origin.x, y: y)); lines.line(to: NSPoint(x: bounds.width - origin.x, y: y)) }
+            y += bodyFixedLineHeight
+        }
+        notebookLineColor.setStroke(); lines.stroke()
+    }
     var maximumLength: Int?
     private var composing = false
 
@@ -560,6 +587,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
 }
 
 struct PaperEditor: NSViewRepresentable {
+    @AppStorage("LearningNotes.Text.notebookLines") private var notebookLines = false
     @Binding var text: String
     var editable: Bool
     var mediaDirectory: URL
@@ -584,6 +612,9 @@ struct PaperEditor: NSViewRepresentable {
         editor.delegate = context.coordinator
         editor.setAccessibilityLabel("笔记正文")
         context.coordinator.editor = editor
+        editor.showsNotebookLines = notebookLines
+        editor.notebookLineColor = inkColor.withAlphaComponent(0.14)
+        editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
         editor.onPasteImage = { [weak coordinator = context.coordinator] data, type in
             coordinator?.pasteImage(data, type: type)
@@ -598,6 +629,9 @@ struct PaperEditor: NSViewRepresentable {
         context.coordinator.parent = self
         guard let editor = view.documentView as? PaperTextView else { return }
         context.coordinator.editor = editor
+        editor.showsNotebookLines = notebookLines
+        editor.notebookLineColor = inkColor.withAlphaComponent(0.14)
+        editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
         // 打字时 text 正是刚从编辑器回传的值，先比长度再比内容，省掉大多数整串比较
         if !editor.hasMarkedText(), (editor.string as NSString).length != (text as NSString).length || editor.string != text {

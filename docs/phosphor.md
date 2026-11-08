@@ -6,3 +6,7 @@
 
 来源：https://github.com/21stware/bowel/blob/main/skins.go
 仓库的字体回退为 SF Mono, Menlo, PingFang SC, monospace。
+
+## 笔记本横线
+
+文本设置增加「显示网格线」，默认关闭，选择保存在本地。开启后正文按实际排版行的底部绘制淡横线，自动换行、标题行高和滚动跟随文本；未填写区域按正文 25pt 行距延续横线。颜色跟随当前文本主题。

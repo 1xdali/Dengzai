@@ -21,6 +21,7 @@ final class ConnectionForm: ObservableObject {
 
 /// 设置页：紧凑分组列表，默认窗口内一屏放下；连接步骤只在需要时展开。
 struct SettingsView: View {
+    @AppStorage("LearningNotes.Text.notebookLines") private var notebookLines = false
     var embedded = false
     @ObservedObject var store: NoteStore
     @ObservedObject private var theme = ThemeStore.shared
@@ -42,6 +43,14 @@ struct SettingsView: View {
                         .keyboardShortcut(.cancelAction)
 
                 }
+                }
+
+                group {
+                    row {
+                        label("显示网格线", detail: "每行文字下方显示横线，像笔记本一样")
+                        Spacer(minLength: 0)
+                        Toggle("显示网格线", isOn: $notebookLines).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(palette.accent)
+                    }
                 }
 
                 group {
