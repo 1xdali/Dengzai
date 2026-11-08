@@ -97,16 +97,16 @@ final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate {
 
 final class PaperTextView: NSTextView, NSTextStorageDelegate {
     var showsNotebookLines = false { didSet { if oldValue != showsNotebookLines { needsDisplay = true } } }
-    var notebookLineColor = NSColor.labelColor.withAlphaComponent(0.12)
+    var notebookLineColor = NSColor.labelColor.withAlphaComponent(0.25)
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         guard showsNotebookLines, let manager = layoutManager, let container = textContainer else { return }
         manager.ensureLayout(for: container)
         let origin = textContainerOrigin
         let lines = NSBezierPath()
-        lines.lineWidth = 0.5
+        lines.lineWidth = 0.75
         var bottom = origin.y
-        let range = manager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
+        let range = NSRange(location: 0, length: manager.numberOfGlyphs)
         manager.enumerateLineFragments(forGlyphRange: range) { fragment, _, _, _, _ in
             let y = origin.y + fragment.maxY - 1
             if fragment.height < 10 { return }
@@ -114,9 +114,16 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
             lines.line(to: NSPoint(x: self.bounds.width - origin.x, y: y))
             bottom = max(bottom, origin.y + fragment.maxY)
         }
-        // Fill the unused paper with the same ruling as body text.
-        let used = manager.usedRect(for: container).maxY + origin.y
-        var y = max(used, origin.y) + bodyFixedLineHeight - 1
+        // TextKit represents the empty line after Return separately from glyphs.
+        if manager.extraLineFragmentTextContainer === container {
+            let extra = manager.extraLineFragmentRect
+            let height = max(bodyFixedLineHeight, extra.height)
+            let y = origin.y + extra.minY + height - 1
+            lines.move(to: NSPoint(x: origin.x, y: y))
+            lines.line(to: NSPoint(x: bounds.width - origin.x, y: y))
+            bottom = max(bottom, y + 1)
+        }
+        var y = bottom + bodyFixedLineHeight - 1
         while y < rect.maxY {
             if y >= rect.minY { lines.move(to: NSPoint(x: origin.x, y: y)); lines.line(to: NSPoint(x: bounds.width - origin.x, y: y)) }
             y += bodyFixedLineHeight
@@ -613,7 +620,7 @@ struct PaperEditor: NSViewRepresentable {
         editor.setAccessibilityLabel("笔记正文")
         context.coordinator.editor = editor
         editor.showsNotebookLines = notebookLines
-        editor.notebookLineColor = inkColor.withAlphaComponent(0.14)
+        editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
         editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
         editor.onPasteImage = { [weak coordinator = context.coordinator] data, type in
@@ -630,7 +637,7 @@ struct PaperEditor: NSViewRepresentable {
         guard let editor = view.documentView as? PaperTextView else { return }
         context.coordinator.editor = editor
         editor.showsNotebookLines = notebookLines
-        editor.notebookLineColor = inkColor.withAlphaComponent(0.14)
+        editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
         editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
         // 打字时 text 正是刚从编辑器回传的值，先比长度再比内容，省掉大多数整串比较

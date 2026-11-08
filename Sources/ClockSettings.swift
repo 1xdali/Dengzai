@@ -69,23 +69,6 @@ struct ClockSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 NotchDisplaySettingsCard(palette: p)
-                section("时钟配色", detail: "六套深色配色，Phosphor 变色时使用更亮的荧光绿") {
-                    HStack(spacing: 5) {
-                        ForEach(clockThemes.indices, id: \.self) { i in
-                            let t = clockThemes[i]
-                            Button { model.themeIndex = i } label: {
-                                VStack(spacing: 5) {
-                                    ZStack(alignment: .topTrailing) {
-                                        RoundedRectangle(cornerRadius: 8).fill(LinearGradient(colors: [Color(hex: t.baseTop), Color(hex: t.baseBottom)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                        Text("12:30").font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(Color(hex: t.glow)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        if model.themeIndex == i { PhosphorIcon("check-circle", size: 10).font(.system(size: 10)).foregroundStyle(Color(hex: t.glow)).padding(3) }
-                                    }.frame(height: 39)
-                                    Text(t.name).font(.system(size: 8)).foregroundStyle(p.ink).lineLimit(1).minimumScaleFactor(0.8)
-                                }.frame(maxWidth: .infinity)
-                            }.buttonStyle(.plain).accessibilityLabel(t.name).accessibilityAddTraits(model.themeIndex == i ? .isSelected : [])
-                        }
-                    }
-                }
                 section("时钟外观") {
                     if let market { MarketSettingsView(store: market, palette: p) }
                     choiceRow("显示方式", options: [(false, "数字时钟"), (true, "分钟表盘")], selection: $model.timeTimerMode)
