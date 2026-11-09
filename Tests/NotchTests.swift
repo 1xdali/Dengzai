@@ -29,10 +29,18 @@ final class NotchTests: XCTestCase {
         music.setVisible(true)
         XCTAssertFalse(music.connected)
         XCTAssertEqual(await executor.count(), 0)
-        music.connect()
+        let menu = MusicPlaylistButton.Coordinator(music:music)
+        menu.menuWillOpen(menu.menu)
         for _ in 0..<100 { if music.connected && !music.busy { break }; try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertTrue(music.connected); XCTAssertEqual(music.snapshot.title, "Test song")
         XCTAssertEqual(music.playlists.map(\.name), ["Alpha", "Beta"])
+        for _ in 0..<100 {
+            if menu.menu.items.contains(where: { $0.title == "Alpha" }) { break }
+            try await Task.sleep(nanoseconds:5_000_000)
+        }
+        XCTAssertTrue(menu.menu.items.contains { $0.title == "Alpha" })
+        menu.menuDidClose(menu.menu)
+        menu.stop()
         music.perform(.playlist("A"))
         for _ in 0..<100 { if !music.busy { break }; try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertTrue(await executor.played())

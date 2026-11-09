@@ -83,6 +83,13 @@ func testHissoryDockAndFreePanelGeometry() {
 func testHissorySnakeLoopGeometry() {
     let notch = HissorySnakeTrack.widePoints(size:CGSize(width:16,height:16))
     XCTAssertEqual(notch.first,notch.last)
+    let routes = (0..<12).map { HissorySnakeTrack.widePoints(size:CGSize(width:16,height:16),round:$0) }
+    XCTAssertTrue(routes.contains { $0 != notch })
+    for route in routes {
+        XCTAssertEqual(route.first,notch.first)
+        XCTAssertEqual(route.last,notch.first)
+        XCTAssertTrue(route.allSatisfy { $0.x >= 2 && $0.x <= 14 && $0.y >= 2 && $0.y <= 14 })
+    }
     XCTAssertGreaterThan(notch.map(\.x).max()! - notch.map(\.x).min()!,11)
     XCTAssertGreaterThan(notch.map(\.y).max()! - notch.map(\.y).min()!,11)
     let size = CGSize(width:28,height:68)

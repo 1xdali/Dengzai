@@ -92,10 +92,17 @@ enum HissorySnakeTrack {
         }
         return nil
     }
-    static func widePoints(size:CGSize) -> [CGPoint] {
-        var points = [(0.22,0.16),(0.72,0.16),(0.86,0.30),(0.86,0.72),
-                      (0.72,0.86),(0.28,0.86),(0.14,0.72),(0.14,0.30)]
-            .map { CGPoint(x:$0.0*size.width,y:$0.1*size.height) }
+    static func widePoints(size:CGSize,round:Int = 0) -> [CGPoint] {
+        var seed = UInt64(bitPattern:Int64(round)) &* 6364136223846793005 &+ 73
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        let bend = 0.42 + Double((seed >> 32)%160)/1000
+        let variants:[[(Double,Double)]] = [
+            [(0.22,0.16),(0.86,0.16),(0.86,0.36),(bend,0.36),(bend,0.66),(0.86,0.66),(0.86,0.86),(0.14,0.86),(0.14,0.16)],
+            [(0.22,0.16),(0.86,0.16),(0.86,0.86),(0.14,0.86),(0.14,0.66),(bend,0.66),(bend,0.36),(0.14,0.36),(0.14,0.16)],
+            [(0.22,0.16),(0.86,0.16),(0.66,0.48),(0.86,0.86),(0.14,0.86),(0.32,bend),(0.14,0.16)]
+        ]
+        var points = variants[Int((seed >> 24)%3)].map { CGPoint(x:$0.0*size.width,y:$0.1*size.height) }
+        // Every route meets at the same point; the next lap never teleports.
         points.append(points[0]); return points
     }
     static func points(size:CGSize,round:Int = 0) -> [CGPoint] {
@@ -149,9 +156,14 @@ struct HissoryEatingSnake: View {
                 // Keep the full head and round stroke caps inside the narrow side canvas.
                 let inset:CGFloat = wideLoop ? 0 : 3 * scale
                 let trackSize = CGSize(width:max(1,size.width-2*inset),height:max(1,size.height-2*inset))
-                let points = (wideLoop ? HissorySnakeTrack.widePoints(size:trackSize) : HissorySnakeTrack.points(size:trackSize,round:lap))
+                let points = (wideLoop ? HissorySnakeTrack.widePoints(size:trackSize,round:lap) : HissorySnakeTrack.points(size:trackSize,round:lap))
                     .map { CGPoint(x:$0.x+inset,y:$0.y+inset) }
                 var path = Path(); path.addLines(points)
+                var wrappedPath = path
+                if wideLoop {
+                    wrappedPath = Path()
+                    wrappedPath.addLines(HissorySnakeTrack.widePoints(size:trackSize,round:lap-1))
+                }
                 context.stroke(path,with:.color(accent.opacity(0.08)),lineWidth:1)
                 // One bean at a time. Targets are stable until eaten, then
                 // jump to the next pseudo-random position ahead on this lap.
@@ -165,10 +177,10 @@ struct HissoryEatingSnake: View {
                 if !wideLoop {
                     let outline = StrokeStyle(lineWidth:stroke.lineWidth+1,lineCap:.round,lineJoin:.round)
                     context.stroke(path.trimmedPath(from:CGFloat(max(0,tail)),to:CGFloat(phase)),with:.color(.white.opacity(0.5)),style:outline)
-                    if tail < 0 { context.stroke(path.trimmedPath(from:CGFloat(1+tail),to:1),with:.color(.white.opacity(0.5)),style:outline) }
+                    if tail < 0 { context.stroke(wrappedPath.trimmedPath(from:CGFloat(1+tail),to:1),with:.color(.white.opacity(0.5)),style:outline) }
                 }
                 context.stroke(path.trimmedPath(from:CGFloat(max(0,tail)),to:CGFloat(phase)),with:.color(color),style:stroke)
-                if tail < 0 { context.stroke(path.trimmedPath(from:CGFloat(1+tail),to:1),with:.color(color),style:stroke) }
+                if tail < 0 { context.stroke(wrappedPath.trimmedPath(from:CGFloat(1+tail),to:1),with:.color(color),style:stroke) }
                 let head = HissorySnakeTrack.point(at:phase,points:points)
                 let next = HissorySnakeTrack.point(at:min(1,phase+0.005),points:points)
                 let angle = atan2(next.y-head.y,next.x-head.x)

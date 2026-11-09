@@ -29,6 +29,8 @@ struct MusicPlaylistButton: NSViewRepresentable {
         let music: AppleMusicStore
         let menu = NSMenu()
         private var subscription: AnyCancellable?
+        private var listSubscriptions = Set<AnyCancellable>()
+        private var tracking = false
         private var options: [NSMenuItem] = []
         private var trackingTimer: Timer?
         init(music: AppleMusicStore) {
@@ -36,8 +38,22 @@ struct MusicPlaylistButton: NSViewRepresentable {
             super.init()
             menu.autoenablesItems = false
             menu.delegate = self
+            music.$playlists.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
+            music.$connected.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
+            music.$busy.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
+            music.$message.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
             subscription = music.$snapshot.sink { [weak self] snapshot in
                 MainActor.assumeIsolated { self?.updateChecks(snapshot) }
+            }
+        }
+        private func scheduleRebuild() {
+            // Published values arrive before storage changes. Refresh on the next
+            // menu-tracking turn so the open menu reads the completed result.
+            RunLoop.main.perform(inModes:[.common,.eventTracking]) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.tracking else { return }
+                    self.rebuild()
+                }
             }
         }
         @objc func open(_ sender: NSButton) {
@@ -45,6 +61,8 @@ struct MusicPlaylistButton: NSViewRepresentable {
             menu.popUp(positioning: nil, at: NSPoint(x: sender.bounds.maxX - menu.size.width, y: -4), in: sender)
         }
         func menuWillOpen(_ menu: NSMenu) {
+            tracking = true
+            music.refreshPlaylists()
             music.refreshPlaybackOptions()
             trackingTimer?.invalidate()
             let timer = Timer(timeInterval:0.5,repeats:true) { [weak self] _ in
@@ -53,16 +71,29 @@ struct MusicPlaylistButton: NSViewRepresentable {
             trackingTimer = timer
             RunLoop.main.add(timer, forMode: .common)
         }
-        func menuDidClose(_ menu: NSMenu) { trackingTimer?.invalidate(); trackingTimer = nil }
+        func menuDidClose(_ menu: NSMenu) { tracking = false; trackingTimer?.invalidate(); trackingTimer = nil }
         func stop() {
             trackingTimer?.invalidate(); trackingTimer = nil
+            tracking = false
             subscription?.cancel(); subscription = nil
+            listSubscriptions.removeAll()
             menu.cancelTrackingWithoutAnimation(); menu.delegate = nil
         }
         func rebuild() {
             menu.removeAllItems(); options = []
-            if !music.connected { add("连接 Apple Music", action: #selector(connect)); return }
-            if music.playlists.isEmpty { add("资料库中暂无播放列表", action: nil).isEnabled = false }
+            if music.busy && music.playlists.isEmpty {
+                add("正在加载播放列表…",action:nil).isEnabled = false
+            }
+            if let message = music.message {
+                add(message,action:nil).isEnabled = false
+            }
+            if !music.connected {
+                if !music.busy { add("连接 Apple Music", action: #selector(connect)) }
+                return
+            }
+            if music.playlists.isEmpty && !music.busy && music.message == nil {
+                add("资料库中暂无播放列表", action: nil).isEnabled = false
+            }
             for playlist in music.playlists {
                 add(playlist.name, action: #selector(selectPlaylist(_:))).representedObject = playlist.id
             }
