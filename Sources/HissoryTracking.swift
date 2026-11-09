@@ -45,8 +45,8 @@ struct HissoryLedger {
 
 @MainActor final class HissoryTracker: ObservableObject {
     @Published private(set) var sessions: [HissorySession] = []
-    @Published var demo = false
     @Published private(set) var current = "等待应用"
+    @Published private(set) var currentBundle:String?
     @Published private(set) var idle = false
     @Published var day = Calendar.current.startOfDay(for:Date())
     @Published private(set) var storageError: String?
@@ -55,6 +55,7 @@ struct HissoryLedger {
     private var observations: [(NotificationCenter,NSObjectProtocol)] = []
     private var reasons = Set<String>()
     private var lastSave = Date.distantPast
+    private var observedDay = Calendar.current.startOfDay(for:Date())
     private let file:URL
     private let writer = DispatchQueue(label:"local.dali.dengzai.hissory-save",qos:.utility)
     init(directory:URL? = nil,legacyFile:URL? = nil) {
@@ -107,9 +108,15 @@ struct HissoryLedger {
     }
     func tick() {
         let now = Date(), front = NSWorkspace.shared.frontmostApplication
+        let today = Calendar.current.startOfDay(for:now)
+        if today != observedDay {
+            if Calendar.current.isDate(day,inSameDayAs:observedDay) { day = today }
+            observedDay = today
+        }
         let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.null)
         idle = !reasons.isEmpty || idleSeconds >= 120
         current = front?.localizedName ?? "等待应用"
+        currentBundle = front?.bundleIdentifier ?? front?.localizedName
         ledger.sample(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,available:reasons.isEmpty,idleSeconds:idleSeconds)
         sessions = ledger.sessions
         if now.timeIntervalSince(lastSave) >= 30 { save() }
@@ -128,7 +135,7 @@ struct HissoryLedger {
         observations.forEach { $0.0.removeObserver($0.1) }; observations = []
         tick(); save(); writer.sync {}
     }
-    var visible: [HissorySession] { demo ? demoSessions : sessions.filter { Calendar.current.isDate($0.start,inSameDayAs:day) } }
+    var visible: [HissorySession] { sessions(on:day) }
     var total: TimeInterval { visible.reduce(0) { $0+$1.duration } }
     var totals: [(String,TimeInterval)] {
         Dictionary(grouping:visible,by:\.app).map { ($0.key,$0.value.reduce(0) { $0+$1.duration }) }.sorted { $0.1 > $1.1 }
@@ -136,23 +143,19 @@ struct HissoryLedger {
     func shift(_ offset:Int) {
         if let next = Calendar.current.date(byAdding:.day,value:offset,to:day), next <= Date() { day = next }
     }
-    var demoSessions:[HissorySession] { demoSessions(on:day) }
     func sessions(on date:Date) -> [HissorySession] {
-        demo ? demoSessions(on:date) : sessions.filter { Calendar.current.isDate($0.start,inSameDayAs:date) }
+        sessions.filter { Calendar.current.isDate($0.start,inSameDayAs:date) }
     }
-    func demoSessions(on day:Date) -> [HissorySession] {
-        let start = Calendar.current.date(bySettingHour:9,minute:0,second:0,of:day)!
-        let plan:[(String,String,Double)] = [("Safari","com.apple.Safari",18),("T3 Code","local.t3",42),("Terminal","com.apple.Terminal",12),("Notion","notion.id",16),("Spotify","com.spotify.client",8),("微信","com.tencent.xinWeChat",7),("Safari","com.apple.Safari",23),("T3 Code","local.t3",12)]
-        var cursor = start
-        return plan.enumerated().map { index,item in
-            let dayNumber = Calendar.current.component(.day,from:day)
-            let multiplier = 0.65+Double((dayNumber*7+index*11)%13)/15
-            let end = cursor.addingTimeInterval(item.2*multiplier*60)
-            let bundle = NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "").hasPrefix(item.0) }?.bundleIdentifier ?? item.1
-            let session = HissorySession(id:UUID(uuidString:String(format:"00000000-0000-0000-0000-%012d",index+1))!,app:item.0,bundle:bundle,start:cursor,end:end)
-            cursor = end; return session
-        }
+    var currentSession:HissorySession? {
+        guard !idle,let last = sessions.last,last.bundle == currentBundle,
+              Calendar.current.isDateInToday(last.end) else { return nil }
+        return last
     }
+    var previousSession:HissorySession? {
+        if let currentSession { return sessions.last { $0.id != currentSession.id } }
+        return sessions.last
+    }
+
 }
 
 func hissoryDurationText(_ seconds:TimeInterval) -> String {

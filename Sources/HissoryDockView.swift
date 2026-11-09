@@ -5,24 +5,32 @@ import SwiftUI
 /// app and its duration. Clicking anywhere unfolds the detailed prototype.
 struct HissoryDockView: View {
     @ObservedObject var model:ClockModel
-    let previous:HissorySession
-    let current:HissorySession
+    let previous:HissorySession?
+    let current:HissorySession?
     var summary = false
     var right = false
     let expand:() -> Void
     @StateObject private var colors = HissoryAppColors()
     private var accent:Color { Color(hex:model.theme.glow) }
-    private var bodyColor:Color { colors.color(bundle:previous.bundle) }
+    private var bodyColor:Color { colors.color(bundle:previous?.bundle ?? current?.bundle ?? "") }
     var body: some View {
         VStack(spacing:4) {
             if summary {
-                HissoryDockAppIcon(bundle:previous.bundle).frame(width:13,height:13)
-                Text("\(Int(previous.duration/60))m").font(.system(size:9,weight:.semibold,design:.monospaced))
+                Group {
+                    if let previous {
+                        HissoryDockAppIcon(bundle:previous.bundle).frame(width:13,height:13)
+                    } else { Image(systemName:"minus").font(.system(size:10)) }
+                }.frame(height:13)
+                Text(previous.map { "\(Int($0.duration/60))m" } ?? "—").font(.system(size:9,weight:.semibold,design:.monospaced))
                 HissoryEatingSnake(color:bodyColor,accent:accent).frame(width:28,height:56).padding(.vertical,3)
                     .overlay(HissoryPointerSurface(embedded:false))
-                HissoryDockAppIcon(bundle:current.bundle).frame(width:17,height:17)
-                    .padding(4).overlay(HissoryOrbitHighlight(color:accent))
-                    .accessibilityLabel("正在记录："+current.app)
+                Group {
+                    if let current {
+                        HissoryDockAppIcon(bundle:current.bundle).frame(width:17,height:17)
+                            .padding(4).overlay(HissoryOrbitHighlight(color:accent))
+                            .accessibilityLabel("正在记录："+current.app)
+                    } else { Image(systemName:"pause").frame(width:25,height:25).accessibilityLabel("暂停记录") }
+                }
                 Button(action:expand) {
                     HissoryPocketDeviceIcon(color:accent).frame(width:20,height:20)
                         .frame(width:30,height:24)
@@ -38,7 +46,7 @@ struct HissoryDockView: View {
             .contentShape(Rectangle())
             .overlay { if !summary { HissoryPointerSurface(embedded:false) } }
             .accessibilityLabel(summary ? "Hissory App 摘要" : "Hissory 小蛇，点击撑开")
-            .task { await colors.load([previous.bundle,current.bundle]) }
+            .task(id:Set([previous?.bundle,current?.bundle].compactMap { $0 })) { await colors.load(Set([previous?.bundle,current?.bundle].compactMap { $0 })) }
     }
 }
 struct HissoryDockAppIcon: View {
@@ -193,5 +201,16 @@ struct HissoryPocketDeviceIcon:View {
                 HStack(spacing:2) { ForEach(0..<3) { _ in Circle().fill(color).frame(width:2,height:2) } }
             }.padding(3)
         }.accessibilityHidden(true)
+    }
+}
+
+struct HissoryLiveDockView:View {
+    @ObservedObject var model:ClockModel
+    @ObservedObject var tracker:HissoryTracker
+    var summary = false
+    var right = false
+    let expand:()->Void
+    var body:some View {
+        HissoryDockView(model:model,previous:tracker.previousSession,current:tracker.currentSession,summary:summary,right:right,expand:expand)
     }
 }

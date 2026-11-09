@@ -61,7 +61,6 @@ func testHissoryAttributionAndPauses() {
     let imported = HissoryTracker(directory:destination,legacyFile:legacy)
     XCTAssertEqual(imported.sessions.first?.id,session.id)
     XCTAssertEqual(imported.sessions.first?.duration,60)
-    imported.demo = true
     XCTAssertEqual(imported.sessions.count,1)
     try JSONEncoder().encode([HissorySession]()).write(to:legacy)
     let restored = HissoryTracker(directory:destination,legacyFile:legacy)

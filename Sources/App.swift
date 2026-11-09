@@ -180,6 +180,7 @@ import Combine
                 self.feedbackToast.show(text, below: window, accent: Color(hex: self.glint.model.theme.glow))
             }
         }.store(in: &modeSubscriptions)
+        hissory.tracker.start()
         NotificationCenter.default.publisher(for:.toggleHissory).sink { [weak self] _ in
             self?.hissory.toggle()
         }.store(in:&modeSubscriptions)

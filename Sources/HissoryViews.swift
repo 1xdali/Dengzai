@@ -111,7 +111,7 @@ struct HissoryContentView: View {
        let session = sessions.first { accumulated += $0.duration; return accumulated >= min(seconds,tracker.total) }
        if let session {
         ctx.fill(shape,with:.color(color(session)))
-        let currentID = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.id : nil
+        let currentID = Calendar.current.isDateInToday(tracker.day) ? tracker.currentSession?.id : nil
         if hovered?.id == session.id && session.id != currentID { ctx.stroke(shape,with:.color(Color(red:0.12,green:0.66,blue:0.32)),lineWidth:1) }
        }
       }
@@ -127,7 +127,7 @@ struct HissoryContentView: View {
         guard let from = owner(index),let to = owner(index+1) else { continue }
         let a = points[index],b = points[index+1]
         var bridge = Path(); bridge.move(to:a); bridge.addLine(to:b)
-        let currentID = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.id : nil
+        let currentID = Calendar.current.isDateInToday(tracker.day) ? tracker.currentSession?.id : nil
         guard from.id != currentID && to.id != currentID else { continue }
         let fromColor = color(from)
         let toColor = color(to)
@@ -138,7 +138,7 @@ struct HissoryContentView: View {
         ctx.stroke(secondHalf,with:.color(toColor),style:StrokeStyle(lineWidth:cellSize,lineCap:.butt))
        }
       }
-      if let first = points.first {
+      if filled > 0,let first = points.first {
        let radius = max(1.3,min(2.2,cellSize*0.11))
        ctx.fill(Path(ellipseIn:CGRect(x:first.x-radius,y:first.y-radius,width:radius*2,height:radius*2)),with:.color(Color(red:0.13,green:0.20,blue:0.12)))
       }
@@ -217,23 +217,7 @@ struct HissoryPetCalendar:View {
       } label: {
        VStack(spacing:6) {
         Text("\(count-index)").font(.system(size:9,design:.monospaced))
-        Canvas { context,size in
-         let points = hissoryBoardPoints(size:size,day:day)
-         let sessions = tracker.sessions(on:day)
-         let resolved = colors.resolved(sessions)
-         let total = sessions.reduce(0) { $0+$1.duration }
-         let capacity = max(8*3600,total*1.15)
-         let filled = Int(ceil(total/capacity*Double(points.count)))
-         let edge = max(1,min(size.width/8,size.height/10)-0.6)
-         for (index,point) in points.enumerated() {
-          let tile = Path(roundedRect:CGRect(x:point.x-edge/2,y:point.y-edge/2,width:edge,height:edge),cornerRadius:0.5)
-          var accumulated = 0.0
-          let seconds = min(total,(Double(index)+0.5)/Double(points.count)*capacity)
-          let session = sessions.first { accumulated += $0.duration; return accumulated >= seconds }
-          let tint = index < filled ? Color(hex:session.flatMap { resolved[$0.id] } ?? 0x888888) : Color(red:0.47,green:0.65,blue:0.49).opacity(0.3)
-          context.fill(tile,with:.color(tint))
-         }
-        }.frame(height:42).padding(4).background(Color(red:0.86,green:0.91,blue:0.82),in:RoundedRectangle(cornerRadius:5))
+        HissoryCalendarThumbnail(day:day,sessions:tracker.sessions(on:day),resolved:colors.resolved(tracker.sessions(on:day))).frame(height:42).padding(4).background(Color(red:0.86,green:0.91,blue:0.82),in:RoundedRectangle(cornerRadius:5))
        }.padding(6).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.13) : Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:8))
         .overlay(RoundedRectangle(cornerRadius:8).stroke(HissoryChrome.secondary.opacity(calendar.isDate(day,inSameDayAs:selected) ? 0.6 : 0.10),lineWidth:0.7))
       }.buttonStyle(.plain).disabled(day > Date()).opacity(day > Date() ? 0.25 : 1)
@@ -244,6 +228,9 @@ struct HissoryPetCalendar:View {
    }
   }.padding(14).foregroundStyle(HissoryChrome.ink).background(HissoryChrome.paper)
    .onAppear { month = Date() }
+   .task(id:Set(tracker.sessions.filter { calendar.isDate($0.start,equalTo:month,toGranularity:.month) }.map(\.bundle))) {
+    await colors.load(Set(tracker.sessions.filter { calendar.isDate($0.start,equalTo:month,toGranularity:.month) }.map(\.bundle)))
+   }
  }
 }
 
@@ -265,4 +252,28 @@ func hissoryBoardPoints(size:CGSize,day:Date) -> [CGPoint] {
  let pathSize = CGSize(width:7*pitch+16,height:9*pitch+16)
  let origin = CGPoint(x:(size.width-pathSize.width)/2,y:(size.height-pathSize.height)/2)
  return hissorySnakePoints(size:pathSize,day:day).map { CGPoint(x:$0.x+origin.x,y:$0.y+origin.y) }
+}
+
+struct HissoryCalendarThumbnail:View {
+ let day:Date
+ let sessions:[HissorySession]
+ let resolved:[UUID:UInt]
+ var body:some View {
+        Canvas { context,size in
+         let points = hissoryBoardPoints(size:size,day:day)
+         let total = sessions.reduce(0) { $0+$1.duration }
+         let capacity = max(8*3600,total*1.15)
+         let filled = Int(ceil(total/capacity*Double(points.count)))
+         let edge = max(1,min(size.width/8,size.height/10)-0.6)
+         for (index,point) in points.enumerated() {
+          let tile = Path(roundedRect:CGRect(x:point.x-edge/2,y:point.y-edge/2,width:edge,height:edge),cornerRadius:0.5)
+          var accumulated = 0.0
+          let seconds = min(total,(Double(index)+0.5)/Double(points.count)*capacity)
+          let session = sessions.first { accumulated += $0.duration; return accumulated >= seconds }
+          let rgb:UInt = session.flatMap { resolved[$0.id] } ?? 0x888888
+          let tint:Color = index < filled ? Color(hex:rgb) : Color(red:0.47,green:0.65,blue:0.49).opacity(0.3)
+          context.fill(tile,with:.color(tint))
+         }
+        }
+ }
 }

@@ -39,7 +39,7 @@ enum HissoryDockGeometry {
     private weak var screen:NSScreen?
     private var state:HissoryDockState { .shared }
     init(model:ClockModel) {
-        self.model = model; super.init(); tracker.demo = true
+        self.model = model; super.init()
         state.controller = self
     }
     func setClockVisible(_ value:Bool,screen:NSScreen?) {
@@ -136,17 +136,17 @@ enum HissoryDockGeometry {
             let preferred = expandedFrame ?? NSRect(x:panel.frame.midX-130,y:(centerY ?? area.midY)-min(450,area.height-24)/2,width:260,height:min(450,area.height-24))
             panel.setFrame(HissoryDockGeometry.expanded(in:area,preferred:preferred),display:true)
         } else if summary {
-            host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))
+            host?.rootView = AnyView(HissoryLiveDockView(model:model,tracker:tracker,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))
             let width:CGFloat = 44,height:CGFloat = 166
             let x = state.side == .right ? screen.frame.maxX-width : state.side == .notch ? min(area.maxX-width,state.notchFrame.midX-width/2) : screen.frame.minX
             let y = state.side == .notch ? area.maxY-height-8 : min(max(area.minY+8,(centerY ?? area.midY)-height/2),area.maxY-height-8)
             panel.setFrame(NSRect(x:x,y:y,width:width,height:height),display:true)
         } else {
-            host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,right:state.side == .right,expand:{ }))
+            host?.rootView = AnyView(HissoryLiveDockView(model:model,tracker:tracker,right:state.side == .right,expand:{ }))
             panel.setFrame(HissoryDockTarget.edgeFrame(screen:screen.frame,visible:area,side:state.side,y:centerY ?? area.maxY-100),display:true)
         }
         panel.orderFrontRegardless()
     }
     func windowDidMove(_ notification:Notification) { if detail && !positioning { expandedFrame = panel?.frame } }
-    func stop() { panel?.orderOut(nil) }
+    func stop() { tracker.stop(); panel?.orderOut(nil) }
 }
