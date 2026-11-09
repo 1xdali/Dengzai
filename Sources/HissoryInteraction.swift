@@ -56,7 +56,7 @@ struct HissoryNotchSnake:View {
         if state.side == .notch {
             HissoryEatingSnake(color:color,accent:color.opacity(0.7),scale:0.65)
                 .padding(.horizontal,4).padding(.vertical,4)
-                .frame(width:30,height:20).background(.black)
+                .frame(width:20,height:20).background(.black)
                 .overlay(HissoryPointerSurface(embedded:true))
                 .accessibilityLabel("Hissory 小蛇，点击撑开，可拖到屏幕左右侧")
         }

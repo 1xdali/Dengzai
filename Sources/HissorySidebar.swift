@@ -30,7 +30,8 @@ enum HissoryDockGeometry {
     private var summary = false
     private var dragging = false
     private var dragOffset = NSPoint.zero
-    private var restingDragHost:NotchHostingView<AnyView>?
+    private var dragSide:HissoryDockSide = .left
+    private var dragReturned = false
     private var positioning = false
     private var centerY:CGFloat?
     private var expandedFrame:NSRect?
@@ -53,32 +54,39 @@ enum HissoryDockGeometry {
     }
     func drag(to point:NSPoint,ended:Bool) {
         let starting = !dragging
-        if starting {
-            let source = state.side == .notch ? state.notchFrame : (panel?.frame ?? .zero)
-            dragOffset = NSPoint(x:point.x-source.minX,y:point.y-source.minY)
-        }
-        dragging = !ended; summary = false; detail = false
-        let targetScreen = NSScreen.screens.first { $0.frame.contains(point) } ?? screen ?? NSScreen.main
+        let targetScreen = (starting ? NSScreen.screens.first { $0.frame.contains(point) } : screen) ?? screen ?? NSScreen.main
         guard let targetScreen else { return }
+        if starting {
+            dragReturned = false
+            dragSide = state.side == .notch ? (point.x < targetScreen.frame.midX ? .left : .right) : state.side
+            let source = state.side == .notch ? state.notchFrame : (panel?.frame ?? .zero)
+            dragOffset = NSPoint(x:0,y:point.y-source.minY)
+            summary = false; detail = false
+        }
         screen = targetScreen; centerY = point.y
+        dragging = !ended
+        let inMenu = NotchPreferences.shared.enabled && point.y >= targetScreen.frame.maxY-max(NSStatusBar.system.thickness,targetScreen.safeAreaInsets.top)
+        if inMenu || dragReturned {
+            dragReturned = true
+            state.side = .notch
+            panel?.orderOut(nil)
+            if ended { dragging = false; refresh() }
+            return
+        }
+        state.side = dragSide
         if ended {
-            if let host { panel?.contentView = host }
-            restingDragHost = nil
-            state.side = HissoryDockTarget.side(point:point,screen:targetScreen.frame,notch:NotchPreferences.shared.enabled ? NSRect(x:0,y:0,width:1,height:1) : .zero,menuHeight:max(NSStatusBar.system.thickness,targetScreen.safeAreaInsets.top))
+            dragging = false
             refresh()
         } else {
             ensurePanel()
             if starting {
-                // Keep the source host alive until mouseUp so the same gesture
-                // continues tracking while a static drag-only visual is shown.
-                restingDragHost = host
-                let dragHost = NotchHostingView(rootView:AnyView(HissoryNestBall(color:Color(hex:model.theme.glow))))
-                dragHost.sizingOptions = []
-                panel?.contentView = dragHost
-                panel?.setContentSize(NSSize(width:42,height:42))
-                dragOffset = NSPoint(x:21,y:21)
+                host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,right:dragSide == .right,expand:{ }))
+                panel?.setContentSize(HissoryDockGeometry.size)
             }
-            panel?.setFrameOrigin(NSPoint(x:point.x-dragOffset.x,y:point.y-dragOffset.y))
+            // X stays pinned to the original screen edge for the entire gesture.
+            let x = dragSide == .right ? targetScreen.frame.maxX-HissoryDockGeometry.size.width : targetScreen.frame.minX
+            let y = min(max(targetScreen.visibleFrame.minY,point.y-dragOffset.y),targetScreen.frame.maxY-HissoryDockGeometry.size.height)
+            panel?.setFrameOrigin(NSPoint(x:x,y:y))
             panel?.orderFrontRegardless()
         }
     }

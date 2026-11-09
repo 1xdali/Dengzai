@@ -153,33 +153,3 @@ struct HissoryEatingSnake: View {
         }.background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
     }
 }
-
-/// Static pointer payload: a little snake coiled in a round nest.
-struct HissoryNestBall:View {
-    let color:Color
-    var body:some View {
-        Canvas { context,size in
-            let k = size.width/42
-            context.scaleBy(x:k,y:k)
-            context.fill(Path(ellipseIn:CGRect(x:0,y:0,width:42,height:42)),with:.color(.black))
-            var coil = Path()
-            coil.move(to:CGPoint(x:30,y:30))
-            coil.addCurve(to:CGPoint(x:11,y:30),control1:CGPoint(x:34,y:39),control2:CGPoint(x:7,y:39))
-            coil.addCurve(to:CGPoint(x:29,y:27),control1:CGPoint(x:5,y:22),control2:CGPoint(x:35,y:21))
-            coil.addCurve(to:CGPoint(x:15,y:27),control1:CGPoint(x:29,y:33),control2:CGPoint(x:11,y:33))
-            coil.addCurve(to:CGPoint(x:21,y:21),control1:CGPoint(x:10,y:23),control2:CGPoint(x:21,y:27))
-            coil.addLine(to:CGPoint(x:21,y:16))
-            context.stroke(coil,with:.color(color),style:StrokeStyle(lineWidth:3.7,lineCap:.round,lineJoin:.round))
-            let head = CGRect(x:15,y:9,width:12,height:12)
-            context.fill(Path(roundedRect:head,cornerRadius:4),with:.color(color))
-            for x:CGFloat in [18,24] {
-                context.fill(Path(ellipseIn:CGRect(x:x-1,y:13,width:2,height:2.7)),with:.color(.black))
-            }
-            var tongue = Path()
-            tongue.move(to:CGPoint(x:21,y:20)); tongue.addLine(to:CGPoint(x:21,y:23))
-            tongue.addLine(to:CGPoint(x:19.5,y:24))
-            context.stroke(tongue,with:.color(color),lineWidth:0.8)
-            context.stroke(Path(ellipseIn:CGRect(x:0.6,y:0.6,width:40.8,height:40.8)),with:.color(color.opacity(0.25)),lineWidth:0.7)
-        }.frame(width:42,height:42).clipShape(Circle()).accessibilityLabel("蛇窝拖拽形态")
-    }
-}
