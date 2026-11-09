@@ -33,39 +33,47 @@ struct HissoryContentView: View {
     Button { calendarOpen.toggle() } label: { Image(systemName:"calendar") }
      .accessibilityLabel("选择日期")
      .popover(isPresented:$calendarOpen) {
-      DatePicker("日期",selection:$tracker.day,in:...Date(),displayedComponents:.date)
-       .datePickerStyle(.graphical).padding(12).labelsHidden()
+      HissoryPetCalendar(selected:$tracker.day,choose:{
+       mode = "数码宠物"; hovered = nil; calendarOpen = false
+      })
      }
     Button("‹") { tracker.shift(-1) }
     Spacer(minLength:0)
     Text(tracker.day,format:.dateTime.month().day()).font(.system(size:11,design:.monospaced))
     Spacer(minLength:0)
     Button("›") { tracker.shift(1) }.disabled(Calendar.current.isDateInToday(tracker.day))
-    Button { tracker.day = Calendar.current.startOfDay(for:Date()) } label: { Image(systemName:"arrow.uturn.backward") }
+    Button { tracker.day = Calendar.current.startOfDay(for:Date()); hovered = nil } label: {
+     HStack(spacing:3) { Image(systemName:"scope").font(.system(size:9)); Text("今天").font(.system(size:10,weight:.medium)) }
+      .padding(.horizontal,6).padding(.vertical,4)
+      .overlay(RoundedRectangle(cornerRadius:5).stroke(HissoryChrome.secondary.opacity(0.35),lineWidth:0.7))
+    }
      .accessibilityLabel("回到今天")
    }.buttonStyle(.plain).foregroundStyle(HissoryChrome.secondary).padding(.horizontal,14).padding(.bottom,14)
-    HStack(alignment:.firstTextBaseline) { Text(hissoryDurationText(tracker.total)).font(.system(size:28,weight:.medium,design:.monospaced)).contentTransition(.numericText()); Spacer(); Text("活跃时间").font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.padding(.horizontal,14).padding(.bottom,12)
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? "时间正在留下轨迹" : "这一天还没有记录"); Text("只记录前台应用，不读取内容").font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
     else if mode == "时间轴" { timeline } else { snake }
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if let error = tracker.storageError { Text(error).font(.system(size:9)).foregroundColor(.orange).padding(.horizontal,12) }
-    if let item = hovered {
-     VStack(alignment:.leading,spacing:4) {
-      Text(item.app)
-      Text("\(item.start.formatted(date:.omitted,time:.shortened)) — \(item.end.formatted(date:.omitted,time:.shortened)) · \(hissoryDurationText(item.duration))")
-     }.font(.system(size:10,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading).padding(12)
-    }
+    HStack(alignment:.firstTextBaseline) {
+     VStack(alignment:.leading,spacing:3) {
+      Text(hovered?.app ?? "活跃时间").font(.system(size:10,design:.monospaced)).foregroundStyle(HissoryChrome.muted)
+      Text(hissoryDurationText(hovered?.duration ?? tracker.total))
+       .font(.system(size:22,weight:.medium,design:.monospaced)).monospacedDigit()
+     }
+     Spacer()
+     if let item = hovered { HissoryDockAppIcon(bundle:item.bundle).frame(width:24,height:24) }
+    }.frame(height:48).padding(12)
+
 
   }
   .background(WindowVisibilityReader(state:visibility))
   .task(id:Set(tracker.visible.map(\.bundle))) { await colors.load(Set(tracker.visible.map(\.bundle))) }
-  .foregroundColor(HissoryChrome.ink).background(HissoryChrome.paper).overlay { Canvas { ctx,size in var path = Path(); for y in stride(from:0.0,to:size.height,by:3) { path.move(to:CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:size.width,y:y)) }; ctx.stroke(path,with:.color(.black.opacity(0.18)),lineWidth:1) }.allowsHitTesting(false) }.overlay(Rectangle().stroke(HissoryChrome.line,lineWidth:1)).preferredColorScheme(.dark)
+  .foregroundColor(HissoryChrome.ink).background(HissoryChrome.paper).overlay { Canvas { ctx,size in var path = Path(); for y in stride(from:0.0,to:size.height,by:3) { path.move(to:CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:size.width,y:y)) }; ctx.stroke(path,with:.color(.black.opacity(0.18)),lineWidth:1) }.allowsHitTesting(false) }.overlay(RoundedRectangle(cornerRadius:16).stroke(HissoryChrome.line,lineWidth:1)).clipShape(RoundedRectangle(cornerRadius:16)).preferredColorScheme(.dark)
  }
  var timeline: some View {
   ScrollView { LazyVStack(alignment:.leading,spacing:0) {
    ForEach(tracker.visible.reversed()) { item in
-    HStack(alignment:.top,spacing:10) { Text(item.start,format:.dateTime.hour().minute()).font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted).frame(width:43,alignment:.leading); VStack(spacing:0) { Circle().fill(color(item)).frame(width:5,height:5); Rectangle().fill(HissoryChrome.line).frame(width:1).frame(minHeight:25) }; VStack(alignment:.leading,spacing:4) { Text(item.app).font(.system(size:11,weight:.medium,design:.monospaced)).lineLimit(1); Text(hissoryDurationText(item.duration)).font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted); GeometryReader { g in Rectangle().fill(color(item).opacity(0.5)).frame(width:max(3,g.size.width*min(1,item.duration/1800)),height:2) }.frame(height:2) }.padding(.bottom,14) }.padding(.horizontal,12).padding(.top,8).background(hovered?.id == item.id ? HissoryChrome.line.opacity(0.3) : .clear).onHover { hovered = $0 ? item : nil }
+    HStack(alignment:.top,spacing:10) { Text(item.start,format:.dateTime.hour().minute()).font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted).frame(width:43,alignment:.leading); VStack(spacing:4) { HissoryDockAppIcon(bundle:item.bundle).frame(width:20,height:20); Rectangle().fill(HissoryChrome.line).frame(width:1).frame(minHeight:25) }; VStack(alignment:.leading,spacing:4) { Text(item.app).font(.system(size:11,weight:.medium,design:.monospaced)).lineLimit(1); Text(hissoryDurationText(item.duration)).font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted); GeometryReader { g in Rectangle().fill(color(item).opacity(0.5)).frame(width:max(3,g.size.width*min(1,item.duration/1800)),height:2) }.frame(height:2) }.padding(.bottom,14) }.padding(.horizontal,12).padding(.top,8).background(hovered?.id == item.id ? HissoryChrome.line.opacity(0.3) : .clear).onHover { hovered = $0 ? item : nil }
    }
   }.padding(.vertical,6) }.scrollIndicators(.hidden)
  }
@@ -81,9 +89,9 @@ struct HissoryContentView: View {
       let sessions = tracker.visible
       for (index,session) in sessions.enumerated() {
        let start = accumulated/total; accumulated += session.duration; let end = accumulated/total
-       let gap = min(0.002,(end-start)*0.1)
+       let gap = 0.0
        let segment = track.trimmedPath(from:CGFloat(start+gap),to:CGFloat(end-gap))
-       ctx.stroke(segment,with:.color(.black),style:StrokeStyle(lineWidth:11,lineCap:.round,lineJoin:.round))
+       ctx.stroke(segment,with:.color(.black.opacity(0.3)),style:StrokeStyle(lineWidth:8,lineCap:.round,lineJoin:.round))
        ctx.stroke(segment,with:.color(color(session)),style:StrokeStyle(lineWidth:hovered?.id == session.id ? 8 : 6,lineCap:.round,lineJoin:.round))
        if index == sessions.count-1 && Calendar.current.isDateInToday(tracker.day) {
         let phase = reduceMotion ? 0.6 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:2.8)/2.8
@@ -102,7 +110,9 @@ struct HissoryContentView: View {
      case .ended: hovered = nil
      }
     }
-   }
+   }.padding(8)
+    .background(Color(red:0.61,green:0.68,blue:0.48),in:RoundedRectangle(cornerRadius:9))
+    .overlay(RoundedRectangle(cornerRadius:9).stroke(.black.opacity(0.4),lineWidth:2))
    VStack(spacing:7) {
     ForEach(Array(tracker.totals.prefix(4)),id:\.0) { item in
      HStack { Rectangle().fill(color(name:item.0)).frame(width:5,height:5); Text(item.0).lineLimit(1); Spacer(); Text(hissoryDurationText(item.1)).foregroundStyle(HissoryChrome.muted) }
@@ -142,4 +152,45 @@ func hissoryNearestFraction(_ point:CGPoint,points:[CGPoint]) -> Double {
   accumulated += lengths[i]
  }
  return Double(fraction)
+}
+
+struct HissoryPetCalendar:View {
+ @Binding var selected:Date
+ let choose:()->Void
+ @State private var month:Date = Calendar.current.startOfDay(for:Date())
+ private var calendar:Calendar { .current }
+ private var first:Date { calendar.dateInterval(of:.month,for:month)!.start }
+ private var count:Int { calendar.range(of:.day,in:.month,for:month)!.count }
+ private var offset:Int { (calendar.component(.weekday,from:first)-calendar.firstWeekday+7)%7 }
+ var body:some View {
+  VStack(spacing:12) {
+   HStack {
+    Button("‹") { month = calendar.date(byAdding:.month,value:-1,to:month)! }
+    Spacer(); Text(month,format:.dateTime.year().month()).font(.system(size:12,weight:.semibold)); Spacer()
+    Button("›") { month = calendar.date(byAdding:.month,value:1,to:month)! }
+     .disabled(calendar.isDate(month,equalTo:Date(),toGranularity:.month))
+   }.buttonStyle(.plain)
+   LazyVGrid(columns:Array(repeating:GridItem(.fixed(40)),count:7),spacing:7) {
+    ForEach(0..<(offset+count),id:\.self) { index in
+     if index < offset { Color.clear.frame(height:54) }
+     else {
+      let day = calendar.date(byAdding:.day,value:index-offset,to:first)!
+      Button {
+       selected = day; choose()
+      } label: {
+       VStack(spacing:2) {
+        Text("\(index-offset+1)").font(.system(size:9,design:.monospaced))
+        Canvas { context,size in
+         var path = Path(); path.addLines(hissorySnakePoints(size:size,day:day))
+         context.stroke(path,with:.color(Color(red:0.13,green:0.20,blue:0.12)),style:StrokeStyle(lineWidth:1.1,lineCap:.round,lineJoin:.round))
+        }.frame(width:34,height:34).background(Color(red:0.61,green:0.68,blue:0.48),in:RoundedRectangle(cornerRadius:3))
+       }.padding(2).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.15) : .clear,in:RoundedRectangle(cornerRadius:5))
+      }.buttonStyle(.plain).disabled(day > Date()).opacity(day > Date() ? 0.25 : 1)
+       .accessibilityLabel(day.formatted(date:.complete,time:.omitted)+" 数码宠物")
+     }
+    }
+   }
+  }.padding(14).foregroundStyle(HissoryChrome.ink).background(HissoryChrome.paper)
+   .onAppear { month = selected }
+ }
 }

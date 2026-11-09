@@ -124,6 +124,9 @@ enum HissoryDockGeometry {
         let area = screen.visibleFrame
         positioning = true; defer { positioning = false }
         panel.isMovableByWindowBackground = detail; panel.hasShadow = detail || summary
+        host?.wantsLayer = true
+        host?.layer?.cornerRadius = detail ? 16 : 0
+        host?.layer?.masksToBounds = detail
         if detail {
             host?.rootView = AnyView(HissoryContentView(tracker:tracker,collapse:{ [weak self] in
                 guard let self else { return }
