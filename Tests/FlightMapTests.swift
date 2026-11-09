@@ -1,5 +1,6 @@
 import Foundation
 import MapKit
+import SwiftUI
 
 func testFlightMapGeometry() {
     let dalian = FlightMapGeometry.airport(FlightCity.city("DLC"))
@@ -15,4 +16,22 @@ func testFlightMapGeometry() {
     let across = FlightMapGeometry.travel(from:CLLocationCoordinate2D(latitude:35,longitude:179),bearing:90,kilometers:1000)
     XCTAssertTrue(across.longitude >= -180 && across.longitude <= 180)
     XCTAssertTrue(across.latitude.isFinite)
+}
+
+func testPunchedTicketMask() {
+    let shape = PunchedTicketShape().path(in:CGRect(x:0,y:0,width:276,height:196))
+    XCTAssertFalse(shape.contains(CGPoint(x:1,y:195),eoFill:true))
+    XCTAssertFalse(shape.contains(CGPoint(x:275,y:195),eoFill:true))
+    XCTAssertTrue(shape.contains(CGPoint(x:138,y:195),eoFill:true))
+    XCTAssertTrue(shape.contains(CGPoint(x:1,y:180),eoFill:true))
+    XCTAssertTrue(shape.contains(CGPoint(x:138,y:90),eoFill:true))
+}
+
+func testFlightProgressStaysMoving() {
+    let before = FlightMapGeometry.flownKilometers(seconds:3000,distance:590,duration:nil)
+    let after = FlightMapGeometry.flownKilometers(seconds:3010,distance:590,duration:nil)
+    XCTAssertGreaterThan(after,before)
+    XCTAssertTrue(after < 590)
+    XCTAssertEqual(FlightMapGeometry.flownKilometers(seconds:3600,distance:590,duration:3600),590)
+    XCTAssertEqual(FlightMapGeometry.flownKilometers(seconds:0,distance:590,duration:nil),0)
 }

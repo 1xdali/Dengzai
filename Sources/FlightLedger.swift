@@ -49,6 +49,14 @@ struct FocusFlight: Codable, Identifiable, Equatable {
     var focusedSeconds: TimeInterval?
     var duration: TimeInterval { focusedSeconds ?? max(0,endedAt.timeIntervalSince(startedAt)) }
     var kilometers: Int { Int(origin.distance(to:destination).rounded()) }
+    /// UUID is random per flight and persisted, so old and new tickets keep their seat.
+    /// Virtual VIP cabin: rows 01–04, seats A/D/G/K (four seats per row).
+    var vipSeat: String {
+        let bytes = withUnsafeBytes(of:id.uuid) { Array($0) }
+        let index = bytes.reduce(0) { ($0 * 31 + Int($1)) % 16 }
+        return String(format:"%02d%@",index / 4 + 1,["A","D","G","K"][index % 4])
+    }
+
 }
 struct ActiveFocusFlight: Codable, Equatable {
     var origin: FlightCity

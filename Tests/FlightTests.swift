@@ -57,3 +57,18 @@ func testAutomaticFlights() throws {
     migration.startingCityID = "PVG"; migration.recover()
     XCTAssertEqual(migration.startingCityID,"DLC")
 }
+
+func testVIPTicketSeats() throws {
+    let start = Date(timeIntervalSince1970:1_800_000_000)
+    let validSeats = Set((1...4).flatMap { row in ["A","D","G","K"].map { String(format:"%02d%@",row,$0) } })
+    var assigned = Set<String>()
+    for _ in 0..<128 {
+        let ticket = FocusFlight(origin:.city("DLC"),destination:.city("TAO"),startedAt:start,endedAt:start.addingTimeInterval(3600))
+        XCTAssertTrue(validSeats.contains(ticket.vipSeat))
+        let restored = try JSONDecoder().decode(FocusFlight.self,from:JSONEncoder().encode(ticket))
+        XCTAssertEqual(restored.vipSeat,ticket.vipSeat)
+        XCTAssertEqual(restored.startedAt,start)
+        assigned.insert(ticket.vipSeat)
+    }
+    XCTAssertGreaterThan(assigned.count,1)
+}

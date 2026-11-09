@@ -17,6 +17,7 @@ struct FlightPanel: View {
     @ObservedObject private var flights = FlightStore.shared
     let close: () -> Void
     @State private var history = false
+    @State private var expandedTicketID: UUID?
     private var palette: ThemePalette { .glint(model.theme) }
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
@@ -48,13 +49,17 @@ struct FlightPanel: View {
     private var currentFlight: some View {
         VStack(alignment:.leading,spacing:9) {
             HStack { Text(flights.title.uppercased()).font(.system(size:10,weight:.medium,design:.monospaced)); Spacer(); Circle().fill(palette.accent).frame(width:5,height:5) }.foregroundStyle(palette.accent)
-            HStack {
-                VStack(alignment:.leading,spacing:3) { Text(flights.departure.id); Text(flights.departure.name).font(.system(size:11)).foregroundStyle(palette.muted) }
-                Spacer()
-                Image(systemName:"airplane").font(.system(size:17))
-                Spacer()
-                VStack(alignment:.trailing,spacing:3) { Text(flights.destination.id); Text(flights.destination.name).font(.system(size:11)).foregroundStyle(palette.muted) }
-            }.font(.system(size:27,weight:.medium,design:.monospaced))
+            VStack(spacing:3) {
+                HStack {
+                    Text(flights.departure.id)
+                    Spacer()
+                    FlyingRouteIcon(active:flights.flying && !history).frame(width:34,height:27)
+                    Spacer()
+                    Text(flights.destination.id)
+                }.font(.system(size:27,weight:.medium,design:.monospaced))
+                HStack { Text(flights.departure.name); Spacer(); Text(flights.destination.name) }
+                    .font(.system(size:11)).foregroundStyle(palette.muted)
+            }
             FlightMapSurface(origin:flights.departure,
                 destination:flights.ledger.cycle.map { $0.origin.destination(seconds:$0.workGoal) } ?? flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent,
@@ -86,81 +91,9 @@ struct FlightPanel: View {
         }
     }
     private func boardingPass(_ ticket: FocusFlight) -> some View {
-        ZStack(alignment:.topTrailing) {
-            VStack(alignment:.leading,spacing:0) {
-                // Header row
-                HStack(alignment:.firstTextBaseline) {
-                    Text("BOARDING PASS")
-                        .font(.system(size:7.5,weight:.semibold,design:.monospaced))
-                        .foregroundStyle(Color.black.opacity(0.35))
-                    Spacer()
-                    Text("已抵达")
-                        .font(.system(size:7.5,weight:.medium,design:.monospaced))
-                        .foregroundStyle(Color.black.opacity(0.35))
-                }.padding(.horizontal,14).padding(.top,12).padding(.bottom,8)
-                // Large IATA route
-                HStack(alignment:.center,spacing:0) {
-                    VStack(alignment:.leading,spacing:2) {
-                        Text(ticket.origin.id)
-                            .font(.system(size:32,weight:.bold,design:.monospaced))
-                            .foregroundStyle(Color.black)
-                        Text(ticket.origin.name)
-                            .font(.system(size:10))
-                            .foregroundStyle(Color.black.opacity(0.5))
-                    }
-                    Spacer()
-                    VStack(spacing:2) {
-                        Image(systemName:"airplane")
-                            .font(.system(size:13,weight:.medium))
-                            .foregroundStyle(Color.black.opacity(0.55))
-                        Text("\(Int(ticket.duration/60))m")
-                            .font(.system(size:9,design:.monospaced))
-                            .foregroundStyle(Color.black.opacity(0.4))
-                    }
-                    Spacer()
-                    VStack(alignment:.trailing,spacing:2) {
-                        Text(ticket.destination.id)
-                            .font(.system(size:32,weight:.bold,design:.monospaced))
-                            .foregroundStyle(Color.black)
-                        Text(ticket.destination.name)
-                            .font(.system(size:10))
-                            .foregroundStyle(Color.black.opacity(0.5))
-                    }
-                }.padding(.horizontal,14)
-                // Divider with tear notches
-                HStack(spacing:0) {
-                    Circle().fill(Color(white:0.88)).frame(width:14,height:14).offset(x:-7)
-                    Rectangle().fill(Color.black.opacity(0.08)).frame(height:0.5)
-                    Circle().fill(Color(white:0.88)).frame(width:14,height:14).offset(x:7)
-                }.padding(.vertical,10)
-                // Info fields
-                HStack(alignment:.top,spacing:0) {
-                    boardingField("座位", value: "01C")
-                    Spacer()
-                    boardingField("距离", value: "\(ticket.kilometers) km")
-                }.padding(.horizontal,14)
-                HStack(alignment:.top,spacing:0) {
-                    boardingField("登机时间", value: "现在")
-                    Spacer()
-                    boardingField("日期", value: ticket.startedAt.formatted(.dateTime.year().month().day()))
-                }.padding(.horizontal,14).padding(.top,8)
-                Spacer().frame(height:14)
-            }
-        }
-        .background { WorldMapWatermark() }
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius:10))
-        .shadow(color:.black.opacity(0.10),radius:6,x:0,y:2)
-    }
-    private func boardingField(_ label: String, value: String) -> some View {
-        VStack(alignment:.leading,spacing:2) {
-            Text(label)
-                .font(.system(size:8,weight:.regular))
-                .foregroundStyle(Color.black.opacity(0.38))
-            Text(value)
-                .font(.system(size:12,weight:.semibold,design:.monospaced))
-                .foregroundStyle(Color.black.opacity(0.82))
-        }
+        BoardingPassCard(ticket:ticket,expanded:Binding(
+            get:{ expandedTicketID == ticket.id },
+            set:{ expandedTicketID = $0 ? ticket.id : nil }))
     }
     private func route(from:FlightCity,to:FlightCity) -> some View {
         VStack(spacing:6) {
@@ -438,5 +371,199 @@ struct AnimatedFlightRoute: View {
                 }
             }
         }.accessibilityLabel("动态飞行航线")
+    }
+}
+
+struct BoardingPassCard: View {
+    let ticket: FocusFlight
+    @Binding var expanded: Bool
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    private let foldY: CGFloat = 112
+    private let lowerHeight: CGFloat = 86
+    var body: some View {
+        ZStack(alignment:.top) {
+            // The lower leaf keeps its full paper size throughout the turn.
+            // Rotating 180 degrees around this fixed hinge folds it behind the top.
+            VStack(spacing:0) {
+                HStack(alignment:.top,spacing:0) {
+                    boardingField("VIP 座位", value: ticket.vipSeat)
+                    Spacer()
+                    boardingField("距离", value: "\(ticket.kilometers) km", alignment:.trailing)
+                }.padding(.horizontal,14)
+                HStack(alignment:.top,spacing:0) {
+                    boardingField("登机时间", value: ticket.startedAt.formatted(.dateTime.hour(.twoDigits(amPM:.omitted)).minute(.twoDigits)))
+                    Spacer()
+                    boardingField("日期", value: ticket.startedAt.formatted(.dateTime.year().month().day()), alignment:.trailing)
+                }.padding(.horizontal,14).padding(.top,8)
+                Spacer().frame(height:14)
+
+            }
+            .padding(.top,10)
+            .frame(height:lowerHeight,alignment:.top)
+            .background { paperSlice(offset:foldY) }
+            .mask { PunchedTicketShape(roundedTop:false).fill() }
+            .modifier(ReversePaperFold(angle:reducedMotion ? 0 : (expanded ? 0 : -180)))
+            .opacity(reducedMotion && !expanded ? 0 : 1)
+            .offset(y:foldY)
+            .zIndex(0)
+
+            VStack(alignment:.leading,spacing:0) {
+                // Header row
+                HStack(alignment:.firstTextBaseline) {
+                    Text("BOARDING PASS")
+                        .font(.system(size:7.5,weight:.semibold,design:.monospaced))
+                        .foregroundStyle(Color.black.opacity(0.35))
+                    Spacer()
+                    Text("已抵达")
+                        .font(.system(size:7.5,weight:.medium,design:.monospaced))
+                        .foregroundStyle(Color.black.opacity(0.35))
+                }.padding(.horizontal,14).padding(.top,12).padding(.bottom,8)
+                // Large IATA route
+                HStack(alignment:.center,spacing:0) {
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(ticket.origin.id)
+                            .font(.system(size:32,weight:.bold,design:.monospaced))
+                            .foregroundStyle(Color.black)
+                        Text(ticket.origin.name)
+                            .font(.system(size:10))
+                            .foregroundStyle(Color.black.opacity(0.5))
+                    }
+                    Spacer()
+                    VStack(spacing:2) {
+                        Image(systemName:"airplane")
+                            .font(.system(size:13,weight:.medium))
+                            .foregroundStyle(Color.black.opacity(0.55))
+                        Text("\(Int(ticket.duration/60))m")
+                            .font(.system(size:9,design:.monospaced))
+                            .foregroundStyle(Color.black.opacity(0.4))
+                    }
+                    Spacer()
+                    VStack(alignment:.trailing,spacing:2) {
+                        Text(ticket.destination.id)
+                            .font(.system(size:32,weight:.bold,design:.monospaced))
+                            .foregroundStyle(Color.black)
+                        Text(ticket.destination.name)
+                            .font(.system(size:10))
+                            .foregroundStyle(Color.black.opacity(0.5))
+                    }
+                }.padding(.horizontal,14)
+
+                Spacer(minLength:0)
+                FoldPerforation().stroke(Color.black.opacity(0.18),style:StrokeStyle(lineWidth:0.6,dash:[2,3]))
+                    .frame(height:1).padding(.horizontal,12)
+            }
+            .frame(height:foldY)
+            .background { paperSlice(offset:0) }
+            .clipShape(UnevenTicketTop())
+            .zIndex(1)
+        }
+        // Reserve the same footprint in both states: the leaf flips into view,
+        // rather than stretching the card or pushing the next ticket down.
+        .frame(height:foldY+lowerHeight,alignment:.top)
+        .shadow(color:.black.opacity(0.10),radius:6,x:0,y:2)
+        .contentShape(Rectangle())
+        .onTapGesture(perform:toggle)
+        .accessibilityElement(children:.combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("\(ticket.origin.id) 到 \(ticket.destination.id) 机票")
+        .accessibilityValue(expanded ? "已展开" : "已折叠")
+        .accessibilityAction { toggle() }
+    }
+    private func toggle() {
+        withAnimation(reducedMotion ? .easeOut(duration:0.15) : .spring(response:0.55,dampingFraction:1)) {
+            expanded.toggle()
+        }
+    }
+    private func paperSlice(offset:CGFloat) -> some View {
+        GeometryReader { geometry in
+            WorldMapWatermark()
+                .frame(width:geometry.size.width,height:foldY+lowerHeight)
+                .background(Color.white)
+                .offset(y:-offset)
+        }.clipped()
+    }
+    private func boardingField(_ label: String, value: String, alignment: HorizontalAlignment = .leading) -> some View {
+        VStack(alignment:alignment,spacing:2) {
+            Text(label)
+                .font(.system(size:8,weight:.regular))
+                .foregroundStyle(Color.black.opacity(0.38))
+            Text(value)
+                .font(.system(size:12,weight:.semibold,design:.monospaced))
+                .foregroundStyle(Color.black.opacity(0.82))
+        }
+    }
+}
+
+/// The back is plain paper: printed fields never show through in reverse.
+struct ReversePaperFold: AnimatableModifier {
+    var angle: Double
+    var animatableData: Double { get { angle } set { angle = newValue } }
+    func body(content:Content) -> some View {
+        content
+            .opacity(angle > -90 ? 1 : 0)
+            .background(Color(white:0.94).opacity(angle > -90 ? 0 : 1))
+            .rotation3DEffect(.degrees(angle),axis:(x:1,y:0,z:0),anchor:.top,perspective:0.22)
+    }
+}
+
+struct UnevenTicketTop: Shape {
+    func path(in rect:CGRect) -> Path {
+        var path = Path()
+        path.move(to:CGPoint(x:rect.minX,y:rect.maxY))
+        path.addLine(to:CGPoint(x:rect.minX,y:rect.minY+10))
+        path.addQuadCurve(to:CGPoint(x:rect.minX+10,y:rect.minY),control:CGPoint(x:rect.minX,y:rect.minY))
+        path.addLine(to:CGPoint(x:rect.maxX-10,y:rect.minY))
+        path.addQuadCurve(to:CGPoint(x:rect.maxX,y:rect.minY+10),control:CGPoint(x:rect.maxX,y:rect.minY))
+        path.addLine(to:CGPoint(x:rect.maxX,y:rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+struct FoldPerforation: Shape {
+    func path(in rect:CGRect) -> Path {
+        Path { $0.move(to:CGPoint(x:0,y:rect.midY)); $0.addLine(to:CGPoint(x:rect.maxX,y:rect.midY)) }
+    }
+}
+
+/// Concave quarter-circle cutouts remove paper, revealing any background beneath it.
+struct PunchedTicketShape: Shape {
+    var roundedTop = true
+    func path(in rect:CGRect) -> Path {
+        let top:CGFloat = roundedTop ? 10 : 0, hole:CGFloat = 8
+        var path = Path()
+        path.move(to:CGPoint(x:rect.minX+top,y:rect.minY))
+        path.addLine(to:CGPoint(x:rect.maxX-top,y:rect.minY))
+        path.addQuadCurve(to:CGPoint(x:rect.maxX,y:rect.minY+top),control:CGPoint(x:rect.maxX,y:rect.minY))
+        path.addLine(to:CGPoint(x:rect.maxX,y:rect.maxY-hole))
+        path.addArc(center:CGPoint(x:rect.maxX,y:rect.maxY),radius:hole,
+                    startAngle:.degrees(-90),endAngle:.degrees(-180),clockwise:true)
+        path.addLine(to:CGPoint(x:rect.minX+hole,y:rect.maxY))
+        path.addArc(center:CGPoint(x:rect.minX,y:rect.maxY),radius:hole,
+                    startAngle:.degrees(0),endAngle:.degrees(-90),clockwise:true)
+        path.addLine(to:CGPoint(x:rect.minX,y:rect.minY+top))
+        path.addQuadCurve(to:CGPoint(x:rect.minX+top,y:rect.minY),control:CGPoint(x:rect.minX,y:rect.minY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+struct FlyingRouteIcon: View {
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    var body: some View {
+        TimelineView(.animation(minimumInterval:1/30,paused:!active || reducedMotion)) { timeline in
+            let phase = active && !reducedMotion ? timeline.date.timeIntervalSinceReferenceDate : 0
+            ZStack {
+                ForEach(0..<3) { index in
+                    Capsule().frame(width:5,height:1)
+                        .offset(x:-12-Double(index)*3,y:Double(index-1)*4)
+                        .opacity(active ? 0.2+0.35*(sin(phase*5-Double(index))+1)/2 : 0)
+                }
+                Image(systemName:"airplane").font(.system(size:17))
+                    .offset(y:sin(phase*2.5)*1.4)
+                    .rotationEffect(.degrees(sin(phase*1.8)*3))
+            }
+        }.accessibilityHidden(true)
     }
 }

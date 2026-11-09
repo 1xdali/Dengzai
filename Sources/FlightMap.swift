@@ -16,6 +16,17 @@ enum FlightMapGeometry {
         let point = coordinates[city.id] ?? (city.latitude,city.longitude)
         return CLLocationCoordinate2D(latitude:point.0,longitude:point.1)
     }
+    /// Scheduled flights have a known arrival. Automatic sessions stay en route
+    /// until focus ends; gently approach the provisional city instead of parking
+    /// at it while the session is still running.
+    static func flownKilometers(seconds:Double,distance:Double,duration:Double?) -> Double {
+        guard distance > 0 else { return 0 }
+        if let duration { return distance * min(1,max(0,seconds / max(1,duration))) }
+        let cruise = max(0,seconds) / 3600 * 750
+        let approach = distance * 0.8
+        guard cruise > approach else { return cruise }
+        return distance - distance * 0.2 * exp(-(cruise-approach)/(distance*0.2))
+    }
     static func bearing(from a:CLLocationCoordinate2D,to b:CLLocationCoordinate2D) -> Double {
         let r = Double.pi/180, lat1 = a.latitude*r, lat2 = b.latitude*r, longitude = (b.longitude-a.longitude)*r
         return (atan2(sin(longitude)*cos(lat2),cos(lat1)*sin(lat2)-sin(lat1)*cos(lat2)*cos(longitude))/r+360).truncatingRemainder(dividingBy:360)
@@ -147,17 +158,21 @@ struct NativeFlightMap: NSViewRepresentable {
         var active = true
         var moving = false
         var overview = true
-        let plane = MKPointAnnotation()
         var lastFrame = Date.distantPast
+        var lastCameraUpdate = Date.distantPast
+        var rendering = false
         func configureTimer() {
-            guard active else { timer?.invalidate(); timer = nil; return }
+            guard active else { timer?.invalidate(); timer = nil; route?.setMoving(false); return }
+            route?.setMoving(moving && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             let interval:TimeInterval = moving && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1/30 : 1
             guard timer?.timeInterval != interval else { return }
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval:interval,repeats:true) { [weak self] _ in self?.render() }
         }
         func render(force:Bool = false) {
-            guard active, let view = map, view.window != nil else { return }
+            guard active, !rendering, let view = map, view.window != nil else { return }
+            rendering = true
+            defer { rendering = false }
             let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             if !force && Date().timeIntervalSince(lastFrame) < (reduced || !moving ? 1 : 1/30) { return }
             lastFrame = Date()
@@ -165,36 +180,36 @@ struct NativeFlightMap: NSViewRepresentable {
             let start = FlightMapGeometry.airport(origin), target = FlightMapGeometry.airport(destination)
             let heading = FlightMapGeometry.bearing(from:start,to:target)
             let distance = CLLocation(latitude:start.latitude,longitude:start.longitude).distance(from:CLLocation(latitude:target.latitude,longitude:target.longitude))/1000
-            let km = duration.map { distance*min(1,max(0,seconds/max(1,$0))) } ?? min(distance,max(0,seconds)/3600*750)
+            let km = FlightMapGeometry.flownKilometers(seconds:seconds,distance:distance,duration:duration)
             let position = FlightMapGeometry.travel(from:start,bearing:heading,kilometers:km)
-            if view.annotations.isEmpty { view.addAnnotation(plane) }
-            plane.coordinate = position
             let nextSignature = origin.id+destination.id+String(overview)
             let changed = signature != nextSignature
             signature = nextSignature
-            if changed, let marker = view.view(for:plane) { marker.image = aircraftImage(heading:overview ? heading : 0) }
+            let localHeading = km < distance - 0.01 ? FlightMapGeometry.bearing(from:position,to:target) : heading
             if overview {
                 if changed {
                     let line = MKGeodesicPolyline(coordinates:[start,target],count:2)
                     view.setVisibleMapRect(line.boundingMapRect,edgePadding:NSEdgeInsets(top:35,left:35,bottom:25,right:35),animated:false)
                 }
             } else {
-                view.setCamera(MKMapCamera(lookingAtCenter:position,fromDistance:20000,pitch:35,heading:heading),animated:false)
+                // Let the aircraft advance between camera adjustments. A camera locked
+                // to its coordinate every frame made the aircraft look stationary.
+                if changed || Date().timeIntervalSince(lastCameraUpdate) >= 2 {
+                    lastCameraUpdate = Date()
+                    view.setCamera(MKMapCamera(lookingAtCenter:position,fromDistance:8500,pitch:25,heading:localHeading),animated:!changed && !reduced && moving)
+                }
             }
-            route?.update(map:view,start:start,heading:heading,distance:distance,flown:km,tint:tint)
+            route?.update(map:view,start:start,heading:heading,distance:distance,flown:km,tint:tint,
+                          position:position,aircraft:aircraftImage(heading:localHeading-view.camera.heading))
             if cameraReady { view.alphaValue = 1 }
         }
-        func mapView(_ mapView:MKMapView,viewFor annotation:MKAnnotation) -> MKAnnotationView? {
-            let marker = MKAnnotationView(annotation:annotation,reuseIdentifier:nil)
-            let heading = FlightMapGeometry.bearing(from:FlightMapGeometry.airport(origin),to:FlightMapGeometry.airport(destination))
-            marker.image = aircraftImage(heading:overview ? heading : 0)
-            marker.canShowCallout = false
-            return marker
-        }
+        private var aircraftImages: [Int:NSImage] = [:]
         private func aircraftImage(heading:Double) -> NSImage {
-            NSImage(size:NSSize(width:30,height:30),flipped:false) { _ in
+            let key = Int((heading+360).truncatingRemainder(dividingBy:360).rounded()) % 360
+            if let cached = aircraftImages[key] { return cached }
+            let result = NSImage(size:NSSize(width:30,height:30),flipped:false) { _ in
                 let transform = NSAffineTransform()
-                transform.translateX(by:15,yBy:15); transform.scale(by:0.58); transform.rotate(byDegrees:CGFloat(-heading)); transform.translateX(by:-19,yBy:-22); transform.concat()
+                transform.translateX(by:15,yBy:15); transform.scale(by:0.58); transform.rotate(byDegrees:CGFloat(-key)); transform.translateX(by:-19,yBy:-22); transform.concat()
                 let shape = NSBezierPath()
                 // 747 silhouette: broad swept wings, wide forward deck and four engines.
                 let points:[NSPoint] = [NSPoint(x:19,y:44),NSPoint(x:21,y:42),NSPoint(x:22.5,y:36),NSPoint(x:22.5,y:28),NSPoint(x:37,y:17),NSPoint(x:37,y:14),NSPoint(x:22,y:20),NSPoint(x:21,y:10),NSPoint(x:28,y:5),NSPoint(x:28,y:3),NSPoint(x:19,y:6),NSPoint(x:10,y:3),NSPoint(x:10,y:5),NSPoint(x:17,y:10),NSPoint(x:16,y:20),NSPoint(x:1,y:14),NSPoint(x:1,y:17),NSPoint(x:15.5,y:28),NSPoint(x:15.5,y:36),NSPoint(x:17,y:42)]
@@ -206,6 +221,12 @@ struct NativeFlightMap: NSViewRepresentable {
                 NSColor.darkGray.setFill(); NSBezierPath(ovalIn:NSRect(x:17.5,y:35,width:3,height:2)).fill()
                 return true
             }
+            aircraftImages[key] = result
+            return result
+        }
+        func mapViewDidChangeVisibleRegion(_ mapView: MKMapView) {
+            // Screen-space route and aircraft must follow animated camera changes too.
+            render(force:true)
         }
         func mapViewDidFinishLoadingMap(_ mapView:MKMapView) { didLoad = true }
         func mapViewDidFinishRenderingMap(_ mapView:MKMapView,fullyRendered:Bool) {
@@ -230,6 +251,7 @@ struct NativeFlightMap: NSViewRepresentable {
 final class FlightRouteDrawing: NSView {
     private let completed = CAShapeLayer()
     private let remaining = CAShapeLayer()
+    private let aircraft = CALayer()
     override init(frame:NSRect) {
         super.init(frame:frame)
         wantsLayer = true
@@ -238,12 +260,30 @@ final class FlightRouteDrawing: NSView {
             line.actions = ["path":NSNull(),"strokeColor":NSNull(),"bounds":NSNull(),"position":NSNull()]
             layer?.addSublayer(line)
         }
-        completed.strokeColor = NSColor.white.cgColor
+        completed.strokeColor = NSColor.white.withAlphaComponent(0.52).cgColor
         remaining.lineDashPattern = [4,4]
+        aircraft.bounds = CGRect(x:0,y:0,width:30,height:30)
+        aircraft.contentsGravity = .resizeAspect
+        aircraft.shadowColor = NSColor.black.cgColor
+        aircraft.shadowOpacity = 0.3
+        aircraft.shadowRadius = 2
+        aircraft.shadowOffset = CGSize(width:0,height:-1)
+        aircraft.actions = ["position":NSNull(),"contents":NSNull()]
+        // A single layer stack guarantees the aircraft is always above both lines.
+        layer?.addSublayer(aircraft)
     }
     required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func hitTest(_ point:NSPoint) -> NSView? { nil }
-    func update(map:MKMapView,start:CLLocationCoordinate2D,heading:Double,distance:Double,flown:Double,tint:NSColor) {
+    func setMoving(_ moving:Bool) {
+        if moving && remaining.animation(forKey:"flightDash") == nil {
+            let animation = CABasicAnimation(keyPath:"lineDashPhase")
+            animation.fromValue = 0; animation.toValue = -8
+            animation.duration = 0.7; animation.repeatCount = .infinity
+            remaining.add(animation,forKey:"flightDash")
+        } else if !moving { remaining.removeAnimation(forKey:"flightDash") }
+    }
+    func update(map:MKMapView,start:CLLocationCoordinate2D,heading:Double,distance:Double,flown:Double,tint:NSColor,
+                position:CLLocationCoordinate2D,aircraft image:NSImage) {
         for (line,from,to) in [(completed,0.0,flown),(remaining,flown,distance)] {
             let path = CGMutablePath()
             if to-from > 0.001 {
@@ -255,7 +295,11 @@ final class FlightRouteDrawing: NSView {
             }
             line.path = path
         }
-        remaining.strokeColor = tint.withAlphaComponent(0.85).cgColor
+        remaining.strokeColor = tint.withAlphaComponent(0.7).cgColor
+        aircraft.position = map.convert(position,toPointTo:self)
+        aircraft.contents = image
+        // MapKit may add internal views after initialization; retain this overlay on top.
+        if map.subviews.last !== self { map.addSubview(self,positioned:.above,relativeTo:nil) }
     }
 }
 
