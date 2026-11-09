@@ -99,50 +99,45 @@ struct FlightPreferences: View {
             HStack {
                 Text("起始城市").font(.system(size:12))
                 Spacer()
-                Menu {
-                    ForEach(FlightCity.all) { city in
-                        Button(city.name + " · " + city.id) { flights.chooseCity(city.id) }
-                    }
-                } label: { menuLabel(FlightCity.city(flights.ledger.startingCityID).name + " · " + flights.ledger.startingCityID) }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("起始城市")
-
+                Picker("起始城市",selection:Binding(get:{ flights.ledger.startingCityID },set:{ flights.chooseCity($0) })) {
+                    ForEach(FlightCity.all) { city in Text(city.name + " · " + city.id).tag(city.id) }
+                }.labelsHidden().fixedSize().frame(width:150,alignment:.trailing)
             }
-            HStack {
+            HStack(spacing:8) {
                 Text("航程模式").font(.system(size:12))
-                Spacer(minLength:8)
-                Menu {
+                Spacer(minLength:4)
+                HStack(spacing:2) {
                     ForEach(FocusFlightMode.allCases,id:\.self) { mode in
-                        Button(mode.title) { flights.setMode(mode) }
+                        Button { flights.setMode(mode) } label: {
+                            Text(mode.title)
+                                .font(.system(size:11,weight:flights.ledger.mode == mode ? .semibold : .regular))
+                                .foregroundStyle(flights.ledger.mode == mode ? palette.ink : palette.muted)
+                                .padding(.horizontal,8).frame(height:25)
+                                .background(flights.ledger.mode == mode ? palette.cardStrong : .clear,in:RoundedRectangle(cornerRadius:6))
+                        }.buttonStyle(.plain).accessibilityAddTraits(flights.ledger.mode == mode ? .isSelected : [])
                     }
-                } label: { menuLabel(flights.ledger.mode.title) }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("航程模式")
-
+                }.padding(2).background(palette.ink.opacity(0.06),in:RoundedRectangle(cornerRadius:8)).fixedSize()
             }
+
             if flights.ledger.mode == .scheduled {
-                HStack {
-                    Text("专注时长").font(.system(size:12))
-                    Spacer(minLength:8)
-                    FlightMinuteInput(title:"专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240,palette:palette)
-                }
-                HStack {
-                    Text("休息时长").font(.system(size:12))
-                    Spacer(minLength:8)
-                    FlightMinuteInput(title:"休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60,palette:palette)
-                }
+                VStack(spacing:8) {
+                    HStack {
+                        Text("专注时长").font(.system(size:10.5)).foregroundStyle(palette.muted)
+                        Spacer(minLength:8)
+                        FlightMinuteInput(title:"专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240,palette:palette)
+                    }
+                    HStack {
+                        Text("休息时长").font(.system(size:10.5)).foregroundStyle(palette.muted)
+                        Spacer(minLength:8)
+                        FlightMinuteInput(title:"休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60,palette:palette)
+                    }
+                }.padding(.leading,12).padding(.top,3)
+                    .overlay(alignment:.leading) { Rectangle().fill(palette.ink.opacity(0.12)).frame(width:1).padding(.vertical,2) }
             }
 
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
-    private func menuLabel(_ title:String) -> some View {
-        HStack(spacing:8) {
-            Text(title).lineLimit(1)
-            Spacer(minLength:0)
-            Image(systemName:"chevron.up.chevron.down").font(.system(size:9,weight:.medium))
-        }.font(.system(size:11,weight:.medium)).foregroundStyle(palette.ink)
-            .padding(.horizontal,9).frame(width:150,height:27)
-            .background(palette.card,in:RoundedRectangle(cornerRadius:6))
-            .contentShape(Rectangle())
-    }
+
 }
 
 struct FlightMinuteInput: View {
@@ -160,8 +155,8 @@ struct FlightMinuteInput: View {
         HStack(spacing:8) {
             TextField(title,text:$draft)
                 .textFieldStyle(.plain).multilineTextAlignment(.trailing)
-                .font(.system(size:12,weight:.medium,design:.monospaced))
-                .foregroundStyle(palette.ink).padding(.horizontal,9).frame(width:64,height:27)
+                .font(.system(size:11,weight:.regular,design:.monospaced))
+                .foregroundStyle(palette.ink.opacity(0.8)).padding(.horizontal,8).frame(width:58,height:25)
                 .background(palette.card,in:RoundedRectangle(cornerRadius:6))
                 .overlay(RoundedRectangle(cornerRadius:6).stroke(focused ? palette.accent : palette.ink.opacity(0.16),lineWidth:focused ? 1 : 0.5))
                 .focused($focused).onSubmit { commit(); focused = false }
@@ -169,7 +164,7 @@ struct FlightMinuteInput: View {
                 .onChange(of:value) { if !focused { draft = String($0) } }
                 .onAppear { draft = String(value) }
                 .accessibilityLabel(title + "分钟数").help("输入 \(range.lowerBound)–\(range.upperBound) 分钟，下一班生效")
-            Text("分钟").font(.system(size:11)).foregroundStyle(palette.muted)
+            Text("分钟").font(.system(size:10)).foregroundStyle(palette.muted)
         }.fixedSize()
     }
 }
