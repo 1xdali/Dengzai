@@ -198,9 +198,13 @@ struct HissoryPetCalendar:View {
  let choose:()->Void
  @State private var month:Date = Calendar.current.startOfDay(for:Date())
  private var calendar:Calendar { .current }
- private var first:Date { calendar.dateInterval(of:.month,for:month)!.start }
- private var count:Int { calendar.component(.day,from:Date()) }
- private var offset:Int { (calendar.component(.weekday,from:first)-calendar.firstWeekday+7)%7 }
+ private var days:[Date] {
+  let today = calendar.startOfDay(for:Date())
+  let recorded = tracker.sessions.filter {
+   $0.duration > 0 && $0.start <= today.addingTimeInterval(86400) && calendar.isDate($0.start,equalTo:month,toGranularity:.month)
+  }.map { calendar.startOfDay(for:$0.start) }.filter { $0 <= today }
+  return Set(recorded + (calendar.isDate(today,equalTo:month,toGranularity:.month) ? [today] : [])).sorted(by:>)
+ }
  var body:some View {
   VStack(spacing:14) {
    HStack {
@@ -209,14 +213,13 @@ struct HissoryPetCalendar:View {
    }.buttonStyle(.plain)
    ScrollView {
    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:4),spacing:8) {
-    ForEach(0..<count,id:\.self) { index in
+    ForEach(days,id:\.self) { day in
      Group {
-      let day = calendar.date(byAdding:.day,value:count-1-index,to:first)!
       Button {
        selected = day; choose()
       } label: {
        VStack(spacing:6) {
-        Text("\(count-index)").font(.system(size:9,design:.monospaced))
+        Text("\(calendar.component(.day,from:day))").font(.system(size:9,design:.monospaced))
         HissoryCalendarThumbnail(day:day,sessions:tracker.sessions(on:day),resolved:colors.resolved(tracker.sessions(on:day))).frame(height:42).padding(4).background(Color(red:0.86,green:0.91,blue:0.82),in:RoundedRectangle(cornerRadius:5))
        }.padding(6).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.13) : Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:8))
         .overlay(RoundedRectangle(cornerRadius:8).stroke(HissoryChrome.secondary.opacity(calendar.isDate(day,inSameDayAs:selected) ? 0.6 : 0.10),lineWidth:0.7))
