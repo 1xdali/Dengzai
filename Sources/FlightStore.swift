@@ -23,11 +23,26 @@ import CoreGraphics
         loaded.recover(); ledger = loaded
     }
     var elapsed: TimeInterval { ledger.elapsed(at:now) }
-    var waiting: Bool { ledger.mode == .scheduled ? !(ledger.cycle?.wasAvailable ?? false) : ledger.active?.awaySince != nil }
-    var resting: Bool { ledger.mode == .scheduled && ledger.cycle?.resting == true }
-    var flying: Bool { ledger.mode == .scheduled ? ledger.cycle != nil && !resting : ledger.active != nil }
+    var scheduled: Bool { ledger.mode == .scheduled }
+    var phase: TimedFlightPhase? { ledger.cycle?.stage }
+    var waiting: Bool { scheduled ? !(ledger.cycle?.wasAvailable ?? false) : ledger.active?.awaySince != nil }
+    var resting: Bool { scheduled && (phase == .resting || phase == .awaitingWork) }
+    var flying: Bool { scheduled ? phase == .working : ledger.active != nil }
+    var actionText: String? {
+        guard scheduled else { return nil }
+        if phase == .awaitingActivity { return "起来活动" }
+        if phase == .awaitingWork { return "继续工作" }
+        return nil
+    }
+    var clockHelp: String {
+        if phase == .awaitingActivity { return "点击开始休息，专注计时已停止" }
+        if phase == .awaitingWork { return "点击生成本程机票，并开始下一程专注" }
+        return "点击切换当前时间与" + (resting ? "休息倒计时" : "专注倒计时")
+    }
+    func advance() { _ = ledger.advanceTimed(at:Date(),available:available); now = Date(); persist() }
     var title: String {
-        if resting { return available ? "请锁屏休息" : "中途休息" }
+        if let actionText { return actionText }
+        if resting { return "活动中" }
         if waiting { return "已暂停" }
         return flying ? "飞行中" : "已落地"
     }
@@ -36,7 +51,7 @@ import CoreGraphics
     var elapsedText: String { let m = Int(elapsed)/60; return m >= 60 ? "\(m/60)h \(m%60)m" : "\(m)m" }
     var countdown: String {
         guard let trip = ledger.cycle else { return "" }
-        let seconds = Int(ceil(max(0,trip.resting ? trip.restGoal-trip.restSeconds : trip.workGoal-trip.workSeconds)))
+        let seconds = Int(ceil(max(0,resting ? trip.restGoal-trip.restSeconds : trip.workGoal-trip.workSeconds)))
         return String(format:"%02d:%02d",seconds/60,seconds%60)
     }
     func setMode(_ mode:FocusFlightMode) { ledger.changeMode(mode); tick(); persist() }

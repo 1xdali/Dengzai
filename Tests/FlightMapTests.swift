@@ -25,6 +25,10 @@ func testPunchedTicketMask() {
     XCTAssertTrue(shape.contains(CGPoint(x:138,y:195),eoFill:true))
     XCTAssertTrue(shape.contains(CGPoint(x:1,y:180),eoFill:true))
     XCTAssertTrue(shape.contains(CGPoint(x:138,y:90),eoFill:true))
+    let lower = FoldLineLowerShape().path(in:CGRect(x:0,y:0,width:276,height:86))
+    XCTAssertFalse(lower.contains(CGPoint(x:1,y:1)))
+    XCTAssertFalse(lower.contains(CGPoint(x:275,y:1)))
+    XCTAssertTrue(lower.contains(CGPoint(x:1,y:85)))
 }
 
 func testFlightProgressStaysMoving() {

@@ -31,6 +31,22 @@ struct ClockView: View {
     var showsBorder = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var model: ClockModel
+    @ObservedObject private var flights = FlightStore.shared
+    @State private var flightShowsWallClock = false
+    private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
+    private var flightTime: String { flights.scheduled && !flightShowsWallClock ? flights.countdown : hourMinute }
+    private func clickTime() {
+        if let action = flights.actionText {
+            flights.advance()
+            model.celebrate(action == "起来活动" ? "动一动，松一松" : "本轮完成，继续加油 ✓",at:Date())
+        }
+        else if flights.scheduled {
+            flightShowsWallClock.toggle()
+            model.celebrate(flightShowsWallClock ? "已切换为当前时间" : (flights.resting ? "已切换为休息倒计时" : "已切换为专注倒计时"),at:Date())
+        }
+        else if model.postureDue { model.togglePosture() }
+        else { model.use24Hour.toggle() }
+    }
 
     @StateObject private var flashState = ClockFlashState()
 
@@ -105,38 +121,50 @@ struct ClockView: View {
         .foregroundStyle(anticipation > 0 ? (model.theme.isPhosphor ? Color(hex: 0xA6FFBC) : .white) : themeGlow)
     }
     private var timeReadout: some View {
-        Button { ClockClick.perform { model.use24Hour.toggle() } } label: {
-            HStack(alignment: .center, spacing: 8 * scale) {
-                ClockDigits(text: hourMinute, size: 48 * scale, style: model.fontStyle, terminal: model.theme.isPhosphor)
-                    .foregroundStyle(model.theme.isPhosphor ? (anticipation > 0 ? Color(hex: 0xA6FFBC) : themeGlow) : .white)
-                    .shadow(color: glowColor.opacity(0.9), radius: (6 + anticipation * 8) * scale)
-                if showsSeconds || !model.use24Hour { secondaryTimeReadout }
+        Button { ClockClick.perform { clickTime() } } label: {
+            ZStack {
+                HStack(alignment:.center,spacing:8*scale) {
+                    ClockDigits(text:flightTime,size:48*scale,style:model.fontStyle,terminal:model.theme.isPhosphor)
+                        .foregroundStyle(model.theme.isPhosphor ? themeGlow : .white)
+                        .shadow(color:glowColor.opacity(0.9),radius:6*scale)
+                    if (!flights.scheduled || flightShowsWallClock) && (showsSeconds || !model.use24Hour) { secondaryTimeReadout }
+                }.opacity(reminder == nil ? 1 : 0)
+                if let reminder {
+                    Text(reminder).font(.system(size:26*scale,weight:.bold,design:.rounded))
+                        .foregroundStyle(themeGlow).lineLimit(1).minimumScaleFactor(0.6)
+                }
             }.contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .opacity(model.postureDue ? 0 : 1)
-        .overlay { postureReminderOverlay }
-        .disabled(model.postureDue)
-
-        .accessibilityLabel(model.postureDue ? model.postureReminderText : "当前时间 " + hourMinute + (model.use24Hour ? "" : " " + period) + "，" + formatSwitchHelp)
+        }.buttonStyle(.plain)
+            .help(clockReadoutHelp)
+            .accessibilityLabel(reminder ?? (flights.scheduled ? "航班剩余 " + flights.countdown : "当前时间 " + hourMinute + "，" + formatSwitchHelp))
+    }
+    private var clockReadoutHelp: String {
+        if flights.scheduled { return flights.clockHelp + "；当前时间 " + hourMinute + "；剩余 " + flights.countdown }
+        return reminder != nil ? "点击切换工作／活动状态" : formatSwitchHelp
     }
     @ViewBuilder private var postureReminderOverlay: some View {
-        if model.postureDue {
-            Text(model.postureReminderText)
+        if let reminder {
+            Button(reminder) { clickTime() }.buttonStyle(.plain)
                 .font(.system(size: 26 * scale, weight: .bold, design: .rounded))
                 .foregroundStyle(themeGlow).lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
     private var dialCurrentTime: some View {
-        Button { ClockClick.perform { model.use24Hour.toggle() } } label: {
-            Text(model.use24Hour ? hourMinute : hourMinute + " " + period)
+        Button { ClockClick.perform { clickTime() } } label: {
+            Text(flights.scheduled ? flightTime : model.use24Hour ? hourMinute : hourMinute + " " + period)
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
                 .padding(.vertical, 3).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel("当前时间，" + formatSwitchHelp)
     }
 
+    private var flightDialFraction: Double {
+        guard flights.scheduled, let cycle = flights.ledger.cycle else { return model.dialFraction }
+        let goal = flights.resting ? cycle.restGoal : cycle.workGoal
+        let elapsed = flights.resting ? cycle.restSeconds : cycle.workSeconds
+        return max(0,min(1,1-elapsed/max(1,goal)))
+    }
     private var normalCard: some View {
         let shape = RoundedRectangle(cornerRadius: model.theme.isPhosphor ? 0 : 20, style: .continuous)
 
@@ -144,15 +172,15 @@ struct ClockView: View {
             header
             if model.timeTimerMode {
                 VStack(spacing: 6) {
-                    TimeTimerFace(fraction: model.dialFraction, size: 190 * scale, accent: themeGlow, appearance: model.dialAppearance)
-                        .opacity(model.postureDue ? 0 : 1)
+                    TimeTimerFace(fraction: flightDialFraction, size: 190 * scale, accent: themeGlow, appearance: model.dialAppearance)
+                        .opacity(reminder != nil ? 0 : 1)
                         .overlay { postureReminderOverlay }
                     HStack(spacing: 5) {
-                        Text(model.progressTitle)
-                        Text(model.progressText).monospacedDigit()
+                        Text(flights.scheduled ? flights.title : model.progressTitle)
+                        Text(flights.scheduled ? flights.countdown : model.progressText).monospacedDigit()
                     }.font(.system(size: 12, weight: .medium)).foregroundStyle(themeGlow)
                     HStack(spacing: 8) {
-                        dialCurrentTime.opacity(model.postureDue ? 0 : 1).disabled(model.postureDue)
+                        dialCurrentTime.opacity(reminder != nil ? 0 : 1)
                         if model.stopwatchActive {
                             Label { StopwatchReadout(model: model) } icon: { Image(systemName: model.stopwatchRunning ? "stopwatch" : "pause.fill") }
                                 .font(.system(size: 11)).monospacedDigit().foregroundStyle(themeGlow)

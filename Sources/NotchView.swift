@@ -183,32 +183,50 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
 
 struct NotchTimeButton: View {
     @ObservedObject var model: ClockModel
-    var showsSession=false
-    var alignment:HorizontalAlignment = .trailing
+    @ObservedObject private var flights = FlightStore.shared
+    @State private var flightShowsWallClock = false
+    var showsSession = false
+    var alignment: HorizontalAlignment = .trailing
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
+    private var wallTime: String { NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:model.numberVisibility == .full) }
+    private var displayedTime: String { flights.scheduled && !flightShowsWallClock ? flights.countdown : wallTime }
+    private var color: Color {
+        let index = NotchMinuteColor.index(at:model.date)
+        return Color(hex:model.theme.isPhosphor ? (index % 2 == 0 ? 0x74DC8F : 0x5DFF8A) : NotchMinuteColor.colors[index])
+    }
+    private var help: String {
+        if flights.scheduled { return flights.clockHelp + "；剩余 " + flights.countdown + "；当前时间 " + wallTime }
+        return reminder != nil ? "点击切换工作／活动状态" : "点击切换 12／24 小时制"
+    }
+    private func click() {
+        if let action = flights.actionText {
+            flights.advance()
+            model.celebrate(action == "起来活动" ? "动一动，松一松" : "本轮完成，继续加油 ✓",at:Date())
+        }
+        else if flights.scheduled {
+            flightShowsWallClock.toggle()
+            model.celebrate(flightShowsWallClock ? "已切换为当前时间" : (flights.resting ? "已切换为休息倒计时" : "已切换为专注倒计时"),at:Date())
+        }
+        else if model.postureDue { model.togglePosture() }
+        else { model.use24Hour.toggle() }
+    }
     var body: some View {
-        Button {
-            model.use24Hour.toggle()
-        } label: {
+        Button(action:click) {
             VStack(alignment:alignment,spacing:0) {
-            PixelClockText(text:NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:model.numberVisibility == .full))
-                .foregroundStyle(Color(hex: model.theme.isPhosphor ? (NotchMinuteColor.index(at:model.date) % 2 == 0 ? 0x74DC8F : 0x5DFF8A) : NotchMinuteColor.colors[NotchMinuteColor.index(at:model.date)]))
-                .animation(reduceMotion ? nil : .easeInOut(duration:0.35),value:NotchMinuteColor.index(at:model.date))
-            if showsSession && model.focusActive { Text(model.focusRemaining).font(.system(size:9)).monospacedDigit().foregroundStyle(Color(hex:0x91D4DF)) }
-            else if showsSession && model.stopwatchActive { StopwatchReadout(model:model,size:9).foregroundStyle(Color(hex:0x91D4DF)) }
-            }.frame(minWidth:72.25,minHeight:26,alignment:alignment == .leading ? .leading : .trailing)
-                .opacity(model.postureDue ? 0 : 1)
-                .accessibilityHidden(model.postureDue)
-                .overlay(alignment:alignment == .leading ? .leading : .trailing) {
-                    if model.postureDue {
-                        PixelReminderText(text:model.postureReminderText)
-                            .frame(width:72.25,height:17)
-                            .foregroundStyle(Color(hex: model.theme.isPhosphor ? (NotchMinuteColor.index(at:model.date) % 2 == 0 ? 0x74DC8F : 0x5DFF8A) : NotchMinuteColor.colors[NotchMinuteColor.index(at:model.date)]))
-                    }
+                if let reminder { PixelReminderText(text:reminder).frame(width:72.25,height:17) }
+                else { PixelClockText(text:displayedTime) }
+                if showsSession && !flights.scheduled && model.focusActive {
+                    Text(model.focusRemaining).font(.system(size:9)).monospacedDigit()
+                } else if showsSession && !flights.scheduled && model.stopwatchActive {
+                    StopwatchReadout(model:model,size:9)
                 }
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityLabel(model.postureDue ? model.postureReminderText : "切换 12／24 小时制")
-            .accessibilityValue(model.postureDue ? "" : (model.use24Hour ? "24 小时制" : "12 小时制"))
+            }
+            .foregroundStyle(color)
+            .frame(minWidth:72.25,minHeight:26,alignment:alignment == .leading ? .leading : .trailing)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).help(help)
+            .accessibilityLabel(reminder ?? (flights.scheduled ? "航班剩余 " + flights.countdown : "当前时间 " + wallTime))
+            .accessibilityHint(help)
     }
 }

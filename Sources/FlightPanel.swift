@@ -63,7 +63,7 @@ struct FlightPanel: View {
             FlightMapSurface(origin:flights.departure,
                 destination:flights.ledger.cycle.map { $0.origin.destination(seconds:$0.workGoal) } ?? flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent,
-                moving:flights.flying && !flights.waiting, active:!history, time:flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText,
+                moving:flights.flying && !flights.waiting, active:!history, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
             if let ticket = flights.ledger.tickets.last {
                 Rectangle().fill(palette.accent.opacity(0.2)).frame(height:1)
@@ -125,9 +125,19 @@ struct FlightPreferences: View {
             HStack {
                 Text("起始城市").font(.system(size:12))
                 Spacer()
-                Picker("起始城市",selection:Binding(get:{ flights.ledger.startingCityID },set:{ flights.chooseCity($0) })) {
-                    ForEach(FlightCity.all) { city in Text(city.name + " · " + city.id).tag(city.id) }
-                }.labelsHidden().fixedSize().frame(width:150,alignment:.trailing)
+                Menu {
+                    ForEach(FlightCity.all) { city in
+                        Button { flights.chooseCity(city.id) } label: {
+                            if flights.ledger.startingCityID == city.id { Label(city.name + " · " + city.id,systemImage:"checkmark") }
+                            else { Text(city.name + " · " + city.id) }
+                        }
+                    }
+                } label: {
+                    HStack(spacing:5) {
+                        Text(FlightCity.city(flights.ledger.startingCityID).name + " · " + flights.ledger.startingCityID)
+                        Image(systemName:"chevron.down").font(.system(size:8))
+                    }.font(.system(size:11)).foregroundStyle(palette.ink)
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("起始城市")
             }
             HStack(spacing:8) {
                 Text("航程模式").font(.system(size:12))
@@ -401,7 +411,7 @@ struct BoardingPassCard: View {
             .padding(.top,10)
             .frame(height:lowerHeight,alignment:.top)
             .background { paperSlice(offset:foldY) }
-            .mask { PunchedTicketShape(roundedTop:false).fill() }
+            .mask { FoldLineLowerShape().fill() }
             .modifier(ReversePaperFold(angle:reducedMotion ? 0 : (expanded ? 0 : -180)))
             .opacity(reducedMotion && !expanded ? 0 : 1)
             .offset(y:foldY)
@@ -433,7 +443,7 @@ struct BoardingPassCard: View {
                         Image(systemName:"airplane")
                             .font(.system(size:13,weight:.medium))
                             .foregroundStyle(Color.black.opacity(0.55))
-                        Text("\(Int(ticket.duration/60))m")
+                        Text(ticket.durationText)
                             .font(.system(size:9,design:.monospaced))
                             .foregroundStyle(Color.black.opacity(0.4))
                     }
@@ -454,13 +464,12 @@ struct BoardingPassCard: View {
             }
             .frame(height:foldY)
             .background { paperSlice(offset:0) }
-            .clipShape(UnevenTicketTop())
+            .mask { PunchedTicketShape().fill() }
             .zIndex(1)
         }
         // Reserve the same footprint in both states: the leaf flips into view,
         // rather than stretching the card or pushing the next ticket down.
         .frame(height:foldY+lowerHeight,alignment:.top)
-        .shadow(color:.black.opacity(0.10),radius:6,x:0,y:2)
         .contentShape(Rectangle())
         .onTapGesture(perform:toggle)
         .accessibilityElement(children:.combine)
@@ -502,19 +511,25 @@ struct ReversePaperFold: AnimatableModifier {
         content
             .opacity(angle > -90 ? 1 : 0)
             .background(Color(white:0.94).opacity(angle > -90 ? 0 : 1))
+            .mask { FoldLineLowerShape().fill() }
             .rotation3DEffect(.degrees(angle),axis:(x:1,y:0,z:0),anchor:.top,perspective:0.22)
     }
 }
 
-struct UnevenTicketTop: Shape {
+/// Completes the same two circular cutouts below the stationary fold line.
+struct FoldLineLowerShape: Shape {
     func path(in rect:CGRect) -> Path {
         var path = Path()
-        path.move(to:CGPoint(x:rect.minX,y:rect.maxY))
-        path.addLine(to:CGPoint(x:rect.minX,y:rect.minY+10))
-        path.addQuadCurve(to:CGPoint(x:rect.minX+10,y:rect.minY),control:CGPoint(x:rect.minX,y:rect.minY))
-        path.addLine(to:CGPoint(x:rect.maxX-10,y:rect.minY))
-        path.addQuadCurve(to:CGPoint(x:rect.maxX,y:rect.minY+10),control:CGPoint(x:rect.maxX,y:rect.minY))
+        let r:CGFloat = 8
+        path.move(to:CGPoint(x:rect.minX+r,y:rect.minY))
+        path.addLine(to:CGPoint(x:rect.maxX-r,y:rect.minY))
+        path.addArc(center:CGPoint(x:rect.maxX,y:rect.minY),radius:r,
+                    startAngle:.degrees(180),endAngle:.degrees(90),clockwise:true)
         path.addLine(to:CGPoint(x:rect.maxX,y:rect.maxY))
+        path.addLine(to:CGPoint(x:rect.minX,y:rect.maxY))
+        path.addLine(to:CGPoint(x:rect.minX,y:rect.minY+r))
+        path.addArc(center:CGPoint(x:rect.minX,y:rect.minY),radius:r,
+                    startAngle:.degrees(90),endAngle:.degrees(0),clockwise:true)
         path.closeSubpath()
         return path
     }

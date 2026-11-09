@@ -48,6 +48,11 @@ struct FocusFlight: Codable, Identifiable, Equatable {
     var endedAt: Date
     var focusedSeconds: TimeInterval?
     var duration: TimeInterval { focusedSeconds ?? max(0,endedAt.timeIntervalSince(startedAt)) }
+    var durationText: String {
+        let seconds = max(0,Int(duration.rounded(.down)))
+        if seconds >= 3600 { return "\(seconds/3600)h \((seconds%3600)/60)m" }
+        return seconds % 60 == 0 ? "\(seconds/60)m" : "\(seconds/60)m \(seconds%60)s"
+    }
     var kilometers: Int { Int(origin.distance(to:destination).rounded()) }
     /// UUID is random per flight and persisted, so old and new tickets keep their seat.
     /// Virtual VIP cabin: rows 01–04, seats A/D/G/K (four seats per row).
@@ -69,6 +74,9 @@ enum FocusFlightMode: String, Codable, CaseIterable {
     case automatic, scheduled
     var title: String { self == .automatic ? "自动航程" : "定时航班" }
 }
+enum TimedFlightPhase: String, Codable {
+    case working, awaitingActivity, resting, awaitingWork
+}
 struct TimedFlightCycle: Codable {
     var origin: FlightCity
     var startedAt: Date
@@ -79,6 +87,9 @@ struct TimedFlightCycle: Codable {
     var workGoal: TimeInterval
     var restGoal: TimeInterval
     var resting = false
+    var phase: TimedFlightPhase?
+    var workEndedAt: Date?
+    var stage: TimedFlightPhase { phase ?? (resting ? .resting : .working) }
 }
 struct FlightLedger: Codable {
     static let landingDelay: TimeInterval = 300
@@ -143,30 +154,52 @@ struct FlightLedger: Codable {
         return landed
     }
     private mutating func sampleTimed(at now:Date,available:Bool) -> FocusFlight? {
-        var landed: FocusFlight?
         if var trip = cycle {
             let delta = max(0,now.timeIntervalSince(trip.lastSeen))
-            if trip.resting {
-                // Rest only accrues while locked/asleep, including a locked offline interval.
-                if !trip.wasAvailable {
-                    let needed = max(0,trip.restGoal-trip.restSeconds)
-                    trip.restSeconds += min(delta,needed)
-                    if trip.restSeconds >= trip.restGoal {
-                        let end = trip.lastSeen.addingTimeInterval(needed)
-                        let ticket = FocusFlight(origin:trip.origin,destination:trip.origin.destination(seconds:trip.workSeconds),startedAt:trip.startedAt,endedAt:end,focusedSeconds:trip.workSeconds)
-                        tickets.append(ticket); landed = ticket; cycle = nil
+            switch trip.stage {
+            case .working:
+                if trip.wasAvailable && delta < Self.landingDelay {
+                    let needed = max(0,trip.workGoal-trip.workSeconds)
+                    trip.workSeconds += min(delta,needed)
+                    if trip.workSeconds >= trip.workGoal {
+                        trip.workEndedAt = trip.lastSeen.addingTimeInterval(needed)
+                        trip.phase = .awaitingActivity
                     }
                 }
-            } else if trip.wasAvailable && delta < Self.landingDelay {
-                trip.workSeconds = min(trip.workGoal,trip.workSeconds+delta)
-                if trip.workSeconds >= trip.workGoal { trip.resting = true }
+            case .resting:
+                // The owner explicitly started this break. It runs while unlocked,
+                // locked or asleep, but never starts the next work session itself.
+                trip.restSeconds = min(trip.restGoal,trip.restSeconds+delta)
+                if trip.restSeconds >= trip.restGoal { trip.phase = .awaitingWork }
+            case .awaitingActivity, .awaitingWork: break
             }
-            if landed == nil { trip.lastSeen = now; trip.wasAvailable = available; cycle = trip }
+            trip.lastSeen = now; trip.wasAvailable = available; cycle = trip
         }
-        if cycle == nil && available {
-            cycle = TimedFlightCycle(origin:takeOrigin(),startedAt:now,lastSeen:now,wasAvailable:true,workGoal:Double(configuredFocus*60),restGoal:Double(configuredBreak*60))
+        if cycle == nil && available { startTimedCycle(at:now) }
+        return nil
+    }
+    private mutating func startTimedCycle(at now:Date) {
+        cycle = TimedFlightCycle(origin:takeOrigin(),startedAt:now,lastSeen:now,wasAvailable:true,
+            workGoal:Double(configuredFocus*60),restGoal:Double(configuredBreak*60),phase:.working)
+    }
+    /// Only clicking the clock's phase text advances the scheduled itinerary.
+    @discardableResult mutating func advanceTimed(at now:Date,available:Bool) -> FocusFlight? {
+        guard mode == .scheduled else { return nil }
+        _ = sampleTimed(at:now,available:available)
+        guard var trip = cycle else { return nil }
+        if trip.stage == .awaitingActivity {
+            trip.phase = .resting; trip.resting = true; trip.restSeconds = 0
+            trip.lastSeen = now; cycle = trip
+            return nil
         }
-        return landed
+        guard trip.stage == .awaitingWork, available else { return nil }
+        let end = trip.workEndedAt ?? trip.startedAt.addingTimeInterval(trip.workSeconds)
+        let ticket = FocusFlight(origin:trip.origin,destination:trip.origin.destination(seconds:trip.workSeconds),
+            startedAt:trip.startedAt,endedAt:end,focusedSeconds:trip.workSeconds)
+        tickets.append(ticket)
+        cycle = nil
+        startTimedCycle(at:now)
+        return ticket
     }
     func elapsed(at now: Date) -> TimeInterval {
         if mode == .scheduled { return cycle?.workSeconds ?? 0 }
