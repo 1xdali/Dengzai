@@ -6,6 +6,7 @@ struct FlightCity: Codable, Equatable, Identifiable {
     let latitude: Double
     let longitude: Double
     static let all: [FlightCity] = [
+        .init(id:"DLC",name:"大连",latitude:38.91,longitude:121.61),
         .init(id:"PVG",name:"上海",latitude:31.23,longitude:121.47),
         .init(id:"HGH",name:"杭州",latitude:30.27,longitude:120.15),
         .init(id:"NKG",name:"南京",latitude:32.06,longitude:118.80),
@@ -45,7 +46,8 @@ struct FocusFlight: Codable, Identifiable, Equatable {
     var destination: FlightCity
     var startedAt: Date
     var endedAt: Date
-    var duration: TimeInterval { max(0,endedAt.timeIntervalSince(startedAt)) }
+    var focusedSeconds: TimeInterval?
+    var duration: TimeInterval { focusedSeconds ?? max(0,endedAt.timeIntervalSince(startedAt)) }
     var kilometers: Int { Int(origin.distance(to:destination).rounded()) }
 }
 struct ActiveFocusFlight: Codable, Equatable {
@@ -53,50 +55,114 @@ struct ActiveFocusFlight: Codable, Equatable {
     var startedAt: Date
     var lastSeen: Date
     var awaySince: Date?
+    var pausedSeconds: TimeInterval?
+}
+enum FocusFlightMode: String, Codable, CaseIterable {
+    case automatic, scheduled
+    var title: String { self == .automatic ? "自动航程" : "定时航班" }
+}
+struct TimedFlightCycle: Codable {
+    var origin: FlightCity
+    var startedAt: Date
+    var lastSeen: Date
+    var wasAvailable: Bool
+    var workSeconds: TimeInterval = 0
+    var restSeconds: TimeInterval = 0
+    var workGoal: TimeInterval
+    var restGoal: TimeInterval
+    var resting = false
 }
 struct FlightLedger: Codable {
     static let landingDelay: TimeInterval = 300
-    var startingCityID = "PVG"
+    var startingCityID = "DLC"
     var nextOriginID: String?
     var active: ActiveFocusFlight?
     var tickets: [FocusFlight] = []
-    mutating func recover() { if var trip = active { trip.awaySince = trip.awaySince ?? trip.lastSeen; active = trip } }
+    var flightMode: FocusFlightMode?
+    var focusMinutes: Int?
+    var breakMinutes: Int?
+    var cycle: TimedFlightCycle?
+    var settingsVersion: Int?
+    var mode: FocusFlightMode { flightMode ?? .automatic }
+    var configuredFocus: Int { focusMinutes ?? 30 }
+    var configuredBreak: Int { breakMinutes ?? 3 }
+    mutating func recover() {
+        if settingsVersion == nil {
+            startingCityID = "DLC"; nextOriginID = "DLC"; settingsVersion = 1
+            if tickets.isEmpty { active?.origin = FlightCity.city("DLC") }
+        }
+        if var trip = active { trip.awaySince = trip.awaySince ?? trip.lastSeen; active = trip }
+        // An unobserved gap must never grant focus time after a restart.
+        if cycle?.resting == false { cycle?.wasAvailable = false }
+    }
     mutating func chooseStartingCity(_ id: String) {
         guard FlightCity.all.contains(where: { $0.id == id }) else { return }
         startingCityID = id; nextOriginID = id
     }
+    mutating func changeMode(_ newMode: FocusFlightMode) {
+        guard newMode != mode else { return }
+        if let origin = cycle?.origin ?? active?.origin { nextOriginID = origin.id }
+        active = nil; cycle = nil; flightMode = newMode
+    }
+    private mutating func takeOrigin() -> FlightCity {
+        let origin = FlightCity.city(nextOriginID ?? tickets.last?.destination.id ?? startingCityID)
+        nextOriginID = nil; return origin
+    }
     @discardableResult mutating func sample(at now: Date, idleSeconds: TimeInterval, available: Bool) -> FocusFlight? {
-        let idle = max(0,idleSeconds.isFinite ? idleSeconds : 0)
+        if mode == .scheduled { return sampleTimed(at:now,available:available) }
         var landed: FocusFlight?
         if var trip = active {
-            // A checkpoint gap (sleep/crash/restart) must not become flight time.
             if now.timeIntervalSince(trip.lastSeen) >= Self.landingDelay { trip.awaySince = trip.awaySince ?? trip.lastSeen }
             if !available { trip.awaySince = trip.awaySince ?? now }
-            else if idle >= 30 {
-                let input = max(trip.startedAt, now.addingTimeInterval(-idle))
-                trip.awaySince = min(trip.awaySince ?? input,input)
-            }
             if let away = trip.awaySince, now.timeIntervalSince(away) >= Self.landingDelay {
-                if away > trip.startedAt {
-                    let seconds = away.timeIntervalSince(trip.startedAt)
-                    let ticket = FocusFlight(origin:trip.origin,destination:trip.origin.destination(seconds:seconds),startedAt:trip.startedAt,endedAt:away)
+                let seconds = max(0,away.timeIntervalSince(trip.startedAt) - (trip.pausedSeconds ?? 0))
+                if seconds > 0 {
+                    let ticket = FocusFlight(origin:trip.origin,destination:trip.origin.destination(seconds:seconds),startedAt:trip.startedAt,endedAt:away,focusedSeconds:seconds)
                     tickets.append(ticket); landed = ticket
                 }
                 active = nil
             } else {
-                if available && idle < 30 { trip.awaySince = nil }
+                if available, let away = trip.awaySince {
+                    trip.pausedSeconds = (trip.pausedSeconds ?? 0) + max(0,now.timeIntervalSince(away))
+                    trip.awaySince = nil
+                }
                 trip.lastSeen = now; active = trip
             }
         }
-        if active == nil && available && idle < 30 {
-            let origin = FlightCity.city(nextOriginID ?? tickets.last?.destination.id ?? startingCityID)
-            active = ActiveFocusFlight(origin:origin,startedAt:now,lastSeen:now,awaySince:nil)
-            nextOriginID = nil
+        if active == nil && available {
+            active = ActiveFocusFlight(origin:takeOrigin(),startedAt:now,lastSeen:now,awaySince:nil)
+        }
+        return landed
+    }
+    private mutating func sampleTimed(at now:Date,available:Bool) -> FocusFlight? {
+        var landed: FocusFlight?
+        if var trip = cycle {
+            let delta = max(0,now.timeIntervalSince(trip.lastSeen))
+            if trip.resting {
+                // Rest only accrues while locked/asleep, including a locked offline interval.
+                if !trip.wasAvailable {
+                    let needed = max(0,trip.restGoal-trip.restSeconds)
+                    trip.restSeconds += min(delta,needed)
+                    if trip.restSeconds >= trip.restGoal {
+                        let end = trip.lastSeen.addingTimeInterval(needed)
+                        let ticket = FocusFlight(origin:trip.origin,destination:trip.origin.destination(seconds:trip.workSeconds),startedAt:trip.startedAt,endedAt:end,focusedSeconds:trip.workSeconds)
+                        tickets.append(ticket); landed = ticket; cycle = nil
+                    }
+                }
+            } else if trip.wasAvailable && delta < Self.landingDelay {
+                trip.workSeconds = min(trip.workGoal,trip.workSeconds+delta)
+                if trip.workSeconds >= trip.workGoal { trip.resting = true }
+            }
+            if landed == nil { trip.lastSeen = now; trip.wasAvailable = available; cycle = trip }
+        }
+        if cycle == nil && available {
+            cycle = TimedFlightCycle(origin:takeOrigin(),startedAt:now,lastSeen:now,wasAvailable:true,workGoal:Double(configuredFocus*60),restGoal:Double(configuredBreak*60))
         }
         return landed
     }
     func elapsed(at now: Date) -> TimeInterval {
+        if mode == .scheduled { return cycle?.workSeconds ?? 0 }
         guard let trip = active else { return 0 }
-        return max(0,(trip.awaySince ?? now).timeIntervalSince(trip.startedAt))
+        return max(0,(trip.awaySince ?? now).timeIntervalSince(trip.startedAt)-(trip.pausedSeconds ?? 0))
     }
 }

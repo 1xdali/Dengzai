@@ -23,11 +23,25 @@ import CoreGraphics
         loaded.recover(); ledger = loaded
     }
     var elapsed: TimeInterval { ledger.elapsed(at:now) }
-    var waiting: Bool { ledger.active?.awaySince != nil }
-    var title: String { ledger.active == nil ? "已落地" : waiting ? "等待返航" : "飞行中" }
-    var departure: FlightCity { ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
+    var waiting: Bool { ledger.mode == .scheduled ? !(ledger.cycle?.wasAvailable ?? false) : ledger.active?.awaySince != nil }
+    var resting: Bool { ledger.mode == .scheduled && ledger.cycle?.resting == true }
+    var flying: Bool { ledger.mode == .scheduled ? ledger.cycle != nil && !resting : ledger.active != nil }
+    var title: String {
+        if resting { return available ? "请锁屏休息" : "中途休息" }
+        if waiting { return "已暂停" }
+        return flying ? "飞行中" : "已落地"
+    }
+    var departure: FlightCity { ledger.cycle?.origin ?? ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
     var destination: FlightCity { departure.destination(seconds:elapsed) }
     var elapsedText: String { let m = Int(elapsed)/60; return m >= 60 ? "\(m/60)h \(m%60)m" : "\(m)m" }
+    var countdown: String {
+        guard let trip = ledger.cycle else { return "" }
+        let seconds = Int(ceil(max(0,trip.resting ? trip.restGoal-trip.restSeconds : trip.workGoal-trip.workSeconds)))
+        return String(format:"%02d:%02d",seconds/60,seconds%60)
+    }
+    func setMode(_ mode:FocusFlightMode) { ledger.changeMode(mode); tick(); persist() }
+    func setFocusMinutes(_ value:Int) { ledger.focusMinutes = min(240,max(1,value)); persist() }
+    func setBreakMinutes(_ value:Int) { ledger.breakMinutes = min(60,max(1,value)); persist() }
     func start() {
         guard timer == nil else { return }
         let workspace = NSWorkspace.shared.notificationCenter
@@ -43,8 +57,6 @@ import CoreGraphics
         }
         observe(workspace,NSWorkspace.willSleepNotification,"sleep",true)
         observe(workspace,NSWorkspace.didWakeNotification,"sleep",false)
-        observe(workspace,NSWorkspace.screensDidSleepNotification,"display",true)
-        observe(workspace,NSWorkspace.screensDidWakeNotification,"display",false)
         observe(workspace,NSWorkspace.sessionDidResignActiveNotification,"session",true)
         observe(workspace,NSWorkspace.sessionDidBecomeActiveNotification,"session",false)
         observe(DistributedNotificationCenter.default(),Notification.Name("com.apple.screenIsLocked"),"lock",true)
@@ -61,8 +73,9 @@ import CoreGraphics
         now = date
         let previousAway = ledger.active?.awaySince
         let previouslyActive = ledger.active != nil
-        let landed = ledger.sample(at:date,idleSeconds:CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:CGEventType(rawValue:UInt32.max)!),available:available)
-        if landed != nil || previouslyActive != (ledger.active != nil) || previousAway != ledger.active?.awaySince || Int(date.timeIntervalSince1970) % 15 < 2 { persist() }
+        let previouslyResting = ledger.cycle?.resting
+        let landed = ledger.sample(at:date,idleSeconds:0,available:available)
+        if previouslyResting != ledger.cycle?.resting || landed != nil || previouslyActive != (ledger.active != nil) || previousAway != ledger.active?.awaySince || Int(date.timeIntervalSince1970) % 15 < 2 { persist() }
     }
     func setAvailable(_ value: Bool, at date: Date = Date()) { available = value; tick(at:date) }
     func chooseCity(_ id: String) { ledger.chooseStartingCity(id); persist() }

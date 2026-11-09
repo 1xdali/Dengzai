@@ -6,7 +6,7 @@ struct FlightControl: View {
     var body: some View {
         Button(action:open) {
             HStack(spacing:4) {
-                Image(systemName: flights.ledger.active == nil ? "airplane.arrival" : "airplane").font(.system(size:17,weight:.medium))
+                FlightPlaneIcon(active:flights.flying).frame(width:22,height:22)
                 Text(flights.elapsedText).font(.system(size:10,design:.monospaced))
             }.padding(.horizontal,4).frame(minHeight:28).contentShape(Rectangle())
         }.buttonStyle(ClockToolButtonStyle()).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
@@ -21,7 +21,7 @@ struct FlightPanel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Image(systemName:"airplane").foregroundStyle(palette.accent)
+                FlightPlaneIcon(active:flights.flying).frame(width:18,height:18).foregroundStyle(palette.accent)
                 Text("专注航程").font(.system(size:13,weight:.semibold,design:.monospaced))
                 Spacer()
                 Button(action:close) { Image(systemName:"xmark").frame(width:20,height:20) }.buttonStyle(.plain).accessibilityLabel("关闭专注航程").keyboardShortcut(.cancelAction)
@@ -32,7 +32,7 @@ struct FlightPanel: View {
             }
             if history { ticketHistory } else { currentFlight }
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
-            Text("自动记录 · 无操作或锁屏离开 5 分钟后落地\n短暂离开后返回继续同一趟；等待落地的时间不计入机票。")
+            Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
                 .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
         }.padding(16).frame(width:300).foregroundStyle(palette.ink).background(palette.paper)
             .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
@@ -43,12 +43,10 @@ struct FlightPanel: View {
             HStack { Text(flights.title.uppercased()).font(.system(size:10,weight:.medium,design:.monospaced)); Spacer(); Circle().fill(palette.accent).frame(width:5,height:5) }.foregroundStyle(palette.accent)
             route(from:flights.departure,to:flights.destination)
             HStack(alignment:.firstTextBaseline) {
-                Text(flights.elapsedText).font(.system(size:32,weight:.medium,design:.monospaced)).foregroundStyle(palette.accent)
+                Text(flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText).font(.system(size:32,weight:.medium,design:.monospaced)).foregroundStyle(palette.accent)
                 Spacer()
-                Text(flights.ledger.active == nil ? "等待下一次出发" : flights.waiting ? "短暂停留中" : "本段已投入").font(.system(size:10)).foregroundStyle(palette.muted)
+                Text(flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入").font(.system(size:10)).foregroundStyle(palette.muted)
             }
-            Text("目的地随本次时长匹配，落地时确定。\n虚拟航线按约 750 km/h 匹配邻近城市，非真实航班。")
-                .font(.system(size:9)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
             if let ticket = flights.ledger.tickets.last {
                 Rectangle().fill(palette.accent.opacity(0.2)).frame(height:1)
                 Text("上一趟已抵达 \(ticket.destination.name) · \(Int(ticket.duration/60)) 分钟")
@@ -62,8 +60,6 @@ struct FlightPanel: View {
                 VStack(spacing:12) {
                     Image(systemName:"ticket").font(.system(size:26)).foregroundStyle(palette.accent)
                     Text("第一张机票正在路上").font(.system(size:12,design:.monospaced))
-                    Text("离开后自动结算，无需手动结束。\n短途也会留下自己的机票。")
-                        .font(.system(size:10)).foregroundStyle(palette.muted).multilineTextAlignment(.center)
                 }.frame(maxWidth:.infinity).padding(.vertical,24)
             } else {
                 ScrollView {
@@ -87,10 +83,8 @@ struct FlightPanel: View {
         VStack(spacing:6) {
             HStack { Text(from.id); Spacer(); Image(systemName:"airplane").font(.system(size:15)); Spacer(); Text(to.id) }.font(.system(size:24,weight:.medium,design:.monospaced)).foregroundStyle(palette.ink)
             HStack { Text(from.name); Spacer(); Text(to.name) }.font(.system(size:11)).foregroundStyle(palette.muted)
-            GeometryReader { g in
-                Path { p in p.move(to:CGPoint(x:2,y:24)); p.addQuadCurve(to:CGPoint(x:g.size.width-2,y:24),control:CGPoint(x:g.size.width/2,y:-12)) }
-                    .stroke(palette.accent.opacity(0.55),style:StrokeStyle(lineWidth:1,dash:[3,4]))
-            }.frame(height:29)
+            AnimatedFlightRoute(tint:palette.accent).frame(height:40)
+
         }
     }
     private func tab(_ text:String,selected:Bool,action:@escaping ()->Void) -> some View {
@@ -109,10 +103,48 @@ struct FlightPreferences: View {
                     ForEach(FlightCity.all) { city in Text(city.name + " · " + city.id).tag(city.id) }
                 }.labelsHidden().frame(width:150)
             }
-            Text("首次默认上海。修改后用于下一趟出发；之后从上一站接着飞，已有机票保留。")
-                .font(.system(size:10)).foregroundStyle(palette.muted)
-            Text("离开 5 分钟自动落地，实际结束时间回溯至离开时刻。短暂离开不拆分行程。")
-                .font(.system(size:10)).foregroundStyle(palette.muted)
+            Picker("航程模式",selection:Binding(get:{ flights.ledger.mode },set:{ flights.setMode($0) })) {
+                ForEach(FocusFlightMode.allCases,id:\.self) { mode in Text(mode.title).tag(mode) }
+            }.pickerStyle(.segmented)
+            if flights.ledger.mode == .scheduled {
+                Stepper("专注 \(flights.ledger.configuredFocus) 分钟",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),in:1...240)
+                Stepper("休息 \(flights.ledger.configuredBreak) 分钟",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),in:1...60)
+            }
+
         }
+    }
+}
+
+struct FlightPlaneIcon: View {
+    var active = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        TimelineView(.animation(minimumInterval:1/20,paused:reduceMotion)) { timeline in
+            let phase = timeline.date.timeIntervalSinceReferenceDate
+            Image(systemName:"airplane").font(.system(size:16,weight:.medium))
+                .offset(x:reduceMotion ? 0 : sin(phase*1.4)*2,y:reduceMotion ? 0 : cos(phase*1.4)*1.5)
+                .rotationEffect(.degrees(reduceMotion ? 0 : sin(phase)*5))
+        }.accessibilityHidden(true)
+    }
+}
+struct AnimatedFlightRoute: View {
+    let tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        TimelineView(.animation(minimumInterval:1/24,paused:reduceMotion)) { timeline in
+            GeometryReader { geometry in
+                let progress = reduceMotion ? 0.5 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:8)/8
+                let width = max(1,geometry.size.width-16)
+                let x = 8+width*progress
+                let y = 30-60*progress*(1-progress)
+                ZStack(alignment:.topLeading) {
+                    Path { p in p.move(to:CGPoint(x:8,y:30)); p.addQuadCurve(to:CGPoint(x:width+8,y:30),control:CGPoint(x:width/2+8,y:0)) }
+                        .stroke(tint.opacity(0.5),style:StrokeStyle(lineWidth:1,dash:[3,4],dashPhase:reduceMotion ? 0 : -progress*24))
+                    Image(systemName:"airplane").font(.system(size:13)).foregroundStyle(tint)
+                        .rotationEffect(.radians(atan((60*progress-30)/width)))
+                        .position(x:x,y:y)
+                }
+            }
+        }.accessibilityLabel("动态飞行航线")
     }
 }
