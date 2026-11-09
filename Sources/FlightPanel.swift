@@ -41,7 +41,14 @@ struct FlightPanel: View {
     private var currentFlight: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack { Text(flights.title.uppercased()).font(.system(size:10,weight:.medium,design:.monospaced)); Spacer(); Circle().fill(palette.accent).frame(width:5,height:5) }.foregroundStyle(palette.accent)
-            route(from:flights.departure,to:flights.destination)
+            HStack {
+                Text(flights.departure.id + " · " + flights.departure.name)
+                Spacer()
+                Text(flights.destination.id + " · " + flights.destination.name)
+            }.font(.system(size:10,weight:.medium,design:.monospaced)).foregroundStyle(palette.muted)
+            FlightMapSurface(origin:flights.departure,
+                destination:flights.ledger.cycle.map { $0.origin.destination(seconds:$0.workGoal) } ?? flights.destination,
+                elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent)
             HStack(alignment:.firstTextBaseline) {
                 Text(flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText).font(.system(size:32,weight:.medium,design:.monospaced)).foregroundStyle(palette.accent)
                 Spacer()

@@ -15,6 +15,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
     @MainActor static func main() async throws {
         var passedCount = 0
         func passed(_ name: String) { passedCount += 1; print("PASS: \(name)") }
+        testFlightMapGeometry(); passed("flight map: airport, bearing, distance and date-line geometry")
         try testAutomaticFlights(); passed("automatic flights: idle threshold, resume, route chain, settings and restart")
         let tests = NoteTests()
         try tests.testEditingNeverSendsAndRelaunchRestoresSameDraft(); passed("local editing and relaunch")
