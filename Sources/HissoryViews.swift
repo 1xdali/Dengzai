@@ -103,30 +103,18 @@ struct HissoryContentView: View {
        var accumulated = 0.0
        let session = sessions.first { accumulated += $0.duration; return accumulated >= min(seconds,tracker.total) }
        if let session {
-        ctx.fill(shape,with:.color(color(session)))
+        let isCurrent = session.bundle == sessions.last?.bundle && Calendar.current.isDateInToday(tracker.day)
+        let breath = reduceMotion ? 1.0 : 0.42+0.58*(0.5+0.5*sin(timeline.date.timeIntervalSinceReferenceDate*2.1))
+        ctx.fill(shape,with:.color(color(session).opacity(isCurrent ? breath : 1)))
         if hovered?.id == session.id { ctx.stroke(shape,with:.color(.white.opacity(0.8)),lineWidth:1.5) }
        }
       }
-      if let active = sessions.last,filled > 0,Calendar.current.isDateInToday(tracker.day) {
-       let start = max(0,min(filled-1,Int((tracker.total-active.duration)/capacity*Double(points.count))))
-       let phase = reduceMotion ? 0.6 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:2.8)/2.8
-       let progress = Double(start)+Double(max(0,filled-1-start))*phase
-       let i = min(filled-1,Int(progress)),j = min(filled-1,i+1)
-       let t = CGFloat(progress-Double(i))
-       let position = CGPoint(x:points[i].x+(points[j].x-points[i].x)*t,y:points[i].y+(points[j].y-points[i].y)*t)
-       let breath = reduceMotion ? 0.7 : 0.5+0.5*sin(timeline.date.timeIntervalSinceReferenceDate*2.6)
-       let radius = 2.4+breath*0.8
-       ctx.fill(Path(ellipseIn:CGRect(x:position.x-7,y:position.y-7,width:14,height:14)),with:.radialGradient(Gradient(colors:[Color(red:1,green:0.76,blue:0.22).opacity(0.65+breath*0.25),.clear]),center:position,startRadius:0,endRadius:7))
-       ctx.fill(Path(ellipseIn:CGRect(x:position.x-radius,y:position.y-radius,width:radius*2,height:radius*2)),with:.color(Color(red:1,green:0.83,blue:0.38)))
-       ctx.fill(Path(ellipseIn:CGRect(x:position.x-1,y:position.y-1,width:2,height:2)),with:.color(.white.opacity(0.6+breath*0.4)))
-      }
       if let first = points.first {
-       ctx.fill(Path(ellipseIn:CGRect(x:first.x-5,y:first.y-5,width:10,height:10)),with:.color(Color(red:0.13,green:0.20,blue:0.12)))
-       ctx.stroke(Path(ellipseIn:CGRect(x:first.x-6.5,y:first.y-6.5,width:13,height:13)),with:.color(Color(red:0.13,green:0.20,blue:0.12)),lineWidth:1)
-       ctx.draw(Text("1").font(.system(size:7,weight:.bold,design:.monospaced)).foregroundColor(Color(red:0.85,green:0.91,blue:0.71)),at:first)
+       let radius = max(1.3,min(2.2,cellSize*0.11))
+       ctx.fill(Path(ellipseIn:CGRect(x:first.x-radius,y:first.y-radius,width:radius*2,height:radius*2)),with:.color(Color(red:0.13,green:0.20,blue:0.12)))
       }
      }
-    }.help(hoveringDayStart ? "一天起点：当天第一段应用记录" : hovered.map { $0.app + " · " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) + " · " + hissoryDurationText($0.duration) } ?? "悬停蛇身查看对应应用事件；标记 1 为一天起点")
+    }.help(hoveringDayStart ? "一天起点：当天第一段应用记录" : hovered.map { $0.app + " · " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) + " · " + hissoryDurationText($0.duration) } ?? "悬停蛇身查看对应应用事件；小圆点为一天起点")
     .onContinuousHover { phase in
      switch phase {
      case .active(let p):
@@ -194,21 +182,20 @@ struct HissoryPetCalendar:View {
  private var count:Int { calendar.range(of:.day,in:.month,for:month)!.count }
  private var offset:Int { (calendar.component(.weekday,from:first)-calendar.firstWeekday+7)%7 }
  var body:some View {
-  VStack(spacing:12) {
+  VStack(spacing:14) {
    HStack {
     Text(month,format:.dateTime.year().month()).font(.system(size:12,weight:.semibold))
     Spacer()
    }.buttonStyle(.plain)
-   LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:7),spacing:5) {
-    ForEach(0..<(offset+count),id:\.self) { index in
-     if index < offset { Color.clear.frame(height:46) }
-     else {
-      let day = calendar.date(byAdding:.day,value:index-offset,to:first)!
+   LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:4),spacing:8) {
+    ForEach(0..<count,id:\.self) { index in
+     Group {
+      let day = calendar.date(byAdding:.day,value:index,to:first)!
       Button {
        selected = day; choose()
       } label: {
-       VStack(spacing:2) {
-        Text("\(index-offset+1)").font(.system(size:9,design:.monospaced))
+       VStack(spacing:6) {
+        Text("\(index+1)").font(.system(size:9,design:.monospaced))
         Canvas { context,size in
          let points = hissoryBoardPoints(size:size,day:day)
          let edge = max(1,min(size.width/8,size.height/10)-0.6)
@@ -216,8 +203,9 @@ struct HissoryPetCalendar:View {
           let tile = Path(roundedRect:CGRect(x:point.x-edge/2,y:point.y-edge/2,width:edge,height:edge),cornerRadius:0.5)
           context.fill(tile,with:.color(index < 23 ? Color(red:0.18,green:0.47,blue:0.31) : Color(red:0.47,green:0.65,blue:0.49).opacity(0.3)))
          }
-        }.frame(height:29).background(Color(red:0.61,green:0.68,blue:0.48),in:RoundedRectangle(cornerRadius:3))
-       }.padding(2).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.15) : .clear,in:RoundedRectangle(cornerRadius:5))
+        }.frame(height:42).padding(4).background(Color(red:0.86,green:0.91,blue:0.82),in:RoundedRectangle(cornerRadius:5))
+       }.padding(6).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.13) : Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:8))
+        .overlay(RoundedRectangle(cornerRadius:8).stroke(HissoryChrome.secondary.opacity(calendar.isDate(day,inSameDayAs:selected) ? 0.6 : 0.10),lineWidth:0.7))
       }.buttonStyle(.plain).disabled(day > Date()).opacity(day > Date() ? 0.25 : 1)
        .accessibilityLabel(day.formatted(date:.complete,time:.omitted)+" 数码宠物")
      }
@@ -231,10 +219,13 @@ struct HissoryPetCalendar:View {
 /// Bright, stable colors chosen for legibility on the dark board and LCD.
 enum HissoryBrightColors {
  static let palette:[UInt] = [0xFFB65C,0x68DEFF,0xFF7FA7,0xD4A1FF,0xFFF078,0x67E8BD,0xFF8E73,0xA9C7FF]
- static func color(_ bundle:String) -> Color {
+ static func rgb(_ bundle:String) -> UInt {
+  if let installed = HissoryInstalledAppPalette.colors[bundle] { return installed }
   let hash = bundle.utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 }
-  return Color(hex:palette[Int(hash % UInt64(palette.count))])
+  // Unregistered apps retain a stable hue until next catalog refresh.
+  return palette[Int(hash % UInt64(palette.count))]
  }
+ static func color(_ bundle:String) -> Color { Color(hex:rgb(bundle)) }
 }
 
 /// Equal square cells, centered in the available board. Ordered by daily growth.
