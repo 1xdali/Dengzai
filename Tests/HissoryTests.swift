@@ -81,6 +81,10 @@ func testHissoryDockAndFreePanelGeometry() {
 }
 
 func testHissorySnakeLoopGeometry() {
+    let notch = HissorySnakeTrack.widePoints(size:CGSize(width:16,height:16))
+    XCTAssertEqual(notch.first,notch.last)
+    XCTAssertGreaterThan(notch.map(\.x).max()! - notch.map(\.x).min()!,11)
+    XCTAssertGreaterThan(notch.map(\.y).max()! - notch.map(\.y).min()!,11)
     let size = CGSize(width:28,height:68)
     let points = HissorySnakeTrack.points(size:size)
     XCTAssertEqual(points.first,points.last)
@@ -170,6 +174,10 @@ func testInstalledHissoryPalette() {
 }
 
 func testHissorySinglePellet() {
+ let distant = HissorySnakeTrack.pellet(after:0,round:1,farther:true)!
+ XCTAssertGreaterThan(distant,0.4)
+ let distantNext = HissorySnakeTrack.pellet(after:distant,round:1,farther:true)!
+ XCTAssertGreaterThan(distantNext-distant,0.35)
  let first = HissorySnakeTrack.pellet(after:0,round:1)!
  XCTAssertEqual(first,HissorySnakeTrack.pellet(after:0.05,round:1))
  let next = HissorySnakeTrack.pellet(after:first,round:1)!

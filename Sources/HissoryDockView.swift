@@ -81,14 +81,21 @@ struct HissoryDockOutline: Shape {
 }
 
 enum HissorySnakeTrack {
-    static func pellet(after phase:Double,round:Int) -> Double? {
+    static func pellet(after phase:Double,round:Int,farther:Bool = false) -> Double? {
         var seed = UInt64(bitPattern:Int64(round)) &+ 73
-        for index in 0..<3 {
+        let targets = farther ? [0.43,0.88] : [0.18,0.46,0.78]
+        for index in targets.indices {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            let fraction = [0.18,0.46,0.78][index] + Double((seed >> 32)%140)/1000
+            let fraction = targets[index] + Double((seed >> 32)%(farther ? 80 : 140))/1000
             if fraction > phase+0.012 { return fraction }
         }
         return nil
+    }
+    static func widePoints(size:CGSize) -> [CGPoint] {
+        var points = [(0.22,0.16),(0.72,0.16),(0.86,0.30),(0.86,0.72),
+                      (0.72,0.86),(0.28,0.86),(0.14,0.72),(0.14,0.30)]
+            .map { CGPoint(x:$0.0*size.width,y:$0.1*size.height) }
+        points.append(points[0]); return points
     }
     static func points(size:CGSize,round:Int = 0) -> [CGPoint] {
         if round != 0 {
@@ -130,18 +137,20 @@ struct HissoryEatingSnake: View {
     let color:Color
     let accent:Color
     var scale:CGFloat = 1
+    var wideLoop = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var visibility = WindowVisibilityState()
     var body: some View {
         TimelineView(.animation(minimumInterval:1.0/24,paused:reduceMotion || !visibility.visible)) { timeline in
             let phase = reduceMotion ? 0.4 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:8)/8
             Canvas { context,size in
-                let points = HissorySnakeTrack.points(size:size,round:reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate/8))
+                let lap = reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate/8)
+                let points = wideLoop ? HissorySnakeTrack.widePoints(size:size) : HissorySnakeTrack.points(size:size,round:lap)
                 var path = Path(); path.addLines(points)
                 context.stroke(path,with:.color(accent.opacity(0.08)),lineWidth:1)
                 // One bean at a time. Targets are stable until eaten, then
                 // jump to the next pseudo-random position ahead on this lap.
-                if let fraction = HissorySnakeTrack.pellet(after:phase,round:reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate/8)) {
+                if let fraction = HissorySnakeTrack.pellet(after:phase,round:lap,farther:wideLoop) {
                     let p = HissorySnakeTrack.point(at:fraction,points:points)
                     let radius = 1.8*scale
                     context.fill(Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2)),with:.color(.white))
