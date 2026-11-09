@@ -20,12 +20,23 @@ struct ThemeOrbButton: View {
     var compact = false
     var controlHeight: CGFloat = titlebarHeight
     var startsWithClockTheme = false
+    var clockTheme: ClockTheme? = nil
     @StateObject private var model = ThemeOrbModel()
+    private var orbColors: [Color] {
+        if startsWithClockTheme, let current = clockTheme ?? clock?.theme {
+            return [Color(hex:current.baseTop),Color(hex:current.glow),Color(hex:current.baseBottom)]
+        }
+        return theme.palette.stops
+    }
+    private var orbAccent: Color {
+        if startsWithClockTheme, let current = clockTheme ?? clock?.theme { return Color(hex:current.glow) }
+        return theme.palette.accent
+    }
 
     var body: some View {
         Button {
             if !model.open {
-                if startsWithClockTheme { model.clockTarget = true }
+                model.clockTarget = startsWithClockTheme
                 let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
                 model.availableHeight = max(240, (screen?.visibleFrame.height ?? 800) - 96)
                 let measurement = NSHostingView(rootView: ThemePickerContent(clock: clock, theme: theme, model: model))
@@ -37,7 +48,7 @@ struct ThemeOrbButton: View {
             ZStack {
                 Circle()
                     .fill(AngularGradient(
-                        colors: theme.palette.stops + [theme.palette.stops.first ?? theme.palette.accent],
+                        colors: orbColors + [orbColors.first ?? orbAccent],
                         center: .center
                     ))
                 Circle()
@@ -48,7 +59,7 @@ struct ThemeOrbButton: View {
             }
             .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
             .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
-            .shadow(color: theme.palette.accent.opacity(0.35), radius: model.hovering ? 5 : 2, y: 0.5)
+            .shadow(color: orbAccent.opacity(0.35), radius: model.hovering ? 5 : 2, y: 0.5)
             .scaleEffect(model.hovering ? 1.08 : 1)
             .frame(width: titlebarHit, height: controlHeight)
             .contentShape(Rectangle())
@@ -56,7 +67,7 @@ struct ThemeOrbButton: View {
         .buttonStyle(.plain)
         .onHover { model.hovering = $0 }
 
-        .accessibilityLabel("主题")
+        .accessibilityLabel(startsWithClockTheme ? "时钟主题" : "文本主题")
         .popover(isPresented: $model.open, arrowEdge: .bottom) {
             ThemePickerPopover(clock: clock, theme: theme, model: model)
         }
