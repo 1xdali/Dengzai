@@ -65,7 +65,7 @@ struct PosturePanel: View {
     let close: () -> Void
     private var accent: Color { Color(hex: model.theme.glow) }
     private var elapsed: String {
-        let seconds = Int(max(0, model.date.timeIntervalSince(model.sessionStart)))
+        let seconds = Int(max(0, model.postureElapsed(at:model.date)))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
     var body: some View {

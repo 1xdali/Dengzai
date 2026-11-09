@@ -32,7 +32,7 @@ import CoreGraphics
         return flying ? "飞行中" : "已落地"
     }
     var departure: FlightCity { ledger.cycle?.origin ?? ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
-    var destination: FlightCity { departure.destination(seconds:elapsed) }
+    var destination: FlightCity { departure.destination(seconds:ledger.cycle?.workGoal ?? elapsed) }
     var elapsedText: String { let m = Int(elapsed)/60; return m >= 60 ? "\(m/60)h \(m%60)m" : "\(m)m" }
     var countdown: String {
         guard let trip = ledger.cycle else { return "" }

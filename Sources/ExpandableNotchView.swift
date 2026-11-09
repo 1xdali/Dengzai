@@ -47,7 +47,7 @@ struct ExpandableNotchView: View {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
                     PixelClockText(text: NotchTimeDisplay.text(date: model.date, use24Hour: model.use24Hour, showsSeconds: model.numberVisibility == .full)).foregroundStyle(timeTint)
-                        .fixedSize()
+                        .fixedSize().hidden()
                 }.padding(.horizontal, 24).frame(width: geometry.rightWing ?? geometry.wing)
 
             }.frame(width: geometry.size.width, height: geometry.height).contentShape(Rectangle())
@@ -56,6 +56,8 @@ struct ExpandableNotchView: View {
             NotchMarketView(store: market)
                 .padding(.leading, 24)
         }
+        NotchTimeButton(model:model)
+            .frame(maxWidth:.infinity,alignment:.trailing).padding(.trailing,24)
         }.frame(height: geometry.height).fixedSize(horizontal: false, vertical: true)
         if geometry.expansionHeight > 0 {
             NotchExpandedPanel(model: model, preferences: preferences, music: music, market: market, width: geometry.size.width,

@@ -35,6 +35,7 @@ struct FlightMapSurface: View {
     let duration: TimeInterval?
     let tint: Color
     let moving: Bool
+    let active: Bool
     let time: String
     let timeLabel: String
     @State private var overview = true
@@ -50,7 +51,7 @@ struct FlightMapSurface: View {
                     Button("重新加载") { failed = false; loaded = false; attempt += 1 }.buttonStyle(.plain).font(.system(size:10)).foregroundStyle(tint)
                 }.padding(16).frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
-                NativeFlightMap(origin:origin,destination:destination,elapsed:elapsed,duration:duration,overview:overview,tint:NSColor(tint),moving:moving,loaded:{ loaded = true },failed:{ failed = true })
+                NativeFlightMap(origin:origin,destination:destination,elapsed:elapsed,duration:duration,overview:overview,tint:NSColor(tint),moving:moving,active:active,loaded:{ loaded = true },failed:{ failed = true })
                     .id(attempt)
                 if !loaded {
                     HStack(spacing:6) { ProgressView().controlSize(.mini); Text("正在加载地图").font(.system(size:10)) }
@@ -64,7 +65,7 @@ struct FlightMapSurface: View {
                     Text(time).font(.system(size:21,weight:.medium,design:.monospaced))
                     Text(timeLabel).font(.system(size:9,weight:.medium))
                 }.foregroundStyle(.white).padding(.horizontal,8).padding(.vertical,6)
-                    .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:8))
+                    .background(FlightTimeGlass().clipShape(RoundedRectangle(cornerRadius:8)))
                     .padding(7).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).allowsHitTesting(false)
 
             }
@@ -80,6 +81,7 @@ struct NativeFlightMap: NSViewRepresentable {
     let overview: Bool
     let tint: NSColor
     let moving: Bool
+    let active: Bool
     let loaded: ()->Void
     let failed: ()->Void
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -112,7 +114,7 @@ struct NativeFlightMap: NSViewRepresentable {
         let c = context.coordinator
         c.loaded = loaded; c.failed = failed; c.tint = tint
         c.origin = origin; c.destination = destination; c.duration = duration; c.overview = overview
-        c.elapsed = elapsed; c.anchor = Date(); c.moving = moving
+        c.elapsed = elapsed; c.anchor = Date(); c.moving = moving; c.active = active
         c.configureTimer()
         c.render()
     }
@@ -142,18 +144,20 @@ struct NativeFlightMap: NSViewRepresentable {
         var duration:TimeInterval?
         var elapsed:TimeInterval = 0
         var anchor = Date()
+        var active = true
         var moving = false
         var overview = true
         let plane = MKPointAnnotation()
         var lastFrame = Date.distantPast
         func configureTimer() {
+            guard active else { timer?.invalidate(); timer = nil; return }
             let interval:TimeInterval = moving && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1/30 : 1
             guard timer?.timeInterval != interval else { return }
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval:interval,repeats:true) { [weak self] _ in self?.render() }
         }
         func render(force:Bool = false) {
-            guard let view = map, view.window != nil else { return }
+            guard active, let view = map, view.window != nil else { return }
             let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             if !force && Date().timeIntervalSince(lastFrame) < (reduced || !moving ? 1 : 1/30) { return }
             lastFrame = Date()
@@ -252,5 +256,55 @@ final class FlightRouteDrawing: NSView {
             line.path = path
         }
         remaining.strokeColor = tint.withAlphaComponent(0.85).cgColor
+    }
+}
+
+/// Frost the map beneath the small label. Two stacked in-window effect views
+/// compound into a stronger blur than one material gives on its own, and the
+/// label stays see-through because neither layer adds an opaque tint.
+struct FlightTimeGlass: NSViewRepresentable {
+    func makeNSView(context:Context) -> StackedGlass {
+        let view = StackedGlass()
+        view.first.blendingMode = .withinWindow
+        view.first.material = .hudWindow
+        view.first.state = .active
+        view.first.isEmphasized = false
+        view.second.blendingMode = .withinWindow
+        view.second.material = .hudWindow
+        view.second.state = .active
+        view.second.isEmphasized = false
+        return view
+    }
+    func updateNSView(_ view:StackedGlass,context:Context) {
+        let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        view.first.alphaValue = solid ? 1 : 0.9
+        view.second.alphaValue = solid ? 0 : 0.9
+        view.usesSolidFallback = solid
+    }
+}
+
+final class StackedGlass: NSView {
+    let first = NSVisualEffectView()
+    let second = NSVisualEffectView()
+    var usesSolidFallback = false { didSet { needsDisplay = true } }
+    init() {
+        super.init(frame:.zero)
+        wantsLayer = true
+        for effect in [first,second] {
+            effect.autoresizingMask = [.width,.height]
+            effect.frame = bounds
+            addSubview(effect)
+        }
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    override func layout() {
+        super.layout()
+        first.frame = bounds
+        second.frame = bounds
+    }
+    override func draw(_ dirtyRect:NSRect) {
+        guard usesSolidFallback else { return }
+        NSColor.windowBackgroundColor.setFill()
+        dirtyRect.fill()
     }
 }

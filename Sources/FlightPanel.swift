@@ -29,7 +29,14 @@ struct FlightPanel: View {
                 }.padding(3).background(palette.ink.opacity(0.055),in:RoundedRectangle(cornerRadius:9))
                     .overlay(RoundedRectangle(cornerRadius:9).stroke(palette.ink.opacity(0.08),lineWidth:0.5))
             }
-            if history { ticketHistory } else { currentFlight }
+            ZStack(alignment:.top) {
+                // Keep the map mounted at full size while the ticket tab is open:
+                // collapsing it to zero height would tear down the MKMapView and
+                // reload tiles when switching back, which reads as a flash.
+                currentFlight.opacity(history ? 0 : 1)
+                    .allowsHitTesting(!history).accessibilityHidden(history)
+                if history { ticketHistory }
+            }
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
             Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
                 .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
@@ -51,7 +58,7 @@ struct FlightPanel: View {
             FlightMapSurface(origin:flights.departure,
                 destination:flights.ledger.cycle.map { $0.origin.destination(seconds:$0.workGoal) } ?? flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent,
-                moving:flights.flying, time:flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText,
+                moving:flights.flying && !flights.waiting, active:!history, time:flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText,
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
             if let ticket = flights.ledger.tickets.last {
                 Rectangle().fill(palette.accent.opacity(0.2)).frame(height:1)

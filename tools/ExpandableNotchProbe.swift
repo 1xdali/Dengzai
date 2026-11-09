@@ -54,7 +54,7 @@ import Combine
         }
         try capture(host,"expandable-compact")
         precondition((parent.childWindows ?? []).isEmpty)
-        click(parent,NSPoint(x:parent.frame.width-50,y:layout.height/2));wait()
+        click(parent,NSPoint(x:parent.frame.width/2,y:layout.height/2));wait()
         precondition(expansion.expanded)
         precondition((parent.childWindows ?? []).isEmpty)
         precondition(parent.frame.height == layout.height + 32)
@@ -66,7 +66,7 @@ import Combine
         click(outside,NSPoint(x:20,y:20));precondition(expansion.expanded,"Menu tracking cannot close the expansion")
         NotificationCenter.default.post(name:NSMenu.didEndTrackingNotification,object:NSMenu())
         click(outside,NSPoint(x:20,y:20));precondition(!expansion.expanded)
-        parent.makeKeyAndOrderFront(nil);click(parent,NSPoint(x:parent.frame.width-50,y:layout.height/2));wait()
+        parent.makeKeyAndOrderFront(nil);click(parent,NSPoint(x:parent.frame.width/2,y:layout.height/2));wait()
         precondition(expansion.expanded)
         let escape = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,windowNumber:parent.windowNumber,context:nil,characters:"\u{1b}",charactersIgnoringModifiers:"\u{1b}",isARepeat:false,keyCode:53)!
         NSApp.sendEvent(escape);wait()

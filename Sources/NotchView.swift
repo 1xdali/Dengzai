@@ -46,7 +46,6 @@ struct NotchView: View {
     let geometry: NotchGeometry
     let write: () -> Void
     let settings: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panel: ClockControlPanel?
     private let accent = Color(hex: 0x91D4DF)
     private var timeOnly: Bool { !preferences.showsMusic && !preferences.showsMarket }
@@ -68,13 +67,8 @@ struct NotchView: View {
                     }
                 }
                 if !timeOnly { Spacer(minLength: 0) }
-                VStack(alignment: timeOnly ? .leading : .trailing, spacing: 0) {
-                    PixelClockText(text: NotchTimeDisplay.text(date: model.date, use24Hour: model.use24Hour, showsSeconds: model.numberVisibility == .full))
-                        .foregroundStyle(Color(hex: NotchMinuteColor.colors[NotchMinuteColor.index(at: model.date)]))
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: NotchMinuteColor.index(at: model.date))
-                    if model.focusActive { Text(model.focusRemaining).font(.system(size: 9)).monospacedDigit().foregroundStyle(accent) }
-                    else if model.stopwatchActive { StopwatchReadout(model: model, size: 9).foregroundStyle(accent) }
-                }.fixedSize(horizontal: true, vertical: false).layoutPriority(2)
+                NotchTimeButton(model:model,showsSession:true,alignment:timeOnly ? .leading : .trailing)
+                    .fixedSize(horizontal:true,vertical:false).layoutPriority(2)
                 if timeOnly { Spacer(minLength: 0) }
             }.padding(.leading, 24).padding(.trailing, 10).frame(width: geometry.wing)
             Color.clear.frame(width: geometry.gap).allowsHitTesting(false).accessibilityLabel("摄像头避让区域")
@@ -185,4 +179,36 @@ enum NotchTimeDisplay {
 /// Notch is a nonactivating panel: its controls must accept the initial click from another app.
 final class NotchHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+struct NotchTimeButton: View {
+    @ObservedObject var model: ClockModel
+    var showsSession=false
+    var alignment:HorizontalAlignment = .trailing
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        Button {
+            model.use24Hour.toggle()
+        } label: {
+            VStack(alignment:alignment,spacing:0) {
+            PixelClockText(text:NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:model.numberVisibility == .full))
+                .foregroundStyle(Color(hex: model.theme.isPhosphor ? (NotchMinuteColor.index(at:model.date) % 2 == 0 ? 0x74DC8F : 0x5DFF8A) : NotchMinuteColor.colors[NotchMinuteColor.index(at:model.date)]))
+                .animation(reduceMotion ? nil : .easeInOut(duration:0.35),value:NotchMinuteColor.index(at:model.date))
+            if showsSession && model.focusActive { Text(model.focusRemaining).font(.system(size:9)).monospacedDigit().foregroundStyle(Color(hex:0x91D4DF)) }
+            else if showsSession && model.stopwatchActive { StopwatchReadout(model:model,size:9).foregroundStyle(Color(hex:0x91D4DF)) }
+            }.frame(minWidth:72.25,minHeight:26,alignment:alignment == .leading ? .leading : .trailing)
+                .opacity(model.postureDue ? 0 : 1)
+                .accessibilityHidden(model.postureDue)
+                .overlay(alignment:alignment == .leading ? .leading : .trailing) {
+                    if model.postureDue {
+                        PixelReminderText(text:model.postureReminderText)
+                            .frame(width:72.25,height:17)
+                            .foregroundStyle(Color(hex: model.theme.isPhosphor ? (NotchMinuteColor.index(at:model.date) % 2 == 0 ? 0x74DC8F : 0x5DFF8A) : NotchMinuteColor.colors[NotchMinuteColor.index(at:model.date)]))
+                    }
+                }
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(model.postureDue ? model.postureReminderText : "切换 12／24 小时制")
+            .accessibilityValue(model.postureDue ? "" : (model.use24Hour ? "24 小时制" : "12 小时制"))
+    }
 }

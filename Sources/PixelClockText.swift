@@ -12,9 +12,33 @@ struct PixelClockText: View {
         }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
 }
+/// Fits the Chinese reminder into the existing clock slot without changing its layout.
+struct PixelReminderText: View {
+    let text:String
+    var body:some View {
+        Canvas { context,size in
+            let columns=CGFloat(text.count * 13 - 1)
+            let pixel=min(2,size.width/columns,size.height/12)
+            let origin=CGPoint(x:(size.width-columns*pixel)/2,y:(size.height-12*pixel)/2)
+            for (index,character) in text.enumerated() {
+                let rect=CGRect(x:origin.x+CGFloat(index)*13*pixel,y:origin.y,width:12*pixel,height:12*pixel)
+                context.fill(PixelClockGlyph(character:character).path(in:rect),with:.foreground)
+            }
+        }.accessibilityLabel(text)
+    }
+}
 struct PixelClockGlyph: Shape {
     let character: Character
     static let rows: [Character: [String]] = [
+        // Chinese bitmap glyphs: Ark Pixel, SIL OFL 1.1 (Resources/ArkPixel-LICENSE.txt).
+        "起":["000000000000","000100111100","011110000100","000100000100","000100000100","111110111100","000100100000","010100100010","010110100010","010100011110","101100000000","100011111110"],
+        "来":["000000000000","000001000000","011111111100","000001000000","001001001000","000101010000","111111111110","000011100000","000101010000","001001001000","110001000110","000001000000"],
+        "活":["000000000000","010000001100","001011110000","000000010000","100000010000","010111111110","000000010000","000000010000","010011111100","010010000100","100010000100","100011111100"],
+        "动":["000000000000","000000010000","011110010000","000001111110","000000010010","111110010010","001000010010","010000010010","010010010010","100110100010","111010100010","000001001100"],
+        "继":["000000000000","010010001000","010010101010","100010011100","101010001000","110010111110","010010001000","100010011100","111010101010","000010001000","001010000000","110011111110"],
+        "续":["000000000000","010000010000","010001111100","100000010000","101011111110","110001000010","010010101000","100001001000","111011111110","000000010000","001000100100","110011000010"],
+        "工":["000000000000","011111111100","000001000000","000001000000","000001000000","000001000000","000001000000","000001000000","000001000000","000001000000","000001000000","111111111110"],
+        "作":["000000000000","001001000000","001001000000","010001111110","010010100000","110100100000","010000111110","010000100000","010000100000","010000111110","010000100000","010000100000"],
         "0":["01110","10001","10011","10101","11001","10001","01110"],
         "1":["00100","01100","00100","00100","00100","00100","01110"],
         "2":["01110","10001","00001","00010","00100","01000","11111"],
@@ -35,7 +59,7 @@ struct PixelClockGlyph: Shape {
     ]
     func path(in rect: CGRect) -> Path {
         guard let rows = Self.rows[character] else { return Path() }
-        let unit = min(rect.width / CGFloat(rows[0].count), rect.height / 7)
+        let unit = min(rect.width / CGFloat(rows[0].count), rect.height / CGFloat(rows.count))
         var path = Path()
         for (y, row) in rows.enumerated() {
             for (x, value) in row.enumerated() where value == "1" {

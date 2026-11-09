@@ -31,6 +31,7 @@ if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Content
 cp Resources/Phosphor-LICENSE.txt "$APP/Contents/Resources/"
 cp Resources/Bloub-LICENSE.txt "$APP/Contents/Resources/"
 cp Resources/Glint-LICENSE.txt "$APP/Contents/Resources/"
+cp Resources/ArkPixel-LICENSE.txt "$APP/Contents/Resources/"
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"

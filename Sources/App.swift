@@ -282,7 +282,7 @@ import Combine
         terminationReplied = true
         sender.reply(toApplicationShouldTerminate: true)
     }
-    func applicationWillTerminate(_ notification: Notification) { FlightStore.shared.stop(); market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
+    func applicationWillTerminate(_ notification: Notification) { FlightStore.shared.stop(); glint.model.setPostureTrackingActive(false); market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
     func applicationDidHide(_ notification: Notification) { feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }

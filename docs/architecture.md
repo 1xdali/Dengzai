@@ -1,5 +1,9 @@
 # 代码职责与边界
 
+在线工作／活动计时由 `PostureAvailability.swift` 监听屏幕、睡眠及会话通知，以原因集合控制暂停。`ClockModel.postureElapsed` 统一扣除持久化暂停区间，面板读数、提醒、回合和当日活动累计复用同一口径。初始化检查全部显示器，正常退出记录暂停；普通切换应用或隐藏灯仔不暂停。专注与秒表不改。
+
+`NotchTimeButton` 为两种 Notch 提供独立点击区。简洁顶栏将时间按钮置于独立命中层，避免嵌套按钮触发展开。`PostureOnlineProbe` 和 `NotchTimeClickProbe` 分别检查离线区间、跨日恢复与原生制式点击。
+
 更新：2026-11-05。保持原生 AppKit 窗口 + SwiftUI 界面，不引入额外框架。
 
 | 职责 | 文件 | 边界 |

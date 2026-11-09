@@ -94,6 +94,35 @@ final class ClockModel: ObservableObject {
     // MARK: Session ("time sitting")
     @Published var sessionStart = Date()
     @Published var elapsedText = "0m"
+    private var posturePauses: [DateInterval] = []
+    private var posturePausedAt: Date?
+    /// One clock for readouts, reminders, daily totals and rewards.
+    func postureElapsed(at now: Date) -> TimeInterval { postureOnlineDuration(from:sessionStart,to:now) }
+    private func postureOnlineDuration(from start:Date,to now:Date) -> TimeInterval {
+        let end=min(now,posturePausedAt ?? now)
+        guard end>start else { return 0 }
+        let excluded=posturePauses.reduce(0.0) { total, interval in
+            total + max(0,min(end,interval.end).timeIntervalSince(max(start,interval.start)))
+        }
+        return max(0,end.timeIntervalSince(start)-excluded)
+    }
+    func setPostureTrackingActive(_ active:Bool, at now:Date = Date()) {
+        if active {
+            guard let paused=posturePausedAt else { return }
+            if now>paused { posturePauses.append(DateInterval(start:paused,end:now)) }
+            posturePausedAt=nil
+        } else {
+            guard posturePausedAt == nil else { return }
+            posturePausedAt=now
+        }
+        refreshActivityDay(at:now)
+        date=now;updateElapsed(at:now);refreshPostureDue(at:now);savePosture()
+    }
+    private func resetPosturePauses(at now:Date) {
+        posturePauses.removeAll()
+        if posturePausedAt != nil { posturePausedAt=now }
+    }
+
 
     // Tracking is always active. This switch controls reminders ONLY.
     @Published var postureEnabled = false {
@@ -116,7 +145,7 @@ final class ClockModel: ObservableObject {
     var postureReminderText: String { isStanding ? "继续工作" : "起来活动" }
     var postureIntervalSeconds: TimeInterval { Double((isStanding ? activityIntervalMinutes : workIntervalMinutes) * 60) }
     private func refreshPostureDue(at now: Date) {
-        let due = postureEnabled && (postureDue || now.timeIntervalSince(sessionStart) >= postureIntervalSeconds)
+        let due = postureEnabled && (postureDue || postureElapsed(at:now) >= postureIntervalSeconds)
         if postureDue != due { postureDue = due }
     }
     @Published private(set) var isStanding = false
@@ -131,10 +160,10 @@ final class ClockModel: ObservableObject {
     private var activityDay = Date()
 
     var postureTitle: String { isStanding ? "活动中" : "工作中" }
-    var cycleSittingElapsed: TimeInterval { isStanding ? cycleSittingSeconds : max(0, date.timeIntervalSince(sessionStart)) }
-    var cycleStandingElapsed: TimeInterval { isStanding ? max(0, date.timeIntervalSince(sessionStart)) : 0 }
+    var cycleSittingElapsed: TimeInterval { isStanding ? cycleSittingSeconds : postureElapsed(at:date) }
+    var cycleStandingElapsed: TimeInterval { isStanding ? postureElapsed(at:date) : 0 }
     var standingMinutesToday: Int {
-        Int((standingAccumulated + (isStanding ? max(0, date.timeIntervalSince(max(sessionStart, Calendar.current.startOfDay(for: date)))) : 0)) / 60)
+        Int((standingAccumulated + (isStanding ? postureOnlineDuration(from:max(sessionStart,Calendar.current.startOfDay(for:date)),to:date) : 0)) / 60)
     }
     func celebrate(_ text: String, at now: Date) {
         celebrationText = text; celebrationUntil = now.addingTimeInterval(5)
@@ -150,12 +179,13 @@ final class ClockModel: ObservableObject {
         refreshActivityDay(at: now)
         var rewarded = false
         if isStanding {
-            let standing = max(0, now.timeIntervalSince(sessionStart))
-            standingAccumulated += max(0, now.timeIntervalSince(max(sessionStart, Calendar.current.startOfDay(for: now))))
+            let standing = postureElapsed(at:now)
+            standingAccumulated += postureOnlineDuration(from:max(sessionStart,Calendar.current.startOfDay(for:now)),to:now)
             rewarded = standing >= Double(activityIntervalMinutes * 60) && cycleSittingSeconds >= Double(workIntervalMinutes * 60)
             if rewarded { completedBreaksToday = min(100000, completedBreaksToday + 1) }
             cycleSittingSeconds = 0
-        } else { cycleSittingSeconds = max(0, now.timeIntervalSince(sessionStart)) }
+        } else { cycleSittingSeconds = postureElapsed(at:now) }
+        resetPosturePauses(at:now)
         isStanding.toggle(); sessionStart = now; date = now
         postureDue = false; postureNotified = false
         celebrate(isStanding ? "动一动，松一松" : rewarded ? "本轮完成，继续加油 ✓" : "专心工作，加油", at: now)
@@ -164,6 +194,7 @@ final class ClockModel: ObservableObject {
     /// One optional system alert per phase; in-app takeover persists until manual switch.
     func consumePostureReminder(at now: Date) -> Bool {
         refreshActivityDay(at: now)
+        guard posturePausedAt == nil else { return false }
         refreshPostureDue(at: now)
         guard postureDue, !postureNotified else { return false }
         postureNotified = true
@@ -172,6 +203,8 @@ final class ClockModel: ObservableObject {
     }
     private func savePosture() {
         guard loaded else { return }
+        defaults.set(posturePauses.map { ["start":$0.start,"end":$0.end] },forKey:"posture.pauses")
+        defaults.set(posturePausedAt,forKey:"posture.pausedAt")
         defaults.set(postureEnabled, forKey: "posture.enabled")
         defaults.set(workIntervalMinutes, forKey: "posture.workMinutes")
         defaults.set(activityIntervalMinutes, forKey: "posture.activityMinutes")
@@ -238,6 +271,11 @@ final class ClockModel: ObservableObject {
         activityIntervalMinutes = (1...60).contains(savedActivity) ? savedActivity : 3
         isStanding = d.bool(forKey: "posture.standing")
         sessionStart = min(Date(), d.object(forKey: "posture.started") as? Date ?? Date())
+        posturePauses=(d.array(forKey:"posture.pauses") as? [[String:Date]] ?? []).compactMap { item in
+            guard let start=item["start"],let end=item["end"],end>start else { return nil }
+            return DateInterval(start:start,end:end)
+        }
+        posturePausedAt=d.object(forKey:"posture.pausedAt") as? Date
         postureNotified = d.bool(forKey: "posture.notified")
         postureDue = d.bool(forKey: "posture.due")
         let savedCycle = d.double(forKey: "posture.cycleSitting")
@@ -300,13 +338,14 @@ final class ClockModel: ObservableObject {
     }
 
     func resetSession() {
+        resetPosturePauses(at:Date())
         sessionStart = Date(); postureDue = false; postureNotified = false; cycleSittingSeconds = 0
         updateElapsed(); savePosture()
     }
 
     /// Refresh the "time sitting" string (e.g. "1h 23m").
     func updateElapsed(at date: Date = Date()) {
-        let total = max(0, Int(date.timeIntervalSince(sessionStart)))
+        let total = max(0, Int(postureElapsed(at:date)))
         let h = total / 3600, m = (total % 3600) / 60
         let next = h > 0 ? "\(h)h \(m)m" : "\(m)m"
         if elapsedText != next { elapsedText = next }
