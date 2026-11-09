@@ -11,7 +11,7 @@ struct AnimatedHourglass: View {
             if reduceMotion {
                 glass(.state(elapsed: 0, reducedMotion: true))
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visibility.visible)) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !visibility.visible)) { context in
                     glass(.state(elapsed: context.date.timeIntervalSince(startedAt)))
                 }
             }

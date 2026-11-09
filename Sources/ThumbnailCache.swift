@@ -7,9 +7,11 @@ final class ThumbnailCache {
     private let cache = NSCache<NSString, NSImage>()
 
     init() {
-        cache.totalCostLimit = 24 * 1024 * 1024
-        cache.countLimit = 40
+        cache.totalCostLimit = 8 * 1024 * 1024
+        cache.countLimit = 16
     }
+
+    func removeAll() { cache.removeAllObjects() }
 
     func image(at url: URL, maxPixel: Int = 600) -> NSImage? {
         let key = "\(url.path)#\(maxPixel)" as NSString

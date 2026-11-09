@@ -88,9 +88,9 @@ import Combine
         window.isMovableByWindowBackground = true
         window.backgroundColor = .clear
         window.appearance = NSAppearance(named: ThemeStore.shared.palette.isDark ? .darkAqua : .aqua)
-        noteHost = makeNotebookHost(surface: .editor)
-        settingsHost = makeNotebookHost(surface: .settings)
-        window.contentView = noteHost
+        // Start with the clock alone. TextKit and settings are created only
+        // when the owner first opens those surfaces.
+        window.contentView = NSView()
         clearTitlebarMaterial(window)
         hideWindowControls(window)
         window.minSize = NSSize(width: 280, height: 380)
@@ -101,9 +101,6 @@ import Combine
         if !window.setFrameUsingName("LearningNotes.EditorWindow") && !window.setFrameUsingName("LearningNotes.CompactWindow") { window.center() }
         noteSize = window.frame.size
         noteFrame = window.frame
-        warmNotebookHost()
-        // Avoid the first keychain lookup on the first editor transition.
-        if store.connected { _ = Secret.read() }
         clockHost = makeClockHost()
         modes.$mode.dropFirst().sink { [weak self] mode in
             if mode != .clock { self?.notchExpansion.expanded = false }

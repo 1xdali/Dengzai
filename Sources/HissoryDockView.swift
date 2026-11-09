@@ -23,7 +23,7 @@ struct HissoryDockView: View {
                     HissoryDockAppIcon(bundle:previous.bundle).frame(width:13,height:13)
                     Text("\(Int(previous.duration/60))m").font(.system(size:9,weight:.semibold,design:.monospaced))
                 }
-                HissoryEatingSnake(color:bodyColor,accent:accent).frame(width:28,height:56).padding(.vertical,3)
+                HissoryEfficientSnake(color:bodyColor,accent:accent,scale:1,wideLoop:false).frame(width:28,height:56).padding(.vertical,3)
                     .overlay(HissoryPointerSurface(embedded:false))
                 Group {
                     if let current {
@@ -38,7 +38,7 @@ struct HissoryDockView: View {
                         .background(accent.opacity(0.12),in:RoundedRectangle(cornerRadius:3))
                 }.buttonStyle(.plain).accessibilityLabel("循迹进入看板")
             } else {
-                HissoryEatingSnake(color:bodyColor,accent:.white.opacity(0.7)).frame(width:17,height:56)
+                HissoryEfficientSnake(color:bodyColor,accent:.white.opacity(0.7),scale:1,wideLoop:false).frame(width:17,height:56)
             }
         }.padding(.vertical,8).padding(.horizontal,4)
             .frame(width:summary ? 44 : 26,height:summary ? 166 : 72)
@@ -141,80 +141,13 @@ enum HissorySnakeTrack {
         return points.last ?? .zero
     }
 }
-struct HissoryEatingSnake: View {
-    let color:Color
-    let accent:Color
-    var scale:CGFloat = 1
-    var wideLoop = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var visibility = WindowVisibilityState()
-    var body: some View {
-        TimelineView(.animation(minimumInterval:1.0/24,paused:reduceMotion || !visibility.visible)) { timeline in
-            let phase = reduceMotion ? 0.4 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:8)/8
-            Canvas { context,size in
-                let lap = reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate/8)
-                // Keep the full head and round stroke caps inside the narrow side canvas.
-                let inset:CGFloat = wideLoop ? 0 : 3 * scale
-                let trackSize = CGSize(width:max(1,size.width-2*inset),height:max(1,size.height-2*inset))
-                let points = (wideLoop ? HissorySnakeTrack.widePoints(size:trackSize,round:lap) : HissorySnakeTrack.points(size:trackSize,round:lap))
-                    .map { CGPoint(x:$0.x+inset,y:$0.y+inset) }
-                var path = Path(); path.addLines(points)
-                var wrappedPath = path
-                if wideLoop {
-                    wrappedPath = Path()
-                    wrappedPath.addLines(HissorySnakeTrack.widePoints(size:trackSize,round:lap-1))
-                }
-                context.stroke(path,with:.color(accent.opacity(0.08)),lineWidth:1)
-                // One bean at a time. Targets are stable until eaten, then
-                // jump to the next pseudo-random position ahead on this lap.
-                if let fraction = HissorySnakeTrack.pellet(after:phase,round:lap,farther:wideLoop) {
-                    let p = HissorySnakeTrack.point(at:fraction,points:points)
-                    let radius = 1.8*scale
-                    context.fill(Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2)),with:.color(.white))
-                }
-                let tail = phase-0.25
-                let stroke = StrokeStyle(lineWidth:3.6*scale,lineCap:.round,lineJoin:.round)
-                if !wideLoop {
-                    let outline = StrokeStyle(lineWidth:stroke.lineWidth+1,lineCap:.round,lineJoin:.round)
-                    context.stroke(path.trimmedPath(from:CGFloat(max(0,tail)),to:CGFloat(phase)),with:.color(.white.opacity(0.5)),style:outline)
-                    if tail < 0 { context.stroke(wrappedPath.trimmedPath(from:CGFloat(1+tail),to:1),with:.color(.white.opacity(0.5)),style:outline) }
-                }
-                context.stroke(path.trimmedPath(from:CGFloat(max(0,tail)),to:CGFloat(phase)),with:.color(color),style:stroke)
-                if tail < 0 { context.stroke(wrappedPath.trimmedPath(from:CGFloat(1+tail),to:1),with:.color(color),style:stroke) }
-                let head = HissorySnakeTrack.point(at:phase,points:points)
-                let next = HissorySnakeTrack.point(at:min(1,phase+0.005),points:points)
-                let angle = atan2(next.y-head.y,next.x-head.x)
-                context.fill(Path(roundedRect:CGRect(x:head.x-3*scale,y:head.y-3*scale,width:6*scale,height:6*scale),cornerRadius:1.7*scale),with:.color(color))
-                if !wideLoop {
-                    context.stroke(Path(roundedRect:CGRect(x:head.x-3*scale,y:head.y-3*scale,width:6*scale,height:6*scale),cornerRadius:1.7*scale),with:.color(.white.opacity(0.5)),lineWidth:1)
-                }
-                let eye = CGPoint(x:head.x+cos(angle-1)*1.7*scale,y:head.y+sin(angle-1)*1.7*scale)
-                context.fill(Path(ellipseIn:CGRect(x:eye.x-0.65*scale,y:eye.y-0.65*scale,width:1.3*scale,height:1.3*scale)),with:.color(.black))
-                // A small jaw notch opens and closes as the snake approaches food.
-                if Int(phase*64)%2 == 0 {
-                    var mouth = Path()
-                    mouth.move(to:head)
-                    mouth.addLine(to:CGPoint(x:head.x+cos(angle-0.4)*4*scale,y:head.y+sin(angle-0.4)*4*scale))
-                    mouth.addLine(to:CGPoint(x:head.x+cos(angle+0.4)*4*scale,y:head.y+sin(angle+0.4)*4*scale)); mouth.closeSubpath()
-                    context.blendMode = .destinationOut
-                    context.fill(mouth,with:.color(.black))
-                }
-            }
-        }.background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
-    }
-}
-
 struct HissoryOrbitHighlight:View {
     let color:Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var visibility = WindowVisibilityState()
     var body:some View {
-        TimelineView(.animation(minimumInterval:1.0/24,paused:reduceMotion || !visibility.visible)) { context in
-            let angle = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:2)/2*360
-            RoundedRectangle(cornerRadius:6).inset(by:0.7)
-                .stroke(AngularGradient(colors:[color.opacity(0.08),color.opacity(0.12),color.opacity(0.3),color,color.opacity(0.08)],center:.center,angle:.degrees(angle)),lineWidth:1.3)
-                .shadow(color:color.opacity(0.3),radius:2)
-        }.background(WindowVisibilityReader(state:visibility)).allowsHitTesting(false).accessibilityHidden(true)
+        EfficientOrbit(active:visibility.visible && !reduceMotion,tint:color)
+            .background(WindowVisibilityReader(state:visibility)).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

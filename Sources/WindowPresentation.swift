@@ -18,6 +18,10 @@ import QuartzCore
         window.contentView = snapshot
     }
     func updateDataVisibility() {
+        if !modeTransitioning && modes.mode == .clock {
+            settingsHost = nil
+            ThumbnailCache.shared.removeAll()
+        }
         hissory.setClockVisible(modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen)
         let visible = !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         let notch = NotchPreferences.shared.enabled
@@ -188,6 +192,9 @@ import QuartzCore
         }
         if !clock && store.showSettings && settingsHost == nil {
             settingsHost = makeNotebookHost(surface: .settings)
+        }
+        if !clock && !store.showSettings && noteHost == nil {
+            noteHost = makeNotebookHost(surface:.editor)
         }
         let incoming = (clock ? clockHost : store.showSettings ? settingsHost : noteHost)!
         if !clock {

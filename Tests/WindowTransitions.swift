@@ -171,6 +171,21 @@ import SwiftUI
             try png.write(to: URL(fileURLWithPath: ".build/text-transition-check.png"))
         }
         window.orderOut(nil)
+        let lazyApp = AppDelegate(clockModel:ClockModel(defaults:defaults))
+        lazyApp.store = NoteStore(directory:directory.appendingPathComponent("lazy"),readToken:{ "" })
+        lazyApp.window = DengzaiPanel(contentRect:NSRect(x:300,y:250,width:360,height:420),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        lazyApp.window.isReleasedWhenClosed = false
+        lazyApp.clockHost = lazyApp.makeClockHost()
+        lazyApp.applyMode(); wait()
+        precondition(lazyApp.noteHost == nil && lazyApp.settingsHost == nil,"Clock startup must not allocate editor/settings surfaces")
+        lazyApp.modes.showText(lazyApp.store); lazyApp.applyMode(); wait()
+        precondition(lazyApp.noteHost != nil && hasEditor(lazyApp.noteHost),"First edit opens the lazy editor")
+        lazyApp.modes.openSettings(lazyApp.store,tab:.clock); lazyApp.applyMode(); wait()
+        precondition(lazyApp.settingsHost != nil)
+        lazyApp.modes.showClock(lazyApp.store); lazyApp.applyMode(); wait()
+        precondition(lazyApp.settingsHost == nil,"Returning to clock releases the settings surface")
+        lazyApp.window.orderOut(nil)
+        print("PASS: clock startup avoids editor/settings, first edit loads lazily and closed settings release")
         print("PASS: border absent during contraction, freshly mounted at final size; fixed anchor, repeated switching, rapid reversal, draft and focus preserved")
     }
 }

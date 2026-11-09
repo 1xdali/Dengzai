@@ -118,7 +118,8 @@ struct HissoryLedger {
         recordForeground(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,idleSeconds:idleSeconds)
     }
     func recordForeground(at now:Date,app:String?,bundle:String?,idleSeconds:Double) {
-        idle = !reasons.isEmpty || idleSeconds >= 120
+        let isIdle = !reasons.isEmpty || idleSeconds >= 120
+        if idle != isIdle { idle = isIdle }
         if foregroundSession?.bundle != bundle || idle {
             foregroundSession = nil
             if !idle,let app,let bundle { foregroundSession = HissorySession(app:app,bundle:bundle,start:now,end:now) }
@@ -126,10 +127,13 @@ struct HissoryLedger {
         if !idle,foregroundSession == nil,let app,let bundle {
             foregroundSession = HissorySession(app:app,bundle:bundle,start:now,end:now)
         }
-        current = app ?? "等待应用"
-        currentBundle = bundle
+        let name = app ?? "等待应用"
+        if current != name { current = name }
+        if currentBundle != bundle { currentBundle = bundle }
         ledger.sample(at:now,app:app,bundle:bundle,available:reasons.isEmpty,idleSeconds:idleSeconds)
-        sessions = ledger.sessions
+        if sessions.count != ledger.sessions.count || sessions.last?.id != ledger.sessions.last?.id || sessions.last?.end != ledger.sessions.last?.end {
+            sessions = ledger.sessions
+        }
         if now.timeIntervalSince(lastSave) >= 30 { save() }
     }
     func save() {

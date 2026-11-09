@@ -3,14 +3,16 @@ import AppKit
 
 struct FlightControl: View {
     @ObservedObject private var flights = FlightStore.shared
+    var showsBackground = true
+    var iconTint:Color = .white.opacity(0.65)
     let open: () -> Void
     var body: some View {
         Button(action:open) {
             HStack(spacing:4) {
-                FlightPlaneIcon(active:flights.flying && !flights.waiting).frame(width:22,height:22)
+                FlightPlaneIcon(active:flights.flying && !flights.waiting,tint:iconTint).frame(width:22,height:22)
                 Text(flights.elapsedText).font(.system(size:10,design:.monospaced))
             }.padding(.horizontal,4).frame(minHeight:28).contentShape(Rectangle())
-        }.buttonStyle(ClockToolButtonStyle()).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
+        }.buttonStyle(ClockToolButtonStyle(filled:showsBackground)).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
     }
 }
 struct FlightPanel: View {
@@ -241,35 +243,13 @@ struct FlightMinuteInput: View {
 
 struct FlightPlaneIcon: View {
     var active = true
+    var tint:Color = .white.opacity(0.65)
     @StateObject private var visibility = WindowVisibilityState()
-    private var animating:Bool { active && visibility.visible && !reduceMotion }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        TimelineView(.animation(minimumInterval:1/24,paused:!animating)) { timeline in
-            let phase = animating ? timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:3.6)/3.6 : 0
-            let exiting = min(1,max(0,(phase-0.16)/0.34))
-            let entering = min(1,max(0,(phase-0.80)/0.20))
-            let offset: Double = phase < 0.50 ? 34*exiting*exiting : phase < 0.80 ? 34 : -30*(1-entering)
-            let opacity: Double = phase < 0.50 ? 1 : phase < 0.80 ? 0 : entering
-            ZStack {
-                if animating {
-                    Canvas { context,size in
-                        let strength = phase < 0.16 ? 0 : phase < 0.5 ? exiting : phase < 0.8 ? 1 : 1-entering
-                        for index in 0..<3 {
-                            let shift = (phase*58+Double(index)*7).truncatingRemainder(dividingBy:40)-18
-                            let length = [11.0,17.0,8.0][index]
-                            var path = Path()
-                            path.move(to:CGPoint(x:shift,y:6+Double(index)*5))
-                            path.addLine(to:CGPoint(x:shift+length,y:6+Double(index)*5))
-                            context.opacity = strength*(index == 1 ? 0.65 : 0.35)
-                            context.stroke(path,with:.foreground,style:StrokeStyle(lineWidth:1,lineCap:.round))
-                        }
-                    }
-                }
-                Image(systemName:"airplane").font(.system(size:13,weight:.medium))
-                    .offset(x:reduceMotion ? 0 : offset).opacity(reduceMotion ? 1 : opacity)
-            }.frame(width:22,height:22).clipped()
-        }.background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
+    var body:some View {
+        EfficientFlightIcon(active:active && visibility.visible && !reduceMotion,tint:tint)
+            .frame(width:22,height:22)
+            .background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
     }
 }
 // MARK: - Boarding pass helpers
@@ -398,7 +378,7 @@ struct AnimatedFlightRoute: View {
     let tint: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        TimelineView(.animation(minimumInterval:1/24,paused:reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval:1/12,paused:reduceMotion)) { timeline in
             GeometryReader { geometry in
                 let progress = reduceMotion ? 0.5 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:8)/8
                 let width = max(1,geometry.size.width-16)
@@ -601,7 +581,7 @@ struct FlyingRouteIcon: View {
     @StateObject private var visibility = WindowVisibilityState()
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     var body: some View {
-        TimelineView(.animation(minimumInterval:1/24,paused:!active || !visibility.visible || reducedMotion)) { timeline in
+        TimelineView(.animation(minimumInterval:1/12,paused:!active || !visibility.visible || reducedMotion)) { timeline in
             let phase = active && !reducedMotion ? timeline.date.timeIntervalSinceReferenceDate : 0
             ZStack {
                 ForEach(0..<3) { index in

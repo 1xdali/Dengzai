@@ -92,6 +92,7 @@ import CoreGraphics
         available = reasons.isEmpty
         tick()
         timer = Timer.scheduledTimer(withTimeInterval:2,repeats:true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        timer?.tolerance = 0.3
     }
     func tick(at date: Date = Date()) {
         now = date

@@ -9,8 +9,8 @@ enum PaperGrain {
     private static let scale: CGFloat = 2
     private static let cache: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
-        cache.totalCostLimit = 24 * 1024 * 1024
-        cache.countLimit = 40
+        cache.totalCostLimit = 8 * 1024 * 1024
+        cache.countLimit = 16
         return cache
     }()
 

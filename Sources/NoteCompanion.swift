@@ -143,8 +143,8 @@ final class CompanionView: NSView {
             needsDisplay = true
             return
         }
-        // Idle still has gaze drift and blinking. Only active morphing needs 60Hz.
-        let interval = writing || activityLevel > 0 ? 1 / 60.0 : 1 / 20.0
+        // Idle gaze needs fewer wakeups; active morphing stays at 30Hz.
+        let interval = writing || activityLevel > 0 ? 1 / 30.0 : 1 / 8.0
         guard timer == nil || frameInterval != interval else { return }
         timer?.invalidate()
         frameInterval = interval
@@ -161,7 +161,7 @@ final class CompanionView: NSView {
             self.needsDisplay = true
             self.updateMotion()
         }
-        tick.tolerance = 0.003
+        tick.tolerance = interval * 0.2
         timer = tick
         RunLoop.main.add(tick, forMode: .common)
     }

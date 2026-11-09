@@ -57,7 +57,7 @@ struct ClockModeView: View {
             tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", help: model.muted ? "取消静音" : "静音") { AppleMusicStore.shared.toggleClockSound(model) }
                 .opacity(model.soundSuppressed ? 0.65 : 1)
                 .accessibilityValue(model.muted ? "已静音" : model.callActive && model.autoMuteInCalls ? "通话中自动静音" : "声音已开启")
-            FlightControl { controls.panel = controls.panel == .sitting ? nil : .sitting }
+            FlightControl(iconTint:Color(hex:model.theme.glow)) { controls.panel = controls.panel == .sitting ? nil : .sitting }
             tool("gear", help: "时钟设置", action: settings)
         }
         .padding(.horizontal, 8).padding(.bottom, 8)
@@ -79,9 +79,10 @@ struct ClockModeView: View {
 }
 
 struct ClockToolButtonStyle: ButtonStyle {
+    var filled = true
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Color.white.opacity(configuration.isPressed ? 0.16 : 0.055), in: RoundedRectangle(cornerRadius: 7))
+            .background(Color.white.opacity(filled ? (configuration.isPressed ? 0.16 : 0.055) : 0), in: RoundedRectangle(cornerRadius: 7))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

@@ -54,7 +54,7 @@ struct HissoryNotchSnake:View {
     @ObservedObject private var state = HissoryDockState.shared
     var body:some View {
         if state.side == .notch {
-            HissoryEatingSnake(color:color,accent:color.opacity(0.7),scale:0.65,wideLoop:true)
+            HissoryEfficientSnake(color:color)
                 .frame(width:16,height:16)
                 .padding(2)
                 .frame(width:20,height:20).background(.black)

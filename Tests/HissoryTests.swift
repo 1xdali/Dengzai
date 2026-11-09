@@ -213,3 +213,20 @@ func testHissorySinglePellet() {
     XCTAssertTrue(tracker.currentSession == nil)
     tracker.stop()
 }
+
+func testNotchSnakeSpriteBudget() throws {
+    let size = CGSize(width:16,height:16)
+    let first = try XCTUnwrap(HissoryNotchAnimationView.frame(size:size,density:2,color:.white,phase:0.1,lap:42))
+    let next = try XCTUnwrap(HissoryNotchAnimationView.frame(size:size,density:2,color:.white,phase:0.6,lap:42))
+    XCTAssertEqual(first.width,32)
+    XCTAssertEqual(first.height,32)
+    XCTAssertTrue(first.bytesPerRow*first.height*96 <= 512*1024)
+    let a = try XCTUnwrap(first.dataProvider?.data) as Data
+    let b = try XCTUnwrap(next.dataProvider?.data) as Data
+    XCTAssertNotEqual(a,b)
+    XCTAssertTrue(a.contains { $0 != 0 })
+    let side = try XCTUnwrap(HissoryNotchAnimationView.frame(size:CGSize(width:28,height:56),density:2,color:.black,phase:0.4,lap:42,scale:1,wideLoop:false,accent:.white))
+    XCTAssertEqual(side.width,56)
+    XCTAssertEqual(side.height,112)
+    XCTAssertTrue(side.bytesPerRow*side.height*96 <= 3*1024*1024)
+}

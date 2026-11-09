@@ -156,17 +156,18 @@ struct NativeFlightMap: NSViewRepresentable {
         func configureTimer() {
             guard active else { timer?.invalidate(); timer = nil; route?.setMoving(false); return }
             route?.setMoving(moving && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-            let interval:TimeInterval = moving && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1/30 : 1
+            let interval:TimeInterval = moving && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1/12 : 1
             guard timer?.timeInterval != interval else { return }
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval:interval,repeats:true) { [weak self] _ in self?.render() }
+            timer?.tolerance = interval * 0.2
         }
         func render(force:Bool = false) {
             guard active, !rendering, let view = map, view.window != nil else { return }
             rendering = true
             defer { rendering = false }
             let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            if !force && Date().timeIntervalSince(lastFrame) < (reduced || !moving ? 1 : 1/30) { return }
+            if !force && Date().timeIntervalSince(lastFrame) < (reduced || !moving ? 1 : 1/12) { return }
             lastFrame = Date()
             let seconds = elapsed + (moving ? max(0,Date().timeIntervalSince(anchor)) : 0)
             let start = FlightMapGeometry.cityCenter(origin), target = FlightMapGeometry.cityCenter(destination)
@@ -186,7 +187,7 @@ struct NativeFlightMap: NSViewRepresentable {
             } else {
                 // Let the aircraft advance between camera adjustments. A camera locked
                 // to its coordinate every frame made the aircraft look stationary.
-                if changed || Date().timeIntervalSince(lastCameraUpdate) >= 2 {
+                if changed || Date().timeIntervalSince(lastCameraUpdate) >= 5 {
                     lastCameraUpdate = Date()
                     view.setCamera(MKMapCamera(lookingAtCenter:position,fromDistance:8500,pitch:25,heading:localHeading),animated:!changed && !reduced && moving)
                 }
@@ -281,9 +282,9 @@ final class FlightRouteDrawing: NSView {
     func update(map:MKMapView,start:CLLocationCoordinate2D,heading:Double,distance:Double,flown:Double,tint:NSColor,
                 position:CLLocationCoordinate2D,aircraft image:NSImage) {
         let now = Date()
-        // Plane compositing stays at 30 Hz. The heavier MapKit projections only
-        // need 15 Hz; route changes and resizing still update immediately.
-        if now.timeIntervalSince(lastGeometryUpdate) >= 1.0/15 || distance != routeDistance ||
+        // Small, slow-moving routes need only 12 Hz plane updates and 6 Hz
+        // projections; route changes and resizing still update immediately.
+        if now.timeIntervalSince(lastGeometryUpdate) >= 1.0/6 || distance != routeDistance ||
             start.latitude != routeStart.latitude || start.longitude != routeStart.longitude || bounds != routeBounds {
             lastGeometryUpdate = now; routeDistance = distance; routeStart = start; routeBounds = bounds
         for (line,from,to) in [(completed,0.0,flown),(remaining,flown,distance)] {

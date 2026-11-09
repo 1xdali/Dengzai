@@ -23,6 +23,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testHissorySquareBoard(); passed("Hissory square board: equal cell spacing, bounded daily path")
         testDailyHissoryPaths(); passed("Hissory daily paths: stable per day, varied across days, unique cells and accurate hit testing")
         testHissoryNotchDockTargets(); passed("Hissory docking: notch return, left/right selection and upper-half constraint")
+        try testNotchSnakeSpriteBudget(); passed("Notch snake frames move and one animated lap stays below 512KiB")
         testHissorySnakeLoopGeometry(); passed("Hissory snake: continuous closed route, moving head and bounded pellet positions")
         testHissoryDockAndFreePanelGeometry(); passed("Hissory: narrow left dock and freely positioned expanded panel")
         testHissoryDominantColors(); passed("Hissory icon dominant colors: true majority, neutral pixels, transparency and bitmap conversion")
