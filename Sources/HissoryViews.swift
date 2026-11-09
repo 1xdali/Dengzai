@@ -33,15 +33,20 @@ struct HissoryContentView: View {
    HStack(spacing:6) {
     Button { calendarOpen.toggle() } label: { Image(systemName:"calendar") }
      .accessibilityLabel("选择日期")
-    Button("‹") { tracker.shift(-1) }
+    Button { tracker.shift(-1) } label: {
+     Image(systemName:"chevron.left").font(.system(size:9)).frame(width:23,height:22)
+      .overlay(RoundedRectangle(cornerRadius:5).stroke(HissoryChrome.secondary.opacity(0.35),lineWidth:0.7))
+    }.accessibilityLabel("前一天")
     Spacer(minLength:0)
     Text(tracker.day,format:.dateTime.month().day()).font(.system(size:11,design:.monospaced))
     Spacer(minLength:0)
-    Button("›") { tracker.shift(1) }.disabled(Calendar.current.isDateInToday(tracker.day))
+    Button { tracker.shift(1) } label: {
+     Image(systemName:"chevron.right").font(.system(size:9)).frame(width:23,height:22)
+      .overlay(RoundedRectangle(cornerRadius:5).stroke(HissoryChrome.secondary.opacity(0.35),lineWidth:0.7))
+    }.disabled(Calendar.current.isDateInToday(tracker.day)).accessibilityLabel("后一天")
     Button { tracker.day = Calendar.current.startOfDay(for:Date()); hovered = nil; calendarOpen = false } label: {
      Image(systemName:"scope").font(.system(size:11))
       .padding(.horizontal,6).padding(.vertical,4)
-      .overlay(RoundedRectangle(cornerRadius:5).stroke(HissoryChrome.secondary.opacity(0.35),lineWidth:0.7))
     }
      .accessibilityLabel("回到今天")
    }.buttonStyle(.plain).foregroundStyle(HissoryChrome.secondary).padding(.horizontal,12).padding(.bottom,10)
@@ -87,7 +92,7 @@ struct HissoryContentView: View {
   VStack(alignment:.leading,spacing:12) {
    GeometryReader { geometry in
     let points = hissoryBoardPoints(size:geometry.size,day:tracker.day)
-    TimelineView(.animation(minimumInterval:1.0/24,paused:reduceMotion || !visibility.visible || !Calendar.current.isDateInToday(tracker.day))) { timeline in
+    TimelineView(.animation(paused:true)) { _ in
      Canvas { ctx,size in
       let pitch = min(size.width/8,size.height/10)
       let cellSize = max(2,pitch-3)
@@ -104,10 +109,9 @@ struct HissoryContentView: View {
        var accumulated = 0.0
        let session = sessions.first { accumulated += $0.duration; return accumulated >= min(seconds,tracker.total) }
        if let session {
-        let isCurrent = session.bundle == sessions.last?.bundle && Calendar.current.isDateInToday(tracker.day)
-        let breath = reduceMotion ? 1.0 : 0.42+0.58*(0.5+0.5*sin(timeline.date.timeIntervalSinceReferenceDate*2.1))
-        ctx.fill(shape,with:.color(color(session).opacity(isCurrent ? breath : 1)))
-        if hovered?.id == session.id { ctx.stroke(shape,with:.color(.white.opacity(0.8)),lineWidth:1.5) }
+        ctx.fill(shape,with:.color(color(session)))
+        let currentID = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.id : nil
+        if hovered?.id == session.id && session.id != currentID { ctx.stroke(shape,with:.color(.white.opacity(0.8)),lineWidth:1.5) }
        }
       }
       // Join consecutive cells only along the daily path. Wide bridges make
@@ -122,10 +126,10 @@ struct HissoryContentView: View {
         guard let from = owner(index),let to = owner(index+1) else { continue }
         let a = points[index],b = points[index+1]
         var bridge = Path(); bridge.move(to:a); bridge.addLine(to:b)
-        let breath = reduceMotion ? 1.0 : 0.42+0.58*(0.5+0.5*sin(timeline.date.timeIntervalSinceReferenceDate*2.1))
-        let current = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.bundle : nil
-        let fromColor = color(from).opacity(from.bundle == current ? breath : 1)
-        let toColor = color(to).opacity(to.bundle == current ? breath : 1)
+        let currentID = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.id : nil
+        guard from.id != currentID && to.id != currentID else { continue }
+        let fromColor = color(from)
+        let toColor = color(to)
         let middle = CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2)
         var firstHalf = Path(); firstHalf.move(to:a); firstHalf.addLine(to:middle)
         var secondHalf = Path(); secondHalf.move(to:middle); secondHalf.addLine(to:b)

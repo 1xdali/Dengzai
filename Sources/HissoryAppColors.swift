@@ -60,14 +60,29 @@ enum HissoryDominantColor {
     @Published private(set) var rankedValues:[String:[UInt]] = [:]
     private var pending = Set<String>()
     private var attempted = Set<String>()
-    func color(bundle:String) -> Color { values[bundle].map { Color(hex:$0) } ?? Color.gray }
+    static func override(bundle:String,name:String = "") -> UInt? {
+        switch bundle.lowercased() {
+        case "notion.id": return 0xFFFFFF
+        case "com.apple.safari": return 0x3287D9
+        case "com.tencent.xinwechat": return 0x30B854
+        case "com.t3tools.t3code", "local.t3": return 0x8C8C8C
+        default:
+            if name == "确定没有" || name == "未知应用" || bundle.isEmpty { return 0x000000 }
+            return nil
+        }
+    }
+    func color(bundle:String) -> Color { Color(hex:Self.override(bundle:bundle) ?? values[bundle] ?? 0x000000) }
     func resolved(_ sessions:[HissorySession]) -> [UUID:UInt] {
         var result:[UUID:UInt] = [:]
         var previous:UInt?
         var previousBundle:String?
         for session in sessions {
-            let ranked = rankedValues[session.bundle] ?? [0x888888]
-            var rgb = ranked.first ?? 0x888888
+            if let fixed = Self.override(bundle:session.bundle,name:session.app) {
+                result[session.id] = fixed; previous = fixed; previousBundle = session.bundle
+                continue
+            }
+            let ranked = rankedValues[session.bundle] ?? [0x000000]
+            var rgb = ranked.first ?? 0x000000
             if let previous,previousBundle != session.bundle,
                HissoryDominantColor.neutral(rgb) != 0,
                HissoryDominantColor.neutral(previous) == HissoryDominantColor.neutral(rgb),ranked.count > 1 {

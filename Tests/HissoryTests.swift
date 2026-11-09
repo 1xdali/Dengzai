@@ -161,3 +161,11 @@ func testInstalledHissoryPalette() {
  XCTAssertEqual(points[7].x,points[8].x)
  XCTAssertTrue(points[8].y > points[7].y)
 }
+
+@MainActor func testHissoryExplicitAppColors() {
+ XCTAssertEqual(HissoryAppColors.override(bundle:"notion.id"),0xFFFFFF)
+ XCTAssertEqual(HissoryAppColors.override(bundle:"com.apple.Safari"),0x3287D9)
+ XCTAssertEqual(HissoryAppColors.override(bundle:"com.tencent.xinWeChat"),0x30B854)
+ XCTAssertEqual(HissoryAppColors.override(bundle:"com.t3tools.t3code"),0x8C8C8C)
+ XCTAssertEqual(HissoryAppColors.override(bundle:"",name:"未知应用"),0x000000)
+}
