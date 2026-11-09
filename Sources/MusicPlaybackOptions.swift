@@ -33,12 +33,13 @@ struct MusicPlaylistButton: NSViewRepresentable {
             super.init()
             popover.behavior = .transient
             popover.animates = false
-            popover.contentSize = NSSize(width:240,height:340)
-            popover.contentViewController = NSHostingController(rootView:MusicPlaylistPopover(music:music,dismiss:{ [weak self] in self?.popover.performClose(nil) }))
+            let controller = NSHostingController(rootView:MusicPlaylistPopover(music:music,dismiss:{ [weak self] in self?.popover.performClose(nil) }))
+            controller.sizingOptions = [.preferredContentSize]
+            popover.contentViewController = controller
         }
         @objc func open(_ sender:NSButton) {
             if popover.isShown { popover.performClose(nil); return }
-            music.refreshPlaylists()
+            if !music.connected { music.connect() }
             popover.show(relativeTo:sender.bounds,of:sender,preferredEdge:.minY)
         }
         func stop() { popover.performClose(nil) }
@@ -47,6 +48,7 @@ struct MusicPlaylistButton: NSViewRepresentable {
 private struct MusicPlaylistPopover:View {
     @ObservedObject var music:AppleMusicStore
     let dismiss:()->Void
+    private var listHeight:CGFloat { min(240,max(36,CGFloat(music.playlists.count)*32-2)) }
     var body:some View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
@@ -72,19 +74,19 @@ private struct MusicPlaylistPopover:View {
                         Button {
                             music.perform(.playlist(playlist.id)); dismiss()
                         } label: {
-                            HStack { Image(systemName:"music.note.list"); Text(playlist.name).lineLimit(2); Spacer(minLength:0) }
-                                .font(.system(size:12)).padding(.horizontal,6).padding(.vertical,7).frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                            HStack { Image(systemName:"music.note.list"); Text(playlist.name).lineLimit(1); Spacer(minLength:0) }
+                                .font(.system(size:12)).padding(.horizontal,6).frame(maxWidth:.infinity,alignment:.leading).frame(height:30).contentShape(Rectangle())
                         }.buttonStyle(.plain).disabled(music.busy)
                     }
                 }
-            }
+            }.frame(height:listHeight)
             Divider()
             HStack(spacing:8) {
                 option("列表循环",on:music.snapshot.repeatMode == "all",command:.repeatMode(music.snapshot.repeatMode == "all" ? .off : .all))
                 option("随机",on:music.snapshot.shuffle == true,command:.shuffle(music.snapshot.shuffle != true))
                 option("单曲",on:music.snapshot.repeatMode == "one",command:.repeatMode(music.snapshot.repeatMode == "one" ? .off : .one))
             }.disabled(!music.connected)
-        }.padding(12).frame(width:240,height:340).preferredColorScheme(.dark)
+        }.padding(12).frame(width:240).fixedSize(horizontal:false,vertical:true).preferredColorScheme(.dark)
     }
     private func option(_ title:String,on:Bool,command:MusicCommand)->some View {
         Button { music.perform(command) } label: {
