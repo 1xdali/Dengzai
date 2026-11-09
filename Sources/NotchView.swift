@@ -19,7 +19,7 @@ struct NotchGeometry: Equatable {
         let gap = safeTop > 0 ? cameraGap : 0
         let height = safeTop > 0 ? safeTop : max(32, menuHeight)
         if expandable {
-            let wing: CGFloat = showsSeconds ? 180 : 156
+            let wing: CGFloat = showsSeconds ? 216 : 192
             return .init(gap: gap, height: height, wing: wing, rightWing: wing)
         }
         let left: CGFloat = (showsMusic ? 342 : showsMarket ? 256 : 156) + (showsSeconds ? 28 : 0)
@@ -208,6 +208,7 @@ struct NotchTimeButton: View {
         else { model.use24Hour.toggle() }
     }
     var body: some View {
+        HStack(spacing:8) {
         Button(action:click) {
             VStack(alignment:alignment,spacing:0) {
                 if let reminder { PixelReminderText(text:reminder).frame(width:72.25,height:17) }
@@ -224,5 +225,7 @@ struct NotchTimeButton: View {
         }.buttonStyle(.plain).help(help)
             .accessibilityLabel(reminder ?? ("当前时间 " + wallTime))
             .accessibilityHint(help)
+        HissoryNotchSnake()
+        }
     }
 }

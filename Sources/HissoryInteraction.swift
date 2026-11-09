@@ -1,0 +1,59 @@
+import AppKit
+import SwiftUI
+
+enum HissoryDockSide { case notch, left, right }
+@MainActor final class HissoryDockState: ObservableObject {
+    static let shared = HissoryDockState()
+    @Published var side:HissoryDockSide = .notch
+    weak var controller:HissorySidebarController?
+    var notchFrame:NSRect = .zero
+}
+enum HissoryDockTarget {
+    static func side(point:NSPoint,screen:NSRect,notch:NSRect) -> HissoryDockSide {
+        if !notch.isEmpty && notch.insetBy(dx:-35,dy:-24).contains(point) { return .notch }
+        return point.x < screen.midX ? .left : .right
+    }
+    static func edgeFrame(screen:NSRect,visible:NSRect,side:HissoryDockSide,y:CGFloat) -> NSRect {
+        let size = NSSize(width:16,height:44)
+        return NSRect(x:side == .right ? screen.maxX-size.width : screen.minX,
+                      y:min(max(visible.midY,y-size.height/2),visible.maxY-size.height-8),width:size.width,height:size.height)
+    }
+}
+/// Native pointer tracking keeps dragging stable even when the hosting window moves.
+struct HissoryPointerSurface: NSViewRepresentable {
+    let embedded:Bool
+    func makeNSView(context:Context) -> HissoryPointerView { let view = HissoryPointerView(); view.embedded = embedded; return view }
+    func updateNSView(_ view:HissoryPointerView,context:Context) { view.embedded = embedded }
+}
+final class HissoryPointerView:NSView {
+    var embedded = false
+    override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateAnchor() }
+    override func layout() { super.layout(); updateAnchor() }
+    private func updateAnchor() {
+        guard embedded, let window else { return }
+        HissoryDockState.shared.notchFrame = window.convertToScreen(convert(bounds,to:nil))
+    }
+    override func mouseDown(with event:NSEvent) {
+        let start = NSEvent.mouseLocation
+        var dragged = false
+        while let next = window?.nextEvent(matching:[.leftMouseDragged,.leftMouseUp]) {
+            let point = NSEvent.mouseLocation
+            if hypot(point.x-start.x,point.y-start.y)>4 { dragged = true }
+            if dragged { HissoryDockState.shared.controller?.drag(to:point,ended:next.type == .leftMouseUp) }
+            if next.type == .leftMouseUp { break }
+        }
+        if !dragged { HissoryDockState.shared.controller?.toggle() }
+    }
+}
+struct HissoryNotchSnake:View {
+    @ObservedObject private var state = HissoryDockState.shared
+    var body:some View {
+        if state.side == .notch {
+            HissoryEatingSnake(color:.white.opacity(0.9),accent:.white.opacity(0.6))
+                .frame(width:30,height:20).background(.black)
+                .overlay(HissoryPointerSurface(embedded:true))
+                .accessibilityLabel("Hissory 小蛇，点击撑开，可拖到屏幕左右侧")
+        }
+    }
+}

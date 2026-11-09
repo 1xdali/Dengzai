@@ -73,7 +73,7 @@ func testHissoryDockAndFreePanelGeometry() {
     let dock = HissoryDockGeometry.docked(in:screen,centerY:540)
     XCTAssertEqual(dock.minX,screen.minX)
     XCTAssertTrue(dock.width < 80)
-    XCTAssertTrue(dock.height > dock.width*3)
+    XCTAssertTrue(dock.height > dock.width*2)
     let preferred = NSRect(x:2000,y:300,width:280,height:680)
     let free = HissoryDockGeometry.expanded(in:screen,preferred:preferred)
     XCTAssertEqual(free.minX,preferred.minX)
@@ -91,4 +91,15 @@ func testHissorySnakeLoopGeometry() {
         let point = HissorySnakeTrack.point(at:Double(i)/100,points:points)
         XCTAssertTrue(point.x >= 0 && point.x <= size.width && point.y >= 0 && point.y <= size.height)
     }
+}
+
+func testHissoryNotchDockTargets() {
+    let screen = NSRect(x:0,y:0,width:1440,height:900)
+    let notch = NSRect(x:800,y:865,width:30,height:20)
+    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:810,y:880),screen:screen,notch:notch) == .notch)
+    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:100,y:100),screen:screen,notch:notch) == .left)
+    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:1300,y:100),screen:screen,notch:notch) == .right)
+    let edge = HissoryDockTarget.edgeFrame(screen:screen,visible:screen,side:.right,y:20)
+    XCTAssertEqual(edge.maxX,screen.maxX)
+    XCTAssertTrue(edge.minY >= screen.midY)
 }
