@@ -2,6 +2,11 @@ import AppKit
 
 final class NotchTests: XCTestCase {
     @MainActor func testPreferencesAndGeometry() {
+        for text in ["起来活动","继续工作","回到工作"] {
+            for character in text {
+                XCTAssertFalse(PixelClockGlyph(character:character).path(in:CGRect(x:0,y:0,width:12,height:12)).isEmpty)
+            }
+        }
         let d = AuditTests().defaults(), prefs = NotchPreferences(defaults: d)
         XCTAssertFalse(prefs.enabled); XCTAssertTrue(prefs.showsMarket); XCTAssertTrue(prefs.showsMusic)
         prefs.enabled = true; prefs.showsMusic = false; prefs.showsMarket = false
@@ -29,18 +34,10 @@ final class NotchTests: XCTestCase {
         music.setVisible(true)
         XCTAssertFalse(music.connected)
         XCTAssertEqual(await executor.count(), 0)
-        let menu = MusicPlaylistButton.Coordinator(music:music)
-        menu.menuWillOpen(menu.menu)
+        music.connect()
         for _ in 0..<100 { if music.connected && !music.busy { break }; try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertTrue(music.connected); XCTAssertEqual(music.snapshot.title, "Test song")
         XCTAssertEqual(music.playlists.map(\.name), ["Alpha", "Beta"])
-        for _ in 0..<100 {
-            if menu.menu.items.contains(where: { $0.title == "Alpha" }) { break }
-            try await Task.sleep(nanoseconds:5_000_000)
-        }
-        XCTAssertTrue(menu.menu.items.contains { $0.title == "Alpha" })
-        menu.menuDidClose(menu.menu)
-        menu.stop()
         music.perform(.playlist("A"))
         for _ in 0..<100 { if !music.busy { break }; try await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertTrue(await executor.played())

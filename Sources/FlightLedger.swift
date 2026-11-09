@@ -216,7 +216,7 @@ struct FlightLedger: Codable {
         return origin.destination(seconds:seconds,seed:startedAt.timeIntervalSince1970.bitPattern,avoiding:recent)
     }
     func currentDestination(at now:Date) -> FlightCity {
-        if let trip = cycle { return routeDestination(origin:trip.origin,seconds:trip.workGoal,startedAt:trip.startedAt) }
+        if let trip = cycle { return routeDestination(origin:trip.origin,seconds:max(trip.workGoal,trip.workSeconds),startedAt:trip.startedAt) }
         if let trip = active { return routeDestination(origin:trip.origin,seconds:elapsed(at:now),startedAt:trip.startedAt) }
         let origin = FlightCity.city(nextOriginID ?? tickets.last?.destination.id ?? startingCityID)
         return origin.destination(seconds:0)
@@ -286,12 +286,11 @@ struct FlightLedger: Codable {
         if var trip = cycle {
             let delta = max(0,now.timeIntervalSince(trip.lastSeen))
             switch trip.stage {
-            case .working:
+            case .working, .awaitingActivity:
                 if trip.wasAvailable && delta < Self.landingDelay {
-                    let needed = max(0,trip.workGoal-trip.workSeconds)
-                    let added = min(delta,needed)
-                    trip.workSeconds += added
-                    if added > 0 { trip.workEndedAt = trip.lastSeen.addingTimeInterval(added) }
+                    // Reaching the goal is a reminder, not the end of work.
+                    trip.workSeconds += delta
+                    if delta > 0 { trip.workEndedAt = now }
                     if trip.workSeconds >= trip.workGoal {
                         trip.phase = .awaitingActivity
                     }
@@ -301,7 +300,7 @@ struct FlightLedger: Codable {
                 // locked or asleep, but never starts the next work session itself.
                 trip.restSeconds = min(trip.restGoal,trip.restSeconds+delta)
                 if trip.restSeconds >= trip.restGoal { trip.phase = .awaitingWork }
-            case .awaitingActivity, .awaitingWork: break
+            case .awaitingWork: break
             }
             trip.lastSeen = now; trip.wasAvailable = available; cycle = trip
         }
@@ -323,9 +322,8 @@ struct FlightLedger: Codable {
             return nil
         }
         guard trip.stage == .awaitingWork, available else { return nil }
-        let end = trip.workEndedAt ?? trip.startedAt.addingTimeInterval(trip.workSeconds)
         let ticket = FocusFlight(origin:trip.origin,destination:routeDestination(origin:trip.origin,seconds:trip.workSeconds,startedAt:trip.startedAt),
-            startedAt:trip.startedAt,endedAt:end,focusedSeconds:trip.workSeconds)
+            startedAt:trip.startedAt,endedAt:now,focusedSeconds:trip.workSeconds)
         let qualifies = trip.workSeconds >= Self.minimumTicketDuration
         if qualifies { tickets.append(ticket) }
         cycle = nil

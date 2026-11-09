@@ -27,15 +27,15 @@ import CoreGraphics
     var phase: TimedFlightPhase? { ledger.cycle?.stage }
     var waiting: Bool { scheduled ? !(ledger.cycle?.wasAvailable ?? false) : ledger.active?.awaySince != nil }
     var resting: Bool { scheduled && (phase == .resting || phase == .awaitingWork) }
-    var flying: Bool { scheduled ? phase == .working : ledger.active != nil }
+    var flying: Bool { scheduled ? (phase == .working || phase == .awaitingActivity) : ledger.active != nil }
     var actionText: String? {
         guard scheduled else { return nil }
         if phase == .awaitingActivity { return "起来活动" }
-        if phase == .awaitingWork { return "继续工作" }
+        if phase == .awaitingWork { return "回到工作" }
         return nil
     }
     var clockHelp: String {
-        if phase == .awaitingActivity { return "点击开始休息，专注计时已停止" }
+        if phase == .awaitingActivity { return "专注仍在累计，点击开始休息" }
         if phase == .awaitingWork { return (ledger.cycle?.workSeconds ?? 0) >= FlightLedger.minimumTicketDuration ? "点击生成本程机票，并开始下一程专注" : "点击开始下一程专注" }
         return "点击切换 12／24 小时制"
     }

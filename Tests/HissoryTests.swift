@@ -88,6 +88,9 @@ func testHissorySnakeLoopGeometry() {
     for route in routes {
         XCTAssertEqual(route.first,notch.first)
         XCTAssertEqual(route.last,notch.first)
+        for (a,b) in zip(route,route.dropFirst()) {
+            XCTAssertTrue(a.x == b.x || a.y == b.y)
+        }
         XCTAssertTrue(route.allSatisfy { $0.x >= 2 && $0.x <= 14 && $0.y >= 2 && $0.y <= 14 })
     }
     XCTAssertGreaterThan(notch.map(\.x).max()! - notch.map(\.x).min()!,11)

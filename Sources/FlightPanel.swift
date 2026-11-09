@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct FlightControl: View {
     @ObservedObject private var flights = FlightStore.shared
@@ -62,7 +63,7 @@ struct FlightPanel: View {
             }
             FlightMapSurface(origin:flights.departure,
                 destination:flights.destination,
-                elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent,
+                elapsed:flights.elapsed,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
                 moving:flights.flying && !flights.waiting, active:!history, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
             if let ticket = flights.ledger.tickets.last {
@@ -81,11 +82,7 @@ struct FlightPanel: View {
                 }.frame(maxWidth:.infinity).padding(.vertical,24)
             } else {
                 ScrollView {
-                    LazyVStack(spacing:10) {
-                        ForEach(flights.ledger.tickets.reversed()) { ticket in
-                            boardingPass(ticket)
-                        }
-                    }
+                    FlightTicketRows(tickets:Array(flights.ledger.tickets.reversed()),expandedID:expandedTicketID,select:{ expandedTicketID = $0 }).equatable()
                 }.frame(height:290)
             }
         }
@@ -117,6 +114,20 @@ struct FlightPanel: View {
     }
 
 }
+private struct FlightTicketRows:View,Equatable {
+    let tickets:[FocusFlight]
+    let expandedID:UUID?
+    let select:(UUID?)->Void
+    static func == (a:Self,b:Self)->Bool { a.tickets == b.tickets && a.expandedID == b.expandedID }
+    var body:some View {
+        LazyVStack(spacing:10) {
+            ForEach(tickets) { ticket in
+                BoardingPassCard(ticket:ticket,expanded:Binding(get:{ expandedID == ticket.id },set:{ select($0 ? ticket.id : nil) }))
+            }
+        }
+    }
+}
+
 struct FlightPreferences: View {
     @ObservedObject private var flights = FlightStore.shared
     let palette: ThemePalette
@@ -315,24 +326,20 @@ struct WorldMapWatermark: View {
             cell == "#" ? CGPoint(x: CGFloat(column) / 144, y: CGFloat(row) / 64) : nil
         }
     }
-    var body: some View {
-        Canvas { context, size in
-            // Match the reference: a continuous, pale map behind the entire ticket.
-            let inset: CGFloat = 5
-            let width = max(0, size.width - inset * 2)
-            let height = max(0, size.height - inset * 2)
-            let radius = width / 144 * 0.32
-            var dots = Path()
-            for point in Self.dots {
-                let x = inset + point.x * width
-                let y = inset + point.y * height
-                dots.addEllipse(in: CGRect(x: x-radius, y: y-radius,
-                                           width: radius*2, height: radius*2))
-            }
-            context.fill(dots, with: .color(.black.opacity(0.085)))
+    private static let bitmap:CGImage = {
+        let width = 552, height = 396
+        let context = CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:width*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.translateBy(x:0,y:CGFloat(height)); context.scaleBy(x:2,y:-2)
+        let radius:CGFloat = 266 / 144 * 0.32
+        for point in dots {
+            context.addEllipse(in:CGRect(x:5+point.x*266-radius,y:5+point.y*188-radius,width:radius*2,height:radius*2))
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        context.setFillColor(CGColor(gray:0,alpha:0.085)); context.fillPath()
+        return context.makeImage()!
+    }()
+    var body:some View {
+        Image(decorative:Self.bitmap,scale:2).resizable().interpolation(.high)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

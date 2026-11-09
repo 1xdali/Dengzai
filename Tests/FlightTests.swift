@@ -257,3 +257,34 @@ func testTicketMinimumDuration() {
         XCTAssertEqual(timed.cycle?.stage,.working)
     }
 }
+
+func testOvertimeFlightUntilManualRest() throws {
+    let start = Date(timeIntervalSince1970:1800000000)
+    func at(_ seconds:Double)->Date { start.addingTimeInterval(seconds) }
+    var ledger = FlightLedger()
+    ledger.focusMinutes = 30; ledger.breakMinutes = 3; ledger.changeMode(.scheduled)
+    ledger.sample(at:start,idleSeconds:0,available:true)
+    for seconds in stride(from:60,through:5400,by:60) {
+        ledger.sample(at:at(Double(seconds)),idleSeconds:0,available:true)
+    }
+    XCTAssertEqual(ledger.cycle?.stage,.awaitingActivity)
+    XCTAssertEqual(ledger.cycle?.workSeconds,5400)
+    XCTAssertTrue(ledger.tickets.isEmpty)
+    let destination = ledger.currentDestination(at:at(5400))
+    ledger.advanceTimed(at:at(5400),available:true)
+    XCTAssertEqual(ledger.cycle?.stage,.resting)
+    ledger.sample(at:at(5580),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.cycle?.stage,.awaitingWork)
+    ledger.sample(at:at(6000),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.cycle?.workSeconds,5400)
+    XCTAssertTrue(ledger.tickets.isEmpty)
+    let ticket = ledger.advanceTimed(at:at(6000),available:true)
+    XCTAssertEqual(ticket?.duration,5400)
+    XCTAssertEqual(ticket?.endedAt,at(6000))
+    XCTAssertEqual(ticket?.destination,destination)
+    XCTAssertEqual(ledger.tickets.count,1)
+    XCTAssertEqual(ledger.cycle?.startedAt,at(6000))
+    XCTAssertEqual(ledger.cycle?.workSeconds,0)
+    ledger.advanceTimed(at:at(6000),available:true)
+    XCTAssertEqual(ledger.tickets.count,1)
+}

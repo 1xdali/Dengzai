@@ -25,114 +25,74 @@ struct MusicPlaylistButton: NSViewRepresentable {
         button.image = icon
     }
     static func dismantleNSView(_ view: NSButton, coordinator: Coordinator) { coordinator.stop() }
-    @MainActor final class Coordinator: NSObject, NSMenuDelegate {
-        let music: AppleMusicStore
-        let menu = NSMenu()
-        private var subscription: AnyCancellable?
-        private var listSubscriptions = Set<AnyCancellable>()
-        private var tracking = false
-        private var options: [NSMenuItem] = []
-        private var trackingTimer: Timer?
-        init(music: AppleMusicStore) {
+    @MainActor final class Coordinator:NSObject {
+        let music:AppleMusicStore
+        private let popover = NSPopover()
+        init(music:AppleMusicStore) {
             self.music = music
             super.init()
-            menu.autoenablesItems = false
-            menu.delegate = self
-            music.$playlists.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
-            music.$connected.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
-            music.$busy.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
-            music.$message.sink { [weak self] _ in self?.scheduleRebuild() }.store(in:&listSubscriptions)
-            subscription = music.$snapshot.sink { [weak self] snapshot in
-                MainActor.assumeIsolated { self?.updateChecks(snapshot) }
-            }
+            popover.behavior = .transient
+            popover.animates = false
+            popover.contentSize = NSSize(width:240,height:340)
+            popover.contentViewController = NSHostingController(rootView:MusicPlaylistPopover(music:music,dismiss:{ [weak self] in self?.popover.performClose(nil) }))
         }
-        private func scheduleRebuild() {
-            // Published values arrive before storage changes. Refresh on the next
-            // menu-tracking turn so the open menu reads the completed result.
-            RunLoop.main.perform(inModes:[.common,.eventTracking]) { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, self.tracking else { return }
-                    self.rebuild()
-                }
-            }
-        }
-        @objc func open(_ sender: NSButton) {
-            rebuild()
-            menu.popUp(positioning: nil, at: NSPoint(x: sender.bounds.maxX - menu.size.width, y: -4), in: sender)
-        }
-        func menuWillOpen(_ menu: NSMenu) {
-            tracking = true
+        @objc func open(_ sender:NSButton) {
+            if popover.isShown { popover.performClose(nil); return }
             music.refreshPlaylists()
-            music.refreshPlaybackOptions()
-            trackingTimer?.invalidate()
-            let timer = Timer(timeInterval:0.5,repeats:true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.music.refreshPlaybackOptions() }
-            }
-            trackingTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
+            popover.show(relativeTo:sender.bounds,of:sender,preferredEdge:.minY)
         }
-        func menuDidClose(_ menu: NSMenu) { tracking = false; trackingTimer?.invalidate(); trackingTimer = nil }
-        func stop() {
-            trackingTimer?.invalidate(); trackingTimer = nil
-            tracking = false
-            subscription?.cancel(); subscription = nil
-            listSubscriptions.removeAll()
-            menu.cancelTrackingWithoutAnimation(); menu.delegate = nil
-        }
-        func rebuild() {
-            menu.removeAllItems(); options = []
-            if music.busy && music.playlists.isEmpty {
-                add("正在加载播放列表…",action:nil).isEnabled = false
-            }
-            if let message = music.message {
-                add(message,action:nil).isEnabled = false
-            }
-            if !music.connected {
-                if !music.busy { add("连接 Apple Music", action: #selector(connect)) }
-                return
-            }
-            if music.playlists.isEmpty && !music.busy && music.message == nil {
-                add("资料库中暂无播放列表", action: nil).isEnabled = false
-            }
-            for playlist in music.playlists {
-                add(playlist.name, action: #selector(selectPlaylist(_:))).representedObject = playlist.id
-            }
-            menu.addItem(.separator())
-            add("刷新列表", action: #selector(refresh))
-            menu.addItem(.separator())
-            for (index, title) in ["列表循环", "随机播放", "单曲循环"].enumerated() {
-                let item = add(title, action: #selector(selectOption(_:)))
-                item.tag = index; options.append(item)
-            }
-            updateChecks(music.snapshot)
-        }
-        @discardableResult private func add(_ title: String, action: Selector?) -> NSMenuItem {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self; menu.addItem(item); return item
-        }
-        func updateChecks(_ snapshot: MusicSnapshot) {
-            guard options.count == 3 else { return }
-            options[0].state = snapshot.repeatMode == "all" ? .on : .off
-            options[1].state = snapshot.shuffle == true ? .on : .off
-            options[2].state = snapshot.repeatMode == "one" ? .on : .off
-        }
-        @objc func selectOption(_ item: NSMenuItem) {
-            // Close tracking immediately; no SwiftUI menu diff or automation result is needed.
-            menu.cancelTrackingWithoutAnimation()
-            switch item.tag {
-            case 0: music.perform(.repeatMode(music.snapshot.repeatMode == "all" ? .off : .all))
-            case 1: music.perform(.shuffle(music.snapshot.shuffle != true))
-            default: music.perform(.repeatMode(music.snapshot.repeatMode == "one" ? .off : .one))
-            }
-        }
-        @objc private func selectPlaylist(_ item: NSMenuItem) {
-            menu.cancelTrackingWithoutAnimation()
-            if let id = item.representedObject as? String { music.perform(.playlist(id)) }
-        }
-        @objc private func refresh() { music.refreshPlaylists() }
-        @objc private func connect() { music.connect() }
+        func stop() { popover.performClose(nil) }
     }
 }
+private struct MusicPlaylistPopover:View {
+    @ObservedObject var music:AppleMusicStore
+    let dismiss:()->Void
+    var body:some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Text("播放列表").font(.system(size:12,weight:.semibold))
+                Spacer()
+                if music.busy { ProgressView().controlSize(.small) }
+                Button { music.refreshPlaylists() } label: { Image(systemName:"arrow.clockwise") }
+                    .buttonStyle(.plain).disabled(music.busy).accessibilityLabel("刷新播放列表")
+            }
+            if let message = music.message {
+                Text(message).font(.system(size:10)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
+            if !music.connected && !music.busy {
+                Button("连接 Apple Music") { music.connect() }
+            }
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:2) {
+                    if music.playlists.isEmpty {
+                        Text(music.busy ? "正在加载播放列表…" : "资料库中暂无播放列表")
+                            .font(.system(size:11)).foregroundStyle(.secondary).padding(.vertical,10)
+                    }
+                    ForEach(music.playlists) { playlist in
+                        Button {
+                            music.perform(.playlist(playlist.id)); dismiss()
+                        } label: {
+                            HStack { Image(systemName:"music.note.list"); Text(playlist.name).lineLimit(2); Spacer(minLength:0) }
+                                .font(.system(size:12)).padding(.horizontal,6).padding(.vertical,7).frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(music.busy)
+                    }
+                }
+            }
+            Divider()
+            HStack(spacing:8) {
+                option("列表循环",on:music.snapshot.repeatMode == "all",command:.repeatMode(music.snapshot.repeatMode == "all" ? .off : .all))
+                option("随机",on:music.snapshot.shuffle == true,command:.shuffle(music.snapshot.shuffle != true))
+                option("单曲",on:music.snapshot.repeatMode == "one",command:.repeatMode(music.snapshot.repeatMode == "one" ? .off : .one))
+            }.disabled(!music.connected)
+        }.padding(12).frame(width:240,height:340).preferredColorScheme(.dark)
+    }
+    private func option(_ title:String,on:Bool,command:MusicCommand)->some View {
+        Button { music.perform(command) } label: {
+            Text(title).font(.system(size:10)).padding(5).background(on ? Color.accentColor.opacity(0.3) : Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:4))
+        }.buttonStyle(.plain).accessibilityValue(on ? "已开启" : "已关闭")
+    }
+}
+
 private final class MusicMenuButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

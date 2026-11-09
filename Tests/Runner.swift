@@ -118,6 +118,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         posture.testStopwatchPrecisionAndPause(); passed("centisecond stopwatch display, live sampling, pause and reset")
         posture.testIndependentReminderAndTakeover(); passed("independent reminders, configurable two-state deadlines, latched takeover and persistence")
         NotchTests().testPreferencesAndGeometry(); passed("Notch preferences, secondary-screen geometry and two-tab indicator")
+        try testOvertimeFlightUntilManualRest(); passed("Overtime work continues until manual rest and settles only on return")
         try await NotchTests().testMusicScriptsAndLifecycle(); passed("Music explicit connection, playlist IDs, safe scripts and playback commands with fake executor")
         try await ForeignExchangeReliabilityTests().testFallbackCacheAndCooldownSurviveRestart(); passed("FX independent fallback, six-hour cache and cooldown persist across restart")
         await ForeignExchangeReliabilityTests().testBothFailuresRemainBounded(); passed("FX dual-source failures stay bounded without request storms")
