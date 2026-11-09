@@ -19,7 +19,7 @@ struct FlightPanel: View {
     @State private var history = false
     private var palette: ThemePalette { .glint(model.theme) }
     var body: some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:10) {
             HStack(spacing:8) {
                 Text("专注航程").font(.system(size:13,weight:.semibold,design:.monospaced))
                 Spacer(minLength:4)
@@ -33,13 +33,13 @@ struct FlightPanel: View {
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
             Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
                 .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
-        }.padding(16).frame(width:420).foregroundStyle(palette.ink).background(palette.paper)
+        }.padding(14).frame(width:340).foregroundStyle(palette.ink).background(palette.paper)
             .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
             .preferredColorScheme(.dark)
             .onExitCommand(perform:close)
     }
     private var currentFlight: some View {
-        VStack(alignment:.leading,spacing:12) {
+        VStack(alignment:.leading,spacing:9) {
             HStack { Text(flights.title.uppercased()).font(.system(size:10,weight:.medium,design:.monospaced)); Spacer(); Circle().fill(palette.accent).frame(width:5,height:5) }.foregroundStyle(palette.accent)
             HStack {
                 VStack(alignment:.leading,spacing:3) { Text(flights.departure.id); Text(flights.departure.name).font(.system(size:11)).foregroundStyle(palette.muted) }
