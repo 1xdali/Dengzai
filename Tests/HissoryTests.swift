@@ -125,3 +125,14 @@ func testDailyHissoryPaths() {
     XCTAssertTrue(hissoryNearestFraction(a[0],points:a)<0.001)
     XCTAssertTrue(hissoryNearestFraction(a.last!,points:a)>0.999)
 }
+
+func testHissorySquareBoard() {
+ let size = CGSize(width:200,height:170)
+ let points = hissoryBoardPoints(size:size,day:Date(timeIntervalSince1970:1800000000))
+ XCTAssertEqual(points.count,80)
+ let pitch = min(size.width/8,size.height/10)
+ for point in points { XCTAssertTrue(point.x >= 0 && point.y >= 0 && point.x <= size.width && point.y <= size.height) }
+ for (a,b) in zip(points,points.dropFirst()) {
+  XCTAssertTrue(abs(hypot(a.x-b.x,a.y-b.y)-pitch)<0.001)
+ }
+}

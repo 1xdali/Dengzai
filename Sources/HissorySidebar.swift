@@ -15,7 +15,7 @@ enum HissoryDockGeometry {
         HissoryDockTarget.edgeFrame(screen:area,visible:area,side:.left,y:centerY)
     }
     static func expanded(in area:NSRect,preferred:NSRect?) -> NSRect {
-        let size = NSSize(width:280,height:min(680,area.height-24))
+        let size = NSSize(width:260,height:min(450,area.height-24))
         let origin = preferred?.origin ?? NSPoint(x:area.minX+60,y:area.midY)
         return NSRect(x:min(max(area.minX+8,origin.x),area.maxX-size.width-8),y:min(max(area.minY+8,origin.y),area.maxY-size.height-8),width:size.width,height:size.height)
     }
@@ -133,7 +133,7 @@ enum HissoryDockGeometry {
                 self.centerY = self.panel?.frame.midY
                 self.detail = false; self.summary = false; self.refresh()
             }))
-            let preferred = expandedFrame ?? NSRect(x:panel.frame.midX-140,y:(centerY ?? area.midY)-min(680,area.height-24)/2,width:280,height:min(680,area.height-24))
+            let preferred = expandedFrame ?? NSRect(x:panel.frame.midX-130,y:(centerY ?? area.midY)-min(450,area.height-24)/2,width:260,height:min(450,area.height-24))
             panel.setFrame(HissoryDockGeometry.expanded(in:area,preferred:preferred),display:true)
         } else if summary {
             host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))

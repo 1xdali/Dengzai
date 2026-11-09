@@ -15,6 +15,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
     @MainActor static func main() async throws {
         var passedCount = 0
         func passed(_ name: String) { passedCount += 1; print("PASS: \(name)") }
+        testHissorySquareBoard(); passed("Hissory square board: equal cell spacing, bounded daily path")
         testDailyHissoryPaths(); passed("Hissory daily paths: stable per day, varied across days, unique cells and accurate hit testing")
         testHissoryNotchDockTargets(); passed("Hissory docking: notch return, left/right selection and upper-half constraint")
         testHissorySnakeLoopGeometry(); passed("Hissory snake: continuous closed route, moving head and bounded pellet positions")
