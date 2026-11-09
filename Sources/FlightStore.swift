@@ -36,8 +36,8 @@ import CoreGraphics
     }
     var clockHelp: String {
         if phase == .awaitingActivity { return "点击开始休息，专注计时已停止" }
-        if phase == .awaitingWork { return "点击生成本程机票，并开始下一程专注" }
-        return "点击切换当前时间与" + (resting ? "休息倒计时" : "专注倒计时")
+        if phase == .awaitingWork { return (ledger.cycle?.workSeconds ?? 0) >= FlightLedger.minimumTicketDuration ? "点击生成本程机票，并开始下一程专注" : "点击开始下一程专注" }
+        return "点击切换 12／24 小时制"
     }
     func advance() { _ = ledger.advanceTimed(at:Date(),available:available); now = Date(); persist() }
     var title: String {
@@ -47,7 +47,7 @@ import CoreGraphics
         return flying ? "飞行中" : "已落地"
     }
     var departure: FlightCity { ledger.cycle?.origin ?? ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
-    var destination: FlightCity { departure.destination(seconds:ledger.cycle?.workGoal ?? elapsed) }
+    var destination: FlightCity { ledger.currentDestination(at:now) }
     var elapsedText: String { let m = Int(elapsed)/60; return m >= 60 ? "\(m/60)h \(m%60)m" : "\(m)m" }
     var countdown: String {
         guard let trip = ledger.cycle else { return "" }

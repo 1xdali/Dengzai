@@ -13,11 +13,9 @@ func testAutomaticFlights() throws {
     ledger.sample(at:at(419),idleSeconds:0,available:false)
     XCTAssertEqual(ledger.tickets.count,0)
     ledger.sample(at:at(420),idleSeconds:0,available:false)
-    XCTAssertEqual(ledger.tickets.count,1)
-    XCTAssertEqual(ledger.tickets[0].duration,120)
-    XCTAssertEqual(ledger.tickets[0].endedAt,at(120))
+    XCTAssertEqual(ledger.tickets.count,0)
     ledger.sample(at:at(440),idleSeconds:0,available:true)
-    XCTAssertEqual(ledger.active?.origin,ledger.tickets[0].destination)
+    XCTAssertEqual(ledger.active?.origin.id,"DLC")
     ledger.chooseStartingCity("NRT")
     ledger.sample(at:at(500),idleSeconds:0,available:false)
     ledger.sample(at:at(560),idleSeconds:0,available:true)
@@ -27,8 +25,7 @@ func testAutomaticFlights() throws {
     restored.settingsVersion = 1
     restored.recover()
     restored.sample(at:at(3600),idleSeconds:0,available:true)
-    XCTAssertEqual(restored.tickets.count,2)
-    XCTAssertEqual(restored.tickets.last?.duration,60)
+    XCTAssertEqual(restored.tickets.count,0)
     XCTAssertEqual(restored.active?.origin.id,"NRT")
 
     var timed = FlightLedger()
@@ -50,17 +47,14 @@ func testAutomaticFlights() throws {
     XCTAssertEqual(wake.cycle?.stage,.awaitingWork)
     XCTAssertEqual(wake.tickets.count,0)
     wake.advanceTimed(at:at(401),available:true)
-    XCTAssertEqual(wake.tickets.count,1)
-    XCTAssertEqual(wake.tickets[0].duration,60)
-    XCTAssertEqual(wake.tickets[0].startedAt,t)
-    XCTAssertEqual(wake.tickets[0].endedAt,at(60))
-    XCTAssertEqual(wake.cycle?.origin,wake.tickets[0].destination)
+    XCTAssertEqual(wake.tickets.count,0)
+    XCTAssertEqual(wake.cycle?.origin.id,"DLC")
     XCTAssertEqual(wake.cycle?.startedAt,at(401))
     wake.advanceTimed(at:at(401),available:true)
-    XCTAssertEqual(wake.tickets.count,1)
+    XCTAssertEqual(wake.tickets.count,0)
     wake.changeMode(.automatic)
     XCTAssertTrue(wake.cycle == nil)
-    XCTAssertEqual(wake.tickets.count,1)
+    XCTAssertEqual(wake.tickets.count,0)
     var migration = FlightLedger()
     migration.startingCityID = "PVG"; migration.recover()
     XCTAssertEqual(migration.startingCityID,"DLC")
@@ -95,10 +89,9 @@ func testTimedFlightPausesAndTicketTime() throws {
     ledger.advanceTimed(at:at(200),available:true)
     ledger.sample(at:at(260),idleSeconds:0,available:true)
     ledger.advanceTimed(at:at(300),available:true)
-    XCTAssertEqual(ledger.tickets[0].duration,60)
-    XCTAssertEqual(ledger.tickets[0].endedAt,at(160))
-    XCTAssertEqual(ledger.tickets[0].durationText,"1m")
-    var ticket = ledger.tickets[0]; ticket.focusedSeconds = 95
+    XCTAssertEqual(ledger.tickets.count,0)
+    var ticket = FocusFlight(origin:.city("DLC"),destination:.city("TAO"),startedAt:start,endedAt:at(95))
+    ticket.focusedSeconds = 95
     XCTAssertEqual(ticket.durationText,"1m 35s")
     var restarted = FlightLedger()
     restarted.focusMinutes = 1; restarted.changeMode(.scheduled)
@@ -130,9 +123,7 @@ func testTimedFlightPausesAndTicketTime() throws {
     XCTAssertEqual(store.elapsed,50)
     store.setAvailabilityReason("display",unavailable:true,at:at(230))
     store.setAvailabilityReason("display",unavailable:false,at:at(600))
-    XCTAssertEqual(store.ledger.tickets.count,1)
-    XCTAssertEqual(store.ledger.tickets[0].duration,60)
-    XCTAssertEqual(store.ledger.tickets[0].endedAt,at(230))
+    XCTAssertEqual(store.ledger.tickets.count,0)
     XCTAssertEqual(store.elapsed,0)
     store.tick(at:at(620))
     XCTAssertEqual(store.elapsed,20)
@@ -143,19 +134,20 @@ func testFlightModeSwitchPreservesWork() {
     func at(_ n:Double) -> Date { start.addingTimeInterval(n) }
     var ledger = FlightLedger()
     ledger.sample(at:start,idleSeconds:0,available:true)
-    ledger.sample(at:at(20),idleSeconds:0,available:true)
+    for i in 1...25 { ledger.sample(at:at(Double(i*60)),idleSeconds:0,available:true) }
     ledger.changeMode(.scheduled)
     XCTAssertEqual(ledger.tickets.count,1)
-    XCTAssertEqual(ledger.tickets[0].duration,20)
-    ledger.sample(at:at(40),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.tickets[0].duration,1500)
+    ledger.sample(at:at(2000),idleSeconds:0,available:true)
     XCTAssertEqual(ledger.cycle?.origin,ledger.tickets[0].destination)
-    ledger.sample(at:at(65),idleSeconds:0,available:false)
-    ledger.sample(at:at(165),idleSeconds:0,available:true)
-    ledger.sample(at:at(175),idleSeconds:0,available:true)
+    for i in 1...25 { ledger.sample(at:at(2000+Double(i*60)),idleSeconds:0,available:true) }
+    ledger.sample(at:at(3500),idleSeconds:0,available:false)
+    ledger.sample(at:at(4500),idleSeconds:0,available:true)
+    ledger.sample(at:at(4510),idleSeconds:0,available:true)
     ledger.changeMode(.automatic)
     XCTAssertEqual(ledger.tickets.count,2)
-    XCTAssertEqual(ledger.tickets[1].duration,35)
-    XCTAssertEqual(ledger.tickets[1].endedAt,at(175))
+    XCTAssertEqual(ledger.tickets[1].duration,1510)
+    XCTAssertEqual(ledger.tickets[1].endedAt,at(4510))
     ledger.changeMode(.automatic)
     XCTAssertEqual(ledger.tickets.count,2)
 }
@@ -183,11 +175,9 @@ func testTimedSleepBoundariesAndLegacyRecovery() throws {
     XCTAssertEqual(restored.cycle?.stage,.awaitingWork)
     XCTAssertEqual(restored.tickets.count,0)
     restored.advanceTimed(at:at(8001),available:true)
-    XCTAssertEqual(restored.tickets.count,1)
-    XCTAssertEqual(restored.tickets[0].duration,60)
-    XCTAssertEqual(restored.tickets[0].endedAt,at(2040))
+    XCTAssertEqual(restored.tickets.count,0)
     restored.advanceTimed(at:at(8001),available:true)
-    XCTAssertEqual(restored.tickets.count,1)
+    XCTAssertEqual(restored.tickets.count,0)
     var json = try JSONSerialization.jsonObject(with:JSONEncoder().encode(restored)) as! [String:Any]
     var cycle = json["cycle"] as! [String:Any]
     cycle.removeValue(forKey:"phase"); cycle.removeValue(forKey:"workEndedAt")
@@ -197,4 +187,73 @@ func testTimedSleepBoundariesAndLegacyRecovery() throws {
     legacy.sample(at:at(10000),idleSeconds:0,available:true)
     XCTAssertEqual(legacy.cycle?.stage,.working)
     XCTAssertEqual(legacy.cycle?.workSeconds,0)
+}
+
+func testVariedGlobalRoutes() throws {
+    let dalian = FlightCity.city("DLC")
+    XCTAssertGreaterThan(FlightCity.all.count,100)
+    XCTAssertEqual(Set(FlightCity.all.map(\.id)).count,FlightCity.all.count)
+    let draws = (1...100).map { dalian.destination(seconds:1800,seed:UInt64($0)) }
+    XCTAssertGreaterThan(Set(draws.map(\.id)).count,3)
+    for city in draws {
+        XCTAssertNotEqual(city.id,dalian.id)
+        XCTAssertTrue(dalian.distance(to:city) < 700)
+    }
+    let avoided:Set<String> = ["TAO","YNT","JNZ"]
+    for seed in 1...100 {
+        XCTAssertFalse(avoided.contains(dalian.destination(seconds:1800,seed:UInt64(seed),avoiding:avoided).id))
+    }
+    let far = (1...100).map { dalian.destination(seconds:36000,seed:UInt64($0)) }
+    XCTAssertGreaterThan(Set(far.map(\.id)).count,5)
+    var ledger = FlightLedger()
+    ledger.focusMinutes = 30; ledger.changeMode(.scheduled)
+    let start = Date(timeIntervalSince1970:1800000000)
+    ledger.sample(at:start,idleSeconds:0,available:true)
+    let planned = ledger.currentDestination(at:start)
+    let restored = try JSONDecoder().decode(FlightLedger.self,from:JSONEncoder().encode(ledger))
+    XCTAssertEqual(restored.currentDestination(at:start.addingTimeInterval(100)),planned)
+    // A whole flight with regular observations, then manually confirmed rest.
+    for seconds in stride(from:60,through:1800,by:60) {
+        ledger.sample(at:start.addingTimeInterval(Double(seconds)),idleSeconds:0,available:true)
+    }
+    ledger.advanceTimed(at:start.addingTimeInterval(1801),available:true)
+    ledger.sample(at:start.addingTimeInterval(2000),idleSeconds:0,available:true)
+    ledger.advanceTimed(at:start.addingTimeInterval(2001),available:true)
+    XCTAssertEqual(ledger.tickets.last?.destination,planned)
+    XCTAssertNotEqual(ledger.currentDestination(at:start.addingTimeInterval(2001)).id,"DLC")
+}
+
+func testTicketMinimumDuration() {
+    let start = Date(timeIntervalSince1970:1800000000)
+    for seconds in [1499,1500] {
+        var auto = FlightLedger()
+        auto.sample(at:start,idleSeconds:0,available:true)
+        for i in stride(from:60,to:seconds,by:60) { auto.sample(at:start.addingTimeInterval(Double(i)),idleSeconds:0,available:true) }
+        auto.sample(at:start.addingTimeInterval(Double(seconds)),idleSeconds:0,available:false)
+        auto.sample(at:start.addingTimeInterval(Double(seconds+300)),idleSeconds:0,available:false)
+        XCTAssertEqual(auto.tickets.count,seconds < 1500 ? 0 : 1)
+        var switched = FlightLedger()
+        switched.sample(at:start,idleSeconds:0,available:true)
+        for i in stride(from:60,to:seconds,by:60) { switched.sample(at:start.addingTimeInterval(Double(i)),idleSeconds:0,available:true) }
+        switched.sample(at:start.addingTimeInterval(Double(seconds)),idleSeconds:0,available:true)
+        switched.changeMode(.scheduled)
+        XCTAssertEqual(switched.tickets.count,seconds < 1500 ? 0 : 1)
+        switched.sample(at:start.addingTimeInterval(3000),idleSeconds:0,available:true)
+        for i in stride(from:60,to:seconds,by:60) { switched.sample(at:start.addingTimeInterval(3000+Double(i)),idleSeconds:0,available:true) }
+        switched.sample(at:start.addingTimeInterval(3000+Double(seconds)),idleSeconds:0,available:true)
+        switched.changeMode(.automatic)
+        XCTAssertEqual(switched.tickets.count,seconds < 1500 ? 0 : 2)
+    }
+    for minutes in [24,25] {
+        var timed = FlightLedger()
+        timed.focusMinutes = minutes; timed.breakMinutes = 1; timed.changeMode(.scheduled)
+        timed.sample(at:start,idleSeconds:0,available:true)
+        for i in 1...minutes { timed.sample(at:start.addingTimeInterval(Double(i*60)),idleSeconds:0,available:true) }
+        let end = Double(minutes*60)
+        timed.advanceTimed(at:start.addingTimeInterval(end+1),available:true)
+        timed.sample(at:start.addingTimeInterval(end+61),idleSeconds:0,available:true)
+        timed.advanceTimed(at:start.addingTimeInterval(end+62),available:true)
+        XCTAssertEqual(timed.tickets.count,minutes < 25 ? 0 : 1)
+        XCTAssertEqual(timed.cycle?.stage,.working)
+    }
 }

@@ -32,19 +32,14 @@ struct ClockView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var model: ClockModel
     @ObservedObject private var flights = FlightStore.shared
-    @State private var flightShowsWallClock = false
     private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
-    private var flightTime: String { flights.scheduled && !flightShowsWallClock ? flights.countdown : hourMinute }
+    private var flightTime: String { hourMinute }
     private func clickTime() {
         if let action = flights.actionText {
             flights.advance()
             model.celebrate(action == "起来活动" ? "动一动，松一松" : "本轮完成，继续加油 ✓",at:Date())
         }
-        else if flights.scheduled {
-            flightShowsWallClock.toggle()
-            model.celebrate(flightShowsWallClock ? "已切换为当前时间" : (flights.resting ? "已切换为休息倒计时" : "已切换为专注倒计时"),at:Date())
-        }
-        else if model.postureDue { model.togglePosture() }
+        else if !flights.scheduled && model.postureDue { model.togglePosture() }
         else { model.use24Hour.toggle() }
     }
 
@@ -127,7 +122,7 @@ struct ClockView: View {
                     ClockDigits(text:flightTime,size:48*scale,style:model.fontStyle,terminal:model.theme.isPhosphor)
                         .foregroundStyle(model.theme.isPhosphor ? themeGlow : .white)
                         .shadow(color:glowColor.opacity(0.9),radius:6*scale)
-                    if (!flights.scheduled || flightShowsWallClock) && (showsSeconds || !model.use24Hour) { secondaryTimeReadout }
+                    if showsSeconds || !model.use24Hour { secondaryTimeReadout }
                 }.opacity(reminder == nil ? 1 : 0)
                 if let reminder {
                     Text(reminder).font(.system(size:26*scale,weight:.bold,design:.rounded))
@@ -136,10 +131,10 @@ struct ClockView: View {
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
             .help(clockReadoutHelp)
-            .accessibilityLabel(reminder ?? (flights.scheduled ? "航班剩余 " + flights.countdown : "当前时间 " + hourMinute + "，" + formatSwitchHelp))
+            .accessibilityLabel(reminder ?? ("当前时间 " + hourMinute + "，" + formatSwitchHelp))
     }
     private var clockReadoutHelp: String {
-        if flights.scheduled { return flights.clockHelp + "；当前时间 " + hourMinute + "；剩余 " + flights.countdown }
+        if flights.scheduled { return (flights.actionText != nil ? flights.clockHelp : formatSwitchHelp) + "；当前时间 " + hourMinute + "；剩余 " + flights.countdown }
         return reminder != nil ? "点击切换工作／活动状态" : formatSwitchHelp
     }
     @ViewBuilder private var postureReminderOverlay: some View {
@@ -152,7 +147,7 @@ struct ClockView: View {
     }
     private var dialCurrentTime: some View {
         Button { ClockClick.perform { clickTime() } } label: {
-            Text(flights.scheduled ? flightTime : model.use24Hour ? hourMinute : hourMinute + " " + period)
+            Text(model.use24Hour ? hourMinute : hourMinute + " " + period)
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
                 .padding(.vertical, 3).contentShape(Rectangle())
         }.buttonStyle(.plain)

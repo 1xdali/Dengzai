@@ -61,7 +61,7 @@ struct FlightPanel: View {
                     .font(.system(size:11)).foregroundStyle(palette.muted)
             }
             FlightMapSurface(origin:flights.departure,
-                destination:flights.ledger.cycle.map { $0.origin.destination(seconds:$0.workGoal) } ?? flights.destination,
+                destination:flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent,
                 moving:flights.flying && !flights.waiting, active:!history, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")

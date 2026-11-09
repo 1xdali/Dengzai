@@ -184,19 +184,18 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
 struct NotchTimeButton: View {
     @ObservedObject var model: ClockModel
     @ObservedObject private var flights = FlightStore.shared
-    @State private var flightShowsWallClock = false
     var showsSession = false
     var alignment: HorizontalAlignment = .trailing
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
     private var wallTime: String { NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:model.numberVisibility == .full) }
-    private var displayedTime: String { flights.scheduled && !flightShowsWallClock ? flights.countdown : wallTime }
+    private var displayedTime: String { wallTime }
     private var color: Color {
         let index = NotchMinuteColor.index(at:model.date)
         return Color(hex:model.theme.isPhosphor ? (index % 2 == 0 ? 0x74DC8F : 0x5DFF8A) : NotchMinuteColor.colors[index])
     }
     private var help: String {
-        if flights.scheduled { return flights.clockHelp + "；剩余 " + flights.countdown + "；当前时间 " + wallTime }
+        if flights.scheduled { return (flights.actionText != nil ? flights.clockHelp : "点击切换 12／24 小时制") + "；剩余 " + flights.countdown + "；当前时间 " + wallTime }
         return reminder != nil ? "点击切换工作／活动状态" : "点击切换 12／24 小时制"
     }
     private func click() {
@@ -204,11 +203,7 @@ struct NotchTimeButton: View {
             flights.advance()
             model.celebrate(action == "起来活动" ? "动一动，松一松" : "本轮完成，继续加油 ✓",at:Date())
         }
-        else if flights.scheduled {
-            flightShowsWallClock.toggle()
-            model.celebrate(flightShowsWallClock ? "已切换为当前时间" : (flights.resting ? "已切换为休息倒计时" : "已切换为专注倒计时"),at:Date())
-        }
-        else if model.postureDue { model.togglePosture() }
+        else if !flights.scheduled && model.postureDue { model.togglePosture() }
         else { model.use24Hour.toggle() }
     }
     var body: some View {
@@ -226,7 +221,7 @@ struct NotchTimeButton: View {
             .frame(minWidth:72.25,minHeight:26,alignment:alignment == .leading ? .leading : .trailing)
             .contentShape(Rectangle())
         }.buttonStyle(.plain).help(help)
-            .accessibilityLabel(reminder ?? (flights.scheduled ? "航班剩余 " + flights.countdown : "当前时间 " + wallTime))
+            .accessibilityLabel(reminder ?? ("当前时间 " + wallTime))
             .accessibilityHint(help)
     }
 }
