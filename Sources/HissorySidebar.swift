@@ -32,6 +32,7 @@ enum HissoryDockGeometry {
     private var dragOffset = NSPoint.zero
     private var dragSide:HissoryDockSide = .left
     private var dragReturned = false
+    private var dragSourceHost:NotchHostingView<AnyView>?
     private var positioning = false
     private var centerY:CGFloat?
     private var expandedFrame:NSRect?
@@ -67,6 +68,8 @@ enum HissoryDockGeometry {
         dragging = !ended
         let inMenu = NotchPreferences.shared.enabled && point.y >= targetScreen.frame.maxY-max(NSStatusBar.system.thickness,targetScreen.safeAreaInsets.top)
         if inMenu || dragReturned {
+            if let host { panel?.contentView = host }
+            if ended { dragSourceHost = nil }
             dragReturned = true
             state.side = .notch
             panel?.orderOut(nil)
@@ -75,17 +78,24 @@ enum HissoryDockGeometry {
         }
         state.side = dragSide
         if ended {
+            if let host { panel?.contentView = host }
+            dragSourceHost = nil
             state.side = point.x < targetScreen.frame.midX ? .left : .right
             dragging = false
             refresh()
         } else {
             ensurePanel()
             if starting {
-                host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,right:dragSide == .right,expand:{ }))
-                panel?.setContentSize(HissoryDockGeometry.size)
+                // Preserve the original pointer view for the ongoing gesture.
+                dragSourceHost = host
+                let device = NotchHostingView(rootView:AnyView(HissoryPocketDevice(accent:Color(hex:model.theme.glow))))
+                device.sizingOptions = []
+                panel?.contentView = device
+                panel?.setContentSize(HissoryPocketDevice.size)
+                dragOffset = NSPoint(x:HissoryPocketDevice.size.width/2,y:HissoryPocketDevice.size.height/2)
             }
             let x = point.x-dragOffset.x
-            let y = min(max(targetScreen.visibleFrame.minY,point.y-dragOffset.y),targetScreen.frame.maxY-HissoryDockGeometry.size.height)
+            let y = min(max(targetScreen.visibleFrame.minY,point.y-dragOffset.y),targetScreen.frame.maxY-HissoryPocketDevice.size.height)
             panel?.setFrameOrigin(NSPoint(x:x,y:y))
             panel?.orderFrontRegardless()
         }
