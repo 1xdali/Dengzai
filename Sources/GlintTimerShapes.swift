@@ -14,7 +14,7 @@ struct TimerRing: View {
         ZStack {
             shape.stroke(color.opacity(0.15), lineWidth: lineWidth)
             shape.trim(from: 0, to: max(0.0001, min(1, fraction)))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: cornerRadius == 0 ? .butt : .round, lineJoin: cornerRadius == 0 ? .miter : .round))
         }
     }
 }

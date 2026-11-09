@@ -228,7 +228,7 @@ struct ClockView: View {
         .overlay {
             if showsBorder && depletionActive && model.depletionStyle == .ring {
                 TimerRing(fraction: model.progressFraction, color: depletionColor,
-                          lineWidth: 3 * scale, cornerRadius: 20)
+                          lineWidth: 3 * scale, cornerRadius: model.theme.isPhosphor ? 0 : 20)
                     .allowsHitTesting(false)
             }
         }
