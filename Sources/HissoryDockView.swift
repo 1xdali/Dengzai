@@ -135,8 +135,8 @@ struct HissoryEatingSnake: View {
                 // jump to the next pseudo-random position ahead on this lap.
                 if let fraction = HissorySnakeTrack.pellet(after:phase,round:reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate/8)) {
                     let p = HissorySnakeTrack.point(at:fraction,points:points)
-                    let radius = max(0.7,scale)
-                    context.fill(Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2)),with:.color(accent.opacity(0.8)))
+                    let radius = 1.8*scale
+                    context.fill(Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2)),with:.color(.white))
                 }
                 let tail = phase-0.25
                 let stroke = StrokeStyle(lineWidth:3.6*scale,lineCap:.round,lineJoin:.round)
