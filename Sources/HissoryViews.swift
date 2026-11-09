@@ -16,24 +16,49 @@ struct HissoryContentView: View {
  private func color(name:String) -> Color { colors.color(bundle:tracker.visible.first { $0.app == name }?.bundle ?? name) }
  @AppStorage("hissory-view") private var mode = "时间轴"
  @State private var hovered: HissorySession?
+ @State private var calendarOpen = false
+ @StateObject private var visibility = WindowVisibilityState()
+ @Environment(\.accessibilityReduceMotion) private var reduceMotion
  var body: some View {
   VStack(spacing:0) {
-   HStack {
-    Text("HISSORY").font(.system(size:12,weight:.bold,design:.monospaced)).tracking(2)
-    Text("演示").font(.system(size:8,design:.monospaced)).foregroundColor(HissoryChrome.muted)
-    Spacer()
-    Button("收起") { collapse() }.buttonStyle(HissoryButtonStyle())
-   }.padding(12)
-    HStack(spacing:0) { ForEach(["时间轴","蛇"],id:\.self) { item in Button { withAnimation(.easeInOut(duration:0.2)) { mode = item; hovered = nil } } label: { Text(item).frame(maxWidth:.infinity) }.buttonStyle(HissoryButtonStyle(selected:mode == item)) } }.padding(.horizontal,12)
-    HStack { Button("‹") { tracker.shift(-1) }; Spacer(); Text(tracker.day,format:.dateTime.month().day()); Spacer(); Button("›") { tracker.shift(1) }.disabled(Calendar.current.isDateInToday(tracker.day)) }.buttonStyle(HissoryButtonStyle()).font(.system(size:11,design:.monospaced)).padding(12)
+   HStack(spacing:0) {
+    ForEach(["时间轴","数码宠物"],id:\.self) { item in
+     Button { mode = item; hovered = nil } label: { Text(item) }
+      .buttonStyle(HissoryButtonStyle(selected:mode == item || (item == "数码宠物" && mode == "蛇")))
+    }
+    Spacer(minLength:2)
+    Button("收起",action:collapse).buttonStyle(HissoryButtonStyle())
+   }.padding(10)
+   HStack(spacing:6) {
+    Button { calendarOpen.toggle() } label: { Image(systemName:"calendar") }
+     .accessibilityLabel("选择日期")
+     .popover(isPresented:$calendarOpen) {
+      DatePicker("日期",selection:$tracker.day,in:...Date(),displayedComponents:.date)
+       .datePickerStyle(.graphical).padding(12).labelsHidden()
+     }
+    Button("‹") { tracker.shift(-1) }
+    Spacer(minLength:0)
+    Text(tracker.day,format:.dateTime.month().day()).font(.system(size:11,design:.monospaced))
+    Spacer(minLength:0)
+    Button("›") { tracker.shift(1) }.disabled(Calendar.current.isDateInToday(tracker.day))
+    Button { tracker.day = Calendar.current.startOfDay(for:Date()) } label: { Image(systemName:"arrow.uturn.backward") }
+     .accessibilityLabel("回到今天")
+   }.buttonStyle(.plain).foregroundStyle(HissoryChrome.secondary).padding(.horizontal,14).padding(.bottom,14)
     HStack(alignment:.firstTextBaseline) { Text(hissoryDurationText(tracker.total)).font(.system(size:28,weight:.medium,design:.monospaced)).contentTransition(.numericText()); Spacer(); Text("活跃时间").font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.padding(.horizontal,14).padding(.bottom,12)
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? "时间正在留下轨迹" : "这一天还没有记录"); Text("只记录前台应用，不读取内容").font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
     else if mode == "时间轴" { timeline } else { snake }
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if let error = tracker.storageError { Text(error).font(.system(size:9)).foregroundColor(.orange).padding(.horizontal,12) }
-    VStack(alignment:.leading,spacing:5) { if let item = hovered { Text(item.app).foregroundColor(HissoryChrome.ink); Text("\(item.start.formatted(date:.omitted,time:.shortened)) — \(item.end.formatted(date:.omitted,time:.shortened)) · \(hissoryDurationText(item.duration))").foregroundColor(HissoryChrome.muted) } else { HStack { Circle().fill(tracker.idle ? HissoryChrome.muted : HissoryChrome.ink).frame(width:5,height:5); Text(tracker.demo ? (tracker.demoSessions.last?.app ?? "演示") : tracker.idle ? "离开中 · 暂停计时" : tracker.current).lineLimit(1) }; Text(tracker.demo ? "演示数据 · 拖动面板可自由摆放" : "本地记录 · 闲置 2 分钟暂停").foregroundColor(HissoryChrome.muted) } }.font(.system(size:10,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading).frame(height:34).padding(12)
+    if let item = hovered {
+     VStack(alignment:.leading,spacing:4) {
+      Text(item.app)
+      Text("\(item.start.formatted(date:.omitted,time:.shortened)) — \(item.end.formatted(date:.omitted,time:.shortened)) · \(hissoryDurationText(item.duration))")
+     }.font(.system(size:10,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading).padding(12)
+    }
+
   }
+  .background(WindowVisibilityReader(state:visibility))
   .task(id:Set(tracker.visible.map(\.bundle))) { await colors.load(Set(tracker.visible.map(\.bundle))) }
   .foregroundColor(HissoryChrome.ink).background(HissoryChrome.paper).overlay { Canvas { ctx,size in var path = Path(); for y in stride(from:0.0,to:size.height,by:3) { path.move(to:CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:size.width,y:y)) }; ctx.stroke(path,with:.color(.black.opacity(0.18)),lineWidth:1) }.allowsHitTesting(false) }.overlay(Rectangle().stroke(HissoryChrome.line,lineWidth:1)).preferredColorScheme(.dark)
  }
@@ -46,40 +71,75 @@ struct HissoryContentView: View {
  }
  var snake: some View {
   VStack(alignment:.leading,spacing:12) {
-   Text("时间沿着轨迹生长").font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted)
    GeometryReader { geometry in
-    let rows = 12, columns = 8, count = rows*columns
-    let points: [CGPoint] = hissorySnakePoints(size: geometry.size)
-
-    Canvas { ctx,size in
-     var track = Path(); track.addLines(points); ctx.stroke(track,with:.color(HissoryChrome.line),style:StrokeStyle(lineWidth:7,lineCap:.round,lineJoin:.round))
-     let sessions = tracker.visible, total = max(1,tracker.total); var accumulated = 0.0
-     for session in sessions {
-      let start = accumulated/total; accumulated += session.duration; let end = accumulated/total
-      let segment = track.trimmedPath(from:CGFloat(start),to:CGFloat(end))
-      ctx.stroke(segment,with:.color(color(session)),style:StrokeStyle(lineWidth:hovered?.id == session.id ? 9 : 5,lineCap:.butt,lineJoin:.round))
+    let points = hissorySnakePoints(size:geometry.size,day:tracker.day)
+    TimelineView(.animation(minimumInterval:1.0/24,paused:reduceMotion || !visibility.visible || !Calendar.current.isDateInToday(tracker.day))) { timeline in
+     Canvas { ctx,size in
+      var track = Path(); track.addLines(points)
+      let total = max(1,tracker.total)
+      var accumulated = 0.0
+      let sessions = tracker.visible
+      for (index,session) in sessions.enumerated() {
+       let start = accumulated/total; accumulated += session.duration; let end = accumulated/total
+       let gap = min(0.002,(end-start)*0.1)
+       let segment = track.trimmedPath(from:CGFloat(start+gap),to:CGFloat(end-gap))
+       ctx.stroke(segment,with:.color(.black),style:StrokeStyle(lineWidth:11,lineCap:.round,lineJoin:.round))
+       ctx.stroke(segment,with:.color(color(session)),style:StrokeStyle(lineWidth:hovered?.id == session.id ? 8 : 6,lineCap:.round,lineJoin:.round))
+       if index == sessions.count-1 && Calendar.current.isDateInToday(tracker.day) {
+        let phase = reduceMotion ? 0.6 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:2.8)/2.8
+        let head = start+(end-start)*phase
+        let shine = track.trimmedPath(from:CGFloat(max(start+gap,head-(end-start)*0.18)),to:CGFloat(min(end-gap,head)))
+        ctx.stroke(shine,with:.color(.white.opacity(0.9)),style:StrokeStyle(lineWidth:3,lineCap:.round,lineJoin:.round))
+       }
+      }
      }
-     if let end = points.last { ctx.fill(Path(ellipseIn:CGRect(x:end.x-4,y:end.y-4,width:8,height:8)),with:.color(tracker.visible.last.map { color($0) } ?? .gray)) }
     }.onContinuousHover { phase in
-     switch phase { case .active(let p):
-      let i = points.indices.min { hypot(points[$0].x-p.x,points[$0].y-p.y)<hypot(points[$1].x-p.x,points[$1].y-p.y) } ?? 0
-      let target = Double(i)/Double(count-1)*tracker.total; var sum = 0.0
-      hovered = tracker.visible.first { sum += $0.duration; return sum >= target }
-     case .ended: hovered = nil }
+     switch phase {
+     case .active(let p):
+      let fraction = hissoryNearestFraction(p,points:points)
+      var sum = 0.0
+      hovered = tracker.visible.first { sum += $0.duration; return sum >= fraction*tracker.total }
+     case .ended: hovered = nil
+     }
     }
    }
-   VStack(spacing:7) { ForEach(Array(tracker.totals.prefix(4)),id:\.0) { item in HStack { Rectangle().fill(color(name:item.0)).frame(width:5,height:5); Text(item.0).lineLimit(1); Spacer(); Text(hissoryDurationText(item.1)).foregroundColor(HissoryChrome.muted) } } }.font(.system(size:10,design:.monospaced))
-  }.padding(14)
+   VStack(spacing:7) {
+    ForEach(Array(tracker.totals.prefix(4)),id:\.0) { item in
+     HStack { Rectangle().fill(color(name:item.0)).frame(width:5,height:5); Text(item.0).lineLimit(1); Spacer(); Text(hissoryDurationText(item.1)).foregroundStyle(HissoryChrome.muted) }
+    }
+   }.font(.system(size:10,design:.monospaced))
+  }.padding(16)
  }
 }
 
-func hissorySnakePoints(size: CGSize) -> [CGPoint] {
- let columns = 8, rows = 12
- let dx = (size.width - 20) / CGFloat(columns - 1)
- let dy = (size.height - 24) / CGFloat(rows - 1)
- return (0..<(rows * columns)).map { i in
-  let row = i / columns
-  let column = row % 2 == 0 ? i % columns : columns - 1 - i % columns
-  return CGPoint(x: 10 + CGFloat(column) * dx, y: 12 + CGFloat(row) * dy)
+/// Backbite shuffles preserve a non-crossing grid path through every cell.
+/// A calendar-day seed makes the same day stable and different days distinct.
+func hissorySnakePoints(size:CGSize,day:Date = Date()) -> [CGPoint] {
+ let columns = 8, rows = 10
+ var cells = (0..<(rows*columns)).map { i in (x:i/columns % 2 == 0 ? i%columns : columns-1-i%columns,y:i/columns) }
+ var seed = UInt64(bitPattern:Int64(Calendar.current.startOfDay(for:day).timeIntervalSince1970))
+ func random(_ n:Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 32)%UInt64(n)) }
+ for _ in 0..<600 {
+  if random(2) == 0 { cells.reverse() }
+  let head = cells[0]
+  let neighbors = cells.indices.dropFirst(2).filter { abs(cells[$0].x-head.x)+abs(cells[$0].y-head.y) == 1 }
+  if !neighbors.isEmpty {
+   let index = neighbors[random(neighbors.count)]
+   cells = Array(cells[..<index].reversed())+Array(cells[index...])
+  }
  }
+ return cells.map { CGPoint(x:8+CGFloat($0.x)*max(0,size.width-16)/CGFloat(columns-1),y:8+CGFloat($0.y)*max(0,size.height-16)/CGFloat(rows-1)) }
+}
+func hissoryNearestFraction(_ point:CGPoint,points:[CGPoint]) -> Double {
+ let lengths = zip(points,points.dropFirst()).map { hypot($1.x-$0.x,$1.y-$0.y) }
+ let total = max(1,lengths.reduce(0,+))
+ var best = CGFloat.infinity, fraction:CGFloat = 0, accumulated:CGFloat = 0
+ for i in lengths.indices {
+  let a = points[i],b = points[i+1],dx = b.x-a.x,dy = b.y-a.y
+  let t = max(0,min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/max(0.001,dx*dx+dy*dy)))
+  let d = hypot(point.x-a.x-t*dx,point.y-a.y-t*dy)
+  if d < best { best = d; fraction = (accumulated+t*lengths[i])/total }
+  accumulated += lengths[i]
+ }
+ return Double(fraction)
 }

@@ -24,7 +24,7 @@ struct HissoryDockView: View {
                     .padding(4).overlay(HissoryOrbitHighlight(color:accent))
                     .accessibilityLabel("正在记录："+current.app)
                 Button(action:expand) {
-                    HissoryPocketDeviceIcon(color:accent).frame(width:18,height:21)
+                    HissoryPocketDeviceIcon(color:accent).frame(width:20,height:20)
                         .frame(width:30,height:24)
                         .background(accent.opacity(0.12),in:RoundedRectangle(cornerRadius:3))
                 }.buttonStyle(.plain).accessibilityLabel("循迹进入看板")

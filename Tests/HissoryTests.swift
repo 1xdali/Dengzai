@@ -108,3 +108,20 @@ func testHissoryNotchDockTargets() {
     }
     XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:1300,y:850),screen:screen,notch:notch) == .right)
 }
+
+func testDailyHissoryPaths() {
+    let day = Date(timeIntervalSince1970:1800000000)
+    let size = CGSize(width:240,height:300)
+    let a = hissorySnakePoints(size:size,day:day)
+    let again = hissorySnakePoints(size:size,day:day)
+    let next = hissorySnakePoints(size:size,day:day.addingTimeInterval(86400))
+    XCTAssertEqual(a,again)
+    XCTAssertNotEqual(a,next)
+    XCTAssertEqual(a.count,80)
+    XCTAssertEqual(Set(a.map { "\($0.x),\($0.y)" }).count,80)
+    for (p,q) in zip(a,a.dropFirst()) {
+        XCTAssertTrue((abs(p.x-q.x)<0.001) != (abs(p.y-q.y)<0.001))
+    }
+    XCTAssertTrue(hissoryNearestFraction(a[0],points:a)<0.001)
+    XCTAssertTrue(hissoryNearestFraction(a.last!,points:a)>0.999)
+}

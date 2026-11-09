@@ -49,8 +49,11 @@ enum HissoryDockGeometry {
         refresh()
     }
     func toggle() {
+        if !detail, state.side != .notch, let panel { centerY = panel.frame.midY }
         if detail { detail = false; summary = false }
-        else if state.side == .notch { detail = true; summary = false }
+        else if state.side == .notch {
+            expandedFrame = nil; detail = true; summary = false
+        }
         else { summary.toggle() }
         refresh()
     }
@@ -122,13 +125,18 @@ enum HissoryDockGeometry {
         positioning = true; defer { positioning = false }
         panel.isMovableByWindowBackground = detail; panel.hasShadow = detail || summary
         if detail {
-            host?.rootView = AnyView(HissoryContentView(tracker:tracker,collapse:{ [weak self] in self?.detail = false; self?.summary = false; self?.refresh() }))
-            panel.setFrame(HissoryDockGeometry.expanded(in:area,preferred:expandedFrame),display:true)
+            host?.rootView = AnyView(HissoryContentView(tracker:tracker,collapse:{ [weak self] in
+                guard let self else { return }
+                self.centerY = self.panel?.frame.midY
+                self.detail = false; self.summary = false; self.refresh()
+            }))
+            let preferred = expandedFrame ?? NSRect(x:panel.frame.midX-140,y:(centerY ?? area.midY)-min(680,area.height-24)/2,width:280,height:min(680,area.height-24))
+            panel.setFrame(HissoryDockGeometry.expanded(in:area,preferred:preferred),display:true)
         } else if summary {
             host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))
             let width:CGFloat = 44,height:CGFloat = 166
             let x = state.side == .right ? screen.frame.maxX-width : state.side == .notch ? min(area.maxX-width,state.notchFrame.midX-width/2) : screen.frame.minX
-            let y = state.side == .notch ? area.maxY-height-8 : min(max(area.minY+8,centerY ?? area.midY),area.maxY-height-8)
+            let y = state.side == .notch ? area.maxY-height-8 : min(max(area.minY+8,(centerY ?? area.midY)-height/2),area.maxY-height-8)
             panel.setFrame(NSRect(x:x,y:y,width:width,height:height),display:true)
         } else {
             host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,right:state.side == .right,expand:{ }))
