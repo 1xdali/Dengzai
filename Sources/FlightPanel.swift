@@ -99,16 +99,24 @@ struct FlightPreferences: View {
             HStack {
                 Text("起始城市").font(.system(size:12))
                 Spacer()
-                Picker("起始城市",selection:Binding(get:{ flights.ledger.startingCityID },set:{ flights.chooseCity($0) })) {
-                    ForEach(FlightCity.all) { city in Text(city.name + " · " + city.id).tag(city.id) }
-                }.labelsHidden().frame(width:150)
+                Menu {
+                    ForEach(FlightCity.all) { city in
+                        Button(city.name + " · " + city.id) { flights.chooseCity(city.id) }
+                    }
+                } label: { menuLabel(FlightCity.city(flights.ledger.startingCityID).name + " · " + flights.ledger.startingCityID) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("起始城市")
+
             }
             HStack {
                 Text("航程模式").font(.system(size:12))
                 Spacer(minLength:8)
-                Picker("航程模式",selection:Binding(get:{ flights.ledger.mode },set:{ flights.setMode($0) })) {
-                    ForEach(FocusFlightMode.allCases,id:\.self) { mode in Text(mode.title).tag(mode) }
-                }.labelsHidden().pickerStyle(.menu).frame(width:150)
+                Menu {
+                    ForEach(FocusFlightMode.allCases,id:\.self) { mode in
+                        Button(mode.title) { flights.setMode(mode) }
+                    }
+                } label: { menuLabel(flights.ledger.mode.title) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("航程模式")
+
             }
             if flights.ledger.mode == .scheduled {
                 HStack {
@@ -123,7 +131,17 @@ struct FlightPreferences: View {
                 }
             }
 
-        }
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    private func menuLabel(_ title:String) -> some View {
+        HStack(spacing:8) {
+            Text(title).lineLimit(1)
+            Spacer(minLength:0)
+            Image(systemName:"chevron.up.chevron.down").font(.system(size:9,weight:.medium))
+        }.font(.system(size:11,weight:.medium)).foregroundStyle(palette.ink)
+            .padding(.horizontal,9).frame(width:150,height:27)
+            .background(palette.card,in:RoundedRectangle(cornerRadius:6))
+            .contentShape(Rectangle())
     }
 }
 

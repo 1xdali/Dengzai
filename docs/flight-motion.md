@@ -7,3 +7,5 @@
 参考的公开作者示例（仅参考单向位移与尾流时序，自行用 SwiftUI 实现）：
 - https://movin.design/components/toggles/airplane/
 - https://github.com/pdan/Airplane-Trail-Animation
+
+城市和模式改用统一自绘标签的菜单：150pt 固定控件宽度、显式右侧箭头，外层行填满卡片可用宽度。避免原生 Picker 在固定宽度内按自身内容居中，造成视觉右边缘不一致。
