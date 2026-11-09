@@ -111,7 +111,7 @@ struct HissoryContentView: View {
        if let session {
         ctx.fill(shape,with:.color(color(session)))
         let currentID = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.id : nil
-        if hovered?.id == session.id && session.id != currentID { ctx.stroke(shape,with:.color(.white.opacity(0.8)),lineWidth:1.5) }
+        if hovered?.id == session.id && session.id != currentID { ctx.stroke(shape,with:.color(Color(red:0.12,green:0.66,blue:0.32)),lineWidth:1) }
        }
       }
       // Join consecutive cells only along the daily path. Wide bridges make
