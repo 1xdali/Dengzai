@@ -34,8 +34,10 @@ final class EfficientFlightIconView:NSView {
     }
     required init?(coder:NSCoder) { nil }
     func configure(active:Bool,tint:NSColor) {
-        guard self.active != active || !self.tint.isEqual(tint) || plane.backgroundColor == nil else { return }
-        self.active = active; self.tint = tint
+        // Resolve SwiftUI's appearance-dependent color before passing it to Core Animation.
+        let color = tint.usingColorSpace(.sRGB) ?? tint
+        guard self.active != active || !self.tint.isEqual(color) || plane.backgroundColor == nil else { return }
+        self.active = active; self.tint = color
         refresh()
     }
     override func layout() { super.layout(); if renderedSize != bounds.size { refresh() } }
