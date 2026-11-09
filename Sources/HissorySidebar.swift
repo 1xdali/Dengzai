@@ -10,7 +10,7 @@ struct HissoryControl: View {
     }
 }
 enum HissoryDockGeometry {
-    static let size = NSSize(width:16,height:44)
+    static let size = NSSize(width:26,height:72)
     static func docked(in area:NSRect,centerY:CGFloat) -> NSRect {
         HissoryDockTarget.edgeFrame(screen:area,visible:area,side:.left,y:centerY)
     }
@@ -29,6 +29,7 @@ enum HissoryDockGeometry {
     private var detail = false
     private var summary = false
     private var dragging = false
+    private var dragOffset = NSPoint.zero
     private var positioning = false
     private var centerY:CGFloat?
     private var expandedFrame:NSRect?
@@ -50,6 +51,11 @@ enum HissoryDockGeometry {
         refresh()
     }
     func drag(to point:NSPoint,ended:Bool) {
+        let starting = !dragging
+        if starting {
+            let source = state.side == .notch ? state.notchFrame : (panel?.frame ?? .zero)
+            dragOffset = NSPoint(x:point.x-source.minX,y:point.y-source.minY)
+        }
         dragging = !ended; summary = false; detail = false
         let targetScreen = NSScreen.screens.first { $0.frame.contains(point) } ?? screen ?? NSScreen.main
         guard let targetScreen else { return }
@@ -59,8 +65,13 @@ enum HissoryDockGeometry {
             refresh()
         } else {
             ensurePanel()
-            host?.rootView = AnyView(HissoryEatingSnake(color:.white,accent:.gray).padding(3).background(.black).overlay(HissoryPointerSurface(embedded:false)))
-            panel?.setFrame(NSRect(x:point.x-15,y:point.y-10,width:30,height:20),display:true)
+            if starting && state.side == .notch {
+                host?.rootView = AnyView(HissoryEatingSnake(color:.white,accent:.gray).padding(4).background(.black).overlay(HissoryPointerSurface(embedded:false)))
+                panel?.setContentSize(NSSize(width:30,height:20))
+            }
+            // Side docks keep their existing host and shape for the whole drag.
+            // No rehosting or size jump on the first pointer movement.
+            panel?.setFrameOrigin(NSPoint(x:point.x-dragOffset.x,y:point.y-dragOffset.y))
             panel?.orderFrontRegardless()
         }
     }

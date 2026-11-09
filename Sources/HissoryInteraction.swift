@@ -14,7 +14,7 @@ enum HissoryDockTarget {
         return point.x < screen.midX ? .left : .right
     }
     static func edgeFrame(screen:NSRect,visible:NSRect,side:HissoryDockSide,y:CGFloat) -> NSRect {
-        let size = NSSize(width:16,height:44)
+        let size = NSSize(width:26,height:72)
         return NSRect(x:side == .right ? screen.maxX-size.width : screen.minX,
                       y:min(max(visible.midY,y-size.height/2),visible.maxY-size.height-8),width:size.width,height:size.height)
     }
@@ -37,7 +37,10 @@ final class HissoryPointerView:NSView {
     override func mouseDown(with event:NSEvent) {
         let start = NSEvent.mouseLocation
         var dragged = false
-        while let next = window?.nextEvent(matching:[.leftMouseDragged,.leftMouseUp]) {
+        // Retain the original event source: moving/rehosting the snake must not
+        // invalidate the gesture after its first drag event.
+        guard let trackingWindow = window else { return }
+        while let next = trackingWindow.nextEvent(matching:[.leftMouseDragged,.leftMouseUp],until:.distantFuture,inMode:.eventTracking,dequeue:true) {
             let point = NSEvent.mouseLocation
             if hypot(point.x-start.x,point.y-start.y)>4 { dragged = true }
             if dragged { HissoryDockState.shared.controller?.drag(to:point,ended:next.type == .leftMouseUp) }
@@ -51,6 +54,7 @@ struct HissoryNotchSnake:View {
     var body:some View {
         if state.side == .notch {
             HissoryEatingSnake(color:.white.opacity(0.9),accent:.white.opacity(0.6))
+                .padding(.horizontal,4).padding(.vertical,4)
                 .frame(width:30,height:20).background(.black)
                 .overlay(HissoryPointerSurface(embedded:true))
                 .accessibilityLabel("Hissory 小蛇，点击撑开，可拖到屏幕左右侧")
