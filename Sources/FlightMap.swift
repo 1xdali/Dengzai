@@ -3,18 +3,10 @@ import MapKit
 
 /// No external SDK, route service or location request: all coordinates are virtual.
 enum FlightMapGeometry {
-    static func airport(_ city:FlightCity) -> CLLocationCoordinate2D {
-        let coordinates: [String:(Double,Double)] = [
-            "DLC":(38.965,121.539),"PVG":(31.144,121.808),"HGH":(30.229,120.434),
-            "NKG":(31.742,118.862),"HFE":(31.988,116.977),"WUH":(30.784,114.208),
-            "TAO":(36.362,120.088),"PEK":(40.080,116.585),"CAN":(23.392,113.299),
-            "SZX":(22.639,113.811),"XMN":(24.544,118.128),"TPE":(25.080,121.234),
-            "ICN":(37.460,126.441),"KIX":(34.435,135.244),"NRT":(35.772,140.393),
-            "CTU":(30.578,103.947),"BKK":(13.690,100.750),"SIN":(1.364,103.992),
-            "DEL":(28.556,77.100),"DXB":(25.253,55.365),"LHR":(51.470,-0.454),"SFO":(37.619,-122.375)
-        ]
-        let point = coordinates[city.id] ?? (city.latitude,city.longitude)
-        return CLLocationCoordinate2D(latitude:point.0,longitude:point.1)
+    // The map labels and ticket names refer to cities, so connect their centers.
+    // Airport coordinates (especially Qingdao Jiaodong) visibly miss these dots.
+    static func cityCenter(_ city:FlightCity) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude:city.latitude,longitude:city.longitude)
     }
     /// Scheduled flights have a known arrival. Automatic sessions stay en route
     /// until focus ends; gently approach the provisional city instead of parking
@@ -49,7 +41,7 @@ struct FlightMapSurface: View {
     let active: Bool
     let time: String
     let timeLabel: String
-    @State private var overview = true
+    @State private var overview = false
     @State private var failed = false
     @State private var loaded = false
     @State private var attempt = 0
@@ -177,9 +169,9 @@ struct NativeFlightMap: NSViewRepresentable {
             if !force && Date().timeIntervalSince(lastFrame) < (reduced || !moving ? 1 : 1/30) { return }
             lastFrame = Date()
             let seconds = elapsed + (moving ? max(0,Date().timeIntervalSince(anchor)) : 0)
-            let start = FlightMapGeometry.airport(origin), target = FlightMapGeometry.airport(destination)
+            let start = FlightMapGeometry.cityCenter(origin), target = FlightMapGeometry.cityCenter(destination)
             let heading = FlightMapGeometry.bearing(from:start,to:target)
-            let distance = CLLocation(latitude:start.latitude,longitude:start.longitude).distance(from:CLLocation(latitude:target.latitude,longitude:target.longitude))/1000
+            let distance = origin.distance(to:destination)
             let km = FlightMapGeometry.flownKilometers(seconds:seconds,distance:distance,duration:duration)
             let position = FlightMapGeometry.travel(from:start,bearing:heading,kilometers:km)
             let nextSignature = origin.id+destination.id+String(overview)

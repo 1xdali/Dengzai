@@ -3,9 +3,14 @@ import MapKit
 import SwiftUI
 
 func testFlightMapGeometry() {
-    let dalian = FlightMapGeometry.airport(FlightCity.city("DLC"))
-    XCTAssertTrue(abs(dalian.latitude-38.965)<0.001)
-    let qingdao = FlightMapGeometry.airport(FlightCity.city("TAO"))
+    let dalian = FlightMapGeometry.cityCenter(FlightCity.city("DLC"))
+    XCTAssertTrue(abs(dalian.latitude-38.91)<0.001)
+    let qingdao = FlightMapGeometry.cityCenter(FlightCity.city("TAO"))
+    let arrival = FlightMapGeometry.travel(from:dalian,
+        bearing:FlightMapGeometry.bearing(from:dalian,to:qingdao),
+        kilometers:FlightCity.city("DLC").distance(to:.city("TAO")))
+    XCTAssertTrue(abs(arrival.latitude-qingdao.latitude)<0.000001)
+    XCTAssertTrue(abs(arrival.longitude-qingdao.longitude)<0.000001)
     let bearing = FlightMapGeometry.bearing(from:dalian,to:qingdao)
     XCTAssertTrue(bearing>180 && bearing<210)
     let same = FlightMapGeometry.travel(from:dalian,bearing:bearing,kilometers:0)
