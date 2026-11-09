@@ -52,6 +52,7 @@ struct ClockModeView: View {
                 PhosphorIcon("pencil-simple", size: 20).frame(width: 30, height: 28).contentShape(Rectangle())
             }.buttonStyle(ClockWriteButtonStyle(accent: Color(hex: model.theme.glow), ink: Color(hex: model.theme.baseBottom), hovered: controls.writeHovered, anticipation: ClockAnticipation.fraction(at: model.date) * model.intensity.scale))
                 .onHover { controls.writeHovered = $0 }.accessibilityLabel("进入创作")
+            ThemeOrbButton(clock:model,theme:ThemeStore.shared,compact:true,controlHeight:28,startsWithClockTheme:true)
             Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14).padding(.horizontal, 2)
             tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", help: model.muted ? "取消静音" : "静音") { AppleMusicStore.shared.toggleClockSound(model) }
                 .opacity(model.soundSuppressed ? 0.65 : 1)

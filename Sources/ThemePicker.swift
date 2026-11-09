@@ -18,11 +18,14 @@ struct ThemeOrbButton: View {
     var clock: ClockModel? = nil
     @ObservedObject var theme: ThemeStore
     var compact = false
+    var controlHeight: CGFloat = titlebarHeight
+    var startsWithClockTheme = false
     @StateObject private var model = ThemeOrbModel()
 
     var body: some View {
         Button {
             if !model.open {
+                if startsWithClockTheme { model.clockTarget = true }
                 let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
                 model.availableHeight = max(240, (screen?.visibleFrame.height ?? 800) - 96)
                 let measurement = NSHostingView(rootView: ThemePickerContent(clock: clock, theme: theme, model: model))
@@ -47,7 +50,7 @@ struct ThemeOrbButton: View {
             .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
             .shadow(color: theme.palette.accent.opacity(0.35), radius: model.hovering ? 5 : 2, y: 0.5)
             .scaleEffect(model.hovering ? 1.08 : 1)
-            .frame(width: titlebarHit, height: titlebarHeight)
+            .frame(width: titlebarHit, height: controlHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
