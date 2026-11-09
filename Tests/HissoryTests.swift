@@ -185,3 +185,21 @@ func testHissorySinglePellet() {
  XCTAssertNotEqual(first,HissorySnakeTrack.pellet(after:0,round:2)!)
  XCTAssertTrue(HissorySnakeTrack.pellet(after:0.99,round:1) == nil)
 }
+
+@MainActor func testHissoryLiveForeground() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let tracker = HissoryTracker(directory:folder,legacyFile:folder.appendingPathComponent("absent"))
+    let now = Date()
+    tracker.recordForeground(at:now,app:"A",bundle:"a",idleSeconds:0)
+    XCTAssertEqual(tracker.currentSession?.bundle,"a")
+    XCTAssertTrue(tracker.previousSession == nil)
+    tracker.recordForeground(at:now.addingTimeInterval(2),app:"B",bundle:"b",idleSeconds:0)
+    XCTAssertEqual(tracker.currentSession?.bundle,"b")
+    XCTAssertEqual(tracker.previousSession?.bundle,"a")
+    tracker.recordForeground(at:now.addingTimeInterval(4),app:"B",bundle:"b",idleSeconds:0)
+    XCTAssertEqual(tracker.currentSession?.duration,2)
+    tracker.recordForeground(at:now.addingTimeInterval(6),app:"B",bundle:"b",idleSeconds:121)
+    XCTAssertTrue(tracker.currentSession == nil)
+    tracker.stop()
+}

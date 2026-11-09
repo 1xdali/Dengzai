@@ -51,6 +51,7 @@ struct HissoryLedger {
     @Published var day = Calendar.current.startOfDay(for:Date())
     @Published private(set) var storageError: String?
     private var ledger = HissoryLedger()
+    private var foregroundSession:HissorySession?
     private var timer: Timer?
     private var observations: [(NotificationCenter,NSObjectProtocol)] = []
     private var reasons = Set<String>()
@@ -113,11 +114,21 @@ struct HissoryLedger {
             if Calendar.current.isDate(day,inSameDayAs:observedDay) { day = today }
             observedDay = today
         }
-        let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.null)
+        let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:CGEventType(rawValue:UInt32.max)!)
+        recordForeground(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,idleSeconds:idleSeconds)
+    }
+    func recordForeground(at now:Date,app:String?,bundle:String?,idleSeconds:Double) {
         idle = !reasons.isEmpty || idleSeconds >= 120
-        current = front?.localizedName ?? "等待应用"
-        currentBundle = front?.bundleIdentifier ?? front?.localizedName
-        ledger.sample(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,available:reasons.isEmpty,idleSeconds:idleSeconds)
+        if foregroundSession?.bundle != bundle || idle {
+            foregroundSession = nil
+            if !idle,let app,let bundle { foregroundSession = HissorySession(app:app,bundle:bundle,start:now,end:now) }
+        }
+        if !idle,foregroundSession == nil,let app,let bundle {
+            foregroundSession = HissorySession(app:app,bundle:bundle,start:now,end:now)
+        }
+        current = app ?? "等待应用"
+        currentBundle = bundle
+        ledger.sample(at:now,app:app,bundle:bundle,available:reasons.isEmpty,idleSeconds:idleSeconds)
         sessions = ledger.sessions
         if now.timeIntervalSince(lastSave) >= 30 { save() }
     }
@@ -147,9 +158,10 @@ struct HissoryLedger {
         sessions.filter { Calendar.current.isDate($0.start,inSameDayAs:date) }
     }
     var currentSession:HissorySession? {
-        guard !idle,let last = sessions.last,last.bundle == currentBundle,
-              Calendar.current.isDateInToday(last.end) else { return nil }
-        return last
+        guard !idle else { return nil }
+        if let last = sessions.last,last.bundle == currentBundle,
+           Calendar.current.isDateInToday(last.end) { return last }
+        return foregroundSession
     }
     var previousSession:HissorySession? {
         if let currentSession { return sessions.last { $0.id != currentSession.id } }
