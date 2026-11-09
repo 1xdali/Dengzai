@@ -36,6 +36,7 @@ struct HissoryContentView: View {
     Button { tracker.shift(-1) } label: {
      Image(systemName:"chevron.left").font(.system(size:9)).frame(width:23,height:22)
       .overlay(RoundedRectangle(cornerRadius:5).stroke(HissoryChrome.secondary.opacity(0.35),lineWidth:0.7))
+      .contentShape(Rectangle())
     }.accessibilityLabel("前一天")
     Spacer(minLength:0)
     Text(tracker.day,format:.dateTime.month().day()).font(.system(size:11,design:.monospaced))
@@ -43,6 +44,7 @@ struct HissoryContentView: View {
     Button { tracker.shift(1) } label: {
      Image(systemName:"chevron.right").font(.system(size:9)).frame(width:23,height:22)
       .overlay(RoundedRectangle(cornerRadius:5).stroke(HissoryChrome.secondary.opacity(0.35),lineWidth:0.7))
+      .contentShape(Rectangle())
     }.disabled(Calendar.current.isDateInToday(tracker.day)).accessibilityLabel("后一天")
     Button { tracker.day = Calendar.current.startOfDay(for:Date()); hovered = nil; calendarOpen = false } label: {
      Image(systemName:"scope").font(.system(size:11))
@@ -52,9 +54,8 @@ struct HissoryContentView: View {
    }.buttonStyle(.plain).foregroundStyle(HissoryChrome.secondary).padding(.horizontal,12).padding(.bottom,10)
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if calendarOpen {
-     ScrollView {
-      HissoryPetCalendar(tracker:tracker,colors:colors,selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false })
-     }.frame(maxHeight:.infinity,alignment:.top)
+     HissoryPetCalendar(tracker:tracker,colors:colors,selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false })
+      .frame(maxHeight:.infinity,alignment:.top)
     } else if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? "时间正在留下轨迹" : "这一天还没有记录"); Text("只记录前台应用，不读取内容").font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
     else if mode == "时间轴" { timeline } else { snake }
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
@@ -198,7 +199,7 @@ struct HissoryPetCalendar:View {
  @State private var month:Date = Calendar.current.startOfDay(for:Date())
  private var calendar:Calendar { .current }
  private var first:Date { calendar.dateInterval(of:.month,for:month)!.start }
- private var count:Int { calendar.range(of:.day,in:.month,for:month)!.count }
+ private var count:Int { calendar.component(.day,from:Date()) }
  private var offset:Int { (calendar.component(.weekday,from:first)-calendar.firstWeekday+7)%7 }
  var body:some View {
   VStack(spacing:14) {
@@ -206,15 +207,16 @@ struct HissoryPetCalendar:View {
     Text(month,format:.dateTime.year().month()).font(.system(size:12,weight:.semibold))
     Spacer()
    }.buttonStyle(.plain)
+   ScrollView {
    LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:4),spacing:8) {
     ForEach(0..<count,id:\.self) { index in
      Group {
-      let day = calendar.date(byAdding:.day,value:index,to:first)!
+      let day = calendar.date(byAdding:.day,value:count-1-index,to:first)!
       Button {
        selected = day; choose()
       } label: {
        VStack(spacing:6) {
-        Text("\(index+1)").font(.system(size:9,design:.monospaced))
+        Text("\(count-index)").font(.system(size:9,design:.monospaced))
         Canvas { context,size in
          let points = hissoryBoardPoints(size:size,day:day)
          let sessions = tracker.sessions(on:day)
@@ -238,6 +240,7 @@ struct HissoryPetCalendar:View {
        .accessibilityLabel(day.formatted(date:.complete,time:.omitted)+" 数码宠物")
      }
     }
+   }
    }
   }.padding(14).foregroundStyle(HissoryChrome.ink).background(HissoryChrome.paper)
    .onAppear { month = Date() }

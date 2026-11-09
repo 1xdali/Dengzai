@@ -73,6 +73,15 @@ struct HissoryDockOutline: Shape {
 }
 
 enum HissorySnakeTrack {
+    static func pellet(after phase:Double,round:Int) -> Double? {
+        var seed = UInt64(bitPattern:Int64(round)) &+ 73
+        for index in 0..<3 {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            let fraction = [0.18,0.46,0.78][index] + Double((seed >> 32)%140)/1000
+            if fraction > phase+0.012 { return fraction }
+        }
+        return nil
+    }
     static func points(size:CGSize,round:Int = 0) -> [CGPoint] {
         if round != 0 {
             // Each lap uses a fresh deterministic shuffle of vertical turns.
@@ -122,12 +131,12 @@ struct HissoryEatingSnake: View {
                 let points = HissorySnakeTrack.points(size:size,round:reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate/8))
                 var path = Path(); path.addLines(points)
                 context.stroke(path,with:.color(accent.opacity(0.08)),lineWidth:1)
-                // Pellets remain ahead; each vanishes when the head reaches it.
-                for i in 1...16 {
-                    let fraction = Double(i)/16
-                    guard fraction > phase+0.018 else { continue }
+                // One bean at a time. Targets are stable until eaten, then
+                // jump to the next pseudo-random position ahead on this lap.
+                if let fraction = HissorySnakeTrack.pellet(after:phase,round:reduceMotion ? 0 : Int(timeline.date.timeIntervalSinceReferenceDate/8)) {
                     let p = HissorySnakeTrack.point(at:fraction,points:points)
-                    context.fill(Path(ellipseIn:CGRect(x:p.x-1,y:p.y-1,width:2,height:2)),with:.color(accent.opacity(0.7)))
+                    let radius = max(0.7,scale)
+                    context.fill(Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2)),with:.color(accent.opacity(0.8)))
                 }
                 let tail = phase-0.25
                 let stroke = StrokeStyle(lineWidth:3.6*scale,lineCap:.round,lineJoin:.round)

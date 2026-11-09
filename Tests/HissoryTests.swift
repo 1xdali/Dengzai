@@ -169,3 +169,12 @@ func testInstalledHissoryPalette() {
  XCTAssertEqual(HissoryAppColors.override(bundle:"com.t3tools.t3code"),0x8C8C8C)
  XCTAssertEqual(HissoryAppColors.override(bundle:"",name:"未知应用"),0x000000)
 }
+
+func testHissorySinglePellet() {
+ let first = HissorySnakeTrack.pellet(after:0,round:1)!
+ XCTAssertEqual(first,HissorySnakeTrack.pellet(after:0.05,round:1))
+ let next = HissorySnakeTrack.pellet(after:first,round:1)!
+ XCTAssertGreaterThan(next,first)
+ XCTAssertNotEqual(first,HissorySnakeTrack.pellet(after:0,round:2)!)
+ XCTAssertTrue(HissorySnakeTrack.pellet(after:0.99,round:1) == nil)
+}
