@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import SwiftUI
 
 @MainActor final class FakeLoginItemService: LoginItemManaging {
     var state: LoginItemState = .off
@@ -390,5 +391,26 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(clock.theme.name, "Phosphor")
         clock.themeIndex = -1
         XCTAssertEqual(clock.theme.name, "Indigo")
+    }
+}
+
+@MainActor func testClockHoverCornerTransparency() throws {
+    let model = ClockModel(defaults:AuditTests().defaults())
+    model.themeIndex = 0
+    for hovered in [false,true] {
+        let button = Button {} label: { Image(systemName:"pencil").frame(width:30,height:28) }
+            .buttonStyle(ClockWriteButtonStyle(accent:.cyan,ink:.black,hovered:hovered))
+        let view = ClockView(footer:AnyView(button.padding(8))).environmentObject(model)
+        let renderer = ImageRenderer(content:view)
+        renderer.scale = 1
+        let image = try XCTUnwrap(renderer.cgImage)
+        var pixels = [UInt8](repeating:0,count:image.width*image.height*4)
+        pixels.withUnsafeMutableBytes { bytes in
+            let context = CGContext(data:bytes.baseAddress,width:image.width,height:image.height,bitsPerComponent:8,bytesPerRow:image.width*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image,in:CGRect(x:0,y:0,width:image.width,height:image.height))
+        }
+        for (x,y) in [(0,0),(0,image.height-1),(image.width-1,0),(image.width-1,image.height-1)] {
+            XCTAssertEqual(pixels[(y*image.width+x)*4+3],0)
+        }
     }
 }

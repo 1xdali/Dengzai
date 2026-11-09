@@ -58,7 +58,6 @@ struct ClockModeView: View {
                 .opacity(model.soundSuppressed ? 0.65 : 1)
                 .accessibilityValue(model.muted ? "已静音" : model.callActive && model.autoMuteInCalls ? "通话中自动静音" : "声音已开启")
             FlightControl { controls.panel = controls.panel == .sitting ? nil : .sitting }
-            HissoryControl()
             tool("gear", help: "时钟设置", action: settings)
         }
         .padding(.horizontal, 8).padding(.bottom, 8)
@@ -102,8 +101,9 @@ struct ClockWriteButtonStyle: ButtonStyle {
             }
             .background(LinearGradient(colors: [accent, accent.opacity(0.82)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.white.opacity(hovered ? 0.65 : 0.3), lineWidth: 1))
-            .shadow(color: (anticipation > 0 ? ClockAnticipation.glowRed : accent).opacity(configuration.isPressed ? 0.12 : hovered ? 0.4 : 0.22), radius: hovered ? 7 : 4, y: 2)
-            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.94 : hovered ? 1.035 : 1)
+            // Keep hover feedback inside the button; an outer glow beside the
+            // card corner changes the hosting surface's compositing bounds.
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.94 : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)

@@ -288,3 +288,17 @@ func testOvertimeFlightUntilManualRest() throws {
     ledger.advanceTimed(at:at(6000),available:true)
     XCTAssertEqual(ledger.tickets.count,1)
 }
+
+@MainActor func testFlightBackgroundPersistenceFlush() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:directory) }
+    let store = FlightStore(directory:directory)
+    store.chooseCity("NRT")
+    store.setFocusMinutes(90)
+    store.setBreakMinutes(5)
+    store.stop()
+    let ledger = try JSONDecoder().decode(FlightLedger.self,from:Data(contentsOf:directory.appendingPathComponent("flights.json")))
+    XCTAssertEqual(ledger.startingCityID,"NRT")
+    XCTAssertEqual(ledger.configuredFocus,90)
+    XCTAssertEqual(ledger.configuredBreak,5)
+}

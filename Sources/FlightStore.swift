@@ -11,6 +11,7 @@ import CoreGraphics
     private var available = true
     private var reasons: Set<String> = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private let writer = DispatchQueue(label:"local.dali.dengzai.flight-save",qos:.utility)
     private let file: URL
     init(directory: URL? = nil) {
         let dir = directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("DengzaiFlights")
@@ -106,10 +107,13 @@ import CoreGraphics
     }
     func setAvailable(_ value: Bool, at date: Date = Date()) { available = value; tick(at:date) }
     func chooseCity(_ id: String) { ledger.chooseStartingCity(id); persist() }
-    func stop() { observers.forEach { $0.0.removeObserver($0.1) }; observers = []; setAvailable(false); timer?.invalidate(); timer = nil; persist() }
+    func stop() { observers.forEach { $0.0.removeObserver($0.1) }; observers = []; setAvailable(false); timer?.invalidate(); timer = nil; persist(); writer.sync {} }
     private func persist() {
         guard storageError == nil else { return }
-        do { try JSONEncoder().encode(ledger).write(to:file,options:.atomic) }
-        catch { storageError = "航程暂未保存，请检查本地存储空间" }
+        let snapshot = ledger, destination = file
+        writer.async { [weak self] in
+            do { try JSONEncoder().encode(snapshot).write(to:destination,options:.atomic) }
+            catch { Task { @MainActor [weak self] in self?.storageError = "航程暂未保存，请检查本地存储空间" } }
+        }
     }
 }

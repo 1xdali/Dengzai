@@ -232,6 +232,9 @@ struct ClockView: View {
                     .allowsHitTesting(false)
             }
         }
+        // Clip the complete surface, including control hover glows, to the
+        // same silhouette as the base and border.
+        .clipShape(shape)
         // Calm Mode suppresses the alarm bursts — depletion + wash carry the cue.
         .onChange(of: model.minuteTick) { _ in
             if !model.calmMode && !reduceMotion { flash(model.theme.isPhosphor ? phosphorFlash : Self.minuteFlash, peak: 0.9 * model.intensity.scale, duration: 0.8) }

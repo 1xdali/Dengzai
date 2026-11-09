@@ -112,7 +112,6 @@ struct NotchExpandedPanel: View {
             if !preferences.displaysMusic { Spacer(minLength: 0) }
             action(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
             FlightControl(open: activity)
-            HissoryControl()
             action("gear", "陪伴设置", action: settings)
             Button { preferences.enabled = false; close() } label: { FloatingClockIcon(size: 17).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel("经典时钟")
             action("pencil-simple", "进入创作", action: write)

@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor enum WindowVisibility {
     static func isActive(_ view: NSView) -> Bool {
         !NSApp.isHidden && !view.isHiddenOrHasHiddenAncestor
-            && (view.window.map { $0.isVisible && !$0.isMiniaturized } ?? false)
+            && (view.window.map { $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible) } ?? false)
     }
 }
 
