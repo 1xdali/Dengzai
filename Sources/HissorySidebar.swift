@@ -50,6 +50,7 @@ enum HissoryDockGeometry {
     }
     func toggle() {
         if detail { detail = false; summary = false }
+        else if state.side == .notch { detail = true; summary = false }
         else { summary.toggle() }
         refresh()
     }
@@ -62,7 +63,7 @@ enum HissoryDockGeometry {
             dragSide = state.side == .notch ? (point.x < targetScreen.frame.midX ? .left : .right) : state.side
             let source = state.side == .notch ? state.notchFrame : (panel?.frame ?? .zero)
             dragOffset = NSPoint(x:point.x-source.minX,y:point.y-source.minY)
-            summary = false; detail = false
+            detail = false
         }
         screen = targetScreen; centerY = point.y
         dragging = !ended

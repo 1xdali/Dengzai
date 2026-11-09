@@ -2,13 +2,20 @@ import SwiftUI
 
 /// A static, code-drawn pocket pet device used only while dragging.
 struct HissoryPocketDevice:View {
-    static let size = CGSize(width:76,height:88)
+    static let size = CGSize(width:76*2/3,height:88*2/3)
     let accent:Color
     var body:some View {
+        shell.scaleEffect(2.0/3).frame(width:Self.size.width,height:Self.size.height)
+    }
+    private var shell:some View {
         VStack(spacing:4) {
             HStack(spacing:3) {
                 Capsule().fill(accent.opacity(0.65)).frame(width:9,height:2)
-                Text("HISSORY").font(.system(size:5,weight:.bold,design:.monospaced)).tracking(1)
+                HStack(spacing:2) {
+                    ForEach(0..<5) { index in
+                        Rectangle().fill(.white.opacity(0.35)).frame(width:index%2 == 0 ? 2 : 4,height:2)
+                    }
+                }
                 Spacer(minLength:0)
                 Circle().fill(Color.black.opacity(0.6)).frame(width:3,height:3)
             }.foregroundStyle(.white.opacity(0.65))
@@ -51,7 +58,7 @@ struct HissoryPocketDevice:View {
                 }
             }
         }.padding(8)
-            .frame(width:Self.size.width,height:Self.size.height)
+            .frame(width:76,height:88)
             .background(LinearGradient(colors:[Color(white:0.24),Color(white:0.10)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:15))
             .overlay(RoundedRectangle(cornerRadius:15).stroke(.white.opacity(0.3),lineWidth:1))
             .overlay(RoundedRectangle(cornerRadius:12).inset(by:3).stroke(.black.opacity(0.5),lineWidth:1))

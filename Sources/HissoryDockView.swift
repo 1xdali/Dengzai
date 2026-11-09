@@ -24,8 +24,8 @@ struct HissoryDockView: View {
                     .padding(4).overlay(HissoryOrbitHighlight(color:accent))
                     .accessibilityLabel("正在记录："+current.app)
                 Button(action:expand) {
-                    Image(systemName:right ? "arrow.turn.down.left" : "arrow.turn.down.right")
-                        .font(.system(size:11)).frame(width:30,height:20)
+                    HissoryPocketDeviceIcon(color:accent).frame(width:18,height:21)
+                        .frame(width:30,height:24)
                         .background(accent.opacity(0.12),in:RoundedRectangle(cornerRadius:3))
                 }.buttonStyle(.plain).accessibilityLabel("循迹进入看板")
             } else {
@@ -164,5 +164,25 @@ struct HissoryOrbitHighlight:View {
                 .stroke(AngularGradient(colors:[color.opacity(0.08),color.opacity(0.12),color.opacity(0.3),color,color.opacity(0.08)],center:.center,angle:.degrees(angle)),lineWidth:1.3)
                 .shadow(color:color.opacity(0.3),radius:2)
         }.background(WindowVisibilityReader(state:visibility)).allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+struct HissoryPocketDeviceIcon:View {
+    let color:Color
+    var body:some View {
+        ZStack {
+            RoundedRectangle(cornerRadius:4).stroke(color,lineWidth:1)
+            VStack(spacing:2) {
+                ZStack {
+                    RoundedRectangle(cornerRadius:1).stroke(color.opacity(0.8),lineWidth:0.7)
+                    Path { path in
+                        path.move(to:CGPoint(x:3,y:7)); path.addLine(to:CGPoint(x:7,y:7))
+                        path.addLine(to:CGPoint(x:7,y:4)); path.addLine(to:CGPoint(x:5,y:4))
+                        path.addLine(to:CGPoint(x:5,y:2))
+                    }.stroke(color,style:StrokeStyle(lineWidth:1.5,lineCap:.square))
+                }.frame(height:10)
+                HStack(spacing:2) { ForEach(0..<3) { _ in Circle().fill(color).frame(width:2,height:2) } }
+            }.padding(3)
+        }.accessibilityHidden(true)
     }
 }
