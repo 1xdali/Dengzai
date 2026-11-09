@@ -61,14 +61,14 @@ struct FlightMapSurface: View {
                         .frame(width:27,height:27).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:7))
                 }.buttonStyle(.plain).padding(8).accessibilityLabel(overview ? "跟随飞机" : "航线全览")
                 VStack(alignment:.leading,spacing:2) {
-                    Text(time).font(.system(size:24,weight:.medium,design:.monospaced))
+                    Text(time).font(.system(size:21,weight:.medium,design:.monospaced))
                     Text(timeLabel).font(.system(size:9,weight:.medium))
-                }.foregroundStyle(.white).padding(10)
-                    .background(LinearGradient(colors:[.black.opacity(0.7),.clear],startPoint:.topLeading,endPoint:.bottomTrailing))
-                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).allowsHitTesting(false)
+                }.foregroundStyle(.white).padding(.horizontal,8).padding(.vertical,6)
+                    .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:8))
+                    .padding(7).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).allowsHitTesting(false)
 
             }
-        }.aspectRatio(16/9,contentMode:.fit).background(Color.black.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius:10))
+        }.frame(height:172).background(Color.black.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius:10))
     }
 }
 
@@ -84,7 +84,7 @@ struct NativeFlightMap: NSViewRepresentable {
     let failed: ()->Void
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context:Context) -> MKMapView {
-        let view = MKMapView(frame:NSRect(x:0,y:0,width:312,height:175.5))
+        let view = MKMapView(frame:NSRect(x:0,y:0,width:276,height:172))
         view.alphaValue = 0
         let route = FlightRouteDrawing(frame:view.bounds)
         route.autoresizingMask = [.width,.height]
@@ -188,9 +188,9 @@ struct NativeFlightMap: NSViewRepresentable {
             return marker
         }
         private func aircraftImage(heading:Double) -> NSImage {
-            NSImage(size:NSSize(width:52,height:52),flipped:false) { _ in
+            NSImage(size:NSSize(width:30,height:30),flipped:false) { _ in
                 let transform = NSAffineTransform()
-                transform.translateX(by:26,yBy:26); transform.rotate(byDegrees:CGFloat(-heading)); transform.translateX(by:-19,yBy:-22); transform.concat()
+                transform.translateX(by:15,yBy:15); transform.scale(by:0.58); transform.rotate(byDegrees:CGFloat(-heading)); transform.translateX(by:-19,yBy:-22); transform.concat()
                 let shape = NSBezierPath()
                 // 747 silhouette: broad swept wings, wide forward deck and four engines.
                 let points:[NSPoint] = [NSPoint(x:19,y:44),NSPoint(x:21,y:42),NSPoint(x:22.5,y:36),NSPoint(x:22.5,y:28),NSPoint(x:37,y:17),NSPoint(x:37,y:14),NSPoint(x:22,y:20),NSPoint(x:21,y:10),NSPoint(x:28,y:5),NSPoint(x:28,y:3),NSPoint(x:19,y:6),NSPoint(x:10,y:3),NSPoint(x:10,y:5),NSPoint(x:17,y:10),NSPoint(x:16,y:20),NSPoint(x:1,y:14),NSPoint(x:1,y:17),NSPoint(x:15.5,y:28),NSPoint(x:15.5,y:36),NSPoint(x:17,y:42)]

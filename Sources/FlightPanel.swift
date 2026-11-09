@@ -19,7 +19,7 @@ struct FlightPanel: View {
     @State private var history = false
     private var palette: ThemePalette { .glint(model.theme) }
     var body: some View {
-        VStack(alignment:.leading,spacing:10) {
+        VStack(alignment:.leading,spacing:9) {
             HStack(spacing:8) {
                 Text("专注航程").font(.system(size:13,weight:.semibold,design:.monospaced))
                 Spacer(minLength:4)
@@ -33,7 +33,7 @@ struct FlightPanel: View {
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
             Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
                 .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
-        }.padding(14).frame(width:340).foregroundStyle(palette.ink).background(palette.paper)
+        }.padding(12).frame(width:300).foregroundStyle(palette.ink).background(palette.paper)
             .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
             .preferredColorScheme(.dark)
             .onExitCommand(perform:close)
@@ -47,7 +47,7 @@ struct FlightPanel: View {
                 Image(systemName:"airplane").font(.system(size:17))
                 Spacer()
                 VStack(alignment:.trailing,spacing:3) { Text(flights.destination.id); Text(flights.destination.name).font(.system(size:11)).foregroundStyle(palette.muted) }
-            }.font(.system(size:30,weight:.medium,design:.monospaced))
+            }.font(.system(size:27,weight:.medium,design:.monospaced))
             FlightMapSurface(origin:flights.departure,
                 destination:flights.ledger.cycle.map { $0.origin.destination(seconds:$0.workGoal) } ?? flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent,
@@ -71,7 +71,7 @@ struct FlightPanel: View {
                 ScrollView {
                     LazyVStack(spacing:12) {
                         ForEach(flights.ledger.tickets.reversed()) { ticket in
-                            VStack(alignment:.leading,spacing:10) {
+                            VStack(alignment:.leading,spacing:9) {
                                 HStack { Text("BOARDING PASS"); Spacer(); Text("已抵达") }.font(.system(size:9,design:.monospaced)).foregroundStyle(palette.accent)
                                 route(from:ticket.origin,to:ticket.destination)
                                 Rectangle().fill(palette.accent.opacity(0.25)).frame(height:1)
