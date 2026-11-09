@@ -403,7 +403,6 @@ struct BoardingPassCard: View {
         ZStack(alignment:.top) {
             // The lower leaf keeps its full paper size throughout the turn.
             // Rotating 180 degrees around this fixed hinge folds it behind the top.
-            if expanded {
             VStack(spacing:0) {
                 HStack(alignment:.top,spacing:0) {
                     boardingField("VIP 座位", value: ticket.vipSeat)
@@ -421,10 +420,11 @@ struct BoardingPassCard: View {
             .padding(.top,10)
             .frame(height:lowerHeight,alignment:.top)
             .background { paperSlice(offset:foldY) }
+            .mask { FoldLineLowerShape().fill() }
+            .modifier(ReversePaperFold(angle:reducedMotion ? 0 : (expanded ? 0 : -180)))
+            .opacity(reducedMotion && !expanded ? 0 : 1)
             .offset(y:foldY)
             .zIndex(0)
-            .transition(reducedMotion ? .opacity : .modifier(active:ReversePaperFold(angle:-180),identity:ReversePaperFold(angle:0)))
-            }
 
             VStack(alignment:.leading,spacing:0) {
                 // Header row
@@ -473,7 +473,7 @@ struct BoardingPassCard: View {
             }
             .frame(height:foldY)
             .background { paperSlice(offset:0) }
-            .clipShape(PunchedTicketShape())
+            .mask { PunchedTicketShape().fill() }
             .zIndex(1)
         }
         // Only reserve visible paper; the lower leaf still rotates at its fixed
@@ -521,7 +521,7 @@ struct ReversePaperFold: AnimatableModifier {
         content
             .opacity(angle > -90 ? 1 : 0)
             .background(Color(white:0.94).opacity(angle > -90 ? 0 : 1))
-            .clipShape(FoldLineLowerShape())
+            .mask { FoldLineLowerShape().fill() }
             .rotation3DEffect(.degrees(angle),axis:(x:1,y:0,z:0),anchor:.top,perspective:0.22)
     }
 }
