@@ -1,0 +1,75 @@
+import AppKit
+import Combine
+import CoreGraphics
+
+@MainActor final class FlightStore: ObservableObject {
+    static let shared = FlightStore()
+    @Published private(set) var ledger: FlightLedger
+    @Published private(set) var now = Date()
+    @Published private(set) var storageError: String?
+    private var timer: Timer?
+    private var available = true
+    private var reasons: Set<String> = []
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private let file: URL
+    init(directory: URL? = nil) {
+        let dir = directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("DengzaiFlights")
+        file = dir.appendingPathComponent("flights.json")
+        var loaded = FlightLedger()
+        do {
+            try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+            if FileManager.default.fileExists(atPath:file.path) { loaded = try JSONDecoder().decode(FlightLedger.self,from:Data(contentsOf:file)) }
+        } catch { storageError = "航程记录读取失败，原文件已保留" }
+        loaded.recover(); ledger = loaded
+    }
+    var elapsed: TimeInterval { ledger.elapsed(at:now) }
+    var waiting: Bool { ledger.active?.awaySince != nil }
+    var title: String { ledger.active == nil ? "已落地" : waiting ? "等待返航" : "飞行中" }
+    var departure: FlightCity { ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
+    var destination: FlightCity { departure.destination(seconds:elapsed) }
+    var elapsedText: String { let m = Int(elapsed)/60; return m >= 60 ? "\(m/60)h \(m%60)m" : "\(m)m" }
+    func start() {
+        guard timer == nil else { return }
+        let workspace = NSWorkspace.shared.notificationCenter
+        func observe(_ center: NotificationCenter, _ name: Notification.Name, _ reason: String, _ value: Bool) {
+            let token = center.addObserver(forName:name,object:nil,queue:.main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if value { self.reasons.insert(reason) } else { self.reasons.remove(reason) }
+                    self.setAvailable(self.reasons.isEmpty)
+                }
+            }
+            observers.append((center,token))
+        }
+        observe(workspace,NSWorkspace.willSleepNotification,"sleep",true)
+        observe(workspace,NSWorkspace.didWakeNotification,"sleep",false)
+        observe(workspace,NSWorkspace.screensDidSleepNotification,"display",true)
+        observe(workspace,NSWorkspace.screensDidWakeNotification,"display",false)
+        observe(workspace,NSWorkspace.sessionDidResignActiveNotification,"session",true)
+        observe(workspace,NSWorkspace.sessionDidBecomeActiveNotification,"session",false)
+        observe(DistributedNotificationCenter.default(),Notification.Name("com.apple.screenIsLocked"),"lock",true)
+        observe(DistributedNotificationCenter.default(),Notification.Name("com.apple.screenIsUnlocked"),"lock",false)
+        if let session = CGSessionCopyCurrentDictionary() as? [String:Any] {
+            if session["CGSSessionScreenIsLocked"] as? Bool == true { reasons.insert("lock") }
+            if session[kCGSessionOnConsoleKey as String] as? Bool == false { reasons.insert("session") }
+        }
+        available = reasons.isEmpty
+        tick()
+        timer = Timer.scheduledTimer(withTimeInterval:2,repeats:true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+    }
+    func tick(at date: Date = Date()) {
+        now = date
+        let previousAway = ledger.active?.awaySince
+        let previouslyActive = ledger.active != nil
+        let landed = ledger.sample(at:date,idleSeconds:CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:CGEventType(rawValue:UInt32.max)!),available:available)
+        if landed != nil || previouslyActive != (ledger.active != nil) || previousAway != ledger.active?.awaySince || Int(date.timeIntervalSince1970) % 15 < 2 { persist() }
+    }
+    func setAvailable(_ value: Bool, at date: Date = Date()) { available = value; tick(at:date) }
+    func chooseCity(_ id: String) { ledger.chooseStartingCity(id); persist() }
+    func stop() { observers.forEach { $0.0.removeObserver($0.1) }; observers = []; setAvailable(false); timer?.invalidate(); timer = nil; persist() }
+    private func persist() {
+        guard storageError == nil else { return }
+        do { try JSONEncoder().encode(ledger).write(to:file,options:.atomic) }
+        catch { storageError = "航程暂未保存，请检查本地存储空间" }
+    }
+}

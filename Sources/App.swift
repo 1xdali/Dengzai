@@ -58,6 +58,10 @@ import Combine
         self.foreignExchange = foreignExchange
         self.market = market
         glint = GlintController(model: clockModel)
+        clockModel.stopFocus()
+        clockModel.resetStopwatch()
+        clockModel.postureEnabled = false
+        FlightStore.shared.start()
         super.init()
         AppleMusicStore.shared.bindClock(clockModel)
         modes.beforeSurfaceChange = { [weak self] in self?.prepareSurfaceTransition() }
@@ -278,7 +282,7 @@ import Combine
         terminationReplied = true
         sender.reply(toApplicationShouldTerminate: true)
     }
-    func applicationWillTerminate(_ notification: Notification) { market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
+    func applicationWillTerminate(_ notification: Notification) { FlightStore.shared.stop(); market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
     func applicationDidHide(_ notification: Notification) { feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }

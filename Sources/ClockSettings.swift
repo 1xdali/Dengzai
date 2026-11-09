@@ -69,6 +69,9 @@ struct ClockSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 NotchDisplaySettingsCard(palette: p)
+                section("专注航程", detail: "工作即出发，休息即抵达") {
+                    FlightPreferences(palette: p)
+                }
                 section("时钟外观") {
                     if let market { MarketSettingsView(store: market, palette: p) }
                     choiceRow("显示方式", options: [(false, "数字时钟"), (true, "分钟表盘")], selection: $model.timeTimerMode)
@@ -96,7 +99,7 @@ struct ClockSettingsView: View {
                     }
                 }
                 if !model.timeTimerMode {
-                    section("时间进度", detail: "专注时显示本段剩余时间；否则显示距下次提醒或整点的剩余时间。") {
+                    section("时间进度", detail: "显示距下次提醒或整点的剩余时间；专注航程按实际投入正向记录。") {
                         choiceRow("显示样式", options: [(0, "关闭"), (1, "环形"), (2, "圆盘")], selection: Binding(get: { model.showDepletion ? model.depletionStyle.rawValue + 1 : 0 }, set: { value in
                             model.showDepletion = value != 0
                             if value != 0 { model.depletionStyleRaw = value - 1 }

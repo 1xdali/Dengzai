@@ -71,8 +71,7 @@ struct ExpandableNotchView: View {
             .background(NotchOutsideDismiss(expansion: expansion))
     }
     @ViewBuilder private var content: some View {
-        if selection == .timer { FocusTimerPanel(model: model) { selection = nil } }
-        else { PosturePanel(model: model) { selection = nil } }
+        FlightPanel(model: model) { selection = nil }
     }
 }
 struct NotchExpandedPanel: View {
@@ -110,13 +109,7 @@ struct NotchExpandedPanel: View {
             }
             if !preferences.displaysMusic { Spacer(minLength: 0) }
             action(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
-            action("timer", "专注与秒表", action: focus)
-            Button(action: activity) {
-                Group {
-                if model.isStanding { MovingStandingFigure(moving: true, tint: nil).frame(width: 24, height: 26) }
-                else { AnimatedHourglass(startedAt: model.sessionStart, size: 14).frame(width: 24, height: 26) }
-                }.contentShape(Rectangle())
-            }.accessibilityLabel("工作与活动")
+            FlightControl(open: activity)
             action("gear", "陪伴设置", action: settings)
             Button { preferences.enabled = false; close() } label: { FloatingClockIcon(size: 17).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel("经典时钟")
             action("pencil-simple", "进入创作", action: write)

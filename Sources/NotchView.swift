@@ -89,14 +89,7 @@ struct NotchView: View {
                     Divider().frame(height: 16).padding(.horizontal, 3)
                 }
                 tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
-                tool(model.focusActive ? "hourglass" : "timer", model.focusActive ? "专注剩余 " + model.focusRemaining : "专注与秒表") { panel = .timer }.foregroundStyle(model.focusActive ? accent : .white)
-                    .background(panelAnchor(.timer))
-                Button { panel = .sitting } label: {
-                    Group {
-                    if model.isStanding { MovingStandingFigure(moving: true, tint: nil) }
-                    else { AnimatedHourglass(startedAt: model.sessionStart, size: 14).frame(width: 24, height: 22) }
-                    }.contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("工作与活动")
+                FlightControl { panel = .sitting }
                     .background(panelAnchor(.sitting))
                 tool("gear", "陪伴设置", action: settings)
                 Button { NotchPreferences.shared.enabled = false } label: {
@@ -121,8 +114,7 @@ struct NotchView: View {
         ArrowlessControlPanel(selection: Binding(get: { panel == kind ? kind : nil }, set: { if $0 == nil && panel == kind { panel = nil } }), content: AnyView(controlPanel), placement: .anchor)
     }
     @ViewBuilder private var controlPanel: some View {
-        if panel == .timer { FocusTimerPanel(model: model) { panel = nil } }
-        else { PosturePanel(model: model) { panel = nil } }
+        FlightPanel(model: model) { panel = nil }
     }
 }
 /// Concave top shoulders attach to the screen edge; convex lower corners form the lip.
