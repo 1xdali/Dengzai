@@ -244,6 +244,10 @@ final class FlightRouteDrawing: NSView {
     private let completed = CAShapeLayer()
     private let remaining = CAShapeLayer()
     private let aircraft = CALayer()
+    private var lastGeometryUpdate = Date.distantPast
+    private var routeDistance: Double = -1
+    private var routeStart = CLLocationCoordinate2D(latitude:91,longitude:181)
+    private var routeBounds = CGRect.zero
     override init(frame:NSRect) {
         super.init(frame:frame)
         wantsLayer = true
@@ -276,6 +280,12 @@ final class FlightRouteDrawing: NSView {
     }
     func update(map:MKMapView,start:CLLocationCoordinate2D,heading:Double,distance:Double,flown:Double,tint:NSColor,
                 position:CLLocationCoordinate2D,aircraft image:NSImage) {
+        let now = Date()
+        // Plane compositing stays at 30 Hz. The heavier MapKit projections only
+        // need 15 Hz; route changes and resizing still update immediately.
+        if now.timeIntervalSince(lastGeometryUpdate) >= 1.0/15 || distance != routeDistance ||
+            start.latitude != routeStart.latitude || start.longitude != routeStart.longitude || bounds != routeBounds {
+            lastGeometryUpdate = now; routeDistance = distance; routeStart = start; routeBounds = bounds
         for (line,from,to) in [(completed,0.0,flown),(remaining,flown,distance)] {
             let path = CGMutablePath()
             if to-from > 0.001 {
@@ -286,6 +296,7 @@ final class FlightRouteDrawing: NSView {
                 }
             }
             line.path = path
+        }
         }
         remaining.strokeColor = tint.withAlphaComponent(0.7).cgColor
         aircraft.position = map.convert(position,toPointTo:self)

@@ -6,7 +6,7 @@ struct FlightControl: View {
     var body: some View {
         Button(action:open) {
             HStack(spacing:4) {
-                FlightPlaneIcon(active:flights.flying).frame(width:22,height:22)
+                FlightPlaneIcon(active:flights.flying && !flights.waiting).frame(width:22,height:22)
                 Text(flights.elapsedText).font(.system(size:10,design:.monospaced))
             }.padding(.horizontal,4).frame(minHeight:28).contentShape(Rectangle())
         }.buttonStyle(ClockToolButtonStyle()).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
@@ -143,13 +143,9 @@ struct FlightPreferences: View {
                 HStack(spacing:2) {
                     ForEach(FocusFlightMode.allCases,id:\.self) { mode in
                         Button { flights.setMode(mode) } label: {
-                            VStack(spacing:3) {
-                                Text(mode.title).font(.system(size:11,weight:flights.ledger.mode == mode ? .semibold : .regular))
-                                Text(mode == .automatic ? "自动记录专注" : "按时工作与休息")
-                                    .font(.system(size:8)).opacity(0.65)
-                            }
+                            Text(mode.title).font(.system(size:11,weight:flights.ledger.mode == mode ? .semibold : .regular))
                                 .foregroundStyle(flights.ledger.mode == mode ? palette.ink : palette.muted)
-                                .padding(.horizontal,8).frame(height:38)
+                                .padding(.horizontal,8).frame(height:25)
                                 .background(flights.ledger.mode == mode ? palette.cardStrong : .clear,in:RoundedRectangle(cornerRadius:6))
                         }.buttonStyle(.plain).accessibilityAddTraits(flights.ledger.mode == mode ? .isSelected : [])
                     }
@@ -172,6 +168,9 @@ struct FlightPreferences: View {
                     .overlay(alignment:.leading) { Rectangle().fill(palette.ink.opacity(0.12)).frame(width:1).padding(.vertical,2) }
             }
 
+            Text(flights.ledger.mode == .automatic ? "自动记录专注，离开后结算。" : "定时专注与休息，点击时间继续。")
+                .font(.system(size:10)).foregroundStyle(palette.muted)
+                .fixedSize(horizontal:false,vertical:true).padding(.top,3)
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
 
@@ -208,16 +207,18 @@ struct FlightMinuteInput: View {
 
 struct FlightPlaneIcon: View {
     var active = true
+    @StateObject private var visibility = WindowVisibilityState()
+    private var animating:Bool { active && visibility.visible && !reduceMotion }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        TimelineView(.animation(minimumInterval:1/30,paused:reduceMotion)) { timeline in
-            let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:3.6)/3.6
+        TimelineView(.animation(minimumInterval:1/24,paused:!animating)) { timeline in
+            let phase = animating ? timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:3.6)/3.6 : 0
             let exiting = min(1,max(0,(phase-0.16)/0.34))
             let entering = min(1,max(0,(phase-0.80)/0.20))
             let offset: Double = phase < 0.50 ? 34*exiting*exiting : phase < 0.80 ? 34 : -30*(1-entering)
             let opacity: Double = phase < 0.50 ? 1 : phase < 0.80 ? 0 : entering
             ZStack {
-                if !reduceMotion {
+                if animating {
                     Canvas { context,size in
                         let strength = phase < 0.16 ? 0 : phase < 0.5 ? exiting : phase < 0.8 ? 1 : 1-entering
                         for index in 0..<3 {
@@ -234,7 +235,7 @@ struct FlightPlaneIcon: View {
                 Image(systemName:"airplane").font(.system(size:13,weight:.medium))
                     .offset(x:reduceMotion ? 0 : offset).opacity(reduceMotion ? 1 : opacity)
             }.frame(width:22,height:22).clipped()
-        }.accessibilityHidden(true)
+        }.background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
     }
 }
 // MARK: - Boarding pass helpers
@@ -468,9 +469,10 @@ struct BoardingPassCard: View {
             .mask { PunchedTicketShape().fill() }
             .zIndex(1)
         }
-        // Reserve the same footprint in both states: the leaf flips into view,
-        // rather than stretching the card or pushing the next ticket down.
-        .frame(height:foldY+lowerHeight,alignment:.top)
+        // Only reserve visible paper; the lower leaf still rotates at its fixed
+        // size, while the list closes the unused gap behind a folded ticket.
+        .frame(height:expanded ? foldY+lowerHeight : foldY,alignment:.top)
+        .zIndex(expanded ? 1 : 0)
         .contentShape(Rectangle())
         .onTapGesture(perform:toggle)
         .accessibilityElement(children:.combine)
@@ -566,9 +568,10 @@ struct PunchedTicketShape: Shape {
 
 struct FlyingRouteIcon: View {
     let active: Bool
+    @StateObject private var visibility = WindowVisibilityState()
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     var body: some View {
-        TimelineView(.animation(minimumInterval:1/30,paused:!active || reducedMotion)) { timeline in
+        TimelineView(.animation(minimumInterval:1/24,paused:!active || !visibility.visible || reducedMotion)) { timeline in
             let phase = active && !reducedMotion ? timeline.date.timeIntervalSinceReferenceDate : 0
             ZStack {
                 ForEach(0..<3) { index in
@@ -580,6 +583,6 @@ struct FlyingRouteIcon: View {
                     .offset(y:sin(phase*2.5)*1.4)
                     .rotationEffect(.degrees(sin(phase*1.8)*3))
             }
-        }.accessibilityHidden(true)
+        }.background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
     }
 }

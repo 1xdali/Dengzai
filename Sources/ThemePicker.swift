@@ -539,20 +539,31 @@ struct ThemeSlider: View {
 struct ClockThemeCatalog: View {
     @ObservedObject var model: ClockModel
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 10) {
-            ForEach(clockThemes.indices, id: \.self) { index in
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:10) {
+            ForEach(clockThemes.indices,id:\.self) { index in
                 let theme = clockThemes[index]
                 Button { model.themeIndex = index } label: {
-                    VStack(spacing: 5) {
-                        Text("12:30").font(.system(size: 16, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color(hex: theme.glow)).frame(maxWidth: .infinity).frame(height: 42)
-                            .background(Color(hex: theme.baseTop))
-                            .overlay(Rectangle().stroke(Color(hex: theme.glow).opacity(model.themeIndex == index ? 1 : 0.2), lineWidth: model.themeIndex == index ? 2 : 0.5))
-                        Text(theme.name == "Phosphor" ? "终端 · Phosphor" : theme.name).font(.system(size: 9))
-                    }
-                }.buttonStyle(.plain).accessibilityLabel("时钟主题：" + theme.name)
+                    ClockThemePreview(theme:theme,style:model.fontStyle)
+                        .frame(height:54)
+                        .overlay(RoundedRectangle(cornerRadius:theme.isPhosphor ? 0 : 8)
+                            .stroke(Color(hex:theme.glow).opacity(model.themeIndex == index ? 1 : 0.2),lineWidth:model.themeIndex == index ? 2 : 0.5))
+                }.buttonStyle(.plain).accessibilityLabel("时钟主题：" + (theme.isPhosphor ? "终端 · Phosphor" : theme.name))
+                    .accessibilityAddTraits(model.themeIndex == index ? .isSelected : [])
             }
         }
+    }
+}
+struct ClockThemePreview: View {
+    let theme:ClockTheme
+    let style:ClockFontStyle
+    var body: some View {
+        ClockDigits(text:"12:30",size:20,style:style,terminal:theme.isPhosphor)
+            .foregroundStyle(theme.isPhosphor ? Color(hex:theme.glow) : .white)
+            .shadow(color:Color(hex:theme.glow).opacity(theme.isPhosphor ? 0.3 : 0.7),radius:3)
+            .frame(maxWidth:.infinity,maxHeight:.infinity)
+            .background(LinearGradient(colors:[Color(hex:theme.baseTop),Color(hex:theme.baseBottom)],startPoint:.topLeading,endPoint:.bottomTrailing))
+            .overlay { if theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
+            .clipShape(RoundedRectangle(cornerRadius:theme.isPhosphor ? 0 : 8))
     }
 }
 
@@ -563,9 +574,9 @@ struct ClockThemeOrbButton: View {
     @State private var hovering = false
     var body: some View {
         Button { selection = selection == nil ? .theme : nil } label: {
-            Circle().fill(AngularGradient(colors:[Color(hex:model.theme.baseTop),Color(hex:model.theme.glow),Color(hex:model.theme.baseBottom),Color(hex:model.theme.baseTop)],center:.center))
-                .overlay(Circle().stroke(Color.white.opacity(0.7),lineWidth:1))
-                .frame(width:12,height:12)
+            RoundedRectangle(cornerRadius:3).fill(AngularGradient(colors:[Color(hex:model.theme.baseTop),Color(hex:model.theme.glow),Color(hex:model.theme.baseBottom),Color(hex:model.theme.baseTop)],center:.center))
+                .overlay(RoundedRectangle(cornerRadius:3).stroke(Color.white.opacity(0.7),lineWidth:1))
+                .frame(width:18,height:12)
                 .shadow(color:Color(hex:model.theme.glow).opacity(0.35),radius:hovering ? 5 : 2)
                 .frame(width:22,height:28).contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { hovering = $0 }
@@ -577,11 +588,20 @@ struct ClockThemePanel: View {
     @ObservedObject var model: ClockModel
     private var palette:ThemePalette { .glint(model.theme) }
     var body: some View {
-        VStack(alignment:.leading,spacing:12) {
-            Text("时钟主题").font(.system(size:12,weight:.semibold))
-            ScrollView { ClockThemeCatalog(model:model).padding(2) }
-                .frame(height:138)
-        }.padding(12).frame(width:300)
+        ScrollView {
+            VStack(alignment:.leading,spacing:12) {
+                HStack {
+                    Text("时钟主题").font(.system(size:12,weight:.semibold))
+                    Spacer()
+                    Text(model.theme.isPhosphor ? "终端 · Phosphor" : model.theme.name)
+                        .font(.system(size:11)).foregroundStyle(palette.muted)
+                }
+                ClockThemeCatalog(model:model).padding(2)
+                Divider().overlay(palette.ink.opacity(0.1))
+                Text("时钟外观").font(.system(size:12,weight:.semibold))
+                ClockAppearanceControls(model:model)
+            }.padding(14)
+        }.frame(width:320,height:420)
             .background(palette.paper).foregroundStyle(palette.ink).tint(palette.accent)
             .preferredColorScheme(.dark)
     }

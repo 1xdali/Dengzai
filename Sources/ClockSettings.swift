@@ -72,31 +72,8 @@ struct ClockSettingsView: View {
                 section("专注航程", detail: "工作即出发，休息即抵达") {
                     FlightPreferences(palette: p)
                 }
-                section("时钟外观") {
-                    if let market { MarketSettingsView(store: market, palette: p) }
-                    choiceRow("显示方式", options: [(false, "数字时钟"), (true, "分钟表盘")], selection: $model.timeTimerMode)
-                    choiceRow("窗口大小", options: ClockSize.allCases.map { ($0, $0.label) }, selection: $model.size)
-                    if model.timeTimerMode {
-                        choiceRow("表盘配色", options: DialAppearance.allCases.map { ($0, $0.label) }, selection: $model.dialAppearance)
-                        HStack {
-                            Spacer()
-                            TimeTimerFace(fraction: model.dialFraction, size: 136, accent: Color(hex: model.theme.glow), appearance: model.dialAppearance)
-                            Spacer()
-                        }.padding(10).background(Color(hex: model.theme.baseBottom), in: RoundedRectangle(cornerRadius: 9))
-                        Text("色块表示还剩多少分钟，刻度始终是 0–60 分钟；下方同时显示剩余时间和当前时间。")
-                            .font(.system(size: 10)).foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        choiceRow("数字字体", options: ClockFontStyle.allCases.map { ($0, $0.label) }, selection: $model.fontStyle)
-                            .disabled(model.theme.isPhosphor)
-                            .opacity(model.theme.isPhosphor ? 0.4 : 1)
-                        if model.theme.isPhosphor { Text("终端主题固定使用等宽字体").font(.system(size: 10)).foregroundStyle(p.muted) }
-                        ClockDigits(text: "12:30", size: 28, style: model.fontStyle)
-                            .foregroundStyle(Color(hex: model.theme.glow))
-                            .frame(maxWidth: .infinity).padding(.vertical, 8)
-                            .background(Color(hex: model.theme.baseBottom), in: RoundedRectangle(cornerRadius: 8))
-                        switchRow("24 小时制", isOn: $model.use24Hour)
-                        switchRow("显示秒数", isOn: Binding(get: { model.numberVisibility == .full }, set: { model.numberVisibilityRaw = ($0 ? NumberVisibility.full : .hideSeconds).rawValue }))
-                    }
+                if let market {
+                    section("合约行情") { MarketSettingsView(store:market,palette:p) }
                 }
                 if !model.timeTimerMode {
                     section("时间进度", detail: "显示距下次提醒或整点的剩余时间；专注航程按实际投入正向记录。") {
@@ -177,4 +154,63 @@ struct SettingsSection<Content: View>: View {
             .background(palette.panel, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.ink.opacity(0.06), lineWidth: 0.8))
     }
+}
+
+/// Shared appearance controls live with theme selection, rather than general settings.
+struct ClockAppearanceControls: View {
+    @ObservedObject var model: ClockModel
+    private var p:ThemePalette { .glint(model.theme) }
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+                    choiceRow("显示方式", options: [(false, "数字时钟"), (true, "分钟表盘")], selection: $model.timeTimerMode)
+                    choiceRow("窗口大小", options: ClockSize.allCases.map { ($0, $0.label) }, selection: $model.size)
+                    if model.timeTimerMode {
+                        choiceRow("表盘配色", options: DialAppearance.allCases.map { ($0, $0.label) }, selection: $model.dialAppearance)
+                        HStack {
+                            Spacer()
+                            TimeTimerFace(fraction: model.dialFraction, size: 136, accent: Color(hex: model.theme.glow), appearance: model.dialAppearance)
+                            Spacer()
+                        }.padding(10).background(Color(hex: model.theme.baseBottom), in: RoundedRectangle(cornerRadius: 9))
+                        Text("色块表示还剩多少分钟，刻度始终是 0–60 分钟；下方同时显示剩余时间和当前时间。")
+                            .font(.system(size: 10)).foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        choiceRow("数字字体", options: ClockFontStyle.allCases.map { ($0, $0.label) }, selection: $model.fontStyle)
+                            .disabled(model.theme.isPhosphor)
+                            .opacity(model.theme.isPhosphor ? 0.4 : 1)
+                        if model.theme.isPhosphor { Text("终端主题固定使用等宽字体").font(.system(size: 10)).foregroundStyle(p.muted) }
+                        ClockDigits(text: "12:30", size: 28, style: model.fontStyle, terminal:model.theme.isPhosphor)
+                            .foregroundStyle(Color(hex: model.theme.glow))
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            .background(Color(hex: model.theme.baseBottom), in: RoundedRectangle(cornerRadius: 8))
+                        switchRow("24 小时制", isOn: $model.use24Hour)
+                        switchRow("显示秒数", isOn: Binding(get: { model.numberVisibility == .full }, set: { model.numberVisibilityRaw = ($0 ? NumberVisibility.full : .hideSeconds).rawValue }))
+                    }
+
+        }.font(.system(size:12)).toggleStyle(.switch).controlSize(.small)
+    }
+    private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            Text(title).foregroundStyle(p.ink.opacity(0.85)).accessibilityHidden(true)
+            Spacer(minLength: 8)
+            Toggle(title, isOn: isOn).labelsHidden().fixedSize()
+                .accessibilityLabel(title)
+        }.frame(maxWidth: .infinity)
+    }
+    private func choiceRow<Value: Hashable>(_ title: String, options: [(Value, String)], selection: Binding<Value>) -> some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(p.ink.opacity(0.85))
+            Spacer(minLength: 4)
+            HStack(spacing: 2) {
+                ForEach(options, id: \.0) { value, label in
+                    Button { selection.wrappedValue = value } label: {
+                        Text(label).font(.system(size: 11, weight: selection.wrappedValue == value ? .semibold : .regular))
+                            .foregroundStyle(selection.wrappedValue == value ? p.ink : p.muted)
+                            .padding(.horizontal, 8).frame(height: 25)
+                            .background(selection.wrappedValue == value ? p.cardStrong : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    }.buttonStyle(.plain).accessibilityAddTraits(selection.wrappedValue == value ? .isSelected : [])
+                }
+            }.padding(2).background(p.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).fixedSize()
+        }
+    }
+
 }
