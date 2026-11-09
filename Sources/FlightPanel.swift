@@ -33,7 +33,7 @@ struct FlightPanel: View {
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
             Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
                 .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
-        }.padding(16).frame(width:300).foregroundStyle(palette.ink).background(palette.paper)
+        }.padding(16).frame(width:420).foregroundStyle(palette.ink).background(palette.paper)
             .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
             .preferredColorScheme(.dark)
             .onExitCommand(perform:close)
@@ -42,18 +42,17 @@ struct FlightPanel: View {
         VStack(alignment:.leading,spacing:12) {
             HStack { Text(flights.title.uppercased()).font(.system(size:10,weight:.medium,design:.monospaced)); Spacer(); Circle().fill(palette.accent).frame(width:5,height:5) }.foregroundStyle(palette.accent)
             HStack {
-                Text(flights.departure.id + " · " + flights.departure.name)
+                VStack(alignment:.leading,spacing:3) { Text(flights.departure.id); Text(flights.departure.name).font(.system(size:11)).foregroundStyle(palette.muted) }
                 Spacer()
-                Text(flights.destination.id + " · " + flights.destination.name)
-            }.font(.system(size:10,weight:.medium,design:.monospaced)).foregroundStyle(palette.muted)
+                Image(systemName:"airplane").font(.system(size:17))
+                Spacer()
+                VStack(alignment:.trailing,spacing:3) { Text(flights.destination.id); Text(flights.destination.name).font(.system(size:11)).foregroundStyle(palette.muted) }
+            }.font(.system(size:30,weight:.medium,design:.monospaced))
             FlightMapSurface(origin:flights.departure,
                 destination:flights.ledger.cycle.map { $0.origin.destination(seconds:$0.workGoal) } ?? flights.destination,
-                elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent)
-            HStack(alignment:.firstTextBaseline) {
-                Text(flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText).font(.system(size:32,weight:.medium,design:.monospaced)).foregroundStyle(palette.accent)
-                Spacer()
-                Text(flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入").font(.system(size:10)).foregroundStyle(palette.muted)
-            }
+                elapsed:flights.elapsed,duration:flights.ledger.cycle?.workGoal,tint:palette.accent,
+                moving:flights.flying, time:flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText,
+                timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
             if let ticket = flights.ledger.tickets.last {
                 Rectangle().fill(palette.accent.opacity(0.2)).frame(height:1)
                 Text("上一趟已抵达 \(ticket.destination.name) · \(Int(ticket.duration/60)) 分钟")

@@ -34,7 +34,10 @@ struct FlightMapSurface: View {
     let elapsed: TimeInterval
     let duration: TimeInterval?
     let tint: Color
-    @State private var overview = false
+    let moving: Bool
+    let time: String
+    let timeLabel: String
+    @State private var overview = true
     @State private var failed = false
     @State private var loaded = false
     @State private var attempt = 0
@@ -47,7 +50,7 @@ struct FlightMapSurface: View {
                     Button("重新加载") { failed = false; loaded = false; attempt += 1 }.buttonStyle(.plain).font(.system(size:10)).foregroundStyle(tint)
                 }.padding(16).frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
-                NativeFlightMap(origin:origin,destination:destination,elapsed:elapsed,duration:duration,overview:overview,tint:NSColor(tint),loaded:{ loaded = true },failed:{ failed = true })
+                NativeFlightMap(origin:origin,destination:destination,elapsed:elapsed,duration:duration,overview:overview,tint:NSColor(tint),moving:moving,loaded:{ loaded = true },failed:{ failed = true })
                     .id(attempt)
                 if !loaded {
                     HStack(spacing:6) { ProgressView().controlSize(.mini); Text("正在加载地图").font(.system(size:10)) }
@@ -57,13 +60,18 @@ struct FlightMapSurface: View {
                     Image(systemName:overview ? "location.north.fill" : "map").font(.system(size:11)).foregroundStyle(tint)
                         .frame(width:27,height:27).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:7))
                 }.buttonStyle(.plain).padding(8).accessibilityLabel(overview ? "跟随飞机" : "航线全览")
-                if !overview {
-                    Image(systemName:"airplane").font(.system(size:24,weight:.medium)).rotationEffect(.degrees(-90))
-                        .foregroundStyle(tint).shadow(color:.black.opacity(0.6),radius:3)
-                        .frame(maxWidth:.infinity,maxHeight:.infinity).allowsHitTesting(false).accessibilityLabel("模拟飞机位置")
-                }
+                VStack {
+                    Spacer()
+                    HStack(alignment:.lastTextBaseline) {
+                        Text(time).font(.system(size:28,weight:.medium,design:.monospaced))
+                        Spacer()
+                        Text(timeLabel).font(.system(size:11,weight:.medium))
+                    }.foregroundStyle(.white).padding(.horizontal,14).padding(.top,24).padding(.bottom,32)
+                        .background(LinearGradient(colors:[.clear,.black.opacity(0.8)],startPoint:.top,endPoint:.bottom))
+                }.allowsHitTesting(false)
+
             }
-        }.frame(height:210).background(Color.black.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius:10))
+        }.aspectRatio(16/9,contentMode:.fit).background(Color.black.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius:10))
     }
 }
 
@@ -74,6 +82,7 @@ struct NativeFlightMap: NSViewRepresentable {
     let duration: TimeInterval?
     let overview: Bool
     let tint: NSColor
+    let moving: Bool
     let loaded: ()->Void
     let failed: ()->Void
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -100,32 +109,13 @@ struct NativeFlightMap: NSViewRepresentable {
     func updateNSView(_ view:MKMapView,context:Context) {
         let c = context.coordinator
         c.loaded = loaded; c.failed = failed; c.tint = tint
-        let start = FlightMapGeometry.airport(origin)
-        // A timed flight has a fixed destination; open-ended flights keep one heading
-        // instead of jumping each time the nearest destination changes.
-        let targetCity = duration == nil ? origin.destination(seconds:1800) : destination
-        let target = FlightMapGeometry.airport(targetCity)
-        let heading = FlightMapGeometry.bearing(from:start,to:target)
-        let distance = CLLocation(latitude:start.latitude,longitude:start.longitude).distance(from:CLLocation(latitude:target.latitude,longitude:target.longitude))/1000
-        let kilometers = duration.map { distance*min(1,max(0,elapsed/max(1,$0))) } ?? max(0,elapsed)/3600*750
-        let position = FlightMapGeometry.travel(from:start,bearing:heading,kilometers:kilometers)
-        let signature = origin.id+targetCity.id+String(overview)
-        let tick = Int(elapsed/5)
-        guard c.signature != signature || c.tick != tick else { return }
-        let first = c.signature.isEmpty
-        c.signature = signature; c.tick = tick
-        view.removeOverlays(view.overlays)
-        var points = (0...48).map { i in FlightMapGeometry.travel(from:start,bearing:heading,kilometers:(overview ? max(distance,kilometers) : kilometers)*Double(i)/48) }
-        let line = MKGeodesicPolyline(coordinates:&points,count:points.count)
-        view.addOverlay(line)
-        if overview {
-            view.setVisibleMapRect(line.boundingMapRect,edgePadding:NSEdgeInsets(top:24,left:24,bottom:24,right:24),animated:!first)
-        } else {
-            let camera = MKMapCamera(lookingAtCenter:position,fromDistance:20000,pitch:35,heading:heading)
-            view.setCamera(camera,animated:!first && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        }
+        c.origin = origin; c.destination = destination; c.duration = duration; c.overview = overview
+        c.elapsed = elapsed; c.anchor = Date(); c.moving = moving
+        c.configureTimer()
+        c.render()
     }
     static func dismantleNSView(_ view:MKMapView,coordinator:Coordinator) {
+        coordinator.timer?.invalidate(); coordinator.timer = nil
         coordinator.timeout?.cancel(); coordinator.timeout = nil
         coordinator.loaded = nil; coordinator.failed = nil
         view.delegate = nil
@@ -142,6 +132,79 @@ struct NativeFlightMap: NSViewRepresentable {
         var signature = ""
         var tick = -1
         var tint = NSColor.systemGreen
+        var timer:Timer?
+        var origin = FlightCity.city("DLC")
+        var destination = FlightCity.city("TAO")
+        var duration:TimeInterval?
+        var elapsed:TimeInterval = 0
+        var anchor = Date()
+        var moving = false
+        var overview = true
+        let plane = MKPointAnnotation()
+        var lastFrame = Date.distantPast
+        func configureTimer() {
+            let interval:TimeInterval = moving && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1/30 : 1
+            guard timer?.timeInterval != interval else { return }
+            timer?.invalidate()
+            timer = Timer.scheduledTimer(withTimeInterval:interval,repeats:true) { [weak self] _ in self?.render() }
+        }
+        func render() {
+            guard let view = map, view.window != nil else { return }
+            let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            if Date().timeIntervalSince(lastFrame) < (reduced || !moving ? 1 : 1/30) { return }
+            lastFrame = Date()
+            let seconds = elapsed + (moving ? max(0,Date().timeIntervalSince(anchor)) : 0)
+            let start = FlightMapGeometry.airport(origin), target = FlightMapGeometry.airport(destination)
+            let heading = FlightMapGeometry.bearing(from:start,to:target)
+            let distance = CLLocation(latitude:start.latitude,longitude:start.longitude).distance(from:CLLocation(latitude:target.latitude,longitude:target.longitude))/1000
+            let km = duration.map { distance*min(1,max(0,seconds/max(1,$0))) } ?? min(distance,max(0,seconds)/3600*750)
+            let position = FlightMapGeometry.travel(from:start,bearing:heading,kilometers:km)
+            if view.annotations.isEmpty { view.addAnnotation(plane) }
+            plane.coordinate = position
+            let nextSignature = origin.id+destination.id+String(overview)
+            let changed = signature != nextSignature
+            signature = nextSignature
+            if changed, let marker = view.view(for:plane) { marker.image = aircraftImage(heading:overview ? heading : 0) }
+            if changed || tick != Int(seconds) {
+                tick = Int(seconds)
+                view.removeOverlays(view.overlays)
+                for (from,to,flown) in [(0.0,km,true),(km,distance,false)] {
+                    var points = (0...48).map { FlightMapGeometry.travel(from:start,bearing:heading,kilometers:from+(to-from)*Double($0)/48) }
+                    let line = MKGeodesicPolyline(coordinates:&points,count:points.count)
+                    line.title = flown ? "flown" : "remaining"
+                    view.addOverlay(line)
+                }
+            }
+            if overview {
+                if changed {
+                    let line = MKGeodesicPolyline(coordinates:[start,target],count:2)
+                    view.setVisibleMapRect(line.boundingMapRect,edgePadding:NSEdgeInsets(top:28,left:45,bottom:65,right:45),animated:false)
+                }
+            } else {
+                view.setCamera(MKMapCamera(lookingAtCenter:position,fromDistance:20000,pitch:35,heading:heading),animated:false)
+            }
+        }
+        func mapView(_ mapView:MKMapView,viewFor annotation:MKAnnotation) -> MKAnnotationView? {
+            let marker = MKAnnotationView(annotation:annotation,reuseIdentifier:nil)
+            let heading = FlightMapGeometry.bearing(from:FlightMapGeometry.airport(origin),to:FlightMapGeometry.airport(destination))
+            marker.image = aircraftImage(heading:overview ? heading : 0)
+            marker.canShowCallout = false
+            return marker
+        }
+        private func aircraftImage(heading:Double) -> NSImage {
+            NSImage(size:NSSize(width:52,height:52),flipped:false) { _ in
+                let transform = NSAffineTransform()
+                transform.translateX(by:26,yBy:26); transform.rotate(byDegrees:CGFloat(-heading)); transform.translateX(by:-19,yBy:-22); transform.concat()
+                let shape = NSBezierPath()
+                let points:[NSPoint] = [NSPoint(x:19,y:43),NSPoint(x:22,y:28),NSPoint(x:36,y:17),NSPoint(x:36,y:14),NSPoint(x:22,y:19),NSPoint(x:21,y:10),NSPoint(x:27,y:5),NSPoint(x:27,y:3),NSPoint(x:19,y:6),NSPoint(x:11,y:3),NSPoint(x:11,y:5),NSPoint(x:17,y:10),NSPoint(x:16,y:19),NSPoint(x:2,y:14),NSPoint(x:2,y:17),NSPoint(x:16,y:28)]
+                shape.move(to:points[0]); for point in points.dropFirst() { shape.line(to:point) }; shape.close()
+                NSColor(white:0.3,alpha:1).setStroke(); shape.lineWidth = 1.5; shape.stroke()
+                NSGradient(starting:.white,ending:NSColor(white:0.65,alpha:1))?.draw(in:shape,angle:0)
+                for x in [10.0,25.0] { NSColor.lightGray.setFill(); NSBezierPath(roundedRect:NSRect(x:x,y:16,width:3,height:7),xRadius:1,yRadius:1).fill() }
+                NSColor.darkGray.setFill(); NSBezierPath(ovalIn:NSRect(x:17.5,y:35,width:3,height:2)).fill()
+                return true
+            }
+        }
         func mapViewDidFinishLoadingMap(_ mapView:MKMapView) {
             guard !didLoad else { return }; didLoad = true; timeout?.cancel()
             DispatchQueue.main.async { [weak self] in self?.loaded?() }
@@ -153,7 +216,9 @@ struct NativeFlightMap: NSViewRepresentable {
         func mapView(_ mapView:MKMapView,rendererFor overlay:MKOverlay) -> MKOverlayRenderer {
             guard let line = overlay as? MKPolyline else { return MKOverlayRenderer(overlay:overlay) }
             let renderer = MKPolylineRenderer(polyline:line)
-            renderer.strokeColor = tint; renderer.lineWidth = 2
+            renderer.strokeColor = line.title == "flown" ? .white : tint.withAlphaComponent(0.8)
+            renderer.lineWidth = 2
+            if line.title != "flown" { renderer.lineDashPattern = [5,5] }
             return renderer
         }
     }
