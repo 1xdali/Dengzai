@@ -54,13 +54,13 @@ enum HissoryDockGeometry {
     }
     func drag(to point:NSPoint,ended:Bool) {
         let starting = !dragging
-        let targetScreen = (starting ? NSScreen.screens.first { $0.frame.contains(point) } : screen) ?? screen ?? NSScreen.main
+        let targetScreen = NSScreen.screens.first { $0.frame.contains(point) } ?? screen ?? NSScreen.main
         guard let targetScreen else { return }
         if starting {
             dragReturned = false
             dragSide = state.side == .notch ? (point.x < targetScreen.frame.midX ? .left : .right) : state.side
             let source = state.side == .notch ? state.notchFrame : (panel?.frame ?? .zero)
-            dragOffset = NSPoint(x:0,y:point.y-source.minY)
+            dragOffset = NSPoint(x:point.x-source.minX,y:point.y-source.minY)
             summary = false; detail = false
         }
         screen = targetScreen; centerY = point.y
@@ -75,6 +75,7 @@ enum HissoryDockGeometry {
         }
         state.side = dragSide
         if ended {
+            state.side = point.x < targetScreen.frame.midX ? .left : .right
             dragging = false
             refresh()
         } else {
@@ -83,8 +84,7 @@ enum HissoryDockGeometry {
                 host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,right:dragSide == .right,expand:{ }))
                 panel?.setContentSize(HissoryDockGeometry.size)
             }
-            // X stays pinned to the original screen edge for the entire gesture.
-            let x = dragSide == .right ? targetScreen.frame.maxX-HissoryDockGeometry.size.width : targetScreen.frame.minX
+            let x = point.x-dragOffset.x
             let y = min(max(targetScreen.visibleFrame.minY,point.y-dragOffset.y),targetScreen.frame.maxY-HissoryDockGeometry.size.height)
             panel?.setFrameOrigin(NSPoint(x:x,y:y))
             panel?.orderFrontRegardless()
@@ -115,7 +115,7 @@ enum HissoryDockGeometry {
             panel.setFrame(HissoryDockGeometry.expanded(in:area,preferred:expandedFrame),display:true)
         } else if summary {
             host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))
-            let width:CGFloat = 44,height:CGFloat = 198
+            let width:CGFloat = 44,height:CGFloat = 166
             let x = state.side == .right ? screen.frame.maxX-width : state.side == .notch ? min(area.maxX-width,state.notchFrame.midX-width/2) : screen.frame.minX
             let y = state.side == .notch ? area.maxY-height-8 : min(max(area.minY+8,centerY ?? area.midY),area.maxY-height-8)
             panel.setFrame(NSRect(x:x,y:y,width:width,height:height),display:true)

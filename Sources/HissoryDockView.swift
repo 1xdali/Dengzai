@@ -17,13 +17,12 @@ struct HissoryDockView: View {
         VStack(spacing:4) {
             if summary {
                 HissoryDockAppIcon(bundle:previous.bundle).frame(width:13,height:13)
-                Text(previous.app).font(.system(size:8,weight:.medium,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.65)
                 Text("\(Int(previous.duration/60))m").font(.system(size:9,weight:.semibold,design:.monospaced))
                 HissoryEatingSnake(color:bodyColor,accent:accent).frame(width:28,height:56).padding(.vertical,3)
                     .overlay(HissoryPointerSurface(embedded:false))
                 HissoryDockAppIcon(bundle:current.bundle).frame(width:17,height:17)
-                Text(current.app).font(.system(size:8,weight:.semibold,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.6)
-                Text("记录中").font(.system(size:7,design:.monospaced)).foregroundStyle(accent.opacity(0.75))
+                    .padding(4).overlay(HissoryOrbitHighlight(color:accent))
+                    .accessibilityLabel("正在记录："+current.app)
                 Button(action:expand) {
                     Image(systemName:right ? "arrow.turn.down.left" : "arrow.turn.down.right")
                         .font(.system(size:11)).frame(width:30,height:20)
@@ -33,7 +32,7 @@ struct HissoryDockView: View {
                 HissoryEatingSnake(color:bodyColor,accent:.white.opacity(0.7)).frame(width:17,height:56)
             }
         }.padding(.vertical,8).padding(.horizontal,4)
-            .frame(width:summary ? 44 : 26,height:summary ? 198 : 72)
+            .frame(width:summary ? 44 : 26,height:summary ? 166 : 72)
             .foregroundStyle(accent).background(Color.black)
             .mask { HissoryDockOutline().scale(x:right ? -1 : 1,y:1) }
             .contentShape(Rectangle())
@@ -151,5 +150,19 @@ struct HissoryEatingSnake: View {
                 }
             }
         }.background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
+    }
+}
+
+struct HissoryOrbitHighlight:View {
+    let color:Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var visibility = WindowVisibilityState()
+    var body:some View {
+        TimelineView(.animation(minimumInterval:1.0/24,paused:reduceMotion || !visibility.visible)) { context in
+            let angle = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:2)/2*360
+            RoundedRectangle(cornerRadius:6).inset(by:0.7)
+                .stroke(AngularGradient(colors:[color.opacity(0.08),color.opacity(0.12),color.opacity(0.3),color,color.opacity(0.08)],center:.center,angle:.degrees(angle)),lineWidth:1.3)
+                .shadow(color:color.opacity(0.3),radius:2)
+        }.background(WindowVisibilityReader(state:visibility)).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
