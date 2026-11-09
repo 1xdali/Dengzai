@@ -4,552 +4,552 @@
     {
       "bundle": "com.1password.1password",
       "name": "1Password",
-      "color": "1FFF37"
+      "color": "40AD4C"
     },
     {
       "bundle": "com.anysphere.sand",
       "name": "Grok Bot",
-      "color": "FF1FE5"
+      "color": "AD40A0"
     },
     {
       "bundle": "com.apple.AboutThisMacLauncher",
       "name": "About This Mac",
-      "color": "1CE61C"
+      "color": "3BA03B"
     },
     {
       "bundle": "com.apple.ActivityMonitor",
       "name": "Activity Monitor",
-      "color": "FF1FE0"
+      "color": "AD409E"
     },
     {
       "bundle": "com.apple.AddressBook",
       "name": "Contacts",
-      "color": "1CE61F"
+      "color": "3BA03D"
     },
     {
       "bundle": "com.apple.AppStore",
       "name": "App Store",
-      "color": "FF1FDC"
+      "color": "AD409C"
     },
     {
       "bundle": "com.apple.Automator",
       "name": "Automator",
-      "color": "1FE61C"
+      "color": "3DA03B"
     },
     {
       "bundle": "com.apple.BluetoothFileExchange",
       "name": "Bluetooth File Exchange",
-      "color": "D01FFF"
+      "color": "9640AD"
     },
     {
       "bundle": "com.apple.Chess",
       "name": "Chess",
-      "color": "1CE623"
+      "color": "3BA03F"
     },
     {
       "bundle": "com.apple.ColorSyncUtility",
       "name": "ColorSync Utility",
-      "color": "CC1FFF"
+      "color": "9440AD"
     },
     {
       "bundle": "com.apple.Console",
       "name": "Console",
-      "color": "1FFF3B"
+      "color": "40AD4E"
     },
     {
       "bundle": "com.apple.DVDPlayer",
       "name": "DVD Player",
-      "color": "E61CE4"
+      "color": "A03B9F"
     },
     {
       "bundle": "com.apple.DeskCam",
       "name": "Desk View",
-      "color": "1FFF3F"
+      "color": "40AD50"
     },
     {
       "bundle": "com.apple.Dictionary",
       "name": "Dictionary",
-      "color": "E31CE6"
+      "color": "9F3BA0"
     },
     {
       "bundle": "com.apple.DigitalColorMeter",
       "name": "Digital Color Meter",
-      "color": "1FFF43"
+      "color": "40AD52"
     },
     {
       "bundle": "com.apple.DirectoryUtility",
       "name": "Directory Utility",
-      "color": "E61CE0"
+      "color": "A03B9D"
     },
     {
       "bundle": "com.apple.DiskUtility",
       "name": "Disk Utility",
-      "color": "54FF1F"
+      "color": "5AAD40"
     },
     {
       "bundle": "com.apple.ExpansionSlotUtility",
       "name": "Expansion Slot Utility",
-      "color": "C81FFF"
+      "color": "9240AD"
     },
     {
       "bundle": "com.apple.FaceTime",
       "name": "FaceTime",
-      "color": "58FF1F"
+      "color": "5CAD40"
     },
     {
       "bundle": "com.apple.FolderActionsSetup",
       "name": "Folder Actions Setup",
-      "color": "C31FFF"
+      "color": "9040AD"
     },
     {
       "bundle": "com.apple.FontBook",
       "name": "Font Book",
-      "color": "29CF19"
+      "color": "3F9437"
     },
     {
       "bundle": "com.apple.GenerativePlaygroundApp",
       "name": "Image Playground",
-      "color": "FF3DE2"
+      "color": "AD4E9F"
     },
     {
       "bundle": "com.apple.Home",
       "name": "Home",
-      "color": "2DCF19"
+      "color": "419437"
     },
     {
       "bundle": "com.apple.IPAInstaller",
       "name": "iOS App Installer",
-      "color": "DC3DFF"
+      "color": "9C4EAD"
     },
     {
       "bundle": "com.apple.Image_Capture",
       "name": "Image Capture",
-      "color": "30CF19"
+      "color": "439437"
     },
     {
       "bundle": "com.apple.Magnifier",
       "name": "Magnifier",
-      "color": "FF3DDF"
+      "color": "AD4E9D"
     },
     {
       "bundle": "com.apple.Maps",
       "name": "Maps",
-      "color": "34CF19"
+      "color": "459437"
     },
     {
       "bundle": "com.apple.MigrateAssistant",
       "name": "Migration Assistant",
-      "color": "D93DFF"
+      "color": "9B4EAD"
     },
     {
       "bundle": "com.apple.MobileSMS",
       "name": "Messages",
-      "color": "62E61C"
+      "color": "5EA03B"
     },
     {
       "bundle": "com.apple.Music",
       "name": "Music",
-      "color": "241FFF"
+      "color": "4240AD"
     },
     {
       "bundle": "com.apple.Notes",
       "name": "Notes",
-      "color": "FCFF1F"
+      "color": "ACAD40"
     },
     {
       "bundle": "com.apple.Passwords",
       "name": "Passwords",
-      "color": "1C2DE6"
+      "color": "3B44A0"
     },
     {
       "bundle": "com.apple.PhotoBooth",
       "name": "Photo Booth",
-      "color": "FFFA1F"
+      "color": "ADAB40"
     },
     {
       "bundle": "com.apple.Photos",
       "name": "Photos",
-      "color": "1C30E6"
+      "color": "3B45A0"
     },
     {
       "bundle": "com.apple.Preview",
       "name": "Preview",
-      "color": "F8FF1F"
+      "color": "AAAD40"
     },
     {
       "bundle": "com.apple.QuickTimePlayerX",
       "name": "QuickTime Player",
-      "color": "1C34E6"
+      "color": "3B47A0"
     },
     {
       "bundle": "com.apple.Safari",
       "name": "Safari",
-      "color": "201FFF"
+      "color": "4140AD"
     },
     {
       "bundle": "com.apple.ScreenContinuity",
       "name": "iPhone Mirroring",
-      "color": "FAFF3D"
+      "color": "ABAD4E"
     },
     {
       "bundle": "com.apple.ScreenSharing",
       "name": "Screen Sharing",
-      "color": "1C38E6"
+      "color": "3B49A0"
     },
     {
       "bundle": "com.apple.ScriptEditor2",
       "name": "Script Editor",
-      "color": "F6FF3D"
+      "color": "A9AD4E"
     },
     {
       "bundle": "com.apple.Stickies",
       "name": "Stickies",
-      "color": "2E19CF"
+      "color": "423794"
     },
     {
       "bundle": "com.apple.SystemProfiler",
       "name": "System Information",
-      "color": "F3FF3D"
+      "color": "A7AD4E"
     },
     {
       "bundle": "com.apple.TV",
       "name": "TV",
-      "color": "3119CF"
+      "color": "433794"
     },
     {
       "bundle": "com.apple.Terminal",
       "name": "Terminal",
-      "color": "FFFE1F"
+      "color": "ADAD40"
     },
     {
       "bundle": "com.apple.TextEdit",
       "name": "TextEdit",
-      "color": "EFFF3D"
+      "color": "A5AD4E"
     },
     {
       "bundle": "com.apple.Ticket-Viewer",
       "name": "Ticket Viewer",
-      "color": "3419CF"
+      "color": "453794"
     },
     {
       "bundle": "com.apple.VoiceMemos",
       "name": "VoiceMemos",
-      "color": "F3FF61"
+      "color": "A7AD60"
     },
     {
       "bundle": "com.apple.VoiceOverUtility",
       "name": "VoiceOver Utility",
-      "color": "4C1CE6"
+      "color": "533BA0"
     },
     {
       "bundle": "com.apple.airport.airportutility",
       "name": "AirPort Utility",
-      "color": "AEFF1F"
+      "color": "86AD40"
     },
     {
       "bundle": "com.apple.appleseed.FeedbackAssistant",
       "name": "Feedback Assistant",
-      "color": "6D1FFF"
+      "color": "6640AD"
     },
     {
       "bundle": "com.apple.apps.launcher",
       "name": "Apps",
-      "color": "AAFF1F"
+      "color": "84AD40"
     },
     {
       "bundle": "com.apple.archiveutility",
       "name": "Archive Utility",
-      "color": "721FFF"
+      "color": "6840AD"
     },
     {
       "bundle": "com.apple.audio.AudioMIDISetup",
       "name": "Audio MIDI Setup",
-      "color": "A6FF1F"
+      "color": "82AD40"
     },
     {
       "bundle": "com.apple.backup.launcher",
       "name": "Time Machine",
-      "color": "761FFF"
+      "color": "6A40AD"
     },
     {
       "bundle": "com.apple.bootcampassistant",
       "name": "Boot Camp Assistant",
-      "color": "A2FF1F"
+      "color": "80AD40"
     },
     {
       "bundle": "com.apple.calculator",
       "name": "Calculator",
-      "color": "7A1FFF"
+      "color": "6C40AD"
     },
     {
       "bundle": "com.apple.clock",
       "name": "Clock",
-      "color": "E6D21C"
+      "color": "A0963B"
     },
     {
       "bundle": "com.apple.exposelauncher",
       "name": "Mission Control",
-      "color": "1F6BFF"
+      "color": "4065AD"
     },
     {
       "bundle": "com.apple.findmy",
       "name": "FindMy",
-      "color": "FFB01F"
+      "color": "AD8740"
     },
     {
       "bundle": "com.apple.freeform",
       "name": "Freeform",
-      "color": "1F6FFF"
+      "color": "4067AD"
     },
     {
       "bundle": "com.apple.games",
       "name": "Games",
-      "color": "FFAC1F"
+      "color": "AD8540"
     },
     {
       "bundle": "com.apple.grapher",
       "name": "Grapher",
-      "color": "1F73FF"
+      "color": "4069AD"
     },
     {
       "bundle": "com.apple.helpviewer",
       "name": "Tips",
-      "color": "FFA81F"
+      "color": "AD8340"
     },
     {
       "bundle": "com.apple.iBooksX",
       "name": "Books",
-      "color": "1F78FF"
+      "color": "406BAD"
     },
     {
       "bundle": "com.apple.iCal",
       "name": "Calendar",
-      "color": "FF521F"
+      "color": "AD5940"
     },
     {
       "bundle": "com.apple.journal",
       "name": "Journal",
-      "color": "1FFFEB"
+      "color": "40ADA3"
     },
     {
       "bundle": "com.apple.keychainaccess",
       "name": "Keychain Access",
-      "color": "FF1F34"
+      "color": "AD404A"
     },
     {
       "bundle": "com.apple.mail",
       "name": "Mail",
-      "color": "1FFFE7"
+      "color": "40ADA1"
     },
     {
       "bundle": "com.apple.mobilephone",
       "name": "Phone",
-      "color": "FF1F39"
+      "color": "AD404D"
     },
     {
       "bundle": "com.apple.news",
       "name": "News",
-      "color": "1FFFE3"
+      "color": "40AD9F"
     },
     {
       "bundle": "com.apple.podcasts",
       "name": "Podcasts",
-      "color": "FF1F3D"
+      "color": "AD404F"
     },
     {
       "bundle": "com.apple.printcenter",
       "name": "Print Center",
-      "color": "1FFFDF"
+      "color": "40AD9E"
     },
     {
       "bundle": "com.apple.reminders",
       "name": "Reminders",
-      "color": "CF191A"
+      "color": "943737"
     },
     {
       "bundle": "com.apple.screenshot.launcher",
       "name": "Screenshot",
-      "color": "3DFFF4"
+      "color": "4EADA8"
     },
     {
       "bundle": "com.apple.shortcuts",
       "name": "Shortcuts",
-      "color": "CF1B19"
+      "color": "943837"
     },
     {
       "bundle": "com.apple.siri.launcher",
       "name": "Siri",
-      "color": "3DFFF0"
+      "color": "4EADA6"
     },
     {
       "bundle": "com.apple.stocks",
       "name": "Stocks",
-      "color": "CF1E19"
+      "color": "943937"
     },
     {
       "bundle": "com.apple.systempreferences",
       "name": "System Settings",
-      "color": "3DFFED"
+      "color": "4EADA4"
     },
     {
       "bundle": "com.apple.weather",
       "name": "Weather",
-      "color": "E6301C"
+      "color": "A0453B"
     },
     {
       "bundle": "com.apple.wifi.diagnostics",
       "name": "Wireless Diagnostics",
-      "color": "1FC9FF"
+      "color": "4093AD"
     },
     {
       "bundle": "com.bot.pc.doubao",
       "name": "Doubao",
-      "color": "FF561F"
+      "color": "AD5B40"
     },
     {
       "bundle": "com.colliderli.iina",
       "name": "IINA",
-      "color": "1FC5FF"
+      "color": "4091AD"
     },
     {
       "bundle": "com.electron.lark",
       "name": "Lark",
-      "color": "E6341C"
+      "color": "A0473B"
     },
     {
       "bundle": "com.follow.clash",
       "name": "FlClash",
-      "color": "1FC1FF"
+      "color": "408FAD"
     },
     {
       "bundle": "com.google.Chrome",
       "name": "Google Chrome",
-      "color": "FF5B1F"
+      "color": "AD5D40"
     },
     {
       "bundle": "com.lukilabs.lukiapp",
       "name": "Craft",
-      "color": "1CCFE6"
+      "color": "3B95A0"
     },
     {
       "bundle": "com.mitchellh.ghostty",
       "name": "Ghostty",
-      "color": "E6381C"
+      "color": "A0493B"
     },
     {
       "bundle": "com.moonvy.nanodoll",
       "name": "NanoDoll",
-      "color": "61FFFE"
+      "color": "60ADAD"
     },
     {
       "bundle": "com.netease.uuremote",
       "name": "UURemote",
-      "color": "E63B1C"
+      "color": "A04B3B"
     },
     {
       "bundle": "com.objective-see.oversight",
       "name": "OverSight",
-      "color": "61FFFB"
+      "color": "60ADAB"
     },
     {
       "bundle": "com.odcloud.app",
       "name": "0dcloud",
-      "color": "E61C49"
+      "color": "A03B52"
     },
     {
       "bundle": "com.openai.codex",
       "name": "ChatGPT",
-      "color": "61FFF8"
+      "color": "60ADAA"
     },
     {
       "bundle": "com.raycast.macos",
       "name": "Raycast",
-      "color": "E61C4D"
+      "color": "A03B54"
     },
     {
       "bundle": "com.readdle.SparkDesktop",
       "name": "Spark Desktop",
-      "color": "61FFF5"
+      "color": "60ADA8"
     },
     {
       "bundle": "com.runjuu.Input-Source-Pro",
       "name": "Input Source Pro",
-      "color": "FF5F1F"
+      "color": "AD5F40"
     },
     {
       "bundle": "com.spotify.client",
       "name": "Spotify",
-      "color": "1F22FF"
+      "color": "4042AD"
     },
     {
       "bundle": "com.superlogical.rex",
       "name": "Rex Beta",
-      "color": "1CCBE6"
+      "color": "3B93A0"
     },
     {
       "bundle": "com.t3tools.t3code",
       "name": "T3 Code (Beta)",
-      "color": "FF1F8F"
+      "color": "AD4077"
     },
     {
       "bundle": "com.tencent.xinWeChat",
       "name": "WeChat",
-      "color": "50FF1F"
+      "color": "58AD40"
     },
     {
       "bundle": "com.todesktop.230313mzl4w4u92",
       "name": "Cursor",
-      "color": "FF3D47"
+      "color": "AD4E53"
     },
     {
       "bundle": "com.tradingview.tradingviewapp.desktop",
       "name": "TradingView",
-      "color": "1CC7E6"
+      "color": "3B91A0"
     },
     {
       "bundle": "com.yetone.alma",
       "name": "Alma",
-      "color": "FF3D4A"
+      "color": "AD4E55"
     },
     {
       "bundle": "com.yetone.magpie",
       "name": "magpie",
-      "color": "1FFF95"
+      "color": "40AD79"
     },
     {
       "bundle": "company.thebrowser.dia",
       "name": "Dia",
-      "color": "FF1F86"
+      "color": "AD4072"
     },
     {
       "bundle": "io.tailscale.ipn.macsys",
       "name": "Tailscale",
-      "color": "1FFF91"
+      "color": "40AD78"
     },
     {
       "bundle": "local.dali.dengzai",
       "name": "灯仔",
-      "color": "FF1F8A"
+      "color": "AD4074"
     },
     {
       "bundle": "local.dali.sidebrain",
       "name": "Sidebrain",
-      "color": "1FFF8D"
+      "color": "40AD76"
     },
     {
       "bundle": "md.obsidian",
       "name": "Obsidian",
-      "color": "E61C51"
+      "color": "A03B56"
     },
     {
       "bundle": "notion.id",
       "name": "Notion",
-      "color": "FF1F93"
+      "color": "AD4079"
     },
     {
       "bundle": "ru.keepcoder.Telegram",
       "name": "Telegram",
-      "color": "1CE6BA"
+      "color": "3BA08A"
     }
   ]
 }

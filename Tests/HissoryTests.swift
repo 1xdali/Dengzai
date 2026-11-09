@@ -144,6 +144,6 @@ func testInstalledHissoryPalette() {
  XCTAssertEqual(HissoryBrightColors.rgb("com.apple.Safari"),colors["com.apple.Safari"]!)
  XCTAssertNotEqual(HissoryBrightColors.rgb("com.apple.Safari"),HissoryBrightColors.rgb("com.t3tools.t3code"))
  for rgb in colors.values {
-  XCTAssertGreaterThan(max((rgb>>16)&255,(rgb>>8)&255,rgb&255),190)
+  XCTAssertGreaterThan(max((rgb>>16)&255,(rgb>>8)&255,rgb&255),130)
  }
 }

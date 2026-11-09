@@ -30,7 +30,7 @@ target=root/'Resources/Hissory-AppColors.json'
 if target.exists(): previous={x['bundle']:x['color'] for x in json.loads(target.read_text())['apps']}
 candidates=[]
 for i in range(max(512,len(apps)*3)):
- h=(i*0.61803398875)%1;s=[.62,.76,.88][i%3];v=[1,.90,.81][i//3%3]
+ h=(i*0.61803398875)%1;s=[.44,.54,.63][i%3];v=[.68,.63,.58][i//3%3]
  rgb=tuple(round(x*255) for x in colorsys.hsv_to_rgb(h,s,v));candidates.append(rgb)
 def rgb_hex(rgb):return ''.join(f'{v:02X}' for v in rgb)
 def parse(h):return tuple(int(h[i:i+2],16) for i in (0,2,4))

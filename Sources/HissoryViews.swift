@@ -94,6 +94,7 @@ struct HissoryContentView: View {
       let capacity = max(8*3600,tracker.total*1.15)
       let filled = min(points.count,Int(ceil(tracker.total/capacity*Double(points.count))))
       let sessions = tracker.visible
+      let recordedTotal = tracker.total
       for (cell,point) in points.enumerated() {
        let rect = CGRect(x:point.x-cellSize/2,y:point.y-cellSize/2,width:cellSize,height:cellSize)
        let shape = Path(roundedRect:rect,cornerRadius:min(4,cellSize*0.2))
@@ -107,6 +108,25 @@ struct HissoryContentView: View {
         let breath = reduceMotion ? 1.0 : 0.42+0.58*(0.5+0.5*sin(timeline.date.timeIntervalSinceReferenceDate*2.1))
         ctx.fill(shape,with:.color(color(session).opacity(isCurrent ? breath : 1)))
         if hovered?.id == session.id { ctx.stroke(shape,with:.color(.white.opacity(0.8)),lineWidth:1.5) }
+       }
+      }
+      // Join consecutive cells only along the daily path. Wide bridges make
+      // one continuous body; the transition follows the next app's direction.
+      if filled > 1 {
+       for index in 0..<(filled-1) {
+        func owner(_ cell:Int) -> HissorySession? {
+         let seconds = min(recordedTotal,(Double(cell)+0.5)/Double(points.count)*capacity)
+         var elapsed = 0.0
+         return sessions.first { elapsed += $0.duration; return elapsed >= seconds }
+        }
+        guard let from = owner(index),let to = owner(index+1) else { continue }
+        let a = points[index],b = points[index+1]
+        var bridge = Path(); bridge.move(to:a); bridge.addLine(to:b)
+        let breath = reduceMotion ? 1.0 : 0.42+0.58*(0.5+0.5*sin(timeline.date.timeIntervalSinceReferenceDate*2.1))
+        let current = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.bundle : nil
+        let fromColor = color(from).opacity(from.bundle == current ? breath : 1)
+        let toColor = color(to).opacity(to.bundle == current ? breath : 1)
+        ctx.stroke(bridge,with:.linearGradient(Gradient(colors:[fromColor,toColor]),startPoint:a,endPoint:b),style:StrokeStyle(lineWidth:cellSize,lineCap:.butt,lineJoin:.round))
        }
       }
       if let first = points.first {
