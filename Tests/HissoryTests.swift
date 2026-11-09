@@ -71,7 +71,7 @@ func testHissoryAttributionAndPauses() {
 func testHissoryDockAndFreePanelGeometry() {
     let screen = NSRect(x:1440,y:0,width:1920,height:1080)
     let dock = HissoryDockGeometry.docked(in:screen,centerY:540)
-    XCTAssertEqual(dock.minX,screen.minX+4)
+    XCTAssertEqual(dock.minX,screen.minX)
     XCTAssertTrue(dock.width < 80)
     XCTAssertTrue(dock.height > dock.width*3)
     let preferred = NSRect(x:2000,y:300,width:280,height:680)
@@ -79,4 +79,16 @@ func testHissoryDockAndFreePanelGeometry() {
     XCTAssertEqual(free.minX,preferred.minX)
     XCTAssertEqual(free.minY,preferred.minY)
     XCTAssertNotEqual(free.minX,dock.minX)
+}
+
+func testHissorySnakeLoopGeometry() {
+    let size = CGSize(width:28,height:68)
+    let points = HissorySnakeTrack.points(size:size)
+    XCTAssertEqual(points.first,points.last)
+    XCTAssertEqual(HissorySnakeTrack.point(at:0,points:points),HissorySnakeTrack.point(at:1,points:points))
+    XCTAssertNotEqual(HissorySnakeTrack.point(at:0.2,points:points),HissorySnakeTrack.point(at:0.4,points:points))
+    for i in 0...100 {
+        let point = HissorySnakeTrack.point(at:Double(i)/100,points:points)
+        XCTAssertTrue(point.x >= 0 && point.x <= size.width && point.y >= 0 && point.y <= size.height)
+    }
 }

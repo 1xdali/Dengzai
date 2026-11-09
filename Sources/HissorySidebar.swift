@@ -12,9 +12,9 @@ struct HissoryControl: View {
 }
 
 enum HissoryDockGeometry {
-    static let size = NSSize(width:64,height:272)
+    static let size = NSSize(width:26,height:88)
     static func docked(in area:NSRect,centerY:CGFloat) -> NSRect {
-        NSRect(x:area.minX+4,y:min(max(area.minY+8,centerY-size.height/2),area.maxY-size.height-8),width:size.width,height:size.height)
+        NSRect(x:area.minX,y:min(max(area.minY+8,centerY-size.height/2),area.maxY-size.height-8),width:size.width,height:size.height)
     }
     static func expanded(in area:NSRect,preferred:NSRect?) -> NSRect {
         let size = NSSize(width:280,height:min(680,area.height-24))
@@ -31,6 +31,9 @@ enum HissoryDockGeometry {
     private var host:NotchHostingView<AnyView>?
     private var clockVisible = false
     private var expanded = false
+    private var hovering = false
+    private var dockCenter:CGFloat?
+    private var dragStart:CGFloat?
     private var positioning = false
     private var expandedFrame:NSRect?
     private weak var preferredScreen:NSScreen?
@@ -67,7 +70,16 @@ enum HissoryDockGeometry {
         if expanded {
             return AnyView(HissoryContentView(tracker:tracker,collapse:{ [weak self] in self?.setExpanded(false) }))
         }
-        return AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,expand:{ [weak self] in self?.setExpanded(true) }))
+        return AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,expand:{ [weak self] in self?.setExpanded(true) },resize:{ [weak self] value in
+            self?.hovering = value; self?.position()
+        },move:{ [weak self] delta,ended in
+            guard let self else { return }
+            let center = self.dockCenter ?? self.preferredScreen?.visibleFrame.midY ?? 400
+            if self.dragStart == nil { self.dragStart = center }
+            self.dockCenter = self.dragStart! - delta
+            self.position()
+            if ended { self.dragStart = nil }
+        }))
     }
     private func setExpanded(_ value:Bool) {
         if expanded, !value { expandedFrame = panel?.frame }
@@ -83,7 +95,12 @@ enum HissoryDockGeometry {
         let area = screen.visibleFrame
         panel.isMovableByWindowBackground = expanded
         panel.hasShadow = expanded
-        let frame = expanded ? HissoryDockGeometry.expanded(in:area,preferred:expandedFrame) : HissoryDockGeometry.docked(in:area,centerY:area.midY)
+        var frame = expanded ? HissoryDockGeometry.expanded(in:area,preferred:expandedFrame) : HissoryDockGeometry.docked(in:NSRect(x:screen.frame.minX,y:area.minY,width:screen.frame.width,height:area.height),centerY:dockCenter ?? area.midY)
+        if !expanded && hovering {
+            let center = frame.midY
+            frame.size = NSSize(width:44,height:194)
+            frame.origin.y = min(max(area.minY+8,center-97),area.maxY-202)
+        }
         panel.setFrame(frame,display:true)
     }
     func windowDidMove(_ notification:Notification) {
