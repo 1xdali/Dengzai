@@ -103,15 +103,56 @@ struct FlightPreferences: View {
                     ForEach(FlightCity.all) { city in Text(city.name + " · " + city.id).tag(city.id) }
                 }.labelsHidden().frame(width:150)
             }
-            Picker("航程模式",selection:Binding(get:{ flights.ledger.mode },set:{ flights.setMode($0) })) {
-                ForEach(FocusFlightMode.allCases,id:\.self) { mode in Text(mode.title).tag(mode) }
-            }.pickerStyle(.segmented)
+            HStack {
+                Text("航程模式").font(.system(size:12))
+                Spacer(minLength:8)
+                Picker("航程模式",selection:Binding(get:{ flights.ledger.mode },set:{ flights.setMode($0) })) {
+                    ForEach(FocusFlightMode.allCases,id:\.self) { mode in Text(mode.title).tag(mode) }
+                }.labelsHidden().pickerStyle(.menu).frame(width:150)
+            }
             if flights.ledger.mode == .scheduled {
-                Stepper("专注 \(flights.ledger.configuredFocus) 分钟",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),in:1...240)
-                Stepper("休息 \(flights.ledger.configuredBreak) 分钟",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),in:1...60)
+                HStack {
+                    Text("专注时长").font(.system(size:12))
+                    Spacer(minLength:8)
+                    FlightMinuteInput(title:"专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240,palette:palette)
+                }
+                HStack {
+                    Text("休息时长").font(.system(size:12))
+                    Spacer(minLength:8)
+                    FlightMinuteInput(title:"休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60,palette:palette)
+                }
             }
 
         }
+    }
+}
+
+struct FlightMinuteInput: View {
+    let title: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let palette: ThemePalette
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+    private func commit() {
+        if let number = Int(draft), range.contains(number) { value = number }
+        draft = String(value)
+    }
+    var body: some View {
+        HStack(spacing:8) {
+            TextField(title,text:$draft)
+                .textFieldStyle(.plain).multilineTextAlignment(.trailing)
+                .font(.system(size:12,weight:.medium,design:.monospaced))
+                .foregroundStyle(palette.ink).padding(.horizontal,9).frame(width:64,height:27)
+                .background(palette.card,in:RoundedRectangle(cornerRadius:6))
+                .overlay(RoundedRectangle(cornerRadius:6).stroke(focused ? palette.accent : palette.ink.opacity(0.16),lineWidth:focused ? 1 : 0.5))
+                .focused($focused).onSubmit { commit(); focused = false }
+                .onChange(of:focused) { if !$0 { commit() } }
+                .onChange(of:value) { if !focused { draft = String($0) } }
+                .onAppear { draft = String(value) }
+                .accessibilityLabel(title + "分钟数").help("输入 \(range.lowerBound)–\(range.upperBound) 分钟，下一班生效")
+            Text("分钟").font(.system(size:11)).foregroundStyle(palette.muted)
+        }.fixedSize()
     }
 }
 
@@ -119,11 +160,30 @@ struct FlightPlaneIcon: View {
     var active = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        TimelineView(.animation(minimumInterval:1/20,paused:reduceMotion)) { timeline in
-            let phase = timeline.date.timeIntervalSinceReferenceDate
-            Image(systemName:"airplane").font(.system(size:16,weight:.medium))
-                .offset(x:reduceMotion ? 0 : sin(phase*1.4)*2,y:reduceMotion ? 0 : cos(phase*1.4)*1.5)
-                .rotationEffect(.degrees(reduceMotion ? 0 : sin(phase)*5))
+        TimelineView(.animation(minimumInterval:1/30,paused:reduceMotion)) { timeline in
+            let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:3.6)/3.6
+            let exiting = min(1,max(0,(phase-0.16)/0.34))
+            let entering = min(1,max(0,(phase-0.80)/0.20))
+            let offset: Double = phase < 0.50 ? 34*exiting*exiting : phase < 0.80 ? 34 : -30*(1-entering)
+            let opacity: Double = phase < 0.50 ? 1 : phase < 0.80 ? 0 : entering
+            ZStack {
+                if !reduceMotion {
+                    Canvas { context,size in
+                        let strength = phase < 0.16 ? 0 : phase < 0.5 ? exiting : phase < 0.8 ? 1 : 1-entering
+                        for index in 0..<3 {
+                            let shift = (phase*58+Double(index)*7).truncatingRemainder(dividingBy:40)-18
+                            let length = [11.0,17.0,8.0][index]
+                            var path = Path()
+                            path.move(to:CGPoint(x:shift,y:6+Double(index)*5))
+                            path.addLine(to:CGPoint(x:shift+length,y:6+Double(index)*5))
+                            context.opacity = strength*(index == 1 ? 0.65 : 0.35)
+                            context.stroke(path,with:.foreground,style:StrokeStyle(lineWidth:1,lineCap:.round))
+                        }
+                    }
+                }
+                Image(systemName:"airplane").font(.system(size:16,weight:.medium))
+                    .offset(x:reduceMotion ? 0 : offset).opacity(reduceMotion ? 1 : opacity)
+            }.frame(width:22,height:22).clipped()
         }.accessibilityHidden(true)
     }
 }
