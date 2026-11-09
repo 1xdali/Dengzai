@@ -225,7 +225,7 @@ struct NotchTimeButton: View {
         }.buttonStyle(.plain).help(help)
             .accessibilityLabel(reminder ?? ("当前时间 " + wallTime))
             .accessibilityHint(help)
-        HissoryNotchSnake()
+        HissoryNotchSnake(color:color)
         }
     }
 }

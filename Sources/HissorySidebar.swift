@@ -30,6 +30,7 @@ enum HissoryDockGeometry {
     private var summary = false
     private var dragging = false
     private var dragOffset = NSPoint.zero
+    private var restingDragHost:NotchHostingView<AnyView>?
     private var positioning = false
     private var centerY:CGFloat?
     private var expandedFrame:NSRect?
@@ -61,16 +62,22 @@ enum HissoryDockGeometry {
         guard let targetScreen else { return }
         screen = targetScreen; centerY = point.y
         if ended {
-            state.side = HissoryDockTarget.side(point:point,screen:targetScreen.frame,notch:NotchPreferences.shared.enabled ? state.notchFrame : .zero)
+            if let host { panel?.contentView = host }
+            restingDragHost = nil
+            state.side = HissoryDockTarget.side(point:point,screen:targetScreen.frame,notch:NotchPreferences.shared.enabled ? NSRect(x:0,y:0,width:1,height:1) : .zero,menuHeight:max(NSStatusBar.system.thickness,targetScreen.safeAreaInsets.top))
             refresh()
         } else {
             ensurePanel()
-            if starting && state.side == .notch {
-                host?.rootView = AnyView(HissoryEatingSnake(color:.white,accent:.gray).padding(4).background(.black).overlay(HissoryPointerSurface(embedded:false)))
-                panel?.setContentSize(NSSize(width:30,height:20))
+            if starting {
+                // Keep the source host alive until mouseUp so the same gesture
+                // continues tracking while a static drag-only visual is shown.
+                restingDragHost = host
+                let dragHost = NotchHostingView(rootView:AnyView(HissoryNestBall(color:Color(hex:model.theme.glow))))
+                dragHost.sizingOptions = []
+                panel?.contentView = dragHost
+                panel?.setContentSize(NSSize(width:42,height:42))
+                dragOffset = NSPoint(x:21,y:21)
             }
-            // Side docks keep their existing host and shape for the whole drag.
-            // No rehosting or size jump on the first pointer movement.
             panel?.setFrameOrigin(NSPoint(x:point.x-dragOffset.x,y:point.y-dragOffset.y))
             panel?.orderFrontRegardless()
         }
@@ -102,7 +109,7 @@ enum HissoryDockGeometry {
             host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))
             let width:CGFloat = 44,height:CGFloat = 198
             let x = state.side == .right ? screen.frame.maxX-width : state.side == .notch ? min(area.maxX-width,state.notchFrame.midX-width/2) : screen.frame.minX
-            let y = state.side == .notch ? area.maxY-height-8 : min(max(area.midY,centerY ?? area.midY),area.maxY-height-8)
+            let y = state.side == .notch ? area.maxY-height-8 : min(max(area.minY+8,centerY ?? area.midY),area.maxY-height-8)
             panel.setFrame(NSRect(x:x,y:y,width:width,height:height),display:true)
         } else {
             host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,right:state.side == .right,expand:{ }))

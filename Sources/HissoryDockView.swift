@@ -113,6 +113,7 @@ enum HissorySnakeTrack {
 struct HissoryEatingSnake: View {
     let color:Color
     let accent:Color
+    var scale:CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var visibility = WindowVisibilityState()
     var body: some View {
@@ -130,25 +131,55 @@ struct HissoryEatingSnake: View {
                     context.fill(Path(ellipseIn:CGRect(x:p.x-1,y:p.y-1,width:2,height:2)),with:.color(accent.opacity(0.7)))
                 }
                 let tail = phase-0.25
-                let stroke = StrokeStyle(lineWidth:3.6,lineCap:.round,lineJoin:.round)
+                let stroke = StrokeStyle(lineWidth:3.6*scale,lineCap:.round,lineJoin:.round)
                 context.stroke(path.trimmedPath(from:CGFloat(max(0,tail)),to:CGFloat(phase)),with:.color(color),style:stroke)
                 if tail < 0 { context.stroke(path.trimmedPath(from:CGFloat(1+tail),to:1),with:.color(color),style:stroke) }
                 let head = HissorySnakeTrack.point(at:phase,points:points)
                 let next = HissorySnakeTrack.point(at:min(1,phase+0.005),points:points)
                 let angle = atan2(next.y-head.y,next.x-head.x)
-                context.fill(Path(roundedRect:CGRect(x:head.x-3,y:head.y-3,width:6,height:6),cornerRadius:1.7),with:.color(color))
-                let eye = CGPoint(x:head.x+cos(angle-1)*1.7,y:head.y+sin(angle-1)*1.7)
-                context.fill(Path(ellipseIn:CGRect(x:eye.x-0.65,y:eye.y-0.65,width:1.3,height:1.3)),with:.color(.black))
+                context.fill(Path(roundedRect:CGRect(x:head.x-3*scale,y:head.y-3*scale,width:6*scale,height:6*scale),cornerRadius:1.7*scale),with:.color(color))
+                let eye = CGPoint(x:head.x+cos(angle-1)*1.7*scale,y:head.y+sin(angle-1)*1.7*scale)
+                context.fill(Path(ellipseIn:CGRect(x:eye.x-0.65*scale,y:eye.y-0.65*scale,width:1.3*scale,height:1.3*scale)),with:.color(.black))
                 // A small jaw notch opens and closes as the snake approaches food.
                 if Int(phase*64)%2 == 0 {
                     var mouth = Path()
                     mouth.move(to:head)
-                    mouth.addLine(to:CGPoint(x:head.x+cos(angle-0.4)*4,y:head.y+sin(angle-0.4)*4))
-                    mouth.addLine(to:CGPoint(x:head.x+cos(angle+0.4)*4,y:head.y+sin(angle+0.4)*4)); mouth.closeSubpath()
+                    mouth.addLine(to:CGPoint(x:head.x+cos(angle-0.4)*4*scale,y:head.y+sin(angle-0.4)*4*scale))
+                    mouth.addLine(to:CGPoint(x:head.x+cos(angle+0.4)*4*scale,y:head.y+sin(angle+0.4)*4*scale)); mouth.closeSubpath()
                     context.blendMode = .destinationOut
                     context.fill(mouth,with:.color(.black))
                 }
             }
         }.background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
+    }
+}
+
+/// Static pointer payload: a little snake coiled in a round nest.
+struct HissoryNestBall:View {
+    let color:Color
+    var body:some View {
+        Canvas { context,size in
+            let k = size.width/42
+            context.scaleBy(x:k,y:k)
+            context.fill(Path(ellipseIn:CGRect(x:0,y:0,width:42,height:42)),with:.color(.black))
+            var coil = Path()
+            coil.move(to:CGPoint(x:30,y:30))
+            coil.addCurve(to:CGPoint(x:11,y:30),control1:CGPoint(x:34,y:39),control2:CGPoint(x:7,y:39))
+            coil.addCurve(to:CGPoint(x:29,y:27),control1:CGPoint(x:5,y:22),control2:CGPoint(x:35,y:21))
+            coil.addCurve(to:CGPoint(x:15,y:27),control1:CGPoint(x:29,y:33),control2:CGPoint(x:11,y:33))
+            coil.addCurve(to:CGPoint(x:21,y:21),control1:CGPoint(x:10,y:23),control2:CGPoint(x:21,y:27))
+            coil.addLine(to:CGPoint(x:21,y:16))
+            context.stroke(coil,with:.color(color),style:StrokeStyle(lineWidth:3.7,lineCap:.round,lineJoin:.round))
+            let head = CGRect(x:15,y:9,width:12,height:12)
+            context.fill(Path(roundedRect:head,cornerRadius:4),with:.color(color))
+            for x:CGFloat in [18,24] {
+                context.fill(Path(ellipseIn:CGRect(x:x-1,y:13,width:2,height:2.7)),with:.color(.black))
+            }
+            var tongue = Path()
+            tongue.move(to:CGPoint(x:21,y:20)); tongue.addLine(to:CGPoint(x:21,y:23))
+            tongue.addLine(to:CGPoint(x:19.5,y:24))
+            context.stroke(tongue,with:.color(color),lineWidth:0.8)
+            context.stroke(Path(ellipseIn:CGRect(x:0.6,y:0.6,width:40.8,height:40.8)),with:.color(color.opacity(0.25)),lineWidth:0.7)
+        }.frame(width:42,height:42).clipShape(Circle()).accessibilityLabel("蛇窝拖拽形态")
     }
 }

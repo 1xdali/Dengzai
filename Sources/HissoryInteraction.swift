@@ -9,14 +9,14 @@ enum HissoryDockSide { case notch, left, right }
     var notchFrame:NSRect = .zero
 }
 enum HissoryDockTarget {
-    static func side(point:NSPoint,screen:NSRect,notch:NSRect) -> HissoryDockSide {
-        if !notch.isEmpty && notch.insetBy(dx:-35,dy:-24).contains(point) { return .notch }
+    static func side(point:NSPoint,screen:NSRect,notch:NSRect,menuHeight:CGFloat = 32) -> HissoryDockSide {
+        if !notch.isEmpty && point.x >= screen.minX && point.x <= screen.maxX && point.y >= screen.maxY-menuHeight && point.y <= screen.maxY { return .notch }
         return point.x < screen.midX ? .left : .right
     }
     static func edgeFrame(screen:NSRect,visible:NSRect,side:HissoryDockSide,y:CGFloat) -> NSRect {
         let size = NSSize(width:26,height:72)
         return NSRect(x:side == .right ? screen.maxX-size.width : screen.minX,
-                      y:min(max(visible.midY,y-size.height/2),visible.maxY-size.height-8),width:size.width,height:size.height)
+                      y:min(max(visible.minY+8,y-size.height/2),visible.maxY-size.height-8),width:size.width,height:size.height)
     }
 }
 /// Native pointer tracking keeps dragging stable even when the hosting window moves.
@@ -50,10 +50,11 @@ final class HissoryPointerView:NSView {
     }
 }
 struct HissoryNotchSnake:View {
+    let color:Color
     @ObservedObject private var state = HissoryDockState.shared
     var body:some View {
         if state.side == .notch {
-            HissoryEatingSnake(color:.white.opacity(0.9),accent:.white.opacity(0.6))
+            HissoryEatingSnake(color:color,accent:color.opacity(0.7),scale:0.65)
                 .padding(.horizontal,4).padding(.vertical,4)
                 .frame(width:30,height:20).background(.black)
                 .overlay(HissoryPointerSurface(embedded:true))

@@ -101,5 +101,10 @@ func testHissoryNotchDockTargets() {
     XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:1300,y:100),screen:screen,notch:notch) == .right)
     let edge = HissoryDockTarget.edgeFrame(screen:screen,visible:screen,side:.right,y:20)
     XCTAssertEqual(edge.maxX,screen.maxX)
-    XCTAssertTrue(edge.minY >= screen.midY)
+    XCTAssertTrue(edge.minY < screen.midY)
+    XCTAssertTrue(edge.minY >= screen.minY)
+    for x in [1.0,500,1439] {
+        XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:x,y:890),screen:screen,notch:notch) == .notch)
+    }
+    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:1300,y:850),screen:screen,notch:notch) == .right)
 }
