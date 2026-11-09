@@ -47,6 +47,7 @@ import Combine
     var pendingModeUpdate = false
     private var modeUpdateScheduled = false
     let feedbackToast = FeedbackToastPresenter()
+    lazy var hissory = HissorySidebarController()
     var preparedSnapshot: NSImageView?
     #if WINDOW_TRANSITION_TEST
     var transitionPreparation: [String: Double] = [:]
@@ -179,6 +180,10 @@ import Combine
                 self.feedbackToast.show(text, below: window, accent: Color(hex: self.glint.model.theme.glow))
             }
         }.store(in: &modeSubscriptions)
+        hissory.tracker.start()
+        NotificationCenter.default.publisher(for:.toggleHissory).sink { [weak self] _ in
+            self?.hissory.toggle()
+        }.store(in:&modeSubscriptions)
         glint.start()
         buildMenu()
         pinObserver = NotificationCenter.default.addObserver(forName: .pinNote, object: nil, queue: .main) { [weak self] notification in
@@ -282,7 +287,7 @@ import Combine
         terminationReplied = true
         sender.reply(toApplicationShouldTerminate: true)
     }
-    func applicationWillTerminate(_ notification: Notification) { FlightStore.shared.stop(); glint.model.setPostureTrackingActive(false); market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
+    func applicationWillTerminate(_ notification: Notification) { hissory.stop(); FlightStore.shared.stop(); glint.model.setPostureTrackingActive(false); market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
     func applicationDidHide(_ notification: Notification) { feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }

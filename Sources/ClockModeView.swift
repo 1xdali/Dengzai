@@ -58,6 +58,7 @@ struct ClockModeView: View {
                 .opacity(model.soundSuppressed ? 0.65 : 1)
                 .accessibilityValue(model.muted ? "已静音" : model.callActive && model.autoMuteInCalls ? "通话中自动静音" : "声音已开启")
             FlightControl { controls.panel = controls.panel == .sitting ? nil : .sitting }
+            HissoryControl()
             tool("gear", help: "时钟设置", action: settings)
         }
         .padding(.horizontal, 8).padding(.bottom, 8)

@@ -1,0 +1,69 @@
+import Foundation
+import AppKit
+
+func testHissoryDominantColors() {
+    let red:[UInt8] = [255,0,0,255], blue:[UInt8] = [0,0,255,255]
+    let majority = Array(repeating:red,count:75).flatMap { $0 } + Array(repeating:blue,count:25).flatMap { $0 }
+    XCTAssertEqual(HissoryDominantColor.rgb(pixels:majority),0xFF0000)
+    let neutral = Array(repeating:[UInt8](arrayLiteral:238,238,238,255),count:80).flatMap { $0 } + Array(repeating:red,count:20).flatMap { $0 }
+    XCTAssertEqual(HissoryDominantColor.rgb(pixels:neutral),0xEEEEEE)
+    XCTAssertEqual(HissoryDominantColor.rgb(pixels:Array(repeating:UInt8(0),count:100*4)+red),0xFF0000)
+    XCTAssertTrue(HissoryDominantColor.rgb(pixels:[]) == nil)
+    let image = NSImage(size:NSSize(width:48,height:48),flipped:false) { _ in
+        NSColor.red.setFill(); NSRect(x:0,y:0,width:48,height:48).fill()
+        NSColor.blue.setFill(); NSRect(x:0,y:0,width:12,height:48).fill()
+        return true
+    }
+    let pixels = HissoryDominantColor.pixels(image:image)!
+    XCTAssertEqual(HissoryDominantColor.rgb(pixels:pixels),0xFF0000)
+}
+
+func testHissoryAttributionAndPauses() {
+    let start = Date(timeIntervalSince1970:1800000000)
+    var ledger = HissoryLedger()
+    func at(_ n:Double) -> Date { start.addingTimeInterval(n) }
+    ledger.sample(at:at(0),app:"A",bundle:"a",available:true,idleSeconds:0)
+    ledger.sample(at:at(2),app:"B",bundle:"b",available:true,idleSeconds:0)
+    ledger.sample(at:at(4),app:"B",bundle:"b",available:true,idleSeconds:0)
+    ledger.sample(at:at(6),app:"B",bundle:"b",available:false,idleSeconds:0)
+    XCTAssertEqual(ledger.sessions[0].bundle,"a")
+    XCTAssertEqual(ledger.sessions[0].duration,2)
+    XCTAssertEqual(ledger.sessions[1].duration,4)
+    ledger.sample(at:at(100),app:"B",bundle:"b",available:true,idleSeconds:0)
+    ledger.sample(at:at(102),app:"B",bundle:"b",available:true,idleSeconds:0)
+    XCTAssertEqual(ledger.sessions.count,3)
+    XCTAssertEqual(ledger.sessions.last?.duration,2)
+    ledger.sample(at:at(105),app:"B",bundle:"b",available:true,idleSeconds:125)
+    XCTAssertEqual(ledger.sessions.last?.duration,2)
+    ledger.sample(at:at(110),app:"B",bundle:"b",available:true,idleSeconds:0)
+    ledger.sample(at:at(112),app:"B",bundle:"b",available:true,idleSeconds:0)
+    XCTAssertEqual(ledger.sessions.count,4)
+    ledger.sample(at:at(1000),app:"B",bundle:"b",available:true,idleSeconds:0)
+    XCTAssertEqual(ledger.sessions.reduce(0) { $0+$1.duration },10)
+    var calendar = Calendar(identifier:.gregorian); calendar.timeZone = TimeZone(secondsFromGMT:0)!
+    let midnight = Date(timeIntervalSince1970:1800057600) // derive a real day boundary below
+    let boundary = calendar.startOfDay(for:midnight)
+    var crossing = HissoryLedger()
+    crossing.sample(at:boundary.addingTimeInterval(-1),app:"A",bundle:"a",available:true,idleSeconds:0,calendar:calendar)
+    crossing.sample(at:boundary.addingTimeInterval(1),app:"A",bundle:"a",available:true,idleSeconds:0,calendar:calendar)
+    XCTAssertEqual(crossing.sessions.count,2)
+    XCTAssertEqual(crossing.sessions[0].duration,1)
+    XCTAssertEqual(crossing.sessions[1].duration,1)
+}
+
+@MainActor func testHissoryMigration() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let legacy = folder.appendingPathComponent("legacy.json"), destination = folder.appendingPathComponent("new")
+    let session = HissorySession(app:"Safari",bundle:"com.apple.Safari",start:Date(timeIntervalSince1970:100),end:Date(timeIntervalSince1970:160))
+    try JSONEncoder().encode([session]).write(to:legacy)
+    let imported = HissoryTracker(directory:destination,legacyFile:legacy)
+    XCTAssertEqual(imported.sessions.first?.id,session.id)
+    XCTAssertEqual(imported.sessions.first?.duration,60)
+    imported.demo = true
+    XCTAssertEqual(imported.sessions.count,1)
+    try JSONEncoder().encode([HissorySession]()).write(to:legacy)
+    let restored = HissoryTracker(directory:destination,legacyFile:legacy)
+    XCTAssertEqual(restored.sessions.first?.id,session.id)
+}

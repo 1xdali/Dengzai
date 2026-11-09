@@ -18,6 +18,7 @@ import QuartzCore
         window.contentView = snapshot
     }
     func updateDataVisibility() {
+        hissory.setClockVisible(modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen)
         let visible = !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         let notch = NotchPreferences.shared.enabled
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)

@@ -15,6 +15,9 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
     @MainActor static func main() async throws {
         var passedCount = 0
         func passed(_ name: String) { passedCount += 1; print("PASS: \(name)") }
+        testHissoryDominantColors(); passed("Hissory icon dominant colors: true majority, neutral pixels, transparency and bitmap conversion")
+        testHissoryAttributionAndPauses(); passed("Hissory sampling: previous-app attribution, idle, sleep gaps and midnight split")
+        try testHissoryMigration(); passed("Hissory migration preserves source data, session IDs and demo isolation")
         testTicketMinimumDuration(); passed("ticket eligibility: 24:59 excluded, 25:00 included, both modes and mode switches")
         try testVariedGlobalRoutes(); passed("global routes: distance band, diversity, recent-city avoidance, restart and ticket consistency")
         try testFlightScreenSleepReasons(); passed("flight screen sleep: overlapping display, lock and sleep reasons; short/long gaps")
