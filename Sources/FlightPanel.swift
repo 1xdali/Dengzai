@@ -76,20 +76,95 @@ struct FlightPanel: View {
                 }.frame(maxWidth:.infinity).padding(.vertical,24)
             } else {
                 ScrollView {
-                    LazyVStack(spacing:12) {
+                    LazyVStack(spacing:10) {
                         ForEach(flights.ledger.tickets.reversed()) { ticket in
-                            VStack(alignment:.leading,spacing:9) {
-                                HStack { Text("BOARDING PASS"); Spacer(); Text("已抵达") }.font(.system(size:9,design:.monospaced)).foregroundStyle(palette.accent)
-                                route(from:ticket.origin,to:ticket.destination)
-                                Rectangle().fill(palette.accent.opacity(0.25)).frame(height:1)
-                                HStack { Text(ticket.startedAt,format:.dateTime.month().day().hour().minute()); Spacer(); Text("\(Int(ticket.duration/60)) 分 · \(ticket.kilometers) km") }
-                                    .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted)
-                                Text("DZ-" + ticket.id.uuidString.prefix(6)).font(.system(size:8,design:.monospaced)).foregroundStyle(palette.muted)
-                            }.padding(12).background(palette.panel).overlay(Rectangle().stroke(palette.accent.opacity(0.25),lineWidth:0.5))
+                            boardingPass(ticket)
                         }
                     }
-                }.frame(height:280)
+                }.frame(height:290)
             }
+        }
+    }
+    private func boardingPass(_ ticket: FocusFlight) -> some View {
+        ZStack(alignment:.topTrailing) {
+            // World map watermark — right-aligned, covers the right half
+            WorldMapWatermark()
+                .frame(width:180,height:160)
+                .clipped()
+                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing)
+                .padding(.top,8)
+            VStack(alignment:.leading,spacing:0) {
+                // Header row
+                HStack(alignment:.firstTextBaseline) {
+                    Text("BOARDING PASS")
+                        .font(.system(size:7.5,weight:.semibold,design:.monospaced))
+                        .foregroundStyle(Color.black.opacity(0.35))
+                    Spacer()
+                    Text("已抵达")
+                        .font(.system(size:7.5,weight:.medium,design:.monospaced))
+                        .foregroundStyle(Color.black.opacity(0.35))
+                }.padding(.horizontal,14).padding(.top,12).padding(.bottom,8)
+                // Large IATA route
+                HStack(alignment:.center,spacing:0) {
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(ticket.origin.id)
+                            .font(.system(size:32,weight:.bold,design:.monospaced))
+                            .foregroundStyle(Color.black)
+                        Text(ticket.origin.name)
+                            .font(.system(size:10))
+                            .foregroundStyle(Color.black.opacity(0.5))
+                    }
+                    Spacer()
+                    VStack(spacing:2) {
+                        Image(systemName:"airplane")
+                            .font(.system(size:13,weight:.medium))
+                            .foregroundStyle(Color.black.opacity(0.55))
+                        Text("\(Int(ticket.duration/60))m")
+                            .font(.system(size:9,design:.monospaced))
+                            .foregroundStyle(Color.black.opacity(0.4))
+                    }
+                    Spacer()
+                    VStack(alignment:.trailing,spacing:2) {
+                        Text(ticket.destination.id)
+                            .font(.system(size:32,weight:.bold,design:.monospaced))
+                            .foregroundStyle(Color.black)
+                        Text(ticket.destination.name)
+                            .font(.system(size:10))
+                            .foregroundStyle(Color.black.opacity(0.5))
+                    }
+                }.padding(.horizontal,14)
+                // Divider with tear notches
+                HStack(spacing:0) {
+                    Circle().fill(Color(white:0.88)).frame(width:14,height:14).offset(x:-7)
+                    Rectangle().fill(Color.black.opacity(0.08)).frame(height:0.5)
+                    Circle().fill(Color(white:0.88)).frame(width:14,height:14).offset(x:7)
+                }.padding(.vertical,10)
+                // Info fields
+                HStack(alignment:.top,spacing:0) {
+                    boardingField("座位", value: "01C")
+                    Spacer()
+                    boardingField("距离", value: "\(ticket.kilometers) km")
+                }.padding(.horizontal,14)
+                HStack(alignment:.top,spacing:0) {
+                    boardingField("登机时间", value: "现在")
+                    Spacer()
+                    boardingField("日期", value: ticket.startedAt.formatted(.dateTime.year().month().day()))
+                }.padding(.horizontal,14).padding(.top,8)
+                Spacer().frame(height:14)
+            }
+        }
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius:10))
+        .shadow(color:.black.opacity(0.10),radius:6,x:0,y:2)
+    }
+    private func boardingField(_ label: String, value: String) -> some View {
+        VStack(alignment:.leading,spacing:2) {
+            Text(label)
+                .font(.system(size:8,weight:.regular))
+                .foregroundStyle(Color.black.opacity(0.38))
+            Text(value)
+                .font(.system(size:12,weight:.semibold,design:.monospaced))
+                .foregroundStyle(Color.black.opacity(0.82))
         }
     }
     private func route(from:FlightCity,to:FlightCity) -> some View {
@@ -97,7 +172,6 @@ struct FlightPanel: View {
             HStack { Text(from.id); Spacer(); Image(systemName:"airplane").font(.system(size:15)); Spacer(); Text(to.id) }.font(.system(size:24,weight:.medium,design:.monospaced)).foregroundStyle(palette.ink)
             HStack { Text(from.name); Spacer(); Text(to.name) }.font(.system(size:11)).foregroundStyle(palette.muted)
             AnimatedFlightRoute(tint:palette.accent).frame(height:40)
-
         }
     }
     private func headerTab(_ title:String,icon:String,count:Int? = nil,selected:Bool,action:@escaping ()->Void) -> some View {
@@ -218,12 +292,102 @@ struct FlightPlaneIcon: View {
                         }
                     }
                 }
-                Image(systemName:"airplane").font(.system(size:16,weight:.medium))
+                Image(systemName:"airplane").font(.system(size:13,weight:.medium))
                     .offset(x:reduceMotion ? 0 : offset).opacity(reduceMotion ? 1 : opacity)
             }.frame(width:22,height:22).clipped()
         }.accessibilityHidden(true)
     }
 }
+// MARK: - Boarding pass helpers
+
+/// Minimalist dot-matrix world map watermark drawn with Canvas.
+struct WorldMapWatermark: View {
+    // A sparse set of (latNorm, lonNorm) pairs covering major landmasses.
+    // Coordinates are normalized 0-1 (lat: top=0 bottom=1, lon: left=0 right=1).
+    private static let dots: [(Float,Float)] = {
+        // Compact land-presence grid sampled at ~10° resolution
+        let raw: [(Float,Float)] = [
+            // North America
+            (0.22,0.13),(0.25,0.14),(0.25,0.18),(0.28,0.14),(0.28,0.17),(0.28,0.20),
+            (0.30,0.13),(0.30,0.16),(0.30,0.19),(0.32,0.16),(0.32,0.19),(0.32,0.22),
+            (0.35,0.15),(0.35,0.18),(0.35,0.20),(0.35,0.22),(0.38,0.17),(0.38,0.20),
+            (0.38,0.23),(0.40,0.18),(0.40,0.22),(0.40,0.25),(0.42,0.20),(0.42,0.22),
+            (0.45,0.21),(0.45,0.23),(0.48,0.22),(0.48,0.24),(0.50,0.22),(0.50,0.25),
+            // Greenland
+            (0.16,0.30),(0.18,0.28),(0.18,0.32),(0.20,0.30),(0.22,0.32),
+            // South America
+            (0.50,0.28),(0.52,0.27),(0.52,0.30),(0.55,0.27),(0.55,0.30),(0.58,0.28),
+            (0.60,0.28),(0.62,0.28),(0.65,0.29),(0.68,0.30),(0.70,0.31),(0.72,0.31),
+            // Europe
+            (0.26,0.47),(0.26,0.49),(0.28,0.46),(0.28,0.48),(0.28,0.51),(0.30,0.47),
+            (0.30,0.49),(0.30,0.52),(0.32,0.48),(0.32,0.50),(0.32,0.52),(0.34,0.50),
+            (0.34,0.52),(0.35,0.54),(0.36,0.51),(0.36,0.53),
+            // Africa
+            (0.38,0.48),(0.38,0.51),(0.40,0.48),(0.40,0.51),(0.42,0.49),(0.42,0.52),
+            (0.45,0.50),(0.45,0.52),(0.48,0.50),(0.50,0.51),(0.52,0.51),(0.55,0.52),
+            (0.58,0.52),(0.60,0.52),(0.62,0.52),(0.65,0.51),
+            // Asia
+            (0.24,0.55),(0.24,0.58),(0.24,0.62),(0.26,0.54),(0.26,0.57),(0.26,0.60),
+            (0.26,0.64),(0.28,0.54),(0.28,0.57),(0.28,0.60),(0.28,0.63),(0.28,0.67),
+            (0.30,0.55),(0.30,0.58),(0.30,0.61),(0.30,0.64),(0.30,0.68),(0.32,0.56),
+            (0.32,0.59),(0.32,0.62),(0.32,0.65),(0.32,0.69),(0.34,0.58),(0.34,0.61),
+            (0.34,0.64),(0.34,0.67),(0.34,0.70),(0.36,0.60),(0.36,0.63),(0.36,0.66),
+            (0.36,0.69),(0.38,0.62),(0.38,0.65),(0.38,0.68),(0.38,0.72),(0.40,0.65),
+            (0.40,0.68),(0.40,0.72),(0.40,0.75),(0.42,0.67),(0.42,0.70),(0.42,0.73),
+            // Japan / Korea
+            (0.32,0.76),(0.34,0.76),(0.34,0.78),(0.36,0.77),(0.36,0.79),
+            // Southeast Asia / Indonesia
+            (0.42,0.70),(0.44,0.69),(0.44,0.72),(0.46,0.71),(0.46,0.74),(0.48,0.73),
+            (0.50,0.73),(0.50,0.75),(0.50,0.77),(0.52,0.73),(0.52,0.75),
+            // Australia
+            (0.60,0.70),(0.62,0.70),(0.62,0.72),(0.62,0.74),(0.64,0.70),(0.64,0.72),
+            (0.64,0.74),(0.64,0.76),(0.66,0.71),(0.66,0.74),(0.66,0.76),(0.68,0.72),
+            (0.68,0.75),(0.70,0.73),(0.70,0.75),
+        ]
+        return raw
+    }()
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width, h = size.height
+            let r: CGFloat = 1.8
+            let dotColor = GraphicsContext.Shading.color(.black.opacity(0.13))
+            for (lat,lon) in Self.dots {
+                let x = CGFloat(lon)*w
+                let y = CGFloat(lat)*h
+                context.fill(Path(ellipseIn:CGRect(x:x-r,y:y-r,width:r*2,height:r*2)),with:dotColor)
+            }
+        }
+    }
+}
+
+/// Deterministic 1-D barcode synthesized from a seed string using Code-39-like bar widths.
+struct TicketBarcode: View {
+    let seed: String
+    var body: some View {
+        Canvas { context, size in
+            // Derive a stable sequence of bar widths from the seed
+            var bars: [CGFloat] = [2] // leading quiet bar
+            for (i,c) in seed.unicodeScalars.enumerated().prefix(32) {
+                let v = Int(c.value) &+ i*31
+                bars.append(v%2==0 ? 1 : 2)   // narrow or wide bar
+                bars.append(v%3==0 ? 2 : 1)   // narrow or wide space
+            }
+            bars.append(2) // trailing quiet bar
+            let total = bars.reduce(0,+)
+            let unit = size.width/max(1,total)
+            var x: CGFloat = 0
+            for (i,bar) in bars.enumerated() {
+                let w = bar*unit
+                if i%2==0 { // odd indices are spaces; even are bars
+                    context.fill(Path(CGRect(x:x,y:0,width:max(0.5,w-0.4),height:size.height)),with:.foreground)
+                }
+                x += w
+            }
+        }
+        .foregroundStyle(Color.black)
+    }
+}
+
 struct AnimatedFlightRoute: View {
     let tint: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
