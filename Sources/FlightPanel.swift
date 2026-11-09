@@ -19,6 +19,7 @@ struct FlightPanel: View {
     let close: () -> Void
     @State private var history = false
     @State private var expandedTicketID: UUID?
+    @State private var ticketLimit = 10
     private var palette: ThemePalette { .glint(model.theme) }
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
@@ -81,9 +82,22 @@ struct FlightPanel: View {
                     Text("第一张机票正在路上").font(.system(size:12,design:.monospaced))
                 }.frame(maxWidth:.infinity).padding(.vertical,24)
             } else {
-                ScrollView {
-                    FlightTicketRows(tickets:Array(flights.ledger.tickets.reversed()),expandedID:expandedTicketID,select:{ expandedTicketID = $0 }).equatable()
-                }.frame(height:290)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical,showsIndicators:false) {
+                        FlightTicketRows(tickets:Array(flights.ledger.tickets.reversed().prefix(ticketLimit)),expandedID:expandedTicketID,
+                            hasMore:ticketLimit < flights.ledger.tickets.count,
+                            select:{ expandedTicketID = $0 },loadMore:{ ticketLimit += 10 }).equatable()
+                            .padding(.bottom,6)
+                    }.frame(height:290)
+                    .task(id:expandedTicketID) {
+                        guard let id = expandedTicketID else { return }
+                        // Let the fixed-hinge spring finish its height change;
+                        // scrolling against the folded bounds clips the stub.
+                        do { try await Task.sleep(nanoseconds:600_000_000) } catch { return }
+                        guard expandedTicketID == id else { return }
+                        withAnimation(.easeOut(duration:0.2)) { proxy.scrollTo(id,anchor:.bottom) }
+                    }
+                }
             }
         }
     }
@@ -117,12 +131,21 @@ struct FlightPanel: View {
 private struct FlightTicketRows:View,Equatable {
     let tickets:[FocusFlight]
     let expandedID:UUID?
+    let hasMore:Bool
     let select:(UUID?)->Void
-    static func == (a:Self,b:Self)->Bool { a.tickets == b.tickets && a.expandedID == b.expandedID }
+    let loadMore:()->Void
+    static func == (a:Self,b:Self)->Bool { a.tickets == b.tickets && a.expandedID == b.expandedID && a.hasMore == b.hasMore }
     var body:some View {
         LazyVStack(spacing:10) {
             ForEach(tickets) { ticket in
                 BoardingPassCard(ticket:ticket,expanded:Binding(get:{ expandedID == ticket.id },set:{ select($0 ? ticket.id : nil) }))
+                    .id(ticket.id)
+            }
+            if hasMore {
+                Button("加载更多",action:loadMore)
+                    .font(.system(size:11)).buttonStyle(.plain)
+                    .padding(.vertical,10).frame(maxWidth:.infinity)
+                    .accessibilityHint("再显示十张机票")
             }
         }
     }
