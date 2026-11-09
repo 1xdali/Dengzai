@@ -108,3 +108,93 @@ func testTimedFlightPausesAndTicketTime() throws {
     restarted.sample(at:at(1000),idleSeconds:0,available:true)
     XCTAssertEqual(restarted.cycle?.workSeconds,10)
 }
+
+@MainActor func testFlightScreenSleepReasons() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:directory) }
+    let store = FlightStore(directory:directory)
+    let start = Date(timeIntervalSince1970:1800000000)
+    func at(_ n:Double) -> Date { start.addingTimeInterval(n) }
+    store.tick(at:start)
+    store.setAvailabilityReason("display",unavailable:true,at:at(30))
+    store.setAvailabilityReason("lock",unavailable:true,at:at(40))
+    store.setAvailabilityReason("sleep",unavailable:true,at:at(50))
+    store.setAvailabilityReason("display",unavailable:false,at:at(100))
+    store.setAvailabilityReason("sleep",unavailable:false,at:at(110))
+    XCTAssertTrue(store.waiting)
+    XCTAssertEqual(store.elapsed,30)
+    store.setAvailabilityReason("lock",unavailable:false,at:at(200))
+    XCTAssertFalse(store.waiting)
+    XCTAssertEqual(store.elapsed,30)
+    store.tick(at:at(220))
+    XCTAssertEqual(store.elapsed,50)
+    store.setAvailabilityReason("display",unavailable:true,at:at(230))
+    store.setAvailabilityReason("display",unavailable:false,at:at(600))
+    XCTAssertEqual(store.ledger.tickets.count,1)
+    XCTAssertEqual(store.ledger.tickets[0].duration,60)
+    XCTAssertEqual(store.ledger.tickets[0].endedAt,at(230))
+    XCTAssertEqual(store.elapsed,0)
+    store.tick(at:at(620))
+    XCTAssertEqual(store.elapsed,20)
+}
+
+func testFlightModeSwitchPreservesWork() {
+    let start = Date(timeIntervalSince1970:1800000000)
+    func at(_ n:Double) -> Date { start.addingTimeInterval(n) }
+    var ledger = FlightLedger()
+    ledger.sample(at:start,idleSeconds:0,available:true)
+    ledger.sample(at:at(20),idleSeconds:0,available:true)
+    ledger.changeMode(.scheduled)
+    XCTAssertEqual(ledger.tickets.count,1)
+    XCTAssertEqual(ledger.tickets[0].duration,20)
+    ledger.sample(at:at(40),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.cycle?.origin,ledger.tickets[0].destination)
+    ledger.sample(at:at(65),idleSeconds:0,available:false)
+    ledger.sample(at:at(165),idleSeconds:0,available:true)
+    ledger.sample(at:at(175),idleSeconds:0,available:true)
+    ledger.changeMode(.automatic)
+    XCTAssertEqual(ledger.tickets.count,2)
+    XCTAssertEqual(ledger.tickets[1].duration,35)
+    XCTAssertEqual(ledger.tickets[1].endedAt,at(175))
+    ledger.changeMode(.automatic)
+    XCTAssertEqual(ledger.tickets.count,2)
+}
+
+func testTimedSleepBoundariesAndLegacyRecovery() throws {
+    let start = Date(timeIntervalSince1970:1800000000)
+    func at(_ n:Double) -> Date { start.addingTimeInterval(n) }
+    var ledger = FlightLedger()
+    ledger.focusMinutes = 1; ledger.breakMinutes = 1; ledger.changeMode(.scheduled)
+    ledger.sample(at:start,idleSeconds:0,available:true)
+    ledger.sample(at:at(20),idleSeconds:0,available:false)
+    ledger.sample(at:at(2000),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.cycle?.workSeconds,20)
+    ledger.sample(at:at(2040),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.cycle?.stage,.awaitingActivity)
+    ledger.sample(at:at(3000),idleSeconds:0,available:false)
+    ledger.sample(at:at(4000),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.cycle?.stage,.awaitingActivity)
+    XCTAssertEqual(ledger.cycle?.restSeconds,0)
+    ledger.advanceTimed(at:at(4001),available:true)
+    ledger.sample(at:at(4011),idleSeconds:0,available:false)
+    var restored = try JSONDecoder().decode(FlightLedger.self,from:JSONEncoder().encode(ledger))
+    restored.recover()
+    restored.sample(at:at(8000),idleSeconds:0,available:true)
+    XCTAssertEqual(restored.cycle?.stage,.awaitingWork)
+    XCTAssertEqual(restored.tickets.count,0)
+    restored.advanceTimed(at:at(8001),available:true)
+    XCTAssertEqual(restored.tickets.count,1)
+    XCTAssertEqual(restored.tickets[0].duration,60)
+    XCTAssertEqual(restored.tickets[0].endedAt,at(2040))
+    restored.advanceTimed(at:at(8001),available:true)
+    XCTAssertEqual(restored.tickets.count,1)
+    var json = try JSONSerialization.jsonObject(with:JSONEncoder().encode(restored)) as! [String:Any]
+    var cycle = json["cycle"] as! [String:Any]
+    cycle.removeValue(forKey:"phase"); cycle.removeValue(forKey:"workEndedAt")
+    json["cycle"] = cycle
+    var legacy = try JSONDecoder().decode(FlightLedger.self,from:JSONSerialization.data(withJSONObject:json))
+    legacy.recover()
+    legacy.sample(at:at(10000),idleSeconds:0,available:true)
+    XCTAssertEqual(legacy.cycle?.stage,.working)
+    XCTAssertEqual(legacy.cycle?.workSeconds,0)
+}

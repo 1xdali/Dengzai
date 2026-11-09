@@ -15,6 +15,9 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
     @MainActor static func main() async throws {
         var passedCount = 0
         func passed(_ name: String) { passedCount += 1; print("PASS: \(name)") }
+        try testFlightScreenSleepReasons(); passed("flight screen sleep: overlapping display, lock and sleep reasons; short/long gaps")
+        testFlightModeSwitchPreservesWork(); passed("flight mode switch preserves observed work without duplicate tickets")
+        try testTimedSleepBoundariesAndLegacyRecovery(); passed("timed sleep: focus pauses, rest survives restart, manual confirmations and legacy data")
         try testTimedFlightPausesAndTicketTime(); passed("timed itinerary: manual phase transitions, pause exclusion and focus-only ticket timestamps")
         try testVIPTicketSeats(); passed("VIP seats: cabin bounds, variation and persistence")
         testFlightProgressStaysMoving(); passed("automatic map keeps moving past provisional arrival; scheduled arrival is exact")

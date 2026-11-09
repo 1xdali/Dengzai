@@ -120,7 +120,20 @@ struct FlightLedger: Codable {
     }
     mutating func changeMode(_ newMode: FocusFlightMode) {
         guard newMode != mode else { return }
-        if let origin = cycle?.origin ?? active?.origin { nextOriginID = origin.id }
+        // Settle observed work before changing modes; a switch must not erase it.
+        var settled: FocusFlight?
+        if let trip = active {
+            let end = trip.awaySince ?? trip.lastSeen
+            let seconds = max(0,end.timeIntervalSince(trip.startedAt)-(trip.pausedSeconds ?? 0))
+            if seconds > 0 {
+                settled = FocusFlight(origin:trip.origin,destination:trip.origin.destination(seconds:seconds),startedAt:trip.startedAt,endedAt:end,focusedSeconds:seconds)
+            }
+        } else if let trip = cycle, trip.workSeconds > 0 {
+            settled = FocusFlight(origin:trip.origin,destination:trip.origin.destination(seconds:trip.workSeconds),startedAt:trip.startedAt,
+                endedAt:trip.workEndedAt ?? trip.startedAt.addingTimeInterval(trip.workSeconds),focusedSeconds:trip.workSeconds)
+        }
+        if let settled { tickets.append(settled) }
+        else if let origin = cycle?.origin ?? active?.origin, nextOriginID == nil { nextOriginID = origin.id }
         active = nil; cycle = nil; flightMode = newMode
     }
     private mutating func takeOrigin() -> FlightCity {
@@ -160,9 +173,10 @@ struct FlightLedger: Codable {
             case .working:
                 if trip.wasAvailable && delta < Self.landingDelay {
                     let needed = max(0,trip.workGoal-trip.workSeconds)
-                    trip.workSeconds += min(delta,needed)
+                    let added = min(delta,needed)
+                    trip.workSeconds += added
+                    if added > 0 { trip.workEndedAt = trip.lastSeen.addingTimeInterval(added) }
                     if trip.workSeconds >= trip.workGoal {
-                        trip.workEndedAt = trip.lastSeen.addingTimeInterval(needed)
                         trip.phase = .awaitingActivity
                     }
                 }

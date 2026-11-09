@@ -5,7 +5,6 @@ let titlebarHeight: CGFloat = 40
 let titlebarHit: CGFloat = 22
 
 final class ThemeOrbModel: ObservableObject {
-    @Published var clockTarget = false
     @Published var open = false
     @Published var hovering = false
     @Published var dragging = false
@@ -15,31 +14,18 @@ final class ThemeOrbModel: ObservableObject {
 
 /// 标题栏 Arc 风格主题色球。
 struct ThemeOrbButton: View {
-    var clock: ClockModel? = nil
     @ObservedObject var theme: ThemeStore
     var compact = false
-    var controlHeight: CGFloat = titlebarHeight
-    var startsWithClockTheme = false
-    var clockTheme: ClockTheme? = nil
     @StateObject private var model = ThemeOrbModel()
-    private var orbColors: [Color] {
-        if startsWithClockTheme, let current = clockTheme ?? clock?.theme {
-            return [Color(hex:current.baseTop),Color(hex:current.glow),Color(hex:current.baseBottom)]
-        }
-        return theme.palette.stops
-    }
-    private var orbAccent: Color {
-        if startsWithClockTheme, let current = clockTheme ?? clock?.theme { return Color(hex:current.glow) }
-        return theme.palette.accent
-    }
+    private var orbColors: [Color] { theme.palette.stops }
+    private var orbAccent: Color { theme.palette.accent }
 
     var body: some View {
         Button {
             if !model.open {
-                model.clockTarget = startsWithClockTheme
                 let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
                 model.availableHeight = max(240, (screen?.visibleFrame.height ?? 800) - 96)
-                let measurement = NSHostingView(rootView: ThemePickerContent(clock: clock, theme: theme, model: model))
+                let measurement = NSHostingView(rootView: ThemePickerContent(theme: theme, model: model))
                 measurement.layoutSubtreeIfNeeded()
                 model.contentHeight = ceil(measurement.fittingSize.height)
             }
@@ -61,15 +47,15 @@ struct ThemeOrbButton: View {
             .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
             .shadow(color: orbAccent.opacity(0.35), radius: model.hovering ? 5 : 2, y: 0.5)
             .scaleEffect(model.hovering ? 1.08 : 1)
-            .frame(width: titlebarHit, height: controlHeight)
+            .frame(width: titlebarHit, height: titlebarHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { model.hovering = $0 }
 
-        .accessibilityLabel(startsWithClockTheme ? "时钟主题" : "文本主题")
+        .accessibilityLabel("文本主题")
         .popover(isPresented: $model.open, arrowEdge: .bottom) {
-            ThemePickerPopover(clock: clock, theme: theme, model: model)
+            ThemePickerPopover(theme: theme, model: model)
         }
     }
 }
@@ -81,12 +67,11 @@ private struct ThemePanelHeight: PreferenceKey {
 }
 
 struct ThemePickerPopover: View {
-    var clock: ClockModel? = nil
     @ObservedObject var theme: ThemeStore
     @ObservedObject var model: ThemeOrbModel
     var body: some View {
         ScrollView(.vertical, showsIndicators: model.contentHeight > model.availableHeight) {
-            ThemePickerContent(clock: clock, theme: theme, model: model)
+            ThemePickerContent(theme: theme, model: model)
                 .background(GeometryReader { geometry in
                     Color.clear.preference(key: ThemePanelHeight.self, value: geometry.size.height)
                 })
@@ -106,7 +91,6 @@ struct ThemePickerPopover: View {
 }
 
 private struct ThemePickerContent: View {
-    var clock: ClockModel? = nil
     @ObservedObject var theme: ThemeStore
     @ObservedObject var model: ThemeOrbModel
     private var palette: ThemePalette { theme.palette }
@@ -115,14 +99,6 @@ private struct ThemePickerContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let clock {
-                HStack {
-                    Button("文本主题") { model.clockTarget = false }
-                    Button("时钟主题") { model.clockTarget = true }
-                }.buttonStyle(GhostButton(ink: palette.ink, accent: palette.accent, compact: true)).padding(.bottom, 12)
-                if model.clockTarget { ClockThemeCatalog(model: clock).padding(.bottom, 8) }
-            }
-            if !model.clockTarget {
             header("主题", trailing: ThemePresets.all.first { $0.id == theme.presetID }?.name ?? "自定义")
             // 色样均分整行；-3 抵消选中描边留出的外圈，让首尾色样贴齐内容线
             HStack(spacing: 0) {
@@ -225,7 +201,6 @@ private struct ThemePickerContent: View {
                 )
             }
             .padding(.top, 16)
-            }
         }
         .padding(.horizontal, Self.inset)
         .padding(.top, 14)
@@ -578,5 +553,36 @@ struct ClockThemeCatalog: View {
                 }.buttonStyle(.plain).accessibilityLabel("时钟主题：" + theme.name)
             }
         }
+    }
+}
+
+/// Clock-only theme entry. Uses the same arrowless, theme-colored panel as flights.
+struct ClockThemeOrbButton: View {
+    @ObservedObject var model: ClockModel
+    @State private var selection: ClockControlPanel?
+    @State private var hovering = false
+    var body: some View {
+        Button { selection = selection == nil ? .theme : nil } label: {
+            Circle().fill(AngularGradient(colors:[Color(hex:model.theme.baseTop),Color(hex:model.theme.glow),Color(hex:model.theme.baseBottom),Color(hex:model.theme.baseTop)],center:.center))
+                .overlay(Circle().stroke(Color.white.opacity(0.7),lineWidth:1))
+                .frame(width:12,height:12)
+                .shadow(color:Color(hex:model.theme.glow).opacity(0.35),radius:hovering ? 5 : 2)
+                .frame(width:22,height:28).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { hovering = $0 }
+            .accessibilityLabel("时钟主题")
+            .background(ArrowlessControlPanel(selection:$selection,content:AnyView(ClockThemePanel(model:model))))
+    }
+}
+struct ClockThemePanel: View {
+    @ObservedObject var model: ClockModel
+    private var palette:ThemePalette { .glint(model.theme) }
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("时钟主题").font(.system(size:12,weight:.semibold))
+            ScrollView { ClockThemeCatalog(model:model).padding(2) }
+                .frame(height:138)
+        }.padding(12).frame(width:300)
+            .background(palette.paper).foregroundStyle(palette.ink).tint(palette.accent)
+            .preferredColorScheme(.dark)
     }
 }

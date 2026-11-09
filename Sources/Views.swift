@@ -167,7 +167,7 @@ struct NotebookView: View {
                     .accessibilityLabel("置顶")
                     .accessibilityValue(store.pinned ? "已置顶" : "未置顶")
 
-                    ThemeOrbButton(clock: clock, theme: theme, compact: store.showSettings)
+                    if !store.showSettings { ThemeOrbButton(theme: theme) }
 
                     Button {
                         if store.showSettings { modes.closeSettings(store) }

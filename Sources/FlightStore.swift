@@ -54,7 +54,12 @@ import CoreGraphics
         let seconds = Int(ceil(max(0,resting ? trip.restGoal-trip.restSeconds : trip.workGoal-trip.workSeconds)))
         return String(format:"%02d:%02d",seconds/60,seconds%60)
     }
-    func setMode(_ mode:FocusFlightMode) { ledger.changeMode(mode); tick(); persist() }
+    func setMode(_ mode:FocusFlightMode) {
+        guard mode != ledger.mode else { return }
+        tick()
+        ledger.changeMode(mode)
+        tick(); persist()
+    }
     func setFocusMinutes(_ value:Int) { ledger.focusMinutes = min(240,max(1,value)); persist() }
     func setBreakMinutes(_ value:Int) { ledger.breakMinutes = min(60,max(1,value)); persist() }
     func start() {
@@ -62,16 +67,18 @@ import CoreGraphics
         let workspace = NSWorkspace.shared.notificationCenter
         func observe(_ center: NotificationCenter, _ name: Notification.Name, _ reason: String, _ value: Bool) {
             let token = center.addObserver(forName:name,object:nil,queue:.main) { [weak self] _ in
-                Task { @MainActor in
+                // Record the boundary synchronously, before the machine can sleep.
+                MainActor.assumeIsolated {
                     guard let self else { return }
-                    if value { self.reasons.insert(reason) } else { self.reasons.remove(reason) }
-                    self.setAvailable(self.reasons.isEmpty)
+                    self.setAvailabilityReason(reason,unavailable:value)
                 }
             }
             observers.append((center,token))
         }
         observe(workspace,NSWorkspace.willSleepNotification,"sleep",true)
         observe(workspace,NSWorkspace.didWakeNotification,"sleep",false)
+        observe(workspace,NSWorkspace.screensDidSleepNotification,"display",true)
+        observe(workspace,NSWorkspace.screensDidWakeNotification,"display",false)
         observe(workspace,NSWorkspace.sessionDidResignActiveNotification,"session",true)
         observe(workspace,NSWorkspace.sessionDidBecomeActiveNotification,"session",false)
         observe(DistributedNotificationCenter.default(),Notification.Name("com.apple.screenIsLocked"),"lock",true)
@@ -80,6 +87,7 @@ import CoreGraphics
             if session["CGSSessionScreenIsLocked"] as? Bool == true { reasons.insert("lock") }
             if session[kCGSessionOnConsoleKey as String] as? Bool == false { reasons.insert("session") }
         }
+        if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { reasons.insert("display") }
         available = reasons.isEmpty
         tick()
         timer = Timer.scheduledTimer(withTimeInterval:2,repeats:true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
@@ -88,9 +96,13 @@ import CoreGraphics
         now = date
         let previousAway = ledger.active?.awaySince
         let previouslyActive = ledger.active != nil
-        let previouslyResting = ledger.cycle?.resting
+        let previousPhase = ledger.cycle?.stage
         let landed = ledger.sample(at:date,idleSeconds:0,available:available)
-        if previouslyResting != ledger.cycle?.resting || landed != nil || previouslyActive != (ledger.active != nil) || previousAway != ledger.active?.awaySince || Int(date.timeIntervalSince1970) % 15 < 2 { persist() }
+        if previousPhase != ledger.cycle?.stage || landed != nil || previouslyActive != (ledger.active != nil) || previousAway != ledger.active?.awaySince || Int(date.timeIntervalSince1970) % 15 < 2 { persist() }
+    }
+    func setAvailabilityReason(_ reason:String,unavailable:Bool,at date:Date = Date()) {
+        if unavailable { reasons.insert(reason) } else { reasons.remove(reason) }
+        setAvailable(reasons.isEmpty,at:date)
     }
     func setAvailable(_ value: Bool, at date: Date = Date()) { available = value; tick(at:date) }
     func chooseCity(_ id: String) { ledger.chooseStartingCity(id); persist() }

@@ -133,11 +133,9 @@ struct FlightPreferences: View {
                         }
                     }
                 } label: {
-                    HStack(spacing:5) {
-                        Text(FlightCity.city(flights.ledger.startingCityID).name + " · " + flights.ledger.startingCityID)
-                        Image(systemName:"chevron.down").font(.system(size:8))
-                    }.font(.system(size:11)).foregroundStyle(palette.ink)
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("起始城市")
+                    Text(FlightCity.city(flights.ledger.startingCityID).name + " · " + flights.ledger.startingCityID + "  ▾")
+                        .font(.system(size:11)).foregroundStyle(palette.ink)
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).environment(\.layoutDirection,.leftToRight).fixedSize().accessibilityLabel("起始城市")
             }
             HStack(spacing:8) {
                 Text("航程模式").font(.system(size:12))
@@ -145,10 +143,13 @@ struct FlightPreferences: View {
                 HStack(spacing:2) {
                     ForEach(FocusFlightMode.allCases,id:\.self) { mode in
                         Button { flights.setMode(mode) } label: {
-                            Text(mode.title)
-                                .font(.system(size:11,weight:flights.ledger.mode == mode ? .semibold : .regular))
+                            VStack(spacing:3) {
+                                Text(mode.title).font(.system(size:11,weight:flights.ledger.mode == mode ? .semibold : .regular))
+                                Text(mode == .automatic ? "自动记录专注" : "按时工作与休息")
+                                    .font(.system(size:8)).opacity(0.65)
+                            }
                                 .foregroundStyle(flights.ledger.mode == mode ? palette.ink : palette.muted)
-                                .padding(.horizontal,8).frame(height:25)
+                                .padding(.horizontal,8).frame(height:38)
                                 .background(flights.ledger.mode == mode ? palette.cardStrong : .clear,in:RoundedRectangle(cornerRadius:6))
                         }.buttonStyle(.plain).accessibilityAddTraits(flights.ledger.mode == mode ? .isSelected : [])
                     }
