@@ -7,45 +7,38 @@ struct HissoryDockView: View {
     @ObservedObject var model:ClockModel
     let previous:HissorySession
     let current:HissorySession
+    var summary = false
+    var right = false
     let expand:() -> Void
-    var resize:(Bool)->Void = { _ in }
-    var move:(CGFloat,Bool)->Void = { _,_ in }
     @StateObject private var colors = HissoryAppColors()
-    @State private var hovering = false
     private var accent:Color { Color(hex:model.theme.glow) }
     private var bodyColor:Color { colors.color(bundle:previous.bundle) }
     var body: some View {
         VStack(spacing:4) {
-            if hovering {
-            VStack(spacing:4) {
+            if summary {
                 HissoryDockAppIcon(bundle:previous.bundle).frame(width:13,height:13)
                 Text(previous.app).font(.system(size:8,weight:.medium,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.65)
-                Text("\(Int(previous.duration/60))m").font(.system(size:9,weight:.semibold,design:.monospaced)).monospacedDigit()
-                HissoryEatingSnake(color:bodyColor,accent:accent).frame(width:28,height:68).padding(.vertical,3)
+                Text("\(Int(previous.duration/60))m").font(.system(size:9,weight:.semibold,design:.monospaced))
+                HissoryEatingSnake(color:bodyColor,accent:accent).frame(width:28,height:56).padding(.vertical,3)
+                    .overlay(HissoryPointerSurface(embedded:false))
                 HissoryDockAppIcon(bundle:current.bundle).frame(width:17,height:17)
                 Text(current.app).font(.system(size:8,weight:.semibold,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.6)
-                HStack(spacing:2) {
-                    Circle().fill(accent).frame(width:3,height:3)
-                    Text("记录中").font(.system(size:7,design:.monospaced))
-                }.foregroundStyle(accent.opacity(0.75))
-            }
+                Text("记录中").font(.system(size:7,design:.monospaced)).foregroundStyle(accent.opacity(0.75))
+                Button(action:expand) {
+                    Image(systemName:right ? "arrow.turn.down.left" : "arrow.turn.down.right")
+                        .font(.system(size:11)).frame(width:30,height:20)
+                        .background(accent.opacity(0.12),in:RoundedRectangle(cornerRadius:3))
+                }.buttonStyle(.plain).accessibilityLabel("循迹进入看板")
             } else {
-                HissoryEatingSnake(color:bodyColor,accent:.white.opacity(0.7)).frame(width:17,height:68)
+                HissoryEatingSnake(color:bodyColor,accent:.white.opacity(0.7)).frame(width:17,height:56)
             }
         }.padding(.vertical,8).padding(.horizontal,4)
-            .frame(width:hovering ? 44 : 26,height:hovering ? 194 : 88)
+            .frame(width:summary ? 44 : 26,height:summary ? 198 : 72)
             .foregroundStyle(accent).background(Color.black)
-            .clipShape(HissoryDockOutline()).contentShape(Rectangle())
-            .onHover { value in
-                hovering = value
-                resize(value)
-            }
-            .onTapGesture(perform:expand)
-            .gesture(DragGesture(minimumDistance:4)
-                .onChanged { move($0.translation.height,false) }
-                .onEnded { move($0.translation.height,true) })
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Hissory 演示，点击展开看板")
+            .mask { HissoryDockOutline().scale(x:right ? -1 : 1,y:1) }
+            .contentShape(Rectangle())
+            .overlay { if !summary { HissoryPointerSurface(embedded:false) } }
+            .accessibilityLabel(summary ? "Hissory App 摘要" : "Hissory 小蛇，点击撑开")
             .task { await colors.load([previous.bundle,current.bundle]) }
     }
 }

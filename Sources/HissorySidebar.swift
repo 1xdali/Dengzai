@@ -99,43 +99,17 @@ enum HissoryDockGeometry {
             host?.rootView = AnyView(HissoryContentView(tracker:tracker,collapse:{ [weak self] in self?.detail = false; self?.summary = false; self?.refresh() }))
             panel.setFrame(HissoryDockGeometry.expanded(in:area,preferred:expandedFrame),display:true)
         } else if summary {
-            host?.rootView = AnyView(HissorySnakeSummary(tracker:tracker,right:state.side == .right,open:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() },collapse:{ [weak self] in self?.summary = false; self?.refresh() }))
-            let width:CGFloat = 188,height:CGFloat = 154
+            host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))
+            let width:CGFloat = 44,height:CGFloat = 198
             let x = state.side == .right ? screen.frame.maxX-width : state.side == .notch ? min(area.maxX-width,state.notchFrame.midX-width/2) : screen.frame.minX
             let y = state.side == .notch ? area.maxY-height-8 : min(max(area.midY,centerY ?? area.midY),area.maxY-height-8)
             panel.setFrame(NSRect(x:x,y:y,width:width,height:height),display:true)
         } else {
-            host?.rootView = AnyView(HissoryEatingSnake(color:.white.opacity(0.9),accent:.gray).padding(3).background(.black).clipShape(RoundedRectangle(cornerRadius:6)).overlay(HissoryPointerSurface(embedded:false)))
+            host?.rootView = AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,right:state.side == .right,expand:{ }))
             panel.setFrame(HissoryDockTarget.edgeFrame(screen:screen.frame,visible:area,side:state.side,y:centerY ?? area.maxY-100),display:true)
         }
         panel.orderFrontRegardless()
     }
     func windowDidMove(_ notification:Notification) { if detail && !positioning { expandedFrame = panel?.frame } }
     func stop() { panel?.orderOut(nil) }
-}
-struct HissorySnakeSummary:View {
-    @ObservedObject var tracker:HissoryTracker
-    let right:Bool
-    let open:()->Void
-    let collapse:()->Void
-    var body:some View {
-        VStack(alignment:right ? .trailing : .leading,spacing:10) {
-            HStack {
-                Text("HISSORY").font(.system(size:10,weight:.bold,design:.monospaced))
-                Spacer()
-                Button(action:collapse) { Image(systemName:right ? "chevron.right" : "chevron.left") }.buttonStyle(.plain)
-            }
-            let previous = tracker.demoSessions.dropLast().last!
-            let current = tracker.demoSessions.last!
-            Text(previous.app+" · "+hissoryDurationText(previous.duration)).font(.system(size:11,design:.monospaced))
-            Text("记录中 · "+current.app).font(.system(size:10,design:.monospaced)).foregroundStyle(.gray)
-            Button(action:open) {
-                HStack(spacing:8) {
-                    HissoryEatingSnake(color:.white,accent:.gray).frame(width:30,height:20)
-                    Text("循迹入场").font(.system(size:11,weight:.semibold,design:.monospaced))
-                    Image(systemName:right ? "arrow.left" : "arrow.right")
-                }.padding(8).frame(maxWidth:.infinity).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:6))
-            }.buttonStyle(.plain).accessibilityLabel("进入 Hissory 看板")
-        }.padding(12).foregroundStyle(.white).background(.black).clipShape(RoundedRectangle(cornerRadius:10))
-    }
 }
