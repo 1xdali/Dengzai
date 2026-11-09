@@ -59,7 +59,7 @@ struct ExpandableNotchView: View {
         }.frame(height: geometry.height).fixedSize(horizontal: false, vertical: true)
         if geometry.expansionHeight > 0 {
             NotchExpandedPanel(model: model, preferences: preferences, music: music, market: market, width: geometry.size.width,
-                focus: { selection = .timer }, activity: { selection = .sitting },
+                focus: { selection = .timer }, activity: { selection = selection == .sitting ? nil : .sitting },
                 write: { expansion.expanded = false; write() }, settings: { expansion.expanded = false; settings() }, close: { expansion.expanded = false })
         }
         }.fixedSize(horizontal: false, vertical: true)

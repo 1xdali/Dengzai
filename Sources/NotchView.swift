@@ -89,7 +89,7 @@ struct NotchView: View {
                     Divider().frame(height: 16).padding(.horizontal, 3)
                 }
                 tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
-                FlightControl { panel = .sitting }
+                FlightControl { panel = panel == .sitting ? nil : .sitting }
                     .background(panelAnchor(.sitting))
                 tool("gear", "陪伴设置", action: settings)
                 Button { NotchPreferences.shared.enabled = false } label: {

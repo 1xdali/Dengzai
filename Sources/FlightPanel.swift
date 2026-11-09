@@ -20,15 +20,14 @@ struct FlightPanel: View {
     private var palette: ThemePalette { .glint(model.theme) }
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
-            HStack {
-                FlightPlaneIcon(active:flights.flying).frame(width:18,height:18).foregroundStyle(palette.accent)
+            HStack(spacing:8) {
                 Text("专注航程").font(.system(size:13,weight:.semibold,design:.monospaced))
-                Spacer()
-                Button(action:close) { Image(systemName:"xmark").frame(width:20,height:20) }.buttonStyle(.plain).accessibilityLabel("关闭专注航程").keyboardShortcut(.cancelAction)
-            }
-            HStack(spacing:0) {
-                tab("当前行程",selected:!history) { history = false }
-                tab("机票 · \(flights.ledger.tickets.count)",selected:history) { history = true }
+                Spacer(minLength:4)
+                HStack(spacing:2) {
+                    headerTab("航程",icon:"airplane",selected:!history) { history = false }
+                    headerTab("机票",icon:"ticket",count:flights.ledger.tickets.count,selected:history) { history = true }
+                }.padding(3).background(palette.ink.opacity(0.055),in:RoundedRectangle(cornerRadius:9))
+                    .overlay(RoundedRectangle(cornerRadius:9).stroke(palette.ink.opacity(0.08),lineWidth:0.5))
             }
             if history { ticketHistory } else { currentFlight }
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
@@ -37,6 +36,7 @@ struct FlightPanel: View {
         }.padding(16).frame(width:300).foregroundStyle(palette.ink).background(palette.paper)
             .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
             .preferredColorScheme(.dark)
+            .onExitCommand(perform:close)
     }
     private var currentFlight: some View {
         VStack(alignment:.leading,spacing:12) {
@@ -87,9 +87,20 @@ struct FlightPanel: View {
 
         }
     }
-    private func tab(_ text:String,selected:Bool,action:@escaping ()->Void) -> some View {
-        Button(action:action) { Text(text).font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity).padding(.vertical,7).foregroundStyle(selected ? palette.onAccent : palette.muted).background(selected ? palette.accent : palette.panel) }.buttonStyle(.plain)
+    private func headerTab(_ title:String,icon:String,count:Int? = nil,selected:Bool,action:@escaping ()->Void) -> some View {
+        Button(action:action) {
+            HStack(spacing:4) {
+                Image(systemName:icon).font(.system(size:10,weight:.medium))
+                Text(title).font(.system(size:10,weight:selected ? .semibold : .regular))
+                if let count { Text(String(count)).font(.system(size:9,design:.monospaced)).opacity(0.7) }
+            }.foregroundStyle(selected ? palette.accent : palette.muted)
+                .padding(.horizontal,7).frame(height:24)
+                .background(selected ? palette.accent.opacity(0.13) : .clear,in:RoundedRectangle(cornerRadius:6))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(title == "航程" ? "当前行程" : "机票历史")
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
+
 }
 struct FlightPreferences: View {
     @ObservedObject private var flights = FlightStore.shared
