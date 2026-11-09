@@ -67,3 +67,16 @@ func testHissoryAttributionAndPauses() {
     let restored = HissoryTracker(directory:destination,legacyFile:legacy)
     XCTAssertEqual(restored.sessions.first?.id,session.id)
 }
+
+func testHissoryDockAndFreePanelGeometry() {
+    let screen = NSRect(x:1440,y:0,width:1920,height:1080)
+    let dock = HissoryDockGeometry.docked(in:screen,centerY:540)
+    XCTAssertEqual(dock.minX,screen.minX+4)
+    XCTAssertTrue(dock.width < 80)
+    XCTAssertTrue(dock.height > dock.width*3)
+    let preferred = NSRect(x:2000,y:300,width:280,height:680)
+    let free = HissoryDockGeometry.expanded(in:screen,preferred:preferred)
+    XCTAssertEqual(free.minX,preferred.minX)
+    XCTAssertEqual(free.minY,preferred.minY)
+    XCTAssertNotEqual(free.minX,dock.minX)
+}

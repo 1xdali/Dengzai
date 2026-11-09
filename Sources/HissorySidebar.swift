@@ -7,59 +7,93 @@ struct HissoryControl: View {
         Button { NotificationCenter.default.post(name:.toggleHissory,object:nil) } label: {
             Image(systemName:"clock.arrow.circlepath").font(.system(size:15))
                 .frame(width:24,height:28).contentShape(Rectangle())
-        }.buttonStyle(ClockToolButtonStyle()).accessibilityLabel("Hissory 应用使用轨迹")
+        }.buttonStyle(ClockToolButtonStyle()).accessibilityLabel("展开或收起 Hissory")
     }
 }
 
+enum HissoryDockGeometry {
+    static let size = NSSize(width:64,height:272)
+    static func docked(in area:NSRect,centerY:CGFloat) -> NSRect {
+        NSRect(x:area.minX+4,y:min(max(area.minY+8,centerY-size.height/2),area.maxY-size.height-8),width:size.width,height:size.height)
+    }
+    static func expanded(in area:NSRect,preferred:NSRect?) -> NSRect {
+        let size = NSSize(width:280,height:min(680,area.height-24))
+        let origin = preferred?.origin ?? NSPoint(x:area.minX+92,y:area.midY-size.height/2)
+        return NSRect(x:min(max(area.minX+8,origin.x),area.maxX-size.width-8),y:min(max(area.minY+8,origin.y),area.maxY-size.height-8),width:size.width,height:size.height)
+    }
+}
+
+/// The dock is a small snake; the large panel is freely movable and never snaps.
 @MainActor final class HissorySidebarController: NSObject, NSWindowDelegate {
     let tracker = HissoryTracker()
-    private var panel:NSPanel?
+    private let model:ClockModel
+    private var panel:ControlFloatingPanel?
+    private var host:NotchHostingView<AnyView>?
     private var clockVisible = false
-    private var compact = false
+    private var expanded = false
     private var positioning = false
+    private var expandedFrame:NSRect?
     private weak var preferredScreen:NSScreen?
-    private var wanted:Bool {
-        get { UserDefaults.standard.object(forKey:"Dengzai.Hissory.visible") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue,forKey:"Dengzai.Hissory.visible") }
+    init(model:ClockModel) {
+        self.model = model
+        super.init()
+        tracker.demo = true // Visual prototype only: no foreground sampler is started.
     }
     func setClockVisible(_ visible:Bool,screen:NSScreen?) {
+        let changed = preferredScreen !== screen
         clockVisible = visible; preferredScreen = screen
-        if visible && wanted { show() } else { panel?.orderOut(nil) }
+        guard visible else { panel?.orderOut(nil); return }
+        if panel == nil { createPanel() }
+        if !expanded || changed { position() }
+        panel?.orderFrontRegardless()
     }
-    func toggle() {
-        wanted.toggle()
-        if wanted && clockVisible { show(focus:true) } else { panel?.orderOut(nil) }
-    }
-    private func show(focus:Bool = false) {
-        if panel == nil {
-            let panel = ControlFloatingPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-            panel.title = "Hissory · 灯仔"
-            panel.cancel = { [weak self] in self?.wanted = false; self?.panel?.orderOut(nil) }
-            panel.isReleasedWhenClosed = false
-            panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
-            panel.level = .floating
-            panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
-            panel.isMovableByWindowBackground = true
-            panel.delegate = self
-            panel.contentView = NotchHostingView(rootView:HissoryContentView(tracker:tracker,close:{ [weak self] in
-                self?.wanted = false; self?.panel?.orderOut(nil)
-            },resize:{ [weak self] compact in
-                self?.compact = compact; self?.position()
-            }))
-            self.panel = panel
-        }
+    func toggle() { setExpanded(!expanded) }
+    private func createPanel() {
+        let panel = ControlFloatingPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        panel.title = "Hissory · 灯仔"
+        panel.cancel = { [weak self] in self?.setExpanded(false) }
+        panel.isReleasedWhenClosed = false
+        panel.isOpaque = false; panel.backgroundColor = .clear
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+        panel.delegate = self
+        let host = NotchHostingView(rootView:content)
+        host.sizingOptions = []
+        panel.contentView = host
+        self.panel = panel; self.host = host
         position()
-        if focus { panel?.makeKeyAndOrderFront(nil) } else { panel?.orderFrontRegardless() }
+    }
+    private var content:AnyView {
+        if expanded {
+            return AnyView(HissoryContentView(tracker:tracker,collapse:{ [weak self] in self?.setExpanded(false) }))
+        }
+        return AnyView(HissoryDockView(model:model,previous:tracker.demoSessions.dropLast().last!,current:tracker.demoSessions.last!,expand:{ [weak self] in self?.setExpanded(true) }))
+    }
+    private func setExpanded(_ value:Bool) {
+        if expanded, !value { expandedFrame = panel?.frame }
+        expanded = value
+        if panel == nil { createPanel() }
+        host?.rootView = content
+        position()
+        if clockVisible { panel?.makeKeyAndOrderFront(nil) }
     }
     private func position() {
         guard !positioning, let panel, let screen = preferredScreen ?? panel.screen ?? NSScreen.main else { return }
         positioning = true; defer { positioning = false }
         let area = screen.visibleFrame
-        let height = compact ? 52 : min(680,area.height-24)
-        let y = panel.frame.height > 0 ? min(max(area.minY+12,panel.frame.maxY-height),area.maxY-height-12) : area.maxY-height-12
-        panel.setFrame(NSRect(x:area.minX+8,y:y,width:260,height:height),display:true)
+        panel.isMovableByWindowBackground = expanded
+        panel.hasShadow = expanded
+        let frame = expanded ? HissoryDockGeometry.expanded(in:area,preferred:expandedFrame) : HissoryDockGeometry.docked(in:area,centerY:area.midY)
+        panel.setFrame(frame,display:true)
     }
-    func windowDidMove(_ notification:Notification) { position() }
-    func windowDidChangeScreen(_ notification:Notification) { preferredScreen = panel?.screen; position() }
-    func stop() { tracker.stop(); panel?.orderOut(nil) }
+    func windowDidMove(_ notification:Notification) {
+        guard !positioning else { return }
+        if expanded { expandedFrame = panel?.frame } else { position() }
+    }
+    func windowDidChangeScreen(_ notification:Notification) {
+        guard !positioning else { return }
+        preferredScreen = panel?.screen
+        if !expanded { position() }
+    }
+    func stop() { panel?.orderOut(nil) }
 }

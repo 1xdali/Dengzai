@@ -11,18 +11,19 @@ struct HissoryButtonStyle: ButtonStyle {
 struct HissoryContentView: View {
  @ObservedObject var tracker: HissoryTracker
  @StateObject private var colors = HissoryAppColors()
- var close: () -> Void = {}
- var resize: (Bool) -> Void = { _ in }
+ var collapse: () -> Void = {}
  private func color(_ session:HissorySession) -> Color { colors.color(bundle:session.bundle) }
  private func color(name:String) -> Color { colors.color(bundle:tracker.visible.first { $0.app == name }?.bundle ?? name) }
  @AppStorage("hissory-view") private var mode = "时间轴"
  @State private var hovered: HissorySession?
- @State private var compact = false
  var body: some View {
   VStack(spacing:0) {
-   HStack { Text("HISSORY").font(.system(size:12,weight:.bold,design:.monospaced)).tracking(2).shadow(color:HissoryChrome.ink.opacity(0.4),radius:5); Spacer(); Button(compact ? "展开" : "收起") { withAnimation(.easeInOut(duration:0.2)) { compact.toggle() } }.buttonStyle(HissoryButtonStyle()); Button("×") { close() }.buttonStyle(HissoryButtonStyle()) }.padding(12)
-   if !compact {
-    HStack { Button(tracker.demo ? "演示数据 · 退出" : "查看演示") { tracker.demo.toggle(); hovered = nil }.buttonStyle(HissoryButtonStyle(selected:tracker.demo)); Spacer(); Text(tracker.demo ? "非真实记录" : "实时记录").font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.padding(.horizontal,12).padding(.bottom,8)
+   HStack {
+    Text("HISSORY").font(.system(size:12,weight:.bold,design:.monospaced)).tracking(2)
+    Text("演示").font(.system(size:8,design:.monospaced)).foregroundColor(HissoryChrome.muted)
+    Spacer()
+    Button("收起") { collapse() }.buttonStyle(HissoryButtonStyle())
+   }.padding(12)
     HStack(spacing:0) { ForEach(["时间轴","蛇"],id:\.self) { item in Button { withAnimation(.easeInOut(duration:0.2)) { mode = item; hovered = nil } } label: { Text(item).frame(maxWidth:.infinity) }.buttonStyle(HissoryButtonStyle(selected:mode == item)) } }.padding(.horizontal,12)
     HStack { Button("‹") { tracker.shift(-1) }; Spacer(); Text(tracker.day,format:.dateTime.month().day()); Spacer(); Button("›") { tracker.shift(1) }.disabled(Calendar.current.isDateInToday(tracker.day)) }.buttonStyle(HissoryButtonStyle()).font(.system(size:11,design:.monospaced)).padding(12)
     HStack(alignment:.firstTextBaseline) { Text(hissoryDurationText(tracker.total)).font(.system(size:28,weight:.medium,design:.monospaced)).contentTransition(.numericText()); Spacer(); Text("活跃时间").font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.padding(.horizontal,14).padding(.bottom,12)
@@ -31,11 +32,9 @@ struct HissoryContentView: View {
     else if mode == "时间轴" { timeline } else { snake }
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if let error = tracker.storageError { Text(error).font(.system(size:9)).foregroundColor(.orange).padding(.horizontal,12) }
-    VStack(alignment:.leading,spacing:5) { if let item = hovered { Text(item.app).foregroundColor(HissoryChrome.ink); Text("\(item.start.formatted(date:.omitted,time:.shortened)) — \(item.end.formatted(date:.omitted,time:.shortened)) · \(hissoryDurationText(item.duration))").foregroundColor(HissoryChrome.muted) } else { HStack { Circle().fill(tracker.idle ? HissoryChrome.muted : HissoryChrome.ink).frame(width:5,height:5); Text(tracker.idle ? "离开中 · 暂停计时" : tracker.current).lineLimit(1) }; Text("本地记录 · 闲置 2 分钟暂停").foregroundColor(HissoryChrome.muted) } }.font(.system(size:10,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading).frame(height:34).padding(12)
-   }
+    VStack(alignment:.leading,spacing:5) { if let item = hovered { Text(item.app).foregroundColor(HissoryChrome.ink); Text("\(item.start.formatted(date:.omitted,time:.shortened)) — \(item.end.formatted(date:.omitted,time:.shortened)) · \(hissoryDurationText(item.duration))").foregroundColor(HissoryChrome.muted) } else { HStack { Circle().fill(tracker.idle ? HissoryChrome.muted : HissoryChrome.ink).frame(width:5,height:5); Text(tracker.demo ? (tracker.demoSessions.last?.app ?? "演示") : tracker.idle ? "离开中 · 暂停计时" : tracker.current).lineLimit(1) }; Text(tracker.demo ? "演示数据 · 拖动面板可自由摆放" : "本地记录 · 闲置 2 分钟暂停").foregroundColor(HissoryChrome.muted) } }.font(.system(size:10,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading).frame(height:34).padding(12)
   }
   .task(id:Set(tracker.visible.map(\.bundle))) { await colors.load(Set(tracker.visible.map(\.bundle))) }
-  .onChange(of:compact) { resize($0) }
   .foregroundColor(HissoryChrome.ink).background(HissoryChrome.paper).overlay { Canvas { ctx,size in var path = Path(); for y in stride(from:0.0,to:size.height,by:3) { path.move(to:CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:size.width,y:y)) }; ctx.stroke(path,with:.color(.black.opacity(0.18)),lineWidth:1) }.allowsHitTesting(false) }.overlay(Rectangle().stroke(HissoryChrome.line,lineWidth:1)).preferredColorScheme(.dark)
  }
  var timeline: some View {

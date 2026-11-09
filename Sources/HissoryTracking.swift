@@ -138,7 +138,7 @@ struct HissoryLedger {
     }
     var demoSessions:[HissorySession] {
         let start = Calendar.current.date(bySettingHour:9,minute:0,second:0,of:day)!
-        let plan:[(String,String,Double)] = [("Safari","com.apple.Safari",18),("T3 Code","local.t3",42),("Terminal","com.apple.Terminal",12),("Notion","notion.id",16),("Spotify","com.spotify.client",8),("Safari","com.apple.Safari",23),("微信","com.tencent.xinWeChat",7)]
+        let plan:[(String,String,Double)] = [("Safari","com.apple.Safari",18),("T3 Code","local.t3",42),("Terminal","com.apple.Terminal",12),("Notion","notion.id",16),("Spotify","com.spotify.client",8),("微信","com.tencent.xinWeChat",7),("Safari","com.apple.Safari",23),("T3 Code","local.t3",12)]
         var cursor = start
         return plan.enumerated().map { index,item in
             let end = cursor.addingTimeInterval(item.2*60)
