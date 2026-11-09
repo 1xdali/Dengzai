@@ -12,7 +12,7 @@ struct HissoryDockView: View {
     let expand:() -> Void
     @StateObject private var colors = HissoryAppColors()
     private var accent:Color { Color(hex:model.theme.glow) }
-    private var bodyColor:Color { HissoryBrightColors.color(previous.bundle) }
+    private var bodyColor:Color { colors.color(bundle:previous.bundle) }
     var body: some View {
         VStack(spacing:4) {
             if summary {

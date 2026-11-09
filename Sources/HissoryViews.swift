@@ -12,8 +12,8 @@ struct HissoryContentView: View {
  @ObservedObject var tracker: HissoryTracker
  @StateObject private var colors = HissoryAppColors()
  var collapse: () -> Void = {}
- private func color(_ session:HissorySession) -> Color { HissoryBrightColors.color(session.bundle) }
- private func color(name:String) -> Color { HissoryBrightColors.color(tracker.visible.first { $0.app == name }?.bundle ?? name) }
+ private func color(_ session:HissorySession) -> Color { Color(hex:colors.resolved(tracker.visible)[session.id] ?? 0x888888) }
+ private func color(name:String) -> Color { tracker.visible.first { $0.app == name }.map { color($0) } ?? .gray }
  @AppStorage("hissory-view") private var mode = "时间轴"
  @State private var hovered: HissorySession?
  @State private var hoveringDayStart = false
@@ -48,7 +48,7 @@ struct HissoryContentView: View {
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if calendarOpen {
      ScrollView {
-      HissoryPetCalendar(selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false })
+      HissoryPetCalendar(tracker:tracker,colors:colors,selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false })
      }.frame(maxHeight:.infinity,alignment:.top)
     } else if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? "时间正在留下轨迹" : "这一天还没有记录"); Text("只记录前台应用，不读取内容").font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
     else if mode == "时间轴" { timeline } else { snake }
@@ -126,7 +126,11 @@ struct HissoryContentView: View {
         let current = Calendar.current.isDateInToday(tracker.day) ? sessions.last?.bundle : nil
         let fromColor = color(from).opacity(from.bundle == current ? breath : 1)
         let toColor = color(to).opacity(to.bundle == current ? breath : 1)
-        ctx.stroke(bridge,with:.linearGradient(Gradient(colors:[fromColor,toColor]),startPoint:a,endPoint:b),style:StrokeStyle(lineWidth:cellSize,lineCap:.butt,lineJoin:.round))
+        let middle = CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2)
+        var firstHalf = Path(); firstHalf.move(to:a); firstHalf.addLine(to:middle)
+        var secondHalf = Path(); secondHalf.move(to:middle); secondHalf.addLine(to:b)
+        ctx.stroke(firstHalf,with:.color(fromColor),style:StrokeStyle(lineWidth:cellSize,lineCap:.butt))
+        ctx.stroke(secondHalf,with:.color(toColor),style:StrokeStyle(lineWidth:cellSize,lineCap:.butt))
        }
       }
       if let first = points.first {
@@ -165,18 +169,7 @@ struct HissoryContentView: View {
 /// A calendar-day seed makes the same day stable and different days distinct.
 func hissorySnakePoints(size:CGSize,day:Date = Date()) -> [CGPoint] {
  let columns = 8, rows = 10
- var cells = (0..<(rows*columns)).map { i in (x:i/columns % 2 == 0 ? i%columns : columns-1-i%columns,y:i/columns) }
- var seed = UInt64(bitPattern:Int64(Calendar.current.startOfDay(for:day).timeIntervalSince1970))
- func random(_ n:Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 32)%UInt64(n)) }
- for _ in 0..<600 {
-  if random(2) == 0 { cells.reverse() }
-  let head = cells[0]
-  let neighbors = cells.indices.dropFirst(2).filter { abs(cells[$0].x-head.x)+abs(cells[$0].y-head.y) == 1 }
-  if !neighbors.isEmpty {
-   let index = neighbors[random(neighbors.count)]
-   cells = Array(cells[..<index].reversed())+Array(cells[index...])
-  }
- }
+ let cells = (0..<(rows*columns)).map { i in (x:i/columns % 2 == 0 ? i%columns : columns-1-i%columns,y:i/columns) }
  return cells.map { CGPoint(x:8+CGFloat($0.x)*max(0,size.width-16)/CGFloat(columns-1),y:8+CGFloat($0.y)*max(0,size.height-16)/CGFloat(rows-1)) }
 }
 func hissoryNearestFraction(_ point:CGPoint,points:[CGPoint]) -> Double {
@@ -194,6 +187,8 @@ func hissoryNearestFraction(_ point:CGPoint,points:[CGPoint]) -> Double {
 }
 
 struct HissoryPetCalendar:View {
+ @ObservedObject var tracker:HissoryTracker
+ @ObservedObject var colors:HissoryAppColors
  @Binding var selected:Date
  let choose:()->Void
  @State private var month:Date = Calendar.current.startOfDay(for:Date())
@@ -218,10 +213,19 @@ struct HissoryPetCalendar:View {
         Text("\(index+1)").font(.system(size:9,design:.monospaced))
         Canvas { context,size in
          let points = hissoryBoardPoints(size:size,day:day)
+         let sessions = tracker.sessions(on:day)
+         let resolved = colors.resolved(sessions)
+         let total = sessions.reduce(0) { $0+$1.duration }
+         let capacity = max(8*3600,total*1.15)
+         let filled = Int(ceil(total/capacity*Double(points.count)))
          let edge = max(1,min(size.width/8,size.height/10)-0.6)
          for (index,point) in points.enumerated() {
           let tile = Path(roundedRect:CGRect(x:point.x-edge/2,y:point.y-edge/2,width:edge,height:edge),cornerRadius:0.5)
-          context.fill(tile,with:.color(index < 23 ? Color(red:0.18,green:0.47,blue:0.31) : Color(red:0.47,green:0.65,blue:0.49).opacity(0.3)))
+          var accumulated = 0.0
+          let seconds = min(total,(Double(index)+0.5)/Double(points.count)*capacity)
+          let session = sessions.first { accumulated += $0.duration; return accumulated >= seconds }
+          let tint = index < filled ? Color(hex:session.flatMap { resolved[$0.id] } ?? 0x888888) : Color(red:0.47,green:0.65,blue:0.49).opacity(0.3)
+          context.fill(tile,with:.color(tint))
          }
         }.frame(height:42).padding(4).background(Color(red:0.86,green:0.91,blue:0.82),in:RoundedRectangle(cornerRadius:5))
        }.padding(6).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.13) : Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:8))

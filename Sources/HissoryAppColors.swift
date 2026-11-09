@@ -4,7 +4,8 @@ import SwiftUI
 /// Count visible icon pixels, including neutral backgrounds. No green tint or
 /// saturation preference: the largest color region wins, not the brightest one.
 enum HissoryDominantColor {
-    static func rgb(pixels:[UInt8]) -> UInt? {
+    static func rgb(pixels:[UInt8]) -> UInt? { ranked(pixels:pixels).first }
+    static func ranked(pixels:[UInt8]) -> [UInt] {
         var buckets:[Int:(count:Int,r:Int,g:Int,b:Int)] = [:]
         for i in stride(from:0,to:pixels.count-3,by:4) {
             let alpha = Int(pixels[i+3])
@@ -16,8 +17,30 @@ enum HissoryDominantColor {
             let old = buckets[key] ?? (0,0,0,0)
             buckets[key] = (old.count+1,old.r+r,old.g+g,old.b+b)
         }
-        guard let winner = buckets.max(by:{ a,b in a.value.count == b.value.count ? a.key > b.key : a.value.count < b.value.count })?.value else { return nil }
-        return UInt((winner.r/winner.count)<<16 | (winner.g/winner.count)<<8 | winner.b/winner.count)
+        let ordered = buckets.sorted { a,b in a.value.count == b.value.count ? a.key < b.key : a.value.count > b.value.count }
+        var result:[UInt] = []
+        for bucket in ordered {
+            let v = bucket.value
+            let rgb = UInt((v.r/v.count)<<16 | (v.g/v.count)<<8 | v.b/v.count)
+            if !result.contains(where:{ distance($0,rgb) < 48 }) { result.append(rgb) }
+        }
+        return result
+    }
+    static func distance(_ a:UInt,_ b:UInt) -> Double {
+        var sum = 0.0
+        for shift in [16,8,0] {
+            let first = Double((a >> shift)&255)
+            let second = Double((b >> shift)&255)
+            let delta = first-second
+            sum += delta*delta
+        }
+        return sqrt(sum)
+    }
+    static func neutral(_ rgb:UInt) -> Int {
+        let channels = [16,8,0].map { Int((rgb >> $0)&255) }
+        if channels.min()! > 210 { return 1 }
+        if channels.max()! < 55 { return -1 }
+        return 0
     }
     static func pixels(image:NSImage) -> [UInt8]? {
         var rect = CGRect(origin:.zero,size:image.size)
@@ -34,9 +57,27 @@ enum HissoryDominantColor {
 
 @MainActor final class HissoryAppColors: ObservableObject {
     @Published private(set) var values:[String:UInt] = [:]
+    @Published private(set) var rankedValues:[String:[UInt]] = [:]
     private var pending = Set<String>()
     private var attempted = Set<String>()
     func color(bundle:String) -> Color { values[bundle].map { Color(hex:$0) } ?? Color.gray }
+    func resolved(_ sessions:[HissorySession]) -> [UUID:UInt] {
+        var result:[UUID:UInt] = [:]
+        var previous:UInt?
+        var previousBundle:String?
+        for session in sessions {
+            let ranked = rankedValues[session.bundle] ?? [0x888888]
+            var rgb = ranked.first ?? 0x888888
+            if let previous,previousBundle != session.bundle,
+               HissoryDominantColor.neutral(rgb) != 0,
+               HissoryDominantColor.neutral(previous) == HissoryDominantColor.neutral(rgb),ranked.count > 1 {
+                rgb = ranked[1]
+            }
+            result[session.id] = rgb
+            previous = rgb; previousBundle = session.bundle
+        }
+        return result
+    }
     func load(_ bundles:Set<String>) async {
         for bundle in bundles where !attempted.contains(bundle) && !pending.contains(bundle) {
             pending.insert(bundle); attempted.insert(bundle)
@@ -44,8 +85,9 @@ enum HissoryDominantColor {
             let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:bundle)
             let icon = running?.icon ?? url.map { NSWorkspace.shared.icon(forFile:$0.path) }
             if let icon, let pixels = HissoryDominantColor.pixels(image:icon) {
-                let rgb = await Task.detached(priority:.utility) { HissoryDominantColor.rgb(pixels:pixels) }.value
-                if let rgb { values[bundle] = rgb }
+                let ranked = await Task.detached(priority:.utility) { HissoryDominantColor.ranked(pixels:pixels) }.value
+                rankedValues[bundle] = ranked
+                if let rgb = ranked.first { values[bundle] = rgb }
             }
             pending.remove(bundle)
         }

@@ -116,7 +116,7 @@ func testDailyHissoryPaths() {
     let again = hissorySnakePoints(size:size,day:day)
     let next = hissorySnakePoints(size:size,day:day.addingTimeInterval(86400))
     XCTAssertEqual(a,again)
-    XCTAssertNotEqual(a,next)
+    XCTAssertEqual(a,next)
     XCTAssertEqual(a.count,80)
     XCTAssertEqual(Set(a.map { "\($0.x),\($0.y)" }).count,80)
     for (p,q) in zip(a,a.dropFirst()) {
@@ -146,4 +146,18 @@ func testInstalledHissoryPalette() {
  for rgb in colors.values {
   XCTAssertGreaterThan(max((rgb>>16)&255,(rgb>>8)&255,rgb&255),130)
  }
+}
+
+@MainActor func testHissoryNeutralSecondaryColors() {
+ let white:[UInt8] = [245,245,245,255],red:[UInt8] = [200,40,40,255]
+ let ranked = HissoryDominantColor.ranked(pixels:Array(repeating:white,count:75).flatMap{$0}+Array(repeating:red,count:25).flatMap{$0})
+ XCTAssertEqual(ranked.first,0xF5F5F5)
+ XCTAssertEqual(ranked.dropFirst().first,0xC82828)
+ XCTAssertEqual(HissoryDominantColor.neutral(0xF5F5F5),1)
+ XCTAssertEqual(HissoryDominantColor.neutral(0x111111),-1)
+ let points = hissorySnakePoints(size:CGSize(width:200,height:240))
+ XCTAssertEqual(points.first,CGPoint(x:8,y:8))
+ XCTAssertTrue(points[1].x > points[0].x)
+ XCTAssertEqual(points[7].x,points[8].x)
+ XCTAssertTrue(points[8].y > points[7].y)
 }

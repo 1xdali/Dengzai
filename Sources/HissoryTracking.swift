@@ -136,12 +136,18 @@ struct HissoryLedger {
     func shift(_ offset:Int) {
         if let next = Calendar.current.date(byAdding:.day,value:offset,to:day), next <= Date() { day = next }
     }
-    var demoSessions:[HissorySession] {
+    var demoSessions:[HissorySession] { demoSessions(on:day) }
+    func sessions(on date:Date) -> [HissorySession] {
+        demo ? demoSessions(on:date) : sessions.filter { Calendar.current.isDate($0.start,inSameDayAs:date) }
+    }
+    func demoSessions(on day:Date) -> [HissorySession] {
         let start = Calendar.current.date(bySettingHour:9,minute:0,second:0,of:day)!
         let plan:[(String,String,Double)] = [("Safari","com.apple.Safari",18),("T3 Code","local.t3",42),("Terminal","com.apple.Terminal",12),("Notion","notion.id",16),("Spotify","com.spotify.client",8),("微信","com.tencent.xinWeChat",7),("Safari","com.apple.Safari",23),("T3 Code","local.t3",12)]
         var cursor = start
         return plan.enumerated().map { index,item in
-            let end = cursor.addingTimeInterval(item.2*60)
+            let dayNumber = Calendar.current.component(.day,from:day)
+            let multiplier = 0.65+Double((dayNumber*7+index*11)%13)/15
+            let end = cursor.addingTimeInterval(item.2*multiplier*60)
             let bundle = NSWorkspace.shared.runningApplications.first { ($0.localizedName ?? "").hasPrefix(item.0) }?.bundleIdentifier ?? item.1
             let session = HissorySession(id:UUID(uuidString:String(format:"00000000-0000-0000-0000-%012d",index+1))!,app:item.0,bundle:bundle,start:cursor,end:end)
             cursor = end; return session
