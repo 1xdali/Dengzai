@@ -588,8 +588,7 @@ struct ClockThemePanel: View {
     @ObservedObject var model: ClockModel
     private var palette:ThemePalette { .glint(model.theme) }
     var body: some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:12) {
+        VStack(alignment:.leading,spacing:12) {
                 HStack {
                     Text("时钟主题").font(.system(size:12,weight:.semibold))
                     Spacer()
@@ -600,8 +599,9 @@ struct ClockThemePanel: View {
                 Divider().overlay(palette.ink.opacity(0.1))
                 Text("时钟外观").font(.system(size:12,weight:.semibold))
                 ClockAppearanceControls(model:model)
-            }.padding(14)
-        }.frame(width:320,height:420)
+        }.padding(14)
+            .frame(width:320)
+            .fixedSize(horizontal:false,vertical:true)
             .background(palette.paper).foregroundStyle(palette.ink).tint(palette.accent)
             .preferredColorScheme(.dark)
     }
