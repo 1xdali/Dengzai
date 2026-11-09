@@ -17,8 +17,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>灯仔</string>
 <key>CFBundleDisplayName</key><string>灯仔</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>4.1.0</string>
-<key>CFBundleVersion</key><string>411</string>
+<key>CFBundleShortVersionString</key><string>5.0.0</string>
+<key>CFBundleVersion</key><string>500</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 dali</string>
