@@ -13,6 +13,8 @@ func XCTUnwrap<T>(_ value: T?) throws -> T { guard let value else { throw NoteEr
 func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _ = try expression() } catch { return }; fatalError("Expected error") }
 @main struct TestRunner {
     @MainActor static func main() async throws {
+        testHissoryDominantCellOwnership()
+        print("PASS: synthetic dominant cell ownership, repeated bundles, boundaries, ties, gaps and partial cells")
         var passedCount = 0
         func passed(_ name: String) { passedCount += 1; print("PASS: \(name)") }
         try testHissoryLiveForeground(); passed("Hissory current foreground appears immediately and records switches")
@@ -30,7 +32,11 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testHissoryAttributionAndPauses(); passed("Hissory sampling: previous-app attribution, idle, sleep gaps and midnight split")
         try testHissoryMigration(); passed("Hissory migration preserves source data, session IDs and demo isolation")
         testTicketMinimumDuration(); passed("ticket eligibility: 24:59 excluded, 25:00 included, both modes and mode switches")
-        try testVariedGlobalRoutes(); passed("global routes: distance band, diversity, recent-city avoidance, restart and ticket consistency")
+        testFlightRoundAvoidanceAndTailPool(); passed("flight round: full history avoidance and 1–3 remaining cities")
+        testFlightRoundReplayAndReset(); passed("flight round: repeated legacy tickets, multiple rounds and completion boundaries")
+        try testFlightRoundRestartAndLegacyArchive(); passed("flight round: Codable restarts and legacy settings recovery")
+        try testFlightRoundUnissuedAndChosenOrigin(); passed("flight round: unissued work, previews and chosen departure semantics")
+        try testVariedGlobalRoutes(); passed("global routes: distance band, diversity, round-city avoidance, restart and ticket consistency")
         try testFlightScreenSleepReasons(); passed("flight screen sleep: overlapping display, lock and sleep reasons; short/long gaps")
         testFlightModeSwitchPreservesWork(); passed("flight mode switch preserves observed work without duplicate tickets")
         try testTimedSleepBoundariesAndLegacyRecovery(); passed("timed sleep: focus pauses, rest survives restart, manual confirmations and legacy data")

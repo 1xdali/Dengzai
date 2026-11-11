@@ -36,3 +36,5 @@ zsh test-window.sh       # 窗口交互检查
 | [架构与维护](docs/architecture.md) | 文件职责、窗口／事件、缓存、异步边界、来源许可 |
 | [外部服务](docs/integrations.md) | Notion 保存恢复、币安请求预算、汇率缓存与音乐同步 |
 | [构建与发布](docs/release.md) | 构建、签名、公证、打包、5.0 发布记录及历史摘要 |
+
+历史设计取舍与测量证据见 `docs/history/`，它们不替代当前使用说明。Agent 的读取时机见根目录 `AGENTS.md`。

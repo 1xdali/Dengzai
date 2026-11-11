@@ -50,6 +50,8 @@ struct HissoryLedger {
     @Published private(set) var idle = false
     @Published var day = Calendar.current.startOfDay(for:Date())
     @Published private(set) var storageError: String?
+    @Published private(set) var isLoading = true
+    private var loader:HistoryLoader<HissoryHistory>?
     private var ledger = HissoryLedger()
     private var foregroundSession:HissorySession?
     private var timer: Timer?
@@ -57,23 +59,57 @@ struct HissoryLedger {
     private var reasons = Set<String>()
     private var lastSave = Date.distantPast
     private var observedDay = Calendar.current.startOfDay(for:Date())
+    private var days:[Date:[HissorySession]] = [:]
+    private var dayTotals:[Date:TimeInterval] = [:]
+    private var appTotals:[Date:[String:TimeInterval]] = [:]
+    private var dirtyDays=Set<Date>()
     private let file:URL
     private let writer = DispatchQueue(label:"local.dali.dengzai.hissory-save",qos:.utility)
     init(directory:URL? = nil,legacyFile:URL? = nil) {
         let support = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
         let directory = directory ?? support.appendingPathComponent("DengzaiHissory")
         file = directory.appendingPathComponent("sessions.json")
-        do {
+        let file=self.file
+        let legacy=legacyFile ?? support.appendingPathComponent("HissoryPhosphor/sessions.json")
+        loader=HistoryLoader(load: {
+            var records:[HissorySession]=[]
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-            let legacy = legacyFile ?? support.appendingPathComponent("HissoryPhosphor/sessions.json")
-            let source = FileManager.default.fileExists(atPath:file.path) ? file : legacy
-            if FileManager.default.fileExists(atPath:source.path) {
-                ledger.sessions = try JSONDecoder().decode([HissorySession].self,from:Data(contentsOf:source))
-                sessions = ledger.sessions
-                if source != file { try JSONEncoder().encode(sessions).write(to:file,options:.atomic) }
+            let daily=directory.appendingPathComponent("days")
+            let marker=directory.appendingPathComponent("daily-v1")
+            if FileManager.default.fileExists(atPath:marker.path) {
+                let files=try FileManager.default.contentsOfDirectory(at:daily,includingPropertiesForKeys:nil).filter { $0.pathExtension == "json" }
+                records=try files.flatMap { try JSONDecoder().decode([HissorySession].self,from:Data(contentsOf:$0)) }.sorted { $0.start < $1.start }
+            } else {
+                let source=FileManager.default.fileExists(atPath:file.path) ? file : legacy
+                if FileManager.default.fileExists(atPath:source.path) {
+                    records=try JSONDecoder().decode([HissorySession].self,from:Data(contentsOf:source))
+                }
+                try FileManager.default.createDirectory(at:daily,withIntermediateDirectories:true)
+                let grouped=Dictionary(grouping:records) { Calendar.current.startOfDay(for:$0.start) }
+                for (day,records) in grouped {
+                    try JSONEncoder().encode(records).write(to:HissoryTracker.dayFile(day,in:directory),options:.atomic)
+                }
+                // Commit migration only after every shard is safely written. Keep the source intact.
+                try Data("1".utf8).write(to:marker,options:.atomic)
             }
-        } catch { storageError = "使用记录读取失败，原文件已保留" }
+            return HissoryHistory(records)
+        },finished:{ [weak self] in self?.finishHistoryLoad() })
     }
+    func finishHistoryLoad() {
+        guard isLoading,let loader else { return }
+        switch loader.completed() {
+        case .success(let history):
+            let recent=ledger.sessions
+            ledger.sessions=history.sessions+recent
+            days=history.days;dayTotals=history.totals;appTotals=history.apps
+            for session in recent { index(session) }
+            sessions=ledger.sessions
+        case .failure:
+            storageError="使用记录读取失败，原文件已保留"
+        }
+        isLoading=false;self.loader=nil
+    }
+
     func start() {
         guard timer == nil else { return }
         let workspace = NSWorkspace.shared.notificationCenter
@@ -130,36 +166,68 @@ struct HissoryLedger {
         let name = app ?? "等待应用"
         if current != name { current = name }
         if currentBundle != bundle { currentBundle = bundle }
+        let previousCount=ledger.sessions.count
+        let previousLast=ledger.sessions.last
         ledger.sample(at:now,app:app,bundle:bundle,available:reasons.isEmpty,idleSeconds:idleSeconds)
         if sessions.count != ledger.sessions.count || sessions.last?.id != ledger.sessions.last?.id || sessions.last?.end != ledger.sessions.last?.end {
+            if let previousLast, let replacement=ledger.sessions.dropFirst(max(0,previousCount-1)).first,
+               replacement.id == previousLast.id, replacement.end != previousLast.end {
+                index(replacement,replacing:previousLast)
+            }
+            for session in ledger.sessions.dropFirst(previousCount) { index(session) }
             sessions = ledger.sessions
         }
         if now.timeIntervalSince(lastSave) >= 30 { save() }
     }
     func save() {
-        guard storageError == nil else { return }
+        guard !isLoading,storageError == nil else { return }
         lastSave = Date()
-        let snapshot = sessions, destination = file
+        let snapshots=dirtyDays.map { ($0,days[$0] ?? []) }
+        guard !snapshots.isEmpty else { return }
+        dirtyDays.removeAll()
+        let directory=file.deletingLastPathComponent()
         writer.async { [weak self] in
-            do { try JSONEncoder().encode(snapshot).write(to:destination,options:.atomic) }
-            catch { Task { @MainActor [weak self] in self?.storageError = "使用记录保存失败" } }
+            do {
+                for (day,records) in snapshots {
+                    try JSONEncoder().encode(records).write(to:Self.dayFile(day,in:directory),options:.atomic)
+                }
+            } catch {
+                Task { @MainActor [weak self] in
+                    self?.dirtyDays.formUnion(snapshots.map { $0.0 })
+                    self?.storageError = "使用记录保存失败，原文件已保留"
+                }
+            }
         }
     }
+    nonisolated static func dayFile(_ day:Date,in directory:URL) -> URL {
+        directory.appendingPathComponent("days").appendingPathComponent(String(Int64(day.timeIntervalSince1970))+".json")
+    }
+    private func index(_ session:HissorySession,replacing old:HissorySession? = nil) {
+        let day=Calendar.current.startOfDay(for:session.start)
+        if let old,let last=days[day]?.indices.last,days[day]?[last].id == old.id { days[day]?[last]=session }
+        else { days[day,default:[]].append(session) }
+        let delta=session.duration-(old?.duration ?? 0)
+        dayTotals[day,default:0] += delta
+        appTotals[day,default:[:]][session.app,default:0] += delta
+        dirtyDays.insert(day)
+    }
+
     func stop() {
+        finishHistoryLoad()
         timer?.invalidate(); timer = nil
         observations.forEach { $0.0.removeObserver($0.1) }; observations = []
         tick(); save(); writer.sync {}
     }
     var visible: [HissorySession] { sessions(on:day) }
-    var total: TimeInterval { visible.reduce(0) { $0+$1.duration } }
+    var total: TimeInterval { dayTotals[Calendar.current.startOfDay(for:day)] ?? 0 }
     var totals: [(String,TimeInterval)] {
-        Dictionary(grouping:visible,by:\.app).map { ($0.key,$0.value.reduce(0) { $0+$1.duration }) }.sorted { $0.1 > $1.1 }
+        (appTotals[Calendar.current.startOfDay(for:day)] ?? [:]).map { ($0.key,$0.value) }.sorted { $0.1 > $1.1 }
     }
     func shift(_ offset:Int) {
         if let next = Calendar.current.date(byAdding:.day,value:offset,to:day), next <= Date() { day = next }
     }
     func sessions(on date:Date) -> [HissorySession] {
-        sessions.filter { Calendar.current.isDate($0.start,inSameDayAs:date) }
+        days[Calendar.current.startOfDay(for:date)] ?? []
     }
     var currentSession:HissorySession? {
         guard !idle else { return nil }
@@ -177,4 +245,21 @@ struct HissoryLedger {
 func hissoryDurationText(_ seconds:TimeInterval) -> String {
     let n = Int(seconds)
     return n >= 3600 ? String(format:"%dh %02dm",n/3600,n%3600/60) : n >= 60 ? "\(n/60)m \(n%60)s" : "\(n)s"
+}
+
+private struct HissoryHistory {
+    var sessions:[HissorySession]
+    var days:[Date:[HissorySession]]
+    var totals:[Date:TimeInterval]=[:]
+    var apps:[Date:[String:TimeInterval]]=[:]
+    init(_ sessions:[HissorySession]) {
+        self.sessions=sessions
+        days=Dictionary(grouping:sessions) { Calendar.current.startOfDay(for:$0.start) }
+        for (day,records) in days {
+            for session in records {
+                totals[day,default:0] += session.duration
+                apps[day,default:[:]][session.app,default:0] += session.duration
+            }
+        }
+    }
 }

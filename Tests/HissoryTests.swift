@@ -59,11 +59,13 @@ func testHissoryAttributionAndPauses() {
     let session = HissorySession(app:"Safari",bundle:"com.apple.Safari",start:Date(timeIntervalSince1970:100),end:Date(timeIntervalSince1970:160))
     try JSONEncoder().encode([session]).write(to:legacy)
     let imported = HissoryTracker(directory:destination,legacyFile:legacy)
+    imported.finishHistoryLoad()
     XCTAssertEqual(imported.sessions.first?.id,session.id)
     XCTAssertEqual(imported.sessions.first?.duration,60)
     XCTAssertEqual(imported.sessions.count,1)
     try JSONEncoder().encode([HissorySession]()).write(to:legacy)
     let restored = HissoryTracker(directory:destination,legacyFile:legacy)
+    restored.finishHistoryLoad()
     XCTAssertEqual(restored.sessions.first?.id,session.id)
 }
 
@@ -200,6 +202,7 @@ func testHissorySinglePellet() {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at:folder) }
     let tracker = HissoryTracker(directory:folder,legacyFile:folder.appendingPathComponent("absent"))
+    tracker.finishHistoryLoad()
     let now = Date()
     tracker.recordForeground(at:now,app:"A",bundle:"a",idleSeconds:0)
     XCTAssertEqual(tracker.currentSession?.bundle,"a")
@@ -229,4 +232,36 @@ func testNotchSnakeSpriteBudget() throws {
     XCTAssertEqual(side.width,56)
     XCTAssertEqual(side.height,112)
     XCTAssertTrue(side.bytesPerRow*side.height*96 <= 3*1024*1024)
+}
+
+func testHissoryDominantCellOwnership() {
+ let base = Date(timeIntervalSince1970:1800000000)
+ func session(_ bundle:String,_ from:Double,_ to:Double) -> HissorySession {
+  HissorySession(app:bundle,bundle:bundle,start:base.addingTimeInterval(from),end:base.addingTimeInterval(to))
+ }
+ // Midpoint belongs to B, but repeated A segments win by cumulative duration.
+ let repeated = hissoryDominantCellOwners(sessions:[session("a",0,3),session("b",3,7),session("a",7,10)],capacity:10,boardCount:1)
+ XCTAssertEqual(repeated[0]?.session.bundle,"a")
+ XCTAssertEqual(repeated[0]?.duration,6)
+ XCTAssertEqual(repeated[0]?.start,base)
+ XCTAssertEqual(repeated[0]?.end,base.addingTimeInterval(10))
+ // Boundary clipping, stable ties, and a partial final cell with wall-clock gaps.
+ let clipped = hissoryDominantCellOwners(sessions:[session("a",0,6),session("b",6,15),session("a",100,104)],capacity:30,boardCount:3)
+ XCTAssertEqual(clipped.count,2)
+ XCTAssertEqual(clipped[0]?.session.bundle,"a")
+ XCTAssertEqual(clipped[0]?.duration,6)
+ XCTAssertEqual(clipped[1]?.session.bundle,"b")
+ XCTAssertEqual(clipped[1]?.duration,5)
+ XCTAssertEqual(clipped[1]?.start,base.addingTimeInterval(10))
+ XCTAssertEqual(clipped[1]?.end,base.addingTimeInterval(104))
+ let tie = hissoryDominantCellOwners(sessions:[session("b",0,5),session("a",5,10)],capacity:10,boardCount:1)
+ XCTAssertEqual(tie[0]?.session.bundle,"b")
+ let partial = hissoryDominantCellOwners(sessions:[session("a",0,10),session("b",10,12)],capacity:30,boardCount:3)
+ XCTAssertEqual(partial.count,2)
+ XCTAssertEqual(partial[1]?.session.bundle,"b")
+ XCTAssertEqual(partial[1]?.duration,2)
+ XCTAssertTrue(hissoryDominantCellOwners(sessions:[],capacity:10,boardCount:80).isEmpty)
+ XCTAssertTrue(hissoryDominantCellOwners(sessions:[session("a",0,0)],capacity:10,boardCount:80).isEmpty)
+ XCTAssertTrue(hissoryDominantCellOwners(sessions:[session("a",0,1)],capacity:0,boardCount:80).isEmpty)
+ XCTAssertTrue(hissoryDominantCellOwners(sessions:[session("a",0,1)],capacity:10,boardCount:0).isEmpty)
 }

@@ -38,9 +38,13 @@ struct FlightPanel: View {
                 // Keep the map mounted at full size while the ticket tab is open:
                 // collapsing it to zero height would tear down the MKMapView and
                 // reload tiles when switching back, which reads as a flash.
-                currentFlight.opacity(history ? 0 : 1)
-                    .allowsHitTesting(!history).accessibilityHidden(history)
-                if history { ticketHistory }
+                if flights.isLoading {
+                    ProgressView("正在读取航程…").frame(maxWidth:.infinity,minHeight:172)
+                } else {
+                    currentFlight.opacity(history ? 0 : 1)
+                        .allowsHitTesting(!history).accessibilityHidden(history)
+                    if history { ticketHistory }
+                }
             }
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
             Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")

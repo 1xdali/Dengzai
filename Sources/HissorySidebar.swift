@@ -44,7 +44,7 @@ enum HissoryDockGeometry {
     }
     func setClockVisible(_ value:Bool,screen:NSScreen?) {
         visible = value
-        if !dragging { self.screen = screen }
+        if !dragging { self.screen = state.side == .notch ? screen : (panel?.screen ?? screen) }
         guard value else { panel?.orderOut(nil); return }
         refresh()
     }

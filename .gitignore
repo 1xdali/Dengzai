@@ -3,3 +3,4 @@
 dist/
 .tmp-ref/
 *.xcodeproj/xcuserdata/
+.alma-snapshots

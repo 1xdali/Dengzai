@@ -106,6 +106,7 @@ func testTimedFlightPausesAndTicketTime() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at:directory) }
     let store = FlightStore(directory:directory)
+    store.finishHistoryLoad()
     let start = Date(timeIntervalSince1970:1800000000)
     func at(_ n:Double) -> Date { start.addingTimeInterval(n) }
     store.tick(at:start)
@@ -293,6 +294,7 @@ func testOvertimeFlightUntilManualRest() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at:directory) }
     let store = FlightStore(directory:directory)
+    store.finishHistoryLoad()
     store.chooseCity("NRT")
     store.setFocusMinutes(90)
     store.setBreakMinutes(5)
@@ -301,4 +303,163 @@ func testOvertimeFlightUntilManualRest() throws {
     XCTAssertEqual(ledger.startingCityID,"NRT")
     XCTAssertEqual(ledger.configuredFocus,90)
     XCTAssertEqual(ledger.configuredBreak,5)
+}
+
+// Synthetic archives deliberately use array order, not timestamps, as travel order.
+private func roundTickets(_ cities:[FlightCity]) -> [FocusFlight] {
+    zip(cities,cities.dropFirst()).enumerated().map { index, pair in
+        let start = Date(timeIntervalSince1970:1_800_000_000 - Double(index*2000))
+        return FocusFlight(origin:pair.0,destination:pair.1,startedAt:start,
+            endedAt:start.addingTimeInterval(1800))
+    }
+}
+
+func testFlightRoundAvoidanceAndTailPool() {
+    let cities = FlightCity.all
+    let allIDs = Set(cities.map(\.id))
+    let start = Date(timeIntervalSince1970:1_800_000_000)
+    var ledger = FlightLedger()
+    ledger.tickets = roundTickets(Array(cities.prefix(10)))
+    let origin = cities[9]
+    let visited = Set(cities.prefix(10).map(\.id))
+    XCTAssertEqual(ledger.visitedCityIDs(origin:origin),visited)
+    for seed in 0..<100 {
+        XCTAssertFalse(visited.contains(ledger.routeDestination(origin:origin,seconds:1800,
+            startedAt:start.addingTimeInterval(Double(seed))).id))
+    }
+    for remaining in 1...3 {
+        let fresh = Set(cities.suffix(remaining).map(\.id))
+        ledger.tickets = roundTickets(Array(cities.dropLast(remaining)))
+        let departure = cities[cities.count-remaining-1]
+        for seed in 0..<100 {
+            XCTAssertTrue(fresh.contains(cities[0].destination(seconds:1,seed:UInt64(seed),
+                avoiding:allIDs.subtracting(fresh)).id))
+            XCTAssertTrue(fresh.contains(ledger.routeDestination(origin:departure,seconds:1,
+                startedAt:start.addingTimeInterval(Double(seed))).id))
+        }
+        ledger.nextOriginID = departure.id
+        XCTAssertTrue(fresh.contains(ledger.currentDestination(at:start).id))
+    }
+    // Exhausted standalone pools still fall back, always excluding self.
+    for seed in 0..<100 {
+        XCTAssertNotEqual(cities[0].destination(seconds:1800,seed:UInt64(seed),avoiding:allIDs).id,cities[0].id)
+    }
+    XCTAssertEqual(cities[0].destination(seconds:1800),cities[0].destination(seconds:1800,seed:0,avoiding:[]))
+}
+
+func testFlightRoundReplayAndReset() {
+    let cities = FlightCity.all
+    var ledger = FlightLedger()
+    // Historical repeats must not reset the round or pretend to visit new cities.
+    let first = Array(cities.prefix(6)) + [cities[1],cities[2]] + Array(cities.dropFirst(6))
+    ledger.tickets = roundTickets(first)
+    XCTAssertEqual(ledger.visitedCityIDs(origin:cities.last!),[cities.last!.id])
+    // The arrival that completed a round is also the next round's first origin.
+    let second = [cities.last!] + Array(cities.dropLast())
+    ledger.tickets += roundTickets(second)
+    XCTAssertEqual(ledger.visitedCityIDs(origin:second.last!),[second.last!.id])
+    ledger.tickets += roundTickets([second.last!,cities[0],cities[0],cities[1],cities[0]])
+    XCTAssertEqual(ledger.visitedCityIDs(origin:cities[0]),[second.last!.id,cities[0].id,cities[1].id])
+    // Changing the origin to the final unvisited city completes the round too.
+    ledger.tickets = roundTickets(Array(cities.dropLast()))
+    XCTAssertEqual(ledger.visitedCityIDs(origin:cities.last!),[cities.last!.id])
+    // Generate more than two complete rounds and verify each actual draw.
+    ledger.tickets = []
+    var origin = cities[0]
+    var expected:Set<String> = [origin.id]
+    for i in 0..<(cities.count*2+8) {
+        let date = Date(timeIntervalSince1970:1_800_000_000+Double(i*2000))
+        let destination = ledger.routeDestination(origin:origin,seconds:1800,startedAt:date)
+        XCTAssertFalse(expected.contains(destination.id))
+        ledger.tickets.append(FocusFlight(origin:origin,destination:destination,startedAt:date,endedAt:date.addingTimeInterval(1800)))
+        expected.insert(destination.id)
+        origin = destination
+        if expected.count == cities.count { expected = [origin.id] }
+        XCTAssertEqual(ledger.visitedCityIDs(origin:origin),expected)
+    }
+}
+
+@MainActor func testFlightRoundRestartAndLegacyArchive() throws {
+    let cities = FlightCity.all
+    let start = Date(timeIntervalSince1970:1_800_000_000)
+    var ledger = FlightLedger()
+    ledger.tickets = roundTickets(cities + [cities[0],cities[1],cities[2]])
+    ledger.settingsVersion = 1
+    ledger.chooseStartingCity(cities[6].id)
+    ledger.focusMinutes = 30
+    ledger.changeMode(.scheduled)
+    ledger.sample(at:start,idleSeconds:0,available:true)
+    let expected:Set<String> = [cities.last!.id,cities[0].id,cities[1].id,cities[2].id,cities[6].id]
+    XCTAssertEqual(ledger.visitedCityIDs(origin:ledger.cycle!.origin),expected)
+    let planned = ledger.currentDestination(at:start)
+    for _ in 0..<3 {
+        ledger = try JSONDecoder().decode(FlightLedger.self,from:JSONEncoder().encode(ledger))
+        ledger.recover()
+        XCTAssertEqual(ledger.currentDestination(at:start),planned)
+        XCTAssertEqual(ledger.visitedCityIDs(origin:ledger.cycle!.origin),expected)
+    }
+    // Exercise the real FlightStore load / background flush / reload path too.
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+    defer { try? FileManager.default.removeItem(at:directory) }
+    try JSONEncoder().encode(ledger).write(to:directory.appendingPathComponent("flights.json"))
+    let store = FlightStore(directory:directory)
+    store.finishHistoryLoad()
+    XCTAssertTrue(store.storageError == nil)
+    XCTAssertEqual(store.destination,planned)
+    store.stop()
+    let reloaded = FlightStore(directory:directory)
+    reloaded.finishHistoryLoad()
+    XCTAssertTrue(reloaded.storageError == nil)
+    XCTAssertEqual(reloaded.destination,planned)
+    XCTAssertEqual(reloaded.ledger.visitedCityIDs(origin:reloaded.departure),expected)
+    reloaded.stop()
+    // Old archives have no round state; existing settings migration stays in force.
+    var json = try JSONSerialization.jsonObject(with:JSONEncoder().encode(ledger)) as! [String:Any]
+    json.removeValue(forKey:"settingsVersion")
+    json.removeValue(forKey:"cycle")
+    var legacy = try JSONDecoder().decode(FlightLedger.self,from:JSONSerialization.data(withJSONObject:json))
+    legacy.recover()
+    XCTAssertEqual(legacy.nextOriginID,"DLC")
+    let before = legacy.visitedCityIDs(origin:.city("DLC"))
+    legacy.sample(at:start,idleSeconds:0,available:true)
+    XCTAssertEqual(legacy.cycle?.origin.id,"DLC")
+    XCTAssertEqual(legacy.visitedCityIDs(origin:legacy.cycle!.origin),before)
+    XCTAssertFalse(before.contains(legacy.currentDestination(at:start).id))
+}
+
+func testFlightRoundUnissuedAndChosenOrigin() throws {
+    let start = Date(timeIntervalSince1970:1_800_000_000)
+    var ledger = FlightLedger()
+    ledger.settingsVersion = 1
+    ledger.sample(at:start,idleSeconds:0,available:true)
+    let predicted = ledger.currentDestination(at:start)
+    ledger.sample(at:start.addingTimeInterval(60),idleSeconds:0,available:true)
+    ledger.sample(at:start.addingTimeInterval(60),idleSeconds:0,available:false)
+    ledger.sample(at:start.addingTimeInterval(360),idleSeconds:0,available:false)
+    XCTAssertTrue(ledger.tickets.isEmpty)
+    XCTAssertEqual(ledger.visitedCityIDs(origin:.city("DLC")),["DLC"])
+    XCTAssertFalse(ledger.visitedCityIDs(origin:.city("DLC")).contains(predicted.id))
+    XCTAssertEqual(ledger.currentDestination(at:start),FlightCity.city("DLC").destination(seconds:0,avoiding:["DLC"]))
+    ledger.focusMinutes = 1; ledger.breakMinutes = 1
+    ledger.changeMode(.scheduled)
+    ledger.sample(at:start.addingTimeInterval(400),idleSeconds:0,available:true)
+    ledger.sample(at:start.addingTimeInterval(460),idleSeconds:0,available:true)
+    ledger.advanceTimed(at:start.addingTimeInterval(460),available:true)
+    ledger.advanceTimed(at:start.addingTimeInterval(520),available:true)
+    XCTAssertTrue(ledger.tickets.isEmpty)
+    XCTAssertEqual(ledger.visitedCityIDs(origin:ledger.cycle!.origin),["DLC"])
+    // Setting a future origin must not change the active itinerary or visit it early.
+    let planned = ledger.currentDestination(at:start.addingTimeInterval(520))
+    ledger.chooseStartingCity("NRT")
+    XCTAssertEqual(ledger.cycle?.origin.id,"DLC")
+    XCTAssertEqual(ledger.currentDestination(at:start.addingTimeInterval(520)),planned)
+    XCTAssertFalse(ledger.visitedCityIDs(origin:ledger.cycle!.origin).contains("NRT"))
+    ledger.changeMode(.automatic)
+    ledger.sample(at:start.addingTimeInterval(600),idleSeconds:0,available:true)
+    XCTAssertEqual(ledger.active?.origin.id,"NRT")
+    XCTAssertEqual(ledger.visitedCityIDs(origin:ledger.active!.origin),["NRT"])
+    XCTAssertNotEqual(ledger.currentDestination(at:start.addingTimeInterval(600)).id,"NRT")
+    ledger.chooseStartingCity("invalid")
+    XCTAssertEqual(ledger.startingCityID,"NRT")
 }

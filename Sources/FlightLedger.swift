@@ -131,7 +131,7 @@ struct FlightCity: Codable, Equatable, Identifiable {
         let target = max(1,seconds) / 3600 * 750
         let others = Self.all.filter { $0.id != id }
         let fresh = others.filter { !avoiding.contains($0.id) }
-        let pool = fresh.count >= 4 ? fresh : others
+        let pool = fresh.isEmpty ? others : fresh
         let ranked = pool.sorted { abs(distance(to:$0)-target) < abs(distance(to:$1)-target) }
         let nearestError = abs(distance(to:ranked[0])-target)
         let band = max(180,target*0.3)
@@ -211,15 +211,33 @@ struct FlightLedger: Codable {
     var mode: FocusFlightMode { flightMode ?? .automatic }
     var configuredFocus: Int { focusMinutes ?? 30 }
     var configuredBreak: Int { breakMinutes ?? 3 }
+    /// Replay issued tickets in archive order, including repeats from older versions.
+    /// A completed round rolls over at the next departure; that origin starts the new round.
+    /// Previews and unfinished work never add their prospective destination.
+    func visitedCityIDs(origin:FlightCity) -> Set<String> {
+        let cities = Set(FlightCity.all.map(\.id))
+        var visited = Set<String>()
+        func depart(_ id:String) {
+            if visited == cities { visited.removeAll(keepingCapacity:true) }
+            if cities.contains(id) { visited.insert(id) }
+            // A manually chosen origin can itself be the final unvisited city.
+            if visited == cities { visited = [id] }
+        }
+        for ticket in tickets {
+            depart(ticket.origin.id)
+            if cities.contains(ticket.destination.id) { visited.insert(ticket.destination.id) }
+        }
+        depart(origin.id)
+        return visited
+    }
     func routeDestination(origin:FlightCity,seconds:TimeInterval,startedAt:Date) -> FlightCity {
-        let recent = Set(tickets.suffix(3).flatMap { [$0.origin.id,$0.destination.id] })
-        return origin.destination(seconds:seconds,seed:startedAt.timeIntervalSince1970.bitPattern,avoiding:recent)
+        return origin.destination(seconds:seconds,seed:startedAt.timeIntervalSince1970.bitPattern,avoiding:visitedCityIDs(origin:origin))
     }
     func currentDestination(at now:Date) -> FlightCity {
         if let trip = cycle { return routeDestination(origin:trip.origin,seconds:max(trip.workGoal,trip.workSeconds),startedAt:trip.startedAt) }
         if let trip = active { return routeDestination(origin:trip.origin,seconds:elapsed(at:now),startedAt:trip.startedAt) }
         let origin = FlightCity.city(nextOriginID ?? tickets.last?.destination.id ?? startingCityID)
-        return origin.destination(seconds:0)
+        return origin.destination(seconds:0,avoiding:visitedCityIDs(origin:origin))
     }
     mutating func recover() {
         if settingsVersion == nil {

@@ -21,7 +21,7 @@
 | Notion HTTP 与响应校验 | `NotionClient.swift` | 固定 HTTPS API、钥匙串取出的 token、完整响应与分页检查；不盲重试不确定写入 |
 | HTTP 等待头 | `HTTPRetryAfter.swift` | 只共用数字/日期解析与可取消等待；各服务的重连和限流策略仍独立 |
 | 编辑器、样式、光标与输入法 | `Editor.swift` | 原生 TextKit；不把正文排版搬入逐帧 SwiftUI 刷新 |
-| 图片缩略图缓存 | `ThumbnailCache.swift` | ImageIO 下采样，24MiB/40 项的逐出预算 |
+| 图片缩略图缓存 | `ThumbnailCache.swift` | ImageIO 下采样，8MiB/40 项的逐出预算 |
 | 时钟、数据、配色 | `GlintClockModel.swift`、`GlintController.swift`、`ClockPaletteState.swift` | 秒级数据与文本主题隔离；音频按需创建、静音暂停 |
 | 合约行情与汇率 | `MarketData.swift`、`MarketStore.swift`、`ForeignExchange.swift`、`ForeignExchangeFallback.swift` | WebSocket 与六小时参考汇率查询保持独立；持久化请求预算与限流期限 |
 | 写作头像 | `NoteCompanion.swift`、`CompanionDrawing.swift`、`CompanionFace.swift` | 输入状态、原生局部重绘、纯时间采样的轮廓和视线；不逐帧刷新编辑器 |
@@ -35,7 +35,7 @@
 
 ## 模式过渡与链接栏
 
-启动时为保留的文本宿主完成布局和一次离屏绘制，提前建立 TextKit、字体及当前纸纹绘制资源；绘制图片不保留、不用于过渡。已连接时提前读取并缓存钥匙串密钥。
+时钟启动不创建或预绘制编辑器、设置页，不预读 Notion 钥匙串；首次进入相应界面再加载。旧预热方案保留于[演进记录](history/interaction-decisions.md)。
 
 时钟与文本模式使用各自的实时宿主，过渡时保持最终内容尺寸，只改变位置与透明度，不使用文本页截图或图片缓存。设置页来源仍在路由变化前临时冻结，避免设置 tab 闪烁；进入文本页的目标始终为原生实时编辑器。两种模式共用无边框 NSPanel 结构，不切换原生标题栏；文本页用内容层保留 10pt 圆角。面板显式转发关闭到 delegate，保留关闭返回时钟；文本页可编辑、缩放，时钟仍使用尺寸预设。
 
@@ -66,16 +66,33 @@
 
 ## 缓存与后台工作
 
-纸纹预渲染为 192pt 无缝贴图，按材质、档位、色相和日夜缓存，缩放只平铺；预算 24MiB／40 项。缩略图单独使用 ImageIO 下采样缓存，预算同样有界。本地图片只允许草稿 media 目录，读取与上传共享路径、软链接、格式及 20MiB 检查。
+纸纹预渲染为 192pt 无缝贴图，按材质、档位、色相和日夜缓存，缩放只平铺；预算 8MiB／40 项。缩略图单独使用 ImageIO 下采样缓存，预算同样有界。本地图片只允许草稿 media 目录，读取与上传共享路径、软链接、格式及 20MiB 检查。
 
-写作头像的输入状态只在动静切换时发布；20pt 原生 NSView 单独重绘，活动与过渡约 60Hz，默认态约 20Hz，隐藏暂停，不逐帧刷新编辑器。轮廓以 64 个径向采样缓动，视线、投影与眨眼按时间采样。声音按需建立，隐藏或静音时清队列并暂停引擎。
+写作头像的输入状态只在动静切换时发布；20pt 原生 NSView 单独重绘，活动与过渡约 30Hz，默认态约 8Hz，隐藏暂停，不逐帧刷新编辑器。轮廓以 64 个径向采样缓动，视线、投影与眨眼按时间采样。声音按需建立，隐藏或静音时清队列并暂停引擎。
 
-本机历史性能样本（2026-11-03／04）：60 次模拟秒级刷新对应 60 次时钟通知、0 次文本配色通知；约十万字符兼容草稿插入 p95 约 2.1–2.5ms；小头像 CPU 绘制 p95 约 0.08–0.09ms；20MiB 原子写入约 6–8ms、读取约 2–3ms。十万字首次排版仍可能约 150ms。它们不是整机帧率、能耗或跨设备性能承诺；新笔记限制为 1000 字。
-
-优先在有真实证据时检查超长兼容草稿首次显示、图像导入和后台唤醒；不为降低单文件行数增加通用管理器，不重复跑未修改的低风险路径。
+性能采样及其适用范围见[证据记录](history/performance-evidence.md)、[资源采样](history/resource-review.md)和[显示检查](history/performance-review.md)。测量数字不是跨设备保证。
 
 ## 来源与许可
 
 - 时钟参考 [Glint](https://github.com/salahu01/glint-app)，引入版本 `dcc072e33b540f9b748168a624f5ab432fa83813`；保留 `Resources/Glint-LICENSE.txt`。复用时间模型、提示、合成音频和设备运行状态检测；灯仔使用自己的窗口、菜单、保存与更新入口。
 - 写作头像轮廓与眼睛参考 [Bloub](https://github.com/jeremy-prt/bloub)，MIT，作者 Jérémy Perret，许可为 `Resources/Bloub-LICENSE.txt`；非官方 Grok 代码，不声称完全复现。
 - Phosphor 及行情图标分别见 `Resources/Phosphor-LICENSE.txt`、`Resources/MarketIcons/ATTRIBUTION.md`。
+
+## 使用记录按天存储
+
+`HissoryTracker` 将使用记录保存在 `DengzaiHissory/days/<本地日界时间戳>.json`，每次只对有变化的日期做原子写入。内存建立日期索引，并增量维护各日总时长与应用统计，避免每次界面读取都筛选全部历史。
+
+首次启动从原 `sessions.json` 或旧 HissoryPhosphor 文件迁移；所有日期文件写入成功后才提交 `daily-v1` 标记，原始文件保留。迁移失败不覆盖原始数据；没有完成标记的分片不会被当成完整数据读取。历史仍保留在内存供现有月历与跨日摘要使用，但读盘、解码、迁移、排序和初始统计索引都由后台 HistoryLoader 完成，初始化立即返回。加载期间的新采样独立累计，完成后合并；加载完成前禁止写盘，退出时等待加载并合并后再保存。跨午夜采样会同时更新两天，存储验证见 `tools/HissoryDailyStorageProbe.swift`。
+
+
+2026-11-11：移除全屏轮询、Space 观察和 SkyLight 动态加载，Notch／小蛇允许在全屏继续显示。使用记录和航程历史均改为后台加载；航程加载期间的计时边界与用户操作按顺序回放，退出前完成加载与保存，损坏文件不被空历史覆盖。主线程只发布完成结果与合并加载期间的增量；不在启动路径等待磁盘。验证见 `tools/HistoryAsyncProbe.swift`。
+
+## 当前航程地图与界面边界
+
+### 页签复用与航程目的地
+
+航程视图在同一次弹窗会话内保持身份：切到机票页隐藏并收起布局，停止地图刷新定时器；返回时复用已有 MapKit 实例、底图与取景，不重新加载。关闭整个弹窗才释放地图。时间衬底使用 withinWindow 的 NSVisualEffectView，popover 材质以 0.55 透明度展示，减少透明度设置下保留完整材质。
+
+目的地按时长 × 750 km/h 在内置城市库中匹配最近距离，自动模式按已投入时长变化，定时模式按本班 workGoal 固定。统一定时模式顶部城市标签与地图目的地，避免顶部按已过去时长显示另一座城市。从大连出发的当前匹配示例：30 分钟青岛，1 小时南京，2 小时台北；城市库有限，不代表实际航班或严格等距航程。
+
+设置控件与页头调整见[动效记录](history/flight-motion.md)；变更地图时读取[地图记录](history/flight-map.md)，其按段记录旧版方案，最后对应段为后续调整。

@@ -12,10 +12,9 @@ struct HissoryContentView: View {
  @ObservedObject var tracker: HissoryTracker
  @StateObject private var colors = HissoryAppColors()
  var collapse: () -> Void = {}
- private func color(_ session:HissorySession) -> Color { Color(hex:colors.resolved(tracker.visible)[session.id] ?? 0x888888) }
- private func color(name:String) -> Color { tracker.visible.first { $0.app == name }.map { color($0) } ?? .gray }
  @AppStorage("hissory-view") private var mode = "时间轴"
  @State private var hovered: HissorySession?
+ @State private var hoveredCell: HissoryCellOwner?
  @State private var hoveringDayStart = false
  @State private var calendarOpen = false
  @StateObject private var visibility = WindowVisibilityState()
@@ -24,7 +23,7 @@ struct HissoryContentView: View {
   VStack(spacing:0) {
    HStack(spacing:0) {
     ForEach(["时间轴","数码宠物"],id:\.self) { item in
-     Button { mode = item; hovered = nil; calendarOpen = false } label: { Text(item) }
+     Button { mode = item; hovered = nil; calendarOpen = false } label: { Text(item == "数码宠物" ? "时间块" : item) }
       .buttonStyle(HissoryButtonStyle(selected:mode == item || (item == "数码宠物" && mode == "蛇")))
     }
     Spacer(minLength:2)
@@ -53,7 +52,9 @@ struct HissoryContentView: View {
      .accessibilityLabel("回到今天")
    }.buttonStyle(.plain).foregroundStyle(HissoryChrome.secondary).padding(.horizontal,12).padding(.bottom,10)
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
-    if calendarOpen {
+    if tracker.isLoading {
+     ProgressView("正在读取使用记录…").frame(maxWidth:.infinity,maxHeight:.infinity)
+    } else if calendarOpen {
      HissoryPetCalendar(tracker:tracker,colors:colors,selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false })
       .frame(maxHeight:.infinity,alignment:.top)
     } else if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? "时间正在留下轨迹" : "这一天还没有记录"); Text("只记录前台应用，不读取内容").font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
@@ -62,9 +63,9 @@ struct HissoryContentView: View {
     if let error = tracker.storageError { Text(error).font(.system(size:9)).foregroundColor(.orange).padding(.horizontal,12) }
     HStack(alignment:.bottom) {
      VStack(alignment:.leading,spacing:3) {
-      Text(hoveringDayStart ? "一天起点" : hovered?.app ?? "活跃时间").font(.system(size:10,design:.monospaced)).foregroundStyle(HissoryChrome.muted).lineLimit(1)
+      Text(hoveredCell.map { $0.session.app + " · 格内占时" } ?? (hovered?.app ?? "活跃时间")).font(.system(size:10,design:.monospaced)).foregroundStyle(HissoryChrome.muted).lineLimit(1)
        .frame(height:12,alignment:.leading)
-      Text(hissoryDurationText(hovered?.duration ?? tracker.total))
+      Text(hissoryDurationText(hoveredCell?.duration ?? hovered?.duration ?? tracker.total))
        .font(.system(size:22,weight:.medium,design:.monospaced)).monospacedDigit()
      }
      Spacer()
@@ -72,90 +73,81 @@ struct HissoryContentView: View {
       .frame(width:26,height:26).opacity(hovered == nil ? 0 : 1)
       .frame(width:28,height:28,alignment:.bottomTrailing)
     }.frame(height:44).padding(.horizontal,10).padding(.top,8)
-    Text(hoveringDayStart ? (tracker.visible.first.map { "第一段记录 · " + $0.start.formatted(date:.omitted,time:.shortened) } ?? "当天暂无记录") : hovered.map { $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? " ")
+    Text(hoveredCell.map { "格内范围 · " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? hovered.map { $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? " ")
       .font(.system(size:9,design:.monospaced)).foregroundStyle(HissoryChrome.muted)
       .frame(maxWidth:.infinity,alignment:.leading).frame(height:12).padding(.horizontal,10).padding(.bottom,8)
 
 
   }
+  .onChange(of:tracker.day) { _ in hovered = nil; hoveredCell = nil }
+  .onChange(of:mode) { _ in hovered = nil; hoveredCell = nil }
+  .onChange(of:calendarOpen) { _ in hovered = nil; hoveredCell = nil }
   .background(WindowVisibilityReader(state:visibility))
   .task(id:Set(tracker.visible.map(\.bundle))) { await colors.load(Set(tracker.visible.map(\.bundle))) }
   .foregroundColor(HissoryChrome.ink).background(HissoryChrome.paper).overlay { Canvas { ctx,size in var path = Path(); for y in stride(from:0.0,to:size.height,by:3) { path.move(to:CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:size.width,y:y)) }; ctx.stroke(path,with:.color(.black.opacity(0.18)),lineWidth:1) }.allowsHitTesting(false) }.overlay(RoundedRectangle(cornerRadius:16).stroke(HissoryChrome.line,lineWidth:1)).clipShape(RoundedRectangle(cornerRadius:16)).preferredColorScheme(.dark)
  }
  var timeline: some View {
-  ScrollView { LazyVStack(alignment:.leading,spacing:0) {
-   ForEach(tracker.visible.reversed()) { item in
-    HStack(alignment:.top,spacing:10) { Text(item.start,format:.dateTime.hour().minute()).font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted).frame(width:43,alignment:.leading); VStack(spacing:4) { HissoryDockAppIcon(bundle:item.bundle).frame(width:20,height:20); Rectangle().fill(HissoryChrome.line).frame(width:1).frame(minHeight:25) }; VStack(alignment:.leading,spacing:4) { Text(item.app).font(.system(size:11,weight:.medium,design:.monospaced)).lineLimit(1); Text(hissoryDurationText(item.duration)).font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted); GeometryReader { g in Rectangle().fill(color(item).opacity(0.5)).frame(width:max(3,g.size.width*min(1,item.duration/1800)),height:2) }.frame(height:2) }.padding(.bottom,14) }.padding(.horizontal,12).padding(.top,8).background(hovered?.id == item.id ? HissoryChrome.line.opacity(0.3) : .clear).onHover { hovered = $0 ? item : nil; hoveringDayStart = false }
+  let sessions = tracker.visible
+  let resolved = colors.resolved(sessions)
+  return ScrollView { LazyVStack(alignment:.leading,spacing:0) {
+   ForEach(sessions.reversed()) { item in
+    HStack(alignment:.top,spacing:10) { Text(item.start,format:.dateTime.hour().minute()).font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted).frame(width:43,alignment:.leading); VStack(spacing:4) { HissoryDockAppIcon(bundle:item.bundle).frame(width:20,height:20); Rectangle().fill(HissoryChrome.line).frame(width:1).frame(minHeight:25) }; VStack(alignment:.leading,spacing:4) { Text(item.app).font(.system(size:11,weight:.medium,design:.monospaced)).lineLimit(1); Text(hissoryDurationText(item.duration)).font(.system(size:10,design:.monospaced)).foregroundColor(HissoryChrome.muted); GeometryReader { g in Rectangle().fill(Color(hex:resolved[item.id] ?? 0x888888).opacity(0.5)).frame(width:max(3,g.size.width*min(1,item.duration/1800)),height:2) }.frame(height:2) }.padding(.bottom,14) }.padding(.horizontal,12).padding(.top,8).background(hovered?.id == item.id ? HissoryChrome.line.opacity(0.3) : .clear).onHover { hovered = $0 ? item : nil; hoveringDayStart = false }
    }
   }.padding(.vertical,6) }.scrollIndicators(.hidden)
  }
  var snake: some View {
-  VStack(alignment:.leading,spacing:12) {
+  let sessions = tracker.visible
+  let recordedTotal = sessions.reduce(0) { $0+$1.duration }
+  let capacity = max(8*3600,recordedTotal*1.15)
+  let resolved = colors.resolved(sessions)
+  func tint(_ session:HissorySession) -> Color { Color(hex:resolved[session.id] ?? 0x888888) }
+  return VStack(alignment:.leading,spacing:12) {
    GeometryReader { geometry in
-    let points = hissoryBoardPoints(size:geometry.size,day:tracker.day)
-    TimelineView(.animation(paused:true)) { _ in
-     Canvas { ctx,size in
-      let pitch = min(size.width/8,size.height/10)
-      let cellSize = max(2,pitch-3)
-      let capacity = max(8*3600,tracker.total*1.15)
-      let filled = min(points.count,Int(ceil(tracker.total/capacity*Double(points.count))))
-      let sessions = tracker.visible
-      let recordedTotal = tracker.total
-      for (cell,point) in points.enumerated() {
+    let turnGutter:CGFloat = 12
+    let boardSize = CGSize(width:max(0,geometry.size.width-2*turnGutter),height:geometry.size.height)
+    let points = hissoryBoardPoints(size:boardSize,day:tracker.day).map { CGPoint(x:$0.x+turnGutter,y:$0.y) }
+    let filled = min(points.count,Int(ceil(recordedTotal/capacity*Double(points.count))))
+    let owners = hissoryDominantCellOwners(sessions:sessions,capacity:capacity,boardCount:points.count)
+    let cellSize = max(2,min(boardSize.width/8,boardSize.height/10)-3)
+    ZStack(alignment:.topLeading) {
+     Canvas { ctx,_ in
+      for point in points {
        let rect = CGRect(x:point.x-cellSize/2,y:point.y-cellSize/2,width:cellSize,height:cellSize)
-       let shape = Path(roundedRect:rect,cornerRadius:min(4,cellSize*0.2))
-       ctx.fill(shape,with:.color(Color(red:0.47,green:0.65,blue:0.49).opacity(0.28)))
-       guard cell < filled else { continue }
-       let seconds = (Double(cell)+0.5)/Double(points.count)*capacity
-       var accumulated = 0.0
-       let session = sessions.first { accumulated += $0.duration; return accumulated >= min(seconds,tracker.total) }
-       if let session {
-        ctx.fill(shape,with:.color(color(session)))
-        let currentID = Calendar.current.isDateInToday(tracker.day) ? tracker.currentSession?.id : nil
-        if hovered?.id == session.id && session.id != currentID { ctx.stroke(shape,with:.color(Color(red:0.12,green:0.66,blue:0.32)),lineWidth:1) }
-       }
+       ctx.fill(Path(roundedRect:rect,cornerRadius:min(4,cellSize*0.2)),with:.color(Color(red:0.47,green:0.65,blue:0.49).opacity(0.28)))
       }
-      // Join consecutive cells only along the daily path. Wide bridges make
-      // one continuous body; the transition follows the next app's direction.
-      if filled > 1 {
-       for index in 0..<(filled-1) {
-        func owner(_ cell:Int) -> HissorySession? {
-         let seconds = min(recordedTotal,(Double(cell)+0.5)/Double(points.count)*capacity)
-         var elapsed = 0.0
-         return sessions.first { elapsed += $0.duration; return elapsed >= seconds }
-        }
-        guard let from = owner(index),let to = owner(index+1) else { continue }
-        let a = points[index],b = points[index+1]
-        var bridge = Path(); bridge.move(to:a); bridge.addLine(to:b)
-        let currentID = Calendar.current.isDateInToday(tracker.day) ? tracker.currentSession?.id : nil
-        guard from.id != currentID && to.id != currentID else { continue }
-        let fromColor = color(from)
-        let toColor = color(to)
-        let middle = CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2)
-        var firstHalf = Path(); firstHalf.move(to:a); firstHalf.addLine(to:middle)
-        var secondHalf = Path(); secondHalf.move(to:middle); secondHalf.addLine(to:b)
-        ctx.stroke(firstHalf,with:.color(fromColor),style:StrokeStyle(lineWidth:cellSize,lineCap:.butt))
-        ctx.stroke(secondHalf,with:.color(toColor),style:StrokeStyle(lineWidth:cellSize,lineCap:.butt))
-       }
-      }
-      if filled > 0,let first = points.first {
-       let radius = max(1.3,min(2.2,cellSize*0.11))
-       ctx.fill(Path(ellipseIn:CGRect(x:first.x-radius,y:first.y-radius,width:radius*2,height:radius*2)),with:.color(Color(red:0.13,green:0.20,blue:0.12)))
+      // Only connect a row once the first cell of the next row is filled.
+      for nextRow in stride(from:8,to:filled,by:8) {
+       let from = points[nextRow-1], to = points[nextRow]
+       let side:CGFloat = (nextRow/8) % 2 == 1 ? 1 : -1
+       let edge = from.x+side*(cellSize/2+2)
+       let bend = edge+side*10
+       var arrow = Path()
+       arrow.move(to:CGPoint(x:edge,y:from.y))
+       arrow.addCurve(to:CGPoint(x:edge,y:to.y),control1:CGPoint(x:bend,y:from.y),control2:CGPoint(x:bend,y:to.y))
+       arrow.move(to:CGPoint(x:edge+side*2.5,y:to.y-2.2))
+       arrow.addLine(to:CGPoint(x:edge,y:to.y))
+       arrow.addLine(to:CGPoint(x:edge+side*2.5,y:to.y+2.2))
+       ctx.stroke(arrow,with:.color(Color(hex:0x356344)),style:StrokeStyle(lineWidth:1.2,lineCap:.round,lineJoin:.round))
       }
      }
-    }.help(hoveringDayStart ? "一天起点：当天第一段应用记录" : hovered.map { $0.app + " · " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) + " · " + hissoryDurationText($0.duration) } ?? "悬停蛇身查看对应应用事件；小圆点为一天起点")
+     ForEach(0..<min(filled,owners.count),id:\.self) { cell in
+      if let owner = owners[cell] {
+       HissoryDockAppIcon(bundle:owner.session.bundle)
+        .frame(width:cellSize,height:cellSize)
+        .overlay(RoundedRectangle(cornerRadius:4).stroke(hoveredCell?.index == cell ? HissoryChrome.secondary : .clear,lineWidth:1))
+        .position(points[cell])
+      }
+     }
+    }.help(hoveredCell.map { $0.session.app + " · 格内累计 " + hissoryDurationText($0.duration) + " · 范围 " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? "悬停时间格查看格内占时最多的应用")
     .onContinuousHover { phase in
      switch phase {
      case .active(let p):
-      hoveringDayStart = points.first.map { hypot(p.x-$0.x,p.y-$0.y) < 9 } ?? false
-      let cell = points.indices.min { hypot(points[$0].x-p.x,points[$0].y-p.y) < hypot(points[$1].x-p.x,points[$1].y-p.y) } ?? 0
-      let capacity = max(8*3600,tracker.total*1.15)
-      let filled = min(points.count,Int(ceil(tracker.total/capacity*Double(points.count))))
-      let target = (Double(cell)+0.5)/Double(points.count)*capacity
-      var sum = 0.0
-      hovered = cell < filled ? tracker.visible.first { sum += $0.duration; return sum >= min(target,tracker.total) } : nil
-      if cell >= filled { hoveringDayStart = false }
-     case .ended: hovered = nil; hoveringDayStart = false
+      let cell = points.indices.first { abs(points[$0].x-p.x) <= cellSize/2 && abs(points[$0].y-p.y) <= cellSize/2 }
+      let next = cell.flatMap { $0 < owners.count ? owners[$0] : nil }
+      hoveredCell = next
+      hovered = next?.session
+      hoveringDayStart = false
+     case .ended: hovered = nil; hoveredCell = nil; hoveringDayStart = false
      }
     }
    }.padding(8)
@@ -163,7 +155,7 @@ struct HissoryContentView: View {
     .overlay(RoundedRectangle(cornerRadius:9).stroke(.black.opacity(0.4),lineWidth:2))
    VStack(spacing:7) {
     ForEach(Array(tracker.totals.prefix(3)),id:\.0) { item in
-     HStack { Circle().fill(color(name:item.0)).frame(width:6,height:6); Text(item.0).lineLimit(1); Spacer(); Text(hissoryDurationText(item.1)).foregroundStyle(HissoryChrome.muted) }
+     HStack { Circle().fill(sessions.first { $0.app == item.0 }.map(tint) ?? .gray).frame(width:6,height:6); Text(item.0).lineLimit(1); Spacer(); Text(hissoryDurationText(item.1)).foregroundStyle(HissoryChrome.muted) }
     }
    }.font(.system(size:10,design:.monospaced))
   }.padding(12)
@@ -278,5 +270,60 @@ struct HissoryCalendarThumbnail:View {
           context.fill(tile,with:.color(tint))
          }
         }
+ }
+}
+
+/// Resolve ordered board cells in one forward pass rather than rescanning the day per cell.
+func hissoryCellOwners(sessions:[HissorySession],total:TimeInterval,capacity:TimeInterval,count:Int,boardCount:Int) -> [HissorySession?] {
+ guard boardCount > 0 else { return [] }
+ var index = 0, elapsed = 0.0
+ return (0..<count).map { cell in
+  let target = min(total,(Double(cell)+0.5)/Double(boardCount)*capacity)
+  while index < sessions.count && elapsed+sessions[index].duration < target {
+   elapsed += sessions[index].duration
+   index += 1
+  }
+  return index < sessions.count ? sessions[index] : nil
+ }
+}
+
+/// A cell spans cumulative active time; wall-clock gaps are excluded from voting.
+struct HissoryCellOwner {
+ let index:Int
+ let session:HissorySession
+ let duration:TimeInterval
+ let start:Date
+ let end:Date
+}
+func hissoryDominantCellOwners(sessions:[HissorySession],capacity:TimeInterval,boardCount:Int) -> [HissoryCellOwner?] {
+ guard boardCount > 0, capacity.isFinite, capacity > 0 else { return [] }
+ let sessions = sessions.filter { $0.duration > 0 }
+ let total = sessions.reduce(0) { $0+$1.duration }
+ guard total > 0 else { return [] }
+ let width = capacity/Double(boardCount)
+ let count = min(boardCount,Int(ceil(min(total,capacity)/width)))
+ var cursor = 0, elapsed = 0.0
+ return (0..<count).map { cell in
+  let lower = Double(cell)*width, upper = min(total,Double(cell+1)*width)
+  while cursor < sessions.count && elapsed+sessions[cursor].duration <= lower {
+   elapsed += sessions[cursor].duration; cursor += 1
+  }
+  var index = cursor, offset = elapsed
+  var totals:[String:TimeInterval] = [:], representatives:[String:HissorySession] = [:], order:[String] = []
+  var start:Date?, end:Date?
+  while index < sessions.count && offset < upper {
+   let session = sessions[index]
+   let from = max(lower,offset), to = min(upper,offset+session.duration)
+   if to > from {
+    if representatives[session.bundle] == nil { representatives[session.bundle] = session; order.append(session.bundle) }
+    totals[session.bundle,default:0] += to-from
+    if start == nil { start = session.start.addingTimeInterval(from-offset) }
+    end = session.start.addingTimeInterval(to-offset)
+   }
+   offset += session.duration; index += 1
+  }
+  guard var winner = order.first, let start, let end else { return nil }
+  for bundle in order.dropFirst() where totals[bundle,default:0] > totals[winner,default:0] { winner = bundle }
+  return HissoryCellOwner(index:cell,session:representatives[winner]!,duration:totals[winner]!,start:start,end:end)
  }
 }

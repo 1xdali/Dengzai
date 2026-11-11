@@ -1,0 +1,10 @@
+[
+  {"id":"notion", "paths":["Sources/Notion*.swift", "Sources/Store.swift", "Sources/MediaFiles.swift"], "document":"docs/integrations.md", "section":"## Notion 目标库与保存"},
+  {"id":"market", "paths":["Sources/Market*.swift"], "document":"docs/integrations.md", "section":"## 合约行情"},
+  {"id":"exchange", "paths":["Sources/ForeignExchange*.swift"], "document":"docs/integrations.md", "section":"## USD/CNY 汇率"},
+  {"id":"music", "paths":["Sources/AppleMusic*.swift", "Sources/Music*.swift"], "document":"docs/integrations.md", "section":"## Apple Music"},
+  {"id":"window", "paths":["Sources/Window*.swift", "Sources/Notch*.swift", "Sources/ExpandableNotchView.swift"], "document":"docs/architecture.md", "section":"## Notch、音乐与输入命中"},
+  {"id":"history", "paths":["Sources/Hissory*.swift", "Sources/HistoryLoader.swift"], "document":"docs/architecture.md", "section":"## 使用记录按天存储"},
+  {"id":"flight", "paths":["Sources/Flight*.swift"], "document":"docs/architecture.md", "section":"## 当前航程地图与界面边界"},
+  {"id":"release", "paths":["build.sh", "tools/make-dmg.sh", "tools/restart-preview.sh"], "document":"docs/release.md", "section":null}
+]
