@@ -12,9 +12,8 @@ struct TitlebarIcon: View {
     var active = false
     var ink: Color = Color(red: 0.30, green: 0.26, blue: 0.20)
     var accent: Color? = nil
-    var compact = false
     var body: some View {
-        PhosphorIcon(systemName == "gearshape" ? "gear" : systemName == "pin.fill" ? "push-pin-fill" : systemName.hasPrefix("pin") ? "push-pin" : systemName, size: compact ? 15 : titlebarIconSize)
+        PhosphorIcon(systemName == "gearshape" ? "gear" : systemName == "pin.fill" ? "push-pin-fill" : systemName.hasPrefix("pin") ? "push-pin" : systemName, size: titlebarIconSize)
             .font(.system(size: titlebarIconSize, weight: .medium))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle((accent ?? ink).opacity(active ? 0.95 : 0.78))
@@ -146,7 +145,7 @@ struct NotebookView: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 2) {
-                    ModeJumpControl(ink: palette.ink, compact: store.showSettings, clock: {
+                    ModeJumpControl(ink: palette.ink, clock: {
                         NotchPreferences.shared.enabled = false; modes.showClock(store)
                     }, notch: {
                         NotchPreferences.shared.enabled = true; modes.showClock(store)
@@ -160,7 +159,7 @@ struct NotebookView: View {
                         store.pinned.toggle()
                         NotificationCenter.default.post(name: .pinNote, object: store.pinned)
                     } label: {
-                        TitlebarIcon(systemName: store.pinned ? "pin.fill" : "pin", active: store.pinned, ink: palette.ink, accent: palette.accent, compact: store.showSettings)
+                        TitlebarIcon(systemName: store.pinned ? "pin.fill" : "pin", active: store.pinned, ink: palette.ink, accent: palette.accent)
                     }
                     .buttonStyle(.plain)
 
@@ -173,7 +172,7 @@ struct NotebookView: View {
                         if store.showSettings { modes.closeSettings(store) }
                         else { modes.openSettings(store, tab: .text) }
                     } label: {
-                        TitlebarIcon(systemName: "gearshape", active: store.showSettings, ink: palette.ink, accent: palette.accent, compact: store.showSettings)
+                        TitlebarIcon(systemName: "gearshape", active: store.showSettings, ink: palette.ink, accent: palette.accent)
                     }
                     .buttonStyle(.plain)
 

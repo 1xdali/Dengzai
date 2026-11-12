@@ -30,17 +30,16 @@ struct FloatingClockIcon: View {
 }
 struct ModeJumpControl: View {
     var ink: Color = .white
-    var compact = false
     let clock: () -> Void
     let notch: () -> Void
     var body: some View {
         HStack(spacing: 3) {
             Button { ClockClick.perform(clock) } label: {
-                FloatingClockIcon(size: compact ? 15 : 18).frame(width: 26, height: 26).contentShape(Rectangle())
+                FloatingClockIcon(size: 18).frame(width: 26, height: 26).contentShape(Rectangle())
             }.accessibilityLabel("切换到经典时钟")
             Rectangle().fill(ink.opacity(0.16)).frame(width: 1, height: 12)
             Button { ClockClick.perform(notch) } label: {
-                NotchModeIcon(size: compact ? 17 : 20).frame(width: 26, height: 26).contentShape(Rectangle())
+                NotchModeIcon(size: 20).frame(width: 26, height: 26).contentShape(Rectangle())
             }.accessibilityLabel("切换到 Notch 模式")
         }.buttonStyle(.plain).padding(.horizontal, 5).foregroundStyle(ink)
             .background(ink.opacity(0.055), in: Capsule())
