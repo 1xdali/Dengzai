@@ -132,13 +132,13 @@ struct SouvenirScene {
     }()
 
     private static func generated(for city: FlightCity) -> SouvenirScene {
-        let motif = SouvenirMotif.motif(for: city)
+        let kind = FlightSouvenir.entries[city.id]?.kind ?? .gem
         let hash = abs(city.id.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) })
         let warm = (hash % 3) == 0
         let dusk = (hash % 3) == 1
         var s = SouvenirScene()
-        switch motif {
-        case .harbor:
+        switch kind {
+        case .boat:
             let sky: UInt32 = dusk ? 0xc2b7a3 : (warm ? 0xc4d3bd : 0xb3cec1)
             let sunX = 12 + (hash % 45)
             s.box(0,0,72,54,sky)
@@ -153,6 +153,27 @@ struct SouvenirScene {
             s.polygon([(bx+10,19),(bx+19,30),(bx+10,30)],0xd5d8a9)
             s.polygon([(bx,32),(bx+18,32),(bx+15,36),(bx+3,36)],0xa6664a)
             for (x,y,w) in [(5,32,10),(48,33,12),(14,42,14),(44,47,16),(6,49,9)] { s.box(x,y,w,1,0x8cb8a8) }
+        case .gate:
+            s.box(0,0,72,54,warm ? 0xcacaa3 : 0xbcc7a9)
+            s.box(54,6,8,8,0xe6bc78); s.cloud(9,7,0xe4e1c2)
+            s.box(0,35,72,19,0x8d9971)
+            s.box(0,33,12,8,0x5f7755); s.box(60,32,12,9,0x5a7352)
+            s.box(22,22,28,16,0xa05e47); s.box(27,13,18,10,0xb37452)
+            s.polygon([(22,14),(28,10),(44,10),(50,14),(47,16),(25,16)],0x4f5f49)
+            s.polygon([(14,24),(20,20),(52,20),(58,24),(54,26),(18,26)],0x485844)
+            s.box(24,25,24,2,0xd3af6d); s.box(33,31,6,7,0x5d4839)
+            s.box(14,39,44,3,0xcfc9a2); s.box(9,43,54,4,0xb7b38e); s.box(4,48,64,4,0xd6cea8)
+        case .panda:
+            s.box(0,0,72,54,0xc2d5b8)
+            s.box(0,36,72,18,0x7da36b); s.box(0,44,72,10,0x638956)
+            for (bx,bw) in [(7,3),(15,2),(54,3),(62,2)] {
+                s.box(bx,4,bw,36,0x4c7954); s.box(bx-2,14,bw+4,2,0x679468); s.box(bx-1,24,bw+3,2,0x679468)
+            }
+            s.box(27,27,18,15,0xf2f0e4); s.box(28,15,16,13,0xf2f0e4)
+            s.box(26,12,5,5,0x2f3533); s.box(41,12,5,5,0x2f3533)
+            s.box(30,19,4,4,0x2f3533); s.box(38,19,4,4,0x2f3533)
+            s.box(35,23,2,2,0x2f3533); s.box(25,30,5,9,0x2f3533); s.box(42,30,5,9,0x2f3533)
+            s.box(28,39,6,5,0x2f3533); s.box(38,39,6,5,0x2f3533)
         case .mountain:
             let sky: UInt32 = warm ? 0xcfcbb1 : (dusk ? 0xbabcc2 : 0xc0cbb9)
             s.box(0,0,72,54,sky)
@@ -165,7 +186,7 @@ struct SouvenirScene {
             s.box(0,36,72,18,0x7d9b95); s.box(0,44,72,10,0x5f8481)
             s.polygon([(0,36),(8,31),(16,36)],0x496652); s.polygon([(56,36),(65,30),(72,34),(72,38)],0x496652)
             for (x,y,w) in [(16,41,14),(39,40,18),(25,47,16),(8,50,12)] { s.box(x,y,w,1,0xaec0b3) }
-        case .skyline:
+        case .tower:
             let sky: UInt32 = dusk ? 0x627380 : 0x9eb2b3
             let win: UInt32 = dusk ? 0xebd38b : 0xd5cba0
             s.box(0,0,72,54,sky); s.box(0,22,72,17,dusk ? 0x556775 : 0x90a3a5)
@@ -181,17 +202,85 @@ struct SouvenirScene {
             }
             s.box(0,39,72,15,dusk ? 0x324c58 : 0x4b7077); s.box(0,39,72,2,dusk ? 0x5d7a82 : 0x7c9791)
             for (x,y,w) in [(12,44,10),(32,46,12),(52,43,9),(20,50,14)] { s.box(x,y,w,1,win) }
-        case .heritage:
-            s.box(0,0,72,54,warm ? 0xcacaa3 : 0xbcc7a9)
-            s.box(54,6,8,8,0xe6bc78); s.cloud(9,7,0xe4e1c2)
-            s.box(0,35,72,19,0x8d9971)
-            s.box(0,33,12,8,0x5f7755); s.box(60,32,12,9,0x5a7352)
-            s.box(22,22,28,16,0xa05e47); s.box(27,13,18,10,0xb37452)
-            s.polygon([(22,14),(28,10),(44,10),(50,14),(47,16),(25,16)],0x4f5f49)
-            s.polygon([(14,24),(20,20),(52,20),(58,24),(54,26),(18,26)],0x485844)
-            s.box(24,25,24,2,0xd3af6d); s.box(33,31,6,7,0x5d4839)
-            s.box(14,39,44,3,0xcfc9a2); s.box(9,43,54,4,0xb7b38e); s.box(4,48,64,4,0xd6cea8)
-        case .tropical:
+        case .teacup:
+            s.box(0,0,72,54,warm ? 0xd9d2be : 0xc8d4c4)
+            s.box(0,35,72,19,0x8b6b4d); s.box(0,35,72,2,0xa58361)
+            s.box(14,37,44,4,0x634832)
+            s.polygon([(22,22),(50,22),(45,36),(27,36)],0x7fa394)
+            s.box(24,22,24,3,0xd8e0cf); s.box(27,23,18,2,0x829c64)
+            s.box(49,25,5,7,0x7fa394); s.box(50,27,3,3,warm ? 0xd9d2be : 0xc8d4c4)
+            for (x,y) in [(29,14),(36,11),(42,15)] {
+                s.box(x,y,2,4,0xeef0e2); s.box(x+1,y-3,2,3,0xeef0e2)
+            }
+        case .bowl:
+            s.box(0,0,72,54,warm ? 0xdfd0b8 : 0xd5cbb8)
+            s.box(0,34,72,20,0x996b4d); s.box(10,38,52,12,0x754e37)
+            s.polygon([(18,24),(54,24),(47,39),(25,39)],dusk ? 0x46636b : 0xb35c44)
+            s.box(20,23,32,3,0xf0ead8); s.box(22,24,28,2,0xd99b52)
+            s.box(25,21,8,3,0xe8d59a); s.box(38,20,7,4,0x5f8556); s.box(33,22,6,2,0xc45645)
+            s.box(42,12,20,2,0x5c3d28); s.box(44,16,18,2,0x5c3d28)
+            for (x,y) in [(26,11),(34,9),(40,12)] {
+                s.box(x,y,2,5,0xf3efe4); s.box(x+1,y-4,2,4,0xf3efe4)
+            }
+        case .lantern:
+            s.box(0,0,72,54,0x33404d); s.box(0,0,72,10,0x27313b)
+            s.box(0,38,72,16,0x49545c)
+            s.box(35,4,2,8,0xd9b36c); s.box(29,11,14,3,0x3a2d28)
+            s.box(23,14,26,20,0xc94a38); s.box(26,16,20,16,0xe37648); s.box(30,18,12,12,0xf2b863)
+            s.box(29,34,14,3,0x3a2d28); s.box(34,37,4,9,0xd49b4b); s.box(32,44,8,4,0xc94a38)
+            for (x,y) in [(10,8),(16,16),(58,10),(62,21)] { s.box(x,y,1,1,0xebd89b) }
+        case .fan:
+            s.box(0,0,72,54,warm ? 0xd9ceb8 : 0xc6d0c2)
+            s.box(0,37,72,17,0x8c6d53)
+            s.polygon([(36,38),(11,18),(22,11),(36,9),(50,11),(61,18)],0xede4cc)
+            s.polygon([(36,38),(17,22),(26,16),(36,14),(46,16),(55,22)],0xdfd2b4)
+            s.polygon([(20,21),(28,15),(36,18),(44,14),(51,21)],0x7e9985)
+            s.box(34,36,4,6,0x5c3e2b); s.box(25,18,4,3,0xc7645c); s.box(43,16,3,3,0xc7645c)
+        case .scroll:
+            s.box(0,0,72,54,0xc8bfa8)
+            s.box(17,6,38,42,0x8b6b4a); s.box(20,9,32,36,0xefe7cf)
+            s.box(14,5,44,3,0x4d3a2c); s.box(14,46,44,3,0x4d3a2c)
+            s.polygon([(22,36),(30,22),(37,30),(44,19),(50,36)],0x6a7f78)
+            s.box(24,13,2,9,0x3a3f3d); s.box(28,13,2,7,0x3a3f3d)
+            s.box(44,36,4,4,0xb84339)
+        case .bell:
+            s.box(0,0,72,54,warm ? 0xcac6ad : 0xb8c4b8)
+            s.box(0,38,72,16,0x768566)
+            s.box(14,9,44,4,0x5b3f2e); s.box(16,13,4,26,0x5b3f2e); s.box(52,13,4,26,0x5b3f2e)
+            s.box(34,13,4,4,0x7c6443)
+            s.polygon([(27,17),(45,17),(49,33),(23,33)],0x8d794e)
+            s.box(22,32,28,3,0x6d5c3b); s.box(30,21,12,2,0xb39b64); s.box(30,26,12,2,0xb39b64)
+        case .bridge:
+            s.box(0,0,72,54,dusk ? 0xcbb6a6 : 0xb3cbbf)
+            s.box(53,7,7,7,0xe7c78b); s.cloud(9,9,0xe6e4cb)
+            s.box(0,32,72,22,0x4a7b80); s.box(0,42,72,12,0x36626a)
+            s.box(0,30,72,2,0x3b4d4f)
+            s.box(19,14,2,20,0x9c5545); s.box(50,14,2,20,0x9c5545)
+            s.polygon([(0,30),(19,15),(21,15),(35,30),(32,30),(20,17),(4,30)],0x7d4c43)
+            s.polygon([(35,30),(50,15),(52,15),(72,30),(68,30),(51,17),(38,30)],0x7d4c43)
+            for (x,y,w) in [(8,38,12),(31,37,15),(52,44,12),(17,47,16)] { s.box(x,y,w,1,0x89b3a7) }
+        case .music:
+            s.box(0,0,72,54,0x3d4856); s.box(0,36,72,18,0x6b4d3b)
+            s.polygon([(22,0),(50,0),(60,36),(12,36)],0x515f6e)
+            s.box(28,22,16,14,0xb87648); s.box(31,24,10,10,0x8f5634); s.box(34,27,4,4,0x36241a)
+            s.box(35,10,2,14,0x4c3324); s.box(33,8,6,3,0xd6b06b)
+            s.box(12,41,48,8,0xede7d8)
+            for x in [16,22,32,38,44,54] { s.box(x,41,3,5,0x2c2f33) }
+        case .flower:
+            s.box(0,0,72,54,warm ? 0xd9d2c3 : 0xc3d6cf)
+            s.box(0,38,72,16,0x7da174)
+            s.box(34,24,3,16,0x4f784c); s.box(29,30,6,2,0x5f8c58); s.box(36,28,6,2,0x5f8c58)
+            s.box(28,12,15,14,dusk ? 0xd97d8a : 0xe39aa4)
+            s.box(25,15,21,8,dusk ? 0xd97d8a : 0xe39aa4)
+            s.box(32,16,7,6,0xf2d079)
+            s.box(13,20,8,7,0xe8b2ba); s.box(51,18,8,7,0xe8b2ba)
+        case .leaf:
+            s.box(0,0,72,54,warm ? 0xd9cbb0 : 0xc8d1be)
+            s.box(0,36,72,18,0x9b7e58)
+            s.polygon([(36,10),(44,18),(52,16),(46,25),(50,31),(38,29),(36,36),(34,29),(22,31),(26,25),(20,16),(28,18)],warm ? 0xc85a3a : 0xd4963d)
+            s.box(35,28,2,11,0x6e472d)
+            s.box(12,14,5,4,0xd97c43); s.box(56,28,5,4,0xc44f37)
+        case .palm:
             s.box(0,0,72,54,dusk ? 0xd9b38c : 0xb8d8c2)
             s.box(32,12,10,10,dusk ? 0xe7986d : 0xebd78e)
             s.box(0,28,72,26,0x499491); s.box(0,37,72,17,0x35787b)
@@ -202,16 +291,82 @@ struct SouvenirScene {
             s.polygon([(20,21),(31,18),(25,23)],0x47774f)
             s.polygon([(20,21),(28,13),(21,17)],0x598d59)
             for (x,y,w) in [(6,42,13),(45,41,15),(24,48,18)] { s.box(x,y,w,1,0x91c2b2) }
-        case .dome:
-            s.box(0,0,72,54,0xd7c8a2); s.box(52,6,8,8,0xe8c47e); s.cloud(10,8,0xeae0c2)
-            s.box(0,36,72,18,0xb89e72); s.box(0,43,72,11,0xa0865d)
-            s.box(18,24,36,16,0xc8b288)
-            s.polygon([(26,24),(30,15),(36,12),(42,15),(46,24)],0xb87e59)
-            s.box(35,8,2,4,0xd9b86c)
-            s.box(15,17,3,23,0xbca47b); s.box(54,17,3,23,0xbca47b)
-            s.box(14,15,5,2,0xb87e59); s.box(53,15,5,2,0xb87e59)
-            s.box(32,31,8,9,0x634f3c); s.box(23,32,4,5,0x634f3c); s.box(45,32,4,5,0x634f3c)
-        case .nordic:
+        case .gem:
+            s.box(0,0,72,54,0x34424d)
+            s.box(12,35,48,11,0x6b454b); s.box(16,33,40,4,0x82555c)
+            let mainC: UInt32 = warm ? 0xd98a3f : (dusk ? 0x5ea8a2 : 0x6f9fd6)
+            let hiC: UInt32 = warm ? 0xf2c379 : (dusk ? 0xa3e0d8 : 0xb3d6f5)
+            s.polygon([(36,10),(50,20),(44,34),(28,34),(22,20)],mainC)
+            s.polygon([(36,10),(44,20),(36,34),(28,20)],hiC)
+            for (x,y) in [(16,12),(55,14),(58,28)] { s.box(x,y,2,2,0xf0e9cf) }
+        case .windmill:
+            s.box(0,0,72,54,0xb8d0c7); s.cloud(12,8,0xeae8d5)
+            s.box(0,34,72,20,0x6e9c63); s.box(0,42,72,12,0xc7695c); s.box(0,46,72,8,0xd9a84e)
+            s.polygon([(30,36),(33,18),(39,18),(42,36)],0x8f5543)
+            s.polygon([(32,18),(36,12),(40,18)],0x4d433c)
+            s.box(22,17,28,2,0xefe8d5); s.box(35,5,2,26,0xefe8d5)
+            s.box(22,14,10,3,0xd9cfb4); s.box(40,19,10,3,0xd9cfb4)
+        case .pyramid:
+            s.box(0,0,72,54,0xd9c298); s.box(52,7,8,8,0xebbc6a)
+            s.box(0,35,72,19,0xc79e65); s.box(0,43,72,11,0xb58a52)
+            s.polygon([(10,36),(28,15),(46,36)],0xcf9b55)
+            s.polygon([(28,15),(37,36),(46,36)],0xa8763b)
+            s.polygon([(38,36),(51,21),(64,36)],0xc4904d)
+            s.box(10,30,2,8,0x5f4733); s.box(7,28,8,3,0x557d4c)
+        case .balloon:
+            s.box(0,0,72,54,warm ? 0xd8c3aa : 0xb5cdd1)
+            s.cloud(10,10,0xedeadd); s.cloud(48,14,0xedeadd)
+            s.box(0,38,72,16,0x9e7d60)
+            s.polygon([(0,38),(18,30),(36,38),(54,28),(72,38)],0xb58d6b)
+            s.box(28,10,16,14,0xd1614b); s.box(31,10,10,14,0xebb75c); s.box(34,10,4,14,0x588c8a)
+            s.box(34,27,4,4,0x6e4b35)
+            s.box(52,16,9,8,0x588c8a); s.box(55,26,3,2,0x6e4b35)
+        case .clock:
+            s.box(0,0,72,54,dusk ? 0x6b7c8a : 0xb4c7c9)
+            s.box(0,38,72,16,0x596b69)
+            s.box(29,15,14,25,0xb89c72); s.polygon([(28,15),(36,4),(44,15)],0x45575c)
+            s.box(31,19,10,10,0xf2ebd5); s.box(35,21,2,4,0x2f383d); s.box(35,24,4,2,0x2f383d)
+            s.box(12,28,17,12,0x967e5b); s.box(43,26,18,14,0x967e5b)
+        case .cup:
+            s.box(0,0,72,54,0xcfc2af); s.box(0,35,72,19,0x7d5c43)
+            s.box(20,37,32,3,0xeae3d2)
+            s.box(26,23,20,14,0xf2ece0); s.box(28,23,16,3,0x6e4730)
+            s.box(46,26,5,7,0xf2ece0); s.box(47,28,3,3,0xcfc2af)
+            for (x,y) in [(31,15),(37,12),(41,16)] { s.box(x,y,2,4,0xf0ece2) }
+        case .train:
+            s.box(0,0,72,54,0xb8ccbe); s.cloud(14,8,0xe6e5d2)
+            s.polygon([(0,32),(22,18),(44,32)],0x6a8576); s.polygon([(34,32),(56,16),(72,28),(72,32)],0x597366)
+            s.box(0,34,72,20,0x75946d)
+            s.box(0,31,72,5,0x8f7e6a); s.box(16,24,38,7,0x49666e); s.box(18,26,6,3,0xebd491); s.box(28,26,6,3,0xebd491); s.box(38,26,6,3,0xebd491)
+            s.box(46,20,4,5,0x3c4d52); s.cloud(40,11,0xe3e4da)
+        case .snow:
+            s.box(0,0,72,54,0x6e8494)
+            s.box(0,34,72,20,0xe6ece8); s.box(0,43,72,11,0xc9d7d4)
+            s.polygon([(18,34),(29,22),(40,34)],0x8d5747)
+            s.box(21,34,16,8,0xa66e56); s.box(27,36,4,4,0xf0d284)
+            s.polygon([(48,35),(54,20),(60,35)],0x496e5d); s.polygon([(56,36),(62,23),(68,36)],0x3d5c4e)
+            for (x,y) in [(10,9),(24,14),(42,8),(58,13),(16,22),(38,19),(64,20)] { s.box(x,y,1,1,0xf4f7f5) }
+        case .shell:
+            s.box(0,0,72,54,0xb9d4cc)
+            s.box(0,25,72,14,0x589191); s.box(0,37,72,17,0xdfd0a8)
+            s.polygon([(24,38),(28,24),(36,21),(44,24),(48,38)],0xe8b4a2)
+            s.box(33,24,2,12,0xd49683); s.box(37,24,2,12,0xd49683)
+            s.box(34,36,4,4,0xf7f4eb)
+            s.box(14,42,5,2,0xd97d6c); s.box(16,40,1,6,0xd97d6c)
+        case .film:
+            s.box(0,0,72,54,0x2e3540)
+            s.polygon([(14,14),(58,6),(60,44),(14,36)],0x465261)
+            s.box(20,20,26,18,0x242930); s.box(22,22,22,14,0xd9ccb2)
+            s.box(22,16,22,4,0xefe8d8); s.box(26,16,3,4,0x242930); s.box(34,16,3,4,0x242930)
+            s.box(50,24,8,8,0x8b99a8); s.box(53,27,2,2,0x242930)
+        case .flame:
+            s.box(0,0,72,54,0x3d2f2e)
+            s.box(0,38,72,16,0x593e36)
+            s.polygon([(26,38),(30,22),(36,12),(42,22),(46,38)],0xd95f3b)
+            s.polygon([(30,38),(33,26),(36,19),(39,26),(42,38)],0xeb9b46)
+            s.polygon([(33,38),(36,28),(39,38)],0xf5dc7f)
+            s.box(24,38,24,3,0x6e4a35); s.box(28,41,16,2,0x4f3425)
+        case .aurora:
             s.box(0,0,72,54,0x2b3e47)
             s.polygon([(0,12),(18,7),(38,14),(58,6),(72,11),(72,18),(54,13),(34,20),(16,14),(0,18)],0x5ca88a)
             s.polygon([(8,15),(26,10),(48,16),(68,10),(68,15),(46,20),(24,14),(8,19)],0x87d1a3)
@@ -220,15 +375,6 @@ struct SouvenirScene {
             s.polygon([(18,35),(28,25),(38,35)],0x9b5a49)
             s.box(20,35,16,7,0xb86f58); s.box(26,37,4,3,0xebd38b)
             s.polygon([(49,36),(54,24),(59,36)],0x426659); s.polygon([(57,37),(62,27),(67,37)],0x35554a)
-        case .bridge:
-            s.box(0,0,72,54,dusk ? 0xcbb6a6 : 0xb3cbbf)
-            s.box(53,7,7,7,0xe7c78b); s.cloud(9,9,0xe6e4cb)
-            s.box(0,32,72,22,0x4a7b80); s.box(0,42,72,12,0x36626a)
-            s.box(0,30,72,2,0x3b4d4f)
-            s.box(19,14,2,20,0x9c5545); s.box(50,14,2,20,0x9c5545)
-            s.polygon([(0,30),(19,15),(21,15),(35,30),(32,30),(20,17),(4,30)],0x7d4c43)
-            s.polygon([(35,30),(50,15),(52,15),(72,30),(68,30),(51,17),(38,30)],0x7d4c43)
-            for (x,y,w) in [(8,38,12),(31,37,15),(52,44,12),(17,47,16)] { s.box(x,y,w,1,0x89b3a7) }
         }
         return s
     }
