@@ -24,6 +24,7 @@ func testSouvenirsFromCompletedTickets() throws {
     precondition(FlightSouvenir.earned(tickets:[]).isEmpty)
     precondition(FlightSouvenir.earned(tickets:[ticket("PEK",1499),ticket("HGH",1200)]).isEmpty)
     precondition(FlightSouvenir.catalog.count == FlightCity.all.count)
+    precondition(Set(FlightSouvenir.catalog.map(\.name)).count == FlightSouvenir.catalog.count)
     let tickets = [ticket("PEK"),ticket("PEK"),ticket("NRT"),ticket("HGH")]
     let earned = FlightSouvenir.earned(tickets:tickets)
     precondition(Set(earned.map(\.id)) == ["PEK","NRT","HGH"] && earned.count == 3)
