@@ -85,31 +85,6 @@ final class GlintTests: XCTestCase {
         withExtendedLifetime((realtime, colors)) {}
     }
 
-    func testCountdownAndStopwatchUseTheSameTickTimestamp() {
-        let domain = "clock-time-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: domain)!
-        defer { defaults.removePersistentDomain(forName: domain) }
-        let model = ClockModel(defaults: defaults)
-        model.startFocus(minutes: 25)
-        let end = model.focusEnd!
-        model.updateFocus(at: end.addingTimeInterval(-1))
-        XCTAssertEqual(model.focusRemaining, "0:01")
-        var updates = 0
-        let observation = model.objectWillChange.sink { updates += 1 }
-        model.updateFocus(at: end.addingTimeInterval(-1))
-        XCTAssertEqual(updates, 0)
-        XCTAssertTrue(model.updateFocus(at: end))
-        XCTAssertFalse(model.updateFocus(at: end.addingTimeInterval(1)))
-        model.startStopwatch()
-        let future = Date().addingTimeInterval(65.1)
-        model.updateStopwatch(at: future)
-        XCTAssertEqual(model.stopwatchText, "1:05")
-        updates = 0
-        model.updateStopwatch(at: future)
-        XCTAssertEqual(updates, 0)
-        withExtendedLifetime(observation) {}
-    }
-
     @MainActor func testLaunchAtLoginOnlyChangesAfterUserActionAndHandlesApproval() async {
         let service = FakeLoginItemService()
         let startup = LaunchAtLoginStore(service: service)
@@ -185,12 +160,6 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(model.nudgeTick, 1)
         engine.tick(at: deadline)
         XCTAssertEqual(model.nudgeTick, 1)
-        model.startFocus(minutes: 25)
-        model.focusEnd = Date(timeIntervalSinceNow: -1)
-        engine.tick(at: deadline)
-        XCTAssertEqual(model.focusEndedTick, 1)
-        engine.tick(at: deadline)
-        XCTAssertEqual(model.focusEndedTick, 1)
     }
 
     @MainActor func testClosingSettingsFreezesSourceBeforeChangingState() throws {
@@ -241,12 +210,6 @@ final class GlintTests: XCTestCase {
         let afterSleep = deadline.addingTimeInterval(5000)
         XCTAssertTrue(model.consumeNudge(at: afterSleep))
         XCTAssertFalse(model.consumeNudge(at: afterSleep))
-        model.startFocus(minutes: 25)
-        model.date = try XCTUnwrap(model.focusEnd).addingTimeInterval(-600)
-        XCTAssertEqual(model.progressRemaining, 600)
-        XCTAssertEqual(model.progressText, "10:00")
-        XCTAssertEqual(model.progressFraction, 0.4)
-        XCTAssertEqual(model.dialFraction, 1.0 / 6)
         model.calmMode = true
         model.showDepletion = false
         XCTAssertFalse(model.showsTimeProgress)
@@ -263,28 +226,6 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(SevenSegmentEncoding.mask(for: "8"), 0b1111111)
         XCTAssertEqual(SevenSegmentEncoding.mask(for: "0") & 0b1000000, 0)
         XCTAssertEqual(SevenSegmentEncoding.mask(for: " "), 0)
-    }
-
-    func testHourglassCycleIsContinuousAndReducedMotionIsStill() {
-        let start = HourglassMotion.state(elapsed: 0)
-        XCTAssertEqual(start.angle, 0)
-        XCTAssertEqual(start.topFill, 1)
-        let drain = HourglassMotion.state(elapsed: 2.4)
-        XCTAssertEqual(drain.topFill, 0.5)
-        XCTAssertTrue(drain.flowing)
-        let turn = HourglassMotion.state(elapsed: 5.4)
-        XCTAssertTrue(abs(turn.angle - 90) < 0.00001)
-        XCTAssertFalse(turn.flowing)
-        for boundary in [6.0, 12.0, 18.0] {
-            let before = HourglassMotion.state(elapsed: boundary - 0.00001)
-            let after = HourglassMotion.state(elapsed: boundary)
-            XCTAssertTrue(abs(before.angle - after.angle) < 0.001)
-            XCTAssertTrue(abs(before.topFill - after.topFill) < 0.001)
-        }
-        let reduced = HourglassMotion.state(elapsed: 700, reducedMotion: true)
-        XCTAssertEqual(reduced.angle, 0)
-        XCTAssertEqual(reduced.topFill, 0.5)
-        XCTAssertFalse(reduced.flowing)
     }
 
     @MainActor func testGlintTextThemesPersistExactColorsAndRemainReadable() throws {
@@ -370,22 +311,6 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(restored.dialAppearance, .classicWhite)
         XCTAssertTrue(restored.calmMode)
         XCTAssertEqual(restored.nudgeInterval, 25)
-        // A delayed tick after sleep completes a block exactly once.
-        clock.startFocus(minutes: 25)
-        XCTAssertTrue(clock.focusActive)
-        clock.focusEnd = Date(timeIntervalSinceNow: -3600)
-        XCTAssertTrue(clock.updateFocus())
-        XCTAssertFalse(clock.updateFocus())
-        XCTAssertFalse(clock.focusActive)
-        // Paused stopwatch time does not advance with a subsequent UI refresh.
-        clock.startStopwatch()
-        clock.pauseStopwatch()
-        let paused = clock.stopwatchText
-        clock.updateStopwatch()
-        XCTAssertEqual(clock.stopwatchText, paused)
-        XCTAssertFalse(clock.stopwatchRunning)
-        clock.resetStopwatch()
-        XCTAssertFalse(clock.stopwatchActive)
         // Corrupt persisted theme indices cannot crash the face.
         clock.themeIndex = 999
         XCTAssertEqual(clock.theme.name, "Phosphor")

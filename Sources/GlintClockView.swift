@@ -176,10 +176,6 @@ struct ClockView: View {
                     }.font(.system(size: 12, weight: .medium)).foregroundStyle(themeGlow)
                     HStack(spacing: 8) {
                         dialCurrentTime.opacity(reminder != nil ? 0 : 1)
-                        if model.stopwatchActive {
-                            Label { StopwatchReadout(model: model) } icon: { Image(systemName: model.stopwatchRunning ? "stopwatch" : "pause.fill") }
-                                .font(.system(size: 11)).monospacedDigit().foregroundStyle(themeGlow)
-                        }
                     }.frame(height: 20)
                 }.padding(.horizontal, 12).padding(.vertical, sectionGap)
             } else {
@@ -203,7 +199,7 @@ struct ClockView: View {
                 .padding(.horizontal, 20 * scale)
                 .padding(.vertical, sectionGap)
                 .overlay(alignment: .bottom) {
-                    if model.focusActive || model.stopwatchActive || model.showsTimeProgress {
+                    if model.showsTimeProgress {
                         ClockActivityStrip(model: model)
                             .padding(.horizontal, 20 * scale).offset(y: -1)
                     }
@@ -244,9 +240,6 @@ struct ClockView: View {
         }
         .onChange(of: model.nudgeTick) { _ in
             if !model.calmMode && !reduceMotion { nudge(peak: 0.95 * model.intensity.scale) }
-        }
-        .onChange(of: model.focusEndedTick) { _ in
-            nudge(peak: model.calmMode ? 0.4 : max(0.85, model.intensity.scale))
         }
 
     }

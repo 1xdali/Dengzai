@@ -22,8 +22,6 @@ import SwiftUI
         app.store.connected = false
         try app.store.setTarget(NotionTarget(dataSource: Notebook.dataSource, name: "测试笔记", titleProperty: "title", linkProperty: "any-url-id"))
         app.store.edit(\.body, "切换后应保留的草稿")
-        app.glint.model.startFocus(minutes: 25)
-        let deadline = app.glint.model.focusEnd
         app.window = DengzaiPanel(contentRect: NSRect(x: 300, y: 250, width: 360, height: 420), styleMask: [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         app.window.isReleasedWhenClosed = false
         app.window.delegate = app
@@ -35,10 +33,6 @@ import SwiftUI
             view is PaperTextView || view.subviews.contains { hasEditor($0) }
         }
         func wait(_ seconds: Double = 0.4) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
-        let warmStart = ProcessInfo.processInfo.systemUptime
-        app.warmNotebookHost()
-        print(String(format: "Editor warm-up: %.1f ms", (ProcessInfo.processInfo.systemUptime - warmStart) * 1000))
-        precondition(hasEditor(note), "Startup warm-up must instantiate the retained editor")
         app.applyMode(); wait()
         let window = app.window!
         for iteration in 0..<3 {
@@ -81,7 +75,6 @@ import SwiftUI
             precondition(app.clockHost !== transitionClock)
             precondition(window.contentView === app.clockHost)
             precondition((app.clockHost as! NSHostingView<ClockModeView>).rootView.showsBorder)
-            precondition(app.glint.model.focusEnd == deadline)
             precondition(app.store.draft.body == "切换后应保留的草稿")
         }
         app.modes.showText(app.store); app.applyMode(); wait(0.04)
@@ -99,7 +92,6 @@ import SwiftUI
         app.modes.openSettings(app.store, tab: .text); app.applyMode(); wait()
         window.performClose(nil); wait()
         precondition(app.modes.mode == .clock && !app.store.showSettings && window.isVisible)
-        precondition(app.glint.model.focusEnd == deadline)
         print("PASS: native window close returns to clock from editor and settings; draft persisted and session retained")
         for tab in SettingsTab.allCases {
             app.modes.openSettings(app.store, tab: tab); app.applyMode(); wait()

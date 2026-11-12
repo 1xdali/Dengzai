@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum ClockControlPanel: Equatable { case timer, sitting, theme }
+enum ClockControlPanel: Equatable { case theme }
 final class ClockControlsState: ObservableObject {
     @Published var writeHovered = false
     @Published var handleHovered = false

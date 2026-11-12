@@ -79,14 +79,6 @@ import QuartzCore
         host.identifier = NSUserInterfaceItemIdentifier(surface == .settings ? "settings.surface" : "text.surface")
         return host
     }
-    /// Build TextKit, glyphs and the current paper tile before the first expansion.
-    /// The existing editor stays retained, so draft/undo state is not reconstructed.
-    func warmNotebookHost() {
-        guard let noteHost else { return }
-        noteHost.frame = NSRect(origin: .zero, size: noteSize)
-        noteHost.layoutSubtreeIfNeeded()
-        _ = snapshotView(noteHost) // warm drawing resources; no image is retained or displayed
-    }
     func currentNotchGeometry() -> NotchGeometry {
         NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, showsMusic: NotchPreferences.shared.displaysMusic, showsMarket: NotchPreferences.shared.displaysMarket, showsSeconds: glint.model.numberVisibility == .full, expandable: NotchPreferences.shared.allowsExpansion)
             .expanded(NotchPreferences.shared.allowsExpansion && notchExpansion.expanded)

@@ -299,22 +299,6 @@ struct SystemMusicExecutor: MusicExecuting {
             }
         }
     }
-    /// Refresh just playback options when opening/tracking the menu, independent of the 10s metadata poll.
-    func refreshPlaybackOptions() {
-        guard connected, !busy, !shuttingDown, optionsQuery == nil else { return }
-        let generation = statusGeneration
-        optionsQuery = Task {
-            defer { optionsQuery = nil }
-            do {
-                let options = try JSONDecoder().decode(MusicOptionsState.self, from: await executor.execute(.options))
-                guard generation == statusGeneration, !busy, !shuttingDown else { return }
-                confirmedShuffle = options.shuffle; confirmedRepeat = options.repeatMode
-                var updated = snapshot
-                updated.shuffle = options.shuffle; updated.repeatMode = options.repeatMode
-                if snapshot != updated { snapshot = updated }
-            } catch { /* A menu refresh must not discard a usable connection or cached state. */ }
-        }
-    }
     private func finishCommand() {
         busy = false
         if !pendingOptions.isEmpty, !shuttingDown { perform(pendingOptions.removeFirst()) }

@@ -206,11 +206,6 @@ struct NotchTimeButton: View {
             VStack(alignment:alignment,spacing:0) {
                 if let reminder { PixelReminderText(text:reminder).frame(width:72.25,height:17) }
                 else { PixelClockText(text:displayedTime) }
-                if showsSession && !flights.scheduled && model.focusActive {
-                    Text(model.focusRemaining).font(.system(size:9)).monospacedDigit()
-                } else if showsSession && !flights.scheduled && model.stopwatchActive {
-                    StopwatchReadout(model:model,size:9)
-                }
             }
             .foregroundStyle(color)
             .frame(minWidth:72.25,minHeight:26,alignment:alignment == .leading ? .leading : .trailing)

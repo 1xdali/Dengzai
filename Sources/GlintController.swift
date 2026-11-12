@@ -37,16 +37,11 @@ final class GlintController {
         model.updateElapsed(at: date)
         let callActive = model.autoMuteInCalls && MicMonitor.isInputActive()
         if model.callActive != callActive { model.callActive = callActive }
-        if model.stopwatchRunning { model.updateStopwatch(at: date) }
         let silent = model.soundSuppressed || !soundAllowed()
         if silent { silence() }
         if model.consumePostureReminder(at: date) {
             postureReminder()
             if !silent { ticker.playChime(times: 3) }
-        }
-        if model.updateFocus(at: date) {
-            model.focusEndedTick += 1
-            if !silent { ticker.playChime(times: 4) }
         }
         let c = Calendar.current.dateComponents([.hour, .minute, .second], from: date)
         let hour = c.hour ?? 0, minute = c.minute ?? 0

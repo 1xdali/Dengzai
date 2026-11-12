@@ -84,25 +84,10 @@ import SwiftUI
 
         pref.showsMarket = false; pref.showsMusic = false; wait()
         precondition(host.fittingSize == geometry.size)
-        model.startFocus(minutes:25); try capture("notch-focus")
-        precondition(host.fittingSize.height == geometry.height)
         let feedback = FeedbackToastPresenter(); feedback.show("起来活动",below:window,accent:.mint)
         precondition(feedback.panel!.frame.maxY < window.frame.minY)
         feedback.hide()
-        let anchor = PanelAnchorView(frame: NSRect(x: 710, y: 0, width: 25, height: 22))
-        host.addSubview(anchor)
-        if let area = window.screen?.visibleFrame { window.setFrameOrigin(NSPoint(x: window.frame.minX, y: area.maxY - geometry.height - 4)) }
-        let coordinator = ArrowlessControlPanel.Coordinator()
-        window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-        for selection in [ClockControlPanel.timer, .sitting] {
-            coordinator.update(anchor: anchor, selection: selection, content: AnyView(selection == .timer ? AnyView(FocusTimerPanel(model: model, close: {})) : AnyView(PosturePanel(model: model, close: {}))), placement: .anchor)
-            wait()
-            guard let panel = window.childWindows?.first else { fatalError("Missing anchored panel") }
-            precondition(abs(panel.frame.midX - (window.frame.minX + 722.5)) < 1)
-            precondition(panel.frame.maxY <= window.frame.minY - 7)
-            precondition(panel.level == window.level)
-        }
-        coordinator.close(notify: false); window.orderOut(nil)
+        window.orderOut(nil)
         // Integrate actual app route without launching another instance or touching Music.
         let shared = NotchPreferences.shared, old = shared.enabled
         defer { shared.enabled = old }

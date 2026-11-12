@@ -55,15 +55,6 @@ final class PostureTests: XCTestCase {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now)!
         _ = model.consumePostureReminder(at: tomorrow)
         XCTAssertEqual(model.completedBreaksToday, 0)
-        model.startFocus(minutes: 1)
-        let end = model.focusEnd!
-        XCTAssertTrue(model.updateFocus(at: end))
-        XCTAssertEqual(model.focusCompletionsToday, 1)
-        XCTAssertFalse(model.updateFocus(at: end.addingTimeInterval(1)))
-        XCTAssertEqual(model.focusCompletionsToday, 1)
-        model.startFocus(minutes: 1); model.stopFocus()
-        XCTAssertFalse(model.updateFocus(at: end.addingTimeInterval(120)))
-        XCTAssertEqual(model.focusCompletionsToday, 1)
     }
     @MainActor func testFlexibleCycleThresholds() {
         let audit = AuditTests()
@@ -78,19 +69,6 @@ final class PostureTests: XCTestCase {
             model.togglePosture(at: now.addingTimeInterval(standing))
             XCTAssertEqual(model.completedBreaksToday, reward)
         }
-    }
-    @MainActor func testStopwatchPrecisionAndPause() {
-        let parts = StopwatchPrecision.parts(62.34)
-        XCTAssertEqual(parts.main, "01:02"); XCTAssertEqual(parts.fraction, ".34")
-        XCTAssertEqual(StopwatchPrecision.parts(59.999).fraction, ".99")
-        XCTAssertEqual(StopwatchPrecision.parts(3600).main, "1:00:00")
-        let audit = AuditTests(), model = ClockModel(defaults: audit.defaults())
-        model.startStopwatch()
-        let now = Date(), before = model.stopwatchElapsed(at: now)
-        XCTAssertTrue(model.stopwatchElapsed(at: now.addingTimeInterval(0.05)) > before)
-        model.pauseStopwatch()
-        XCTAssertEqual(model.stopwatchElapsed(at: now), model.stopwatchElapsed(at: now.addingTimeInterval(100)))
-        model.resetStopwatch(); XCTAssertEqual(model.stopwatchElapsed(at: now), 0)
     }
     @MainActor func testIndependentReminderAndTakeover() {
         let audit = AuditTests(), prefs = audit.defaults()

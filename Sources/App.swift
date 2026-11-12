@@ -59,8 +59,6 @@ import Combine
         self.foreignExchange = foreignExchange
         self.market = market
         glint = GlintController(model: clockModel)
-        clockModel.stopFocus()
-        clockModel.resetStopwatch()
         clockModel.postureEnabled = false
         FlightStore.shared.start()
         super.init()
@@ -114,10 +112,7 @@ import Combine
             glint.model.$numberVisibilityRaw.map { _ in () }.eraseToAnyPublisher(),
             glint.model.$depletionStyleRaw.map { _ in () }.eraseToAnyPublisher(),
             glint.model.$showDepletion.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$focusEnd.map { $0 != nil }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$stopwatchText.map { $0.count }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             glint.model.$elapsedText.map { $0.count }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$focusRemaining.map { $0.count }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             glint.model.$timeTimerMode.map { _ in () }.eraseToAnyPublisher()
         ]).sink { [weak self] in
             self?.scheduleModeUpdate(clockOnly: true)
@@ -141,19 +136,6 @@ import Combine
                 self?.scheduleModeUpdate(clockOnly: true)
             }.store(in: &modeSubscriptions)
         }
-        glint.postureReminder = { [weak self] in
-            guard let self else { return }
-            PostureNotifications.shared.remind(message: self.glint.model.postureReminderText, sound: !self.glint.model.soundSuppressed)
-            if NotchPreferences.shared.enabled, self.modes.mode == .clock {
-                self.feedbackToast.show(self.glint.model.postureReminderText, below: self.window, accent: Color(hex: 0x91D4DF))
-            }
-        }
-        glint.model.$focusEndedTick.dropFirst().sink { [weak self] _ in
-            DispatchQueue.main.async {
-                guard let self, NotchPreferences.shared.enabled, self.modes.mode == .clock else { return }
-                self.feedbackToast.show("专注完成，做得不错", below: self.window, accent: Color(hex: 0x91D4DF))
-            }
-        }.store(in: &modeSubscriptions)
         AppleMusicStore.shared.$message.dropFirst().sink { [weak self] message in
             DispatchQueue.main.async {
                 guard let self, let message, NotchPreferences.shared.enabled, self.modes.mode == .clock else { return }
@@ -168,9 +150,6 @@ import Combine
                 self.clockHost = self.makeClockHost(); self.scheduleModeUpdate(clockOnly: true)
             }
         }
-        glint.model.$postureEnabled.dropFirst().removeDuplicates().sink { enabled in
-            if enabled { Task { @MainActor in await PostureNotifications.shared.prepare() } }
-        }.store(in: &modeSubscriptions)
         glint.model.$celebrationText.dropFirst().sink { [weak self] text in
             DispatchQueue.main.async {
                 guard let self, let window = self.window else { return }

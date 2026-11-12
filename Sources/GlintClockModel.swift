@@ -219,21 +219,6 @@ final class ClockModel: ObservableObject {
         defaults.set(activityDay, forKey: "posture.day")
     }
 
-    // MARK: Focus block (Pomodoro-style countdown)
-    @Published var focusEnd: Date?
-    @Published var focusRemaining = ""
-    @Published var focusEndedTick = 0
-    var focusActive: Bool { focusEnd != nil }
-    var focusStartedAt: Date { (focusEnd ?? date).addingTimeInterval(-focusTotalSeconds) }
-    private(set) var focusTotalSeconds: Double = 0
-
-    // MARK: Stopwatch (manual count-up)
-    @Published var stopwatchRunning = false
-    @Published var stopwatchText = ""
-    private var stopwatchAccumulated: TimeInterval = 0
-    private var stopwatchStart: Date?
-    var stopwatchActive: Bool { stopwatchRunning || stopwatchAccumulated > 0 }
-
     // MARK: Call state (for auto-mute)
     @Published var callActive = false
 
@@ -314,19 +299,17 @@ final class ClockModel: ObservableObject {
     var showsTimeProgress: Bool { !timeTimerMode && showDepletion }
 
     var progressRemaining: TimeInterval {
-        if let focusEnd { return max(0, focusEnd.timeIntervalSince(date)) }
         if nudgeInterval > 0, let nextNudgeDate { return max(0, nextNudgeDate.timeIntervalSince(date)) }
         let components = Calendar.current.dateComponents([.minute, .second], from: date)
         return Double(3600 - (components.minute ?? 0) * 60 - (components.second ?? 0))
     }
     var progressDuration: TimeInterval {
-        if focusActive { return max(1, focusTotalSeconds) }
-        return nudgeInterval > 0 ? Double(nudgeInterval * 60) : 3600
+        nudgeInterval > 0 ? Double(nudgeInterval * 60) : 3600
     }
     var progressFraction: Double { min(1, max(0, progressRemaining / progressDuration)) }
     /// Dial labels are always actual minutes, never a normalized focus percentage.
     var dialFraction: Double { min(1, max(0, progressRemaining / 3600)) }
-    var progressTitle: String { focusActive ? "专注剩余" : nudgeInterval > 0 ? "下次提醒" : "本小时剩余" }
+    var progressTitle: String { nudgeInterval > 0 ? "下次提醒" : "本小时剩余" }
     var progressText: String {
         let seconds = Int(ceil(progressRemaining))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
@@ -337,89 +320,12 @@ final class ClockModel: ObservableObject {
         return true
     }
 
-    func resetSession() {
-        resetPosturePauses(at:Date())
-        sessionStart = Date(); postureDue = false; postureNotified = false; cycleSittingSeconds = 0
-        updateElapsed(); savePosture()
-    }
-
     /// Refresh the "time sitting" string (e.g. "1h 23m").
     func updateElapsed(at date: Date = Date()) {
         let total = max(0, Int(postureElapsed(at:date)))
         let h = total / 3600, m = (total % 3600) / 60
         let next = h > 0 ? "\(h)h \(m)m" : "\(m)m"
         if elapsedText != next { elapsedText = next }
-    }
-
-    func startFocus(minutes: Int) {
-        focusTotalSeconds = Double(minutes * 60)
-        focusEnd = Date().addingTimeInterval(focusTotalSeconds)
-        _ = updateFocus()
-    }
-
-    func stopFocus() {
-        focusEnd = nil
-        focusRemaining = ""
-        focusTotalSeconds = 0
-    }
-
-    // MARK: Stopwatch controls
-
-    func startStopwatch() {
-        guard !stopwatchRunning else { return }
-        stopwatchStart = Date()
-        stopwatchRunning = true
-        updateStopwatch()
-    }
-
-    func pauseStopwatch() {
-        guard stopwatchRunning, let start = stopwatchStart else { return }
-        stopwatchAccumulated += Date().timeIntervalSince(start)
-        stopwatchStart = nil
-        stopwatchRunning = false
-        updateStopwatch()
-    }
-
-    func toggleStopwatch() {
-        stopwatchRunning ? pauseStopwatch() : startStopwatch()
-    }
-
-    func resetStopwatch() {
-        stopwatchRunning = false
-        stopwatchStart = nil
-        stopwatchAccumulated = 0
-        stopwatchText = ""
-    }
-
-    func stopwatchElapsed(at date: Date = Date()) -> TimeInterval {
-        max(0, stopwatchAccumulated + (stopwatchRunning ? date.timeIntervalSince(stopwatchStart ?? date) : 0))
-    }
-    func updateStopwatch(at date: Date = Date()) {
-        let elapsed = stopwatchElapsed(at: date)
-        let t = max(0, Int(elapsed))
-        let h = t / 3600, m = (t % 3600) / 60, s = t % 60
-        let next = h > 0
-            ? String(format: "%d:%02d:%02d", h, m, s)
-            : String(format: "%d:%02d", m, s)
-        if stopwatchText != next { stopwatchText = next }
-    }
-
-    /// Refresh the focus countdown string. Returns true if it just hit zero.
-    @discardableResult
-    func updateFocus(at date: Date = Date()) -> Bool {
-        guard let end = focusEnd else { return false }
-        let remaining = end.timeIntervalSince(date)
-        if remaining <= 0 {
-            focusEnd = nil
-            focusRemaining = ""
-            refreshActivityDay(at: date); focusCompletionsToday = min(100000, focusCompletionsToday + 1)
-            celebrate("专注完成 ★", at: date); savePosture()
-            return true
-        }
-        let s = Int(remaining.rounded(.up))
-        let next = String(format: "%d:%02d", s / 60, s % 60)
-        if focusRemaining != next { focusRemaining = next }
-        return false
     }
 }
 
