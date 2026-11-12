@@ -32,10 +32,10 @@ struct HissoryContentView: View {
       .buttonStyle(HissoryButtonStyle(selected:mode == item || (item == "数码宠物" && mode == "蛇")))
     }
     Spacer(minLength:2)
+    appFilter
     Button("收起",action:collapse).buttonStyle(HissoryButtonStyle())
    }.padding(8)
    HStack(spacing:6) {
-    appFilter
     Button { calendarOpen.toggle() } label: { Image(systemName:"calendar") }
      .accessibilityLabel("选择日期")
     Button { tracker.shift(-1) } label: {
