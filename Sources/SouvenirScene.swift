@@ -33,6 +33,14 @@ struct SouvenirScene {
     mutating func cloud(_ x: Int, _ y: Int, _ color: UInt32) {
         box(x+3,y,8,2,color); box(x,y+2,17,2,color); box(x+2,y+4,12,1,color)
     }
+    mutating func circle(_ cx: Int, _ cy: Int, _ r: Int, _ color: UInt32) {
+        guard r >= 0 else { return }
+        for dy in -r...r {
+            for dx in -r...r where dx*dx + dy*dy <= r*r {
+                box(cx + dx, cy + dy, 1, 1, color)
+            }
+        }
+    }
     static let cities: [String: SouvenirScene] = {
         var result: [String: SouvenirScene] = [:]
         // Dalian: a full sail, terracotta hull, distant headland and layered sea.
@@ -131,7 +139,290 @@ struct SouvenirScene {
         return result
     }()
 
+    private static func customScene(for cityID: String) -> SouvenirScene? {
+        var s = SouvenirScene()
+        switch cityID {
+        case "XIY":
+            // Terracotta Warriors pit: earthen walls, walkways, rows of armored clay warriors.
+            s.box(0,0,72,54,0x4a3d33)
+            s.box(0,0,72,8,0x786552); s.box(0,8,72,2,0x3a2f26)
+            s.box(0,10,6,44,0x665545); s.box(66,10,6,44,0x665545)
+            s.box(34,10,4,44,0x6b5a49)
+            for row in 0..<3 {
+                let y = 14 + row * 12
+                s.box(6,y+10,28,2,0x362b23); s.box(38,y+10,28,2,0x362b23)
+                for col in 0..<6 {
+                    let x = (col < 3 ? 9 + col * 8 : 40 + (col - 3) * 8)
+                    let clay: UInt32 = (row == 2) ? 0xb59573 : (row == 1 ? 0xa18365 : 0x8c7157)
+                    let armor: UInt32 = (row == 2) ? 0x876c52 : 0x6e5742
+                    s.box(x+1,y,3,2,clay)          // topknot & head
+                    s.box(x,y+2,5,3,clay)
+                    s.box(x+1,y+3,1,1,0x3b2f26); s.box(x+3,y+3,1,1,0x3b2f26)
+                    s.box(x-1,y+5,7,5,armor)       // armored torso & shoulders
+                    s.box(x+1,y+5,3,4,clay)
+                    s.box(x,y+10,2,2,armor); s.box(x+3,y+10,2,2,armor)
+                    if col % 2 == 0 { s.box(x+5,y+1,1,10,0x59493b) }
+                }
+            }
+            return s
+        case "IST":
+            // Cappadocia sunrise: layered pastel sky, fairy chimneys, 4 colorful hot air balloons.
+            s.box(0,0,72,54,0xc8b5a6); s.box(0,0,72,18,0x9fb8bf); s.box(0,32,72,22,0x8f6b54)
+            s.polygon([(0,36),(18,28),(34,35),(52,27),(72,34),(72,54),(0,54)],0xa87d5e)
+            for (fx,fw,fh) in [(6,6,14),(16,5,11),(48,7,15),(60,5,12)] {
+                s.polygon([(fx,46),(fx+1,46-fh),(fx+fw-1,46-fh),(fx+fw,46)],0xb88c6a)
+                s.box(fx,46-fh-2,fw,3,0x8c6449)
+            }
+            let balloons: [(Int,Int,Int,UInt32,UInt32)] = [
+                (20,14,6,0xd65b45,0xf0c259),
+                (44,10,5,0x498ea6,0xece5cc),
+                (58,20,4,0xd9823b,0x5a8c69),
+                (10,24,4,0x8c5e8a,0xe8c478)
+            ]
+            for (bx,by,r,c1,c2) in balloons {
+                s.circle(bx,by,r,c1)
+                s.box(bx-1,by-r,2,r*2+1,c2)
+                s.polygon([(bx-r/2,by+r-1),(bx+r/2,by+r-1),(bx+2,by+r+3),(bx-2,by+r+3)],c1)
+                s.box(bx-2,by+r+3,1,2,0x4d3b2c); s.box(bx+1,by+r+3,1,2,0x4d3b2c)
+                s.box(bx-2,by+r+5,4,3,0x6e4a32)
+            }
+            return s
+        case "CDG":
+            // Eiffel Tower at dusk over the Seine.
+            s.box(0,0,72,54,0x7e92a6); s.box(0,20,72,22,0x9fa9b3); s.box(55,7,6,6,0xe8d59a)
+            s.box(0,41,72,13,0x486978); s.box(0,37,72,4,0x4a6953)
+            s.box(35,3,2,8,0x453b35)
+            s.polygon([(34,11),(38,11),(41,24),(31,24)],0x5e4d42)
+            s.box(29,24,14,2,0x3d3129)
+            s.polygon([(30,26),(42,26),(49,40),(23,40)],0x5e4d42)
+            s.box(26,31,20,2,0x3d3129)
+            s.polygon([(31,40),(36,34),(41,40)],0x9fa9b3)
+            s.box(23,40,6,2,0x3d3129); s.box(43,40,6,2,0x3d3129)
+            for (x,y,w) in [(12,45,11),(31,47,12),(50,44,10)] { s.box(x,y,w,1,0x8ab0ba) }
+            return s
+        case "SYD":
+            // Sydney Opera House white billowing shells over harbor water.
+            s.box(0,0,72,54,0xaac7cf); s.cloud(10,7,0xeef0e4); s.box(56,6,7,7,0xebd494)
+            s.box(0,31,72,23,0x3c7d8c); s.box(0,41,72,13,0x2e6473)
+            s.box(10,33,52,4,0xb8b09c); s.box(12,35,48,2,0x8f8876)
+            s.polygon([(14,33),(24,18),(32,33)],0xf2efe4); s.polygon([(24,18),(28,33),(32,33)],0xd5d2c5)
+            s.polygon([(28,33),(38,13),(48,33)],0xf5f2e8); s.polygon([(38,13),(43,33),(48,33)],0xd5d2c5)
+            s.polygon([(44,33),(52,21),(58,33)],0xf2efe4); s.polygon([(52,21),(55,33),(58,33)],0xd5d2c5)
+            for (x,y,w) in [(6,40,12),(28,45,16),(52,42,12)] { s.box(x,y,w,1,0x86bac2) }
+            return s
+        case "SFO":
+            // Golden Gate Bridge: vermilion Art Deco towers, sweeping cables, foggy bay.
+            s.box(0,0,72,54,0xc2ced1); s.cloud(8,8,0xe8ecef); s.cloud(42,11,0xe2e8ea)
+            s.box(0,34,72,20,0x457582); s.box(0,43,72,11,0x355e6b)
+            s.polygon([(0,34),(12,26),(24,34)],0x6a8068); s.polygon([(52,34),(64,25),(72,30),(72,34)],0x6a8068)
+            s.box(18,11,3,26,0xb84835); s.box(51,11,3,26,0xb84835)
+            s.box(17,16,5,2,0x943525); s.box(50,16,5,2,0x943525)
+            s.box(0,29,72,2,0xb84835); s.box(0,31,72,1,0x7d2c1e)
+            for x in stride(from: 22, through: 50, by: 4) {
+                let d = abs(x - 36)
+                let cy = 28 - (d * d) / 14
+                s.box(x,cy,1,29-cy,0xc45a47)
+            }
+            s.polygon([(0,29),(18,12),(19,12),(36,28),(51,12),(53,12),(72,29),(69,29),(52,14),(36,29),(19,14),(3,29)],0xb84835)
+            return s
+        case "DDG":
+            // Dandong Broken Bridge over Yalu River: steel truss ending abruptly mid-river.
+            s.box(0,0,72,54,0xb8cec4); s.box(54,6,7,7,0xebd394); s.cloud(9,7,0xe8ebd8)
+            s.polygon([(0,27),(14,19),(30,27)],0x678570); s.polygon([(46,27),(62,18),(72,23),(72,27)],0x5a7864)
+            s.box(0,27,72,27,0x4b7d85); s.box(0,39,72,15,0x38636e)
+            s.box(0,25,44,3,0x495459); s.box(44,25,2,4,0x333c40)
+            s.box(10,28,4,10,0x78766e); s.box(26,28,4,10,0x78766e); s.box(40,28,4,10,0x78766e)
+            s.box(2,18,40,2,0x5d696e)
+            for x in stride(from: 4, through: 40, by: 6) {
+                s.box(x,18,1,7,0x5d696e); s.box(x+3,20,1,5,0x495459)
+            }
+            for (x,y,w) in [(12,41,14),(48,36,12),(24,47,18),(50,46,10)] { s.box(x,y,w,1,0x8cb8ba) }
+            return s
+        case "FCO":
+            // Roman Colosseum: curved 3-tier travertine arches with broken upper wall.
+            s.box(0,0,72,54,0xcfd1b8); s.cloud(8,7,0xebe7d5); s.box(56,6,7,7,0xebd18d)
+            s.box(0,38,72,16,0xb5a37b)
+            s.box(12,17,34,22,0xc7b086); s.box(46,24,14,15,0xb39a70)
+            s.box(12,16,34,2,0x9e845c); s.box(12,23,48,2,0x9e845c); s.box(12,30,48,2,0x9e845c)
+            for tierY in [19,26,33] {
+                let maxX = tierY == 19 ? 43 : 56
+                for x in stride(from: 15, through: maxX, by: 5) {
+                    s.box(x,tierY,3,4,0x594a38)
+                }
+            }
+            s.polygon([(4,38),(6,24),(8,38)],0x496b4d); s.polygon([(63,38),(65,25),(67,38)],0x496b4d)
+            return s
+        case "CAN":
+            // Cantonese Dim Sum: bamboo steamer basket with plump dumplings & teacup.
+            s.box(0,0,72,54,0xd6c7b0); s.box(0,33,72,21,0x9c7350)
+            s.box(16,28,40,12,0xc49c66); s.box(18,30,36,8,0xab824e)
+            s.box(18,22,36,7,0x594436); s.box(16,21,40,2,0xd9b57e)
+            for (dx,dy) in [(24,22),(35,21),(45,22)] {
+                s.circle(dx,dy,4,0xf5efe0); s.box(dx-2,dy-2,4,2,0xe8d9b5); s.box(dx-1,dy-3,2,1,0xd97d54)
+            }
+            s.box(55,34,9,7,0x7da391); s.box(56,34,7,2,0xe6ebe0)
+            for (x,y) in [(25,12),(35,10),(44,13)] { s.box(x,y,2,5,0xf2efe4); s.box(x+1,y-3,2,3,0xf2efe4) }
+            return s
+        case "CKG":
+            // Chongqing Hotpot: copper yuan-yang pot with spicy red chili broth & steam.
+            s.box(0,0,72,54,0x453533); s.box(0,34,72,20,0x6e4a38)
+            s.circle(36,28,16,0xb88649); s.circle(36,28,13,0xc94230)
+            s.box(36,15,13,26,0xebdfc3)
+            s.box(35,15,2,26,0xb88649)
+            s.box(26,22,4,2,0x8a1c14); s.box(29,29,5,2,0x8a1c14); s.box(25,33,3,2,0x5e8c49)
+            s.box(41,24,4,3,0xd48e48); s.box(42,31,4,2,0x5e8c49)
+            s.box(16,26,4,5,0x8f6331); s.box(52,26,4,5,0x8f6331)
+            for (x,y) in [(26,8),(36,6),(46,9)] { s.box(x,y,2,4,0xf0ebe1) }
+            return s
+        case "BOS":
+            // Boston Lobster: bright red lobster on wooden pier with lemon.
+            s.box(0,0,72,54,0xb4ccd1); s.box(0,22,72,32,0x9e7753)
+            for y in stride(from: 26, through: 50, by: 6) { s.box(0,y,72,1,0x78563a) }
+            s.box(31,20,10,16,0xc94130); s.box(32,36,8,8,0xb33424); s.polygon([(29,44),(43,44),(45,48),(27,48)],0xc94130)
+            s.polygon([(23,16),(30,22),(26,25),(20,19)],0xd9513f); s.box(19,12,7,6,0xc94130); s.box(21,12,2,3,0x9e7753)
+            s.polygon([(49,16),(42,22),(46,25),(52,19)],0xd9513f); s.box(46,12,7,6,0xc94130); s.box(49,12,2,3,0x9e7753)
+            s.box(33,15,1,5,0x9e291c); s.box(38,15,1,5,0x9e291c)
+            s.circle(55,40,5,0xebd259); s.circle(55,40,3,0xf5e58c)
+            return s
+        case "CJU":
+            // Jeju Dol Hareubang volcanic stone statue with tangerines.
+            s.box(0,0,72,54,0xaac7cc); s.box(0,26,72,12,0x498491); s.box(0,37,72,17,0x6d9963)
+            s.box(26,16,20,28,0x595e61); s.box(24,13,24,4,0x45494c); s.box(28,10,16,4,0x595e61)
+            s.box(30,19,4,4,0x35383b); s.box(38,19,4,4,0x35383b)
+            s.box(34,22,4,5,0x45494c); s.box(29,31,14,3,0x45494c)
+            s.circle(13,41,4,0xe88835); s.box(12,36,2,2,0x497843)
+            s.circle(58,42,4,0xe88835); s.box(57,37,2,2,0x497843)
+            return s
+        case "ARN":
+            // Swedish Dala Horse painted red with folk saddle pattern.
+            s.box(0,0,72,54,0xc2d0d4); s.box(0,37,72,17,0x9e7c58)
+            s.box(25,24,22,10,0xc43c35); s.box(23,13,7,14,0xc43c35); s.box(19,13,6,5,0xc43c35)
+            s.box(24,9,2,4,0xc43c35); s.box(27,10,2,3,0xc43c35)
+            s.box(26,34,4,9,0xc43c35); s.box(41,34,4,9,0xc43c35)
+            s.box(31,26,10,5,0x4a7ea6); s.box(33,27,6,3,0xebd265); s.box(35,28,2,1,0xf0ece1)
+            return s
+        case "LIM":
+            // Peru Alpaca with colorful woven saddle before green Andean peaks.
+            s.box(0,0,72,54,0xb7cfd4); s.polygon([(0,36),(18,14),(36,36)],0x598063); s.polygon([(26,36),(48,12),(72,36)],0x486e54)
+            s.box(0,36,72,18,0x7da168)
+            s.box(27,26,18,10,0xf2ede0); s.box(25,15,6,13,0xf2ede0); s.box(23,15,8,5,0xf2ede0)
+            s.box(25,11,2,4,0xf2ede0); s.box(29,11,2,4,0xf2ede0); s.box(25,17,2,2,0x332d29)
+            s.box(28,36,3,7,0xe3dccb); s.box(40,36,3,7,0xe3dccb)
+            s.box(31,26,10,6,0xc94b45); s.box(33,27,6,2,0xebd059); s.box(33,30,6,2,0x4988a3)
+            return s
+        case "BNE":
+            // Koala clinging to eucalyptus branch.
+            s.box(0,0,72,54,0xbcd4c8); s.box(42,0,8,54,0x8c735b); s.box(44,0,2,54,0xa3896e)
+            s.polygon([(14,16),(42,26),(42,30),(14,20)],0x7a624c)
+            s.box(27,23,14,14,0x8f9496); s.box(24,13,15,12,0x9fa4a6)
+            s.circle(23,15,4,0x7e8385); s.circle(39,15,4,0x7e8385)
+            s.box(28,17,2,2,0x2a2d2e); s.box(34,17,2,2,0x2a2d2e); s.box(30,19,4,5,0x36393b)
+            s.box(28,26,6,8,0xd9dcd6)
+            for (lx,ly) in [(8,12),(15,8),(53,16),(58,28)] { s.box(lx,ly,7,4,0x5f8c63) }
+            return s
+        case "PER":
+            // Black swan gliding on Swan River.
+            s.box(0,0,72,54,0xb8d1cb); s.box(0,28,72,26,0x48828a); s.box(0,40,72,14,0x366973)
+            s.box(24,28,22,8,0x2b2f33); s.polygon([(24,32),(18,27),(25,28)],0x2b2f33)
+            s.box(42,17,3,13,0x2b2f33); s.box(42,15,6,4,0x2b2f33); s.box(48,16,4,2,0xd9563f)
+            for (x,y,w) in [(16,38,24),(22,42,16),(8,46,12),(48,44,14)] { s.box(x,y,w,1,0x8cbab8) }
+            return s
+        case "CPH":
+            // Little Mermaid bronze statue on harbor rock.
+            s.box(0,0,72,54,0xaec4c9); s.box(0,27,72,27,0x4b7b87)
+            for (hx,hc): (Int, UInt32) in [(6,0xc96d55),(14,0xd9b35b),(22,0x6b8c9e)] { s.box(hx,18,7,9,hc) }
+            s.polygon([(24,42),(30,33),(44,33),(50,42)],0x6a6e6b)
+            s.box(34,20,4,10,0x4b5c54); s.box(34,16,4,4,0x4b5c54); s.polygon([(34,30),(38,30),(44,35),(36,35)],0x4b5c54)
+            return s
+        case "SIN":
+            // Merlion spouting water arc into Marina Bay.
+            s.box(0,0,72,54,0x9fb8c2); s.box(0,32,72,22,0x3c7687)
+            s.box(16,14,12,20,0xeae7dc); s.box(15,12,14,6,0xd5d2c5)
+            s.box(25,17,2,2,0x3a4347); s.box(18,34,10,4,0xb5b2a8)
+            for (wx,wy) in [(29,19),(33,20),(37,22),(41,25),(44,29),(46,33)] {
+                s.box(wx,wy,3,2,0xd9f0f2)
+            }
+            return s
+        case "DXB":
+            // Burj Khalifa soaring stepped spire.
+            s.box(0,0,72,54,0x5a6e82); s.box(54,8,6,6,0xebcf94)
+            s.box(0,40,72,14,0x375469)
+            s.box(35,3,2,37,0x9eb8c7); s.box(33,12,6,28,0x8aa4b5); s.box(31,21,10,19,0x7892a3); s.box(28,30,16,10,0x678091)
+            s.box(14,28,6,12,0x4a5e6e); s.box(50,25,7,15,0x4a5e6e)
+            return s
+        case "KUL":
+            // Petronas Twin Towers with skybridge.
+            s.box(0,0,72,54,0x63788a); s.box(0,40,72,14,0x3d4e59)
+            for tx in [22,43] {
+                s.box(tx+3,5,1,8,0xc4d0d6); s.box(tx+1,13,5,27,0x8da0ab); s.box(tx,20,7,20,0x768a96)
+                for y in stride(from: 16, through: 36, by: 4) { s.box(tx+2,y,3,1,0xebd594) }
+            }
+            s.box(29,24,14,2,0xb3c2c9)
+            return s
+        case "BKK":
+            // Golden Chedi / Thai temple stupa.
+            s.box(0,0,72,54,0xc99c7a); s.box(0,38,72,16,0x456b78)
+            s.box(16,33,40,6,0xd9d2c2)
+            s.polygon([(22,33),(36,8),(50,33)],0xd9a83e); s.box(35,4,2,6,0xf2cf66)
+            s.polygon([(12,35),(20,25),(28,35)],0xb84639); s.polygon([(44,35),(52,25),(60,35)],0xb84639)
+            return s
+        case "JFK":
+            // Statue of Liberty crown & glowing golden torch.
+            s.box(0,0,72,54,0x4b6278); s.box(0,40,72,14,0x355366)
+            s.box(24,26,14,16,0x669c88); s.box(27,20,8,7,0x669c88)
+            for (sx,sy) in [(24,17),(28,15),(31,15),(34,15),(38,17)] { s.box(sx,sy,2,3,0x78b39d) }
+            s.box(44,17,4,15,0x669c88); s.box(42,14,8,3,0xd9a848)
+            s.polygon([(43,14),(46,6),(49,14)],0xf2c85b); s.box(45,9,2,4,0xfff2a6)
+            return s
+        case "SEA":
+            // Space Needle & snowy Mt. Rainier.
+            s.box(0,0,72,54,0xaec4cc); s.polygon([(4,38),(24,16),(44,38)],0x7d9299); s.polygon([(16,25),(24,16),(32,25)],0xf0efe8)
+            s.box(0,38,72,16,0x457380)
+            s.box(47,6,2,33,0x6d7c82); s.box(45,19,6,20,0x7e8e94)
+            s.box(37,15,22,4,0xeae8de); s.box(41,13,14,2,0xd95f48)
+            return s
+        case "ORD":
+            // Chicago Cloud Gate ("The Bean") reflecting skyline.
+            s.box(0,0,72,54,0xaec5cf); s.box(0,36,72,18,0x8e9699)
+            for (bx,by,bw) in [(8,14,8),(19,8,9),(32,12,8),(44,6,10),(57,16,8)] { s.box(bx,by,bw,22,0x5a6d78) }
+            s.polygon([(18,35),(22,22),(36,19),(50,22),(54,35),(45,35),(36,30),(27,35)],0xc7d4db)
+            s.box(24,23,24,4,0xe8f0f2); s.box(28,28,16,3,0x758894)
+            return s
+        case "LIS":
+            // Pastel de Nata on blue-white Portuguese azulejo tile.
+            s.box(0,0,72,54,0xe8e6dc)
+            for y in stride(from: 0, through: 48, by: 12) {
+                for x in stride(from: 0, through: 60, by: 12) {
+                    s.box(x+4,y+4,4,4,0x567ba6)
+                }
+            }
+            s.circle(36,30,14,0xf5f3eb)
+            s.polygon([(24,28),(48,28),(44,38),(28,38)],0xc98b44)
+            s.box(25,25,22,5,0xe6b55c); s.box(29,26,5,3,0x59341d); s.box(38,27,6,2,0x59341d)
+            return s
+        case "MUC":
+            // Bavarian pretzel with coarse salt on wooden board.
+            s.box(0,0,72,54,0xd6cbb8); s.box(10,10,52,36,0x9c724c)
+            s.circle(28,24,9,0x9e592b); s.circle(28,24,5,0x9c724c)
+            s.circle(44,24,9,0x9e592b); s.circle(44,24,5,0x9c724c)
+            s.box(22,30,28,6,0xb36937); s.box(34,20,4,14,0x8a4b22)
+            for (sx,sy) in [(25,18),(43,17),(29,32),(41,32),(36,24)] { s.box(sx,sy,2,2,0xf5f2ea) }
+            return s
+        case "TSN":
+            // Tianjin crispy twisted Mahua braids on porcelain plate.
+            s.box(0,0,72,54,0xc8d4c6); s.box(0,36,72,18,0x8a6949)
+            s.circle(36,31,15,0xf0ede2); s.circle(36,31,12,0xd8d6c8)
+            for (mx,my) in [(26,26),(32,24),(38,27)] {
+                s.box(mx,my,12,4,0xc98336); s.box(mx+2,my+1,3,2,0xebba65); s.box(mx+7,my+1,3,2,0xebba65)
+            }
+            return s
+        default:
+            return nil
+        }
+    }
+
     private static func generated(for city: FlightCity) -> SouvenirScene {
+        if let custom = customScene(for: city.id) { return custom }
         let kind = FlightSouvenir.entries[city.id]?.kind ?? .gem
         let hash = abs(city.id.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) })
         let warm = (hash % 3) == 0
@@ -270,10 +561,10 @@ struct SouvenirScene {
             s.box(0,0,72,54,warm ? 0xd9d2c3 : 0xc3d6cf)
             s.box(0,38,72,16,0x7da174)
             s.box(34,24,3,16,0x4f784c); s.box(29,30,6,2,0x5f8c58); s.box(36,28,6,2,0x5f8c58)
-            s.box(28,12,15,14,dusk ? 0xd97d8a : 0xe39aa4)
-            s.box(25,15,21,8,dusk ? 0xd97d8a : 0xe39aa4)
-            s.box(32,16,7,6,0xf2d079)
-            s.box(13,20,8,7,0xe8b2ba); s.box(51,18,8,7,0xe8b2ba)
+            s.circle(36,18,8,dusk ? 0xd97d8a : 0xe39aa4)
+            s.circle(36,18,3,0xf2d079)
+            s.circle(17,22,5,0xe8b2ba); s.circle(17,22,2,0xf2d079)
+            s.circle(55,20,5,0xe8b2ba); s.circle(55,20,2,0xf2d079)
         case .leaf:
             s.box(0,0,72,54,warm ? 0xd9cbb0 : 0xc8d1be)
             s.box(0,36,72,18,0x9b7e58)
@@ -315,17 +606,18 @@ struct SouvenirScene {
             s.box(10,30,2,8,0x5f4733); s.box(7,28,8,3,0x557d4c)
         case .balloon:
             s.box(0,0,72,54,warm ? 0xd8c3aa : 0xb5cdd1)
-            s.cloud(10,10,0xedeadd); s.cloud(48,14,0xedeadd)
-            s.box(0,38,72,16,0x9e7d60)
-            s.polygon([(0,38),(18,30),(36,38),(54,28),(72,38)],0xb58d6b)
-            s.box(28,10,16,14,0xd1614b); s.box(31,10,10,14,0xebb75c); s.box(34,10,4,14,0x588c8a)
-            s.box(34,27,4,4,0x6e4b35)
-            s.box(52,16,9,8,0x588c8a); s.box(55,26,3,2,0x6e4b35)
+            s.cloud(10,9,0xedeadd); s.cloud(48,14,0xedeadd)
+            s.box(0,38,72,16,0x7da174)
+            s.polygon([(0,38),(18,31),(36,38),(54,29),(72,38)],0x96b385)
+            s.circle(34,17,8,0xd1614b); s.box(32,9,4,16,0xebb75c)
+            s.polygon([(29,22),(39,22),(36,27),(32,27)],0xd1614b)
+            s.box(32,27,1,2,0x5c3e2b); s.box(35,27,1,2,0x5c3e2b); s.box(32,29,4,3,0x6e4b35)
+            s.circle(55,21,5,0x588c8a); s.box(54,16,2,10,0xe8d59a); s.box(53,27,4,3,0x6e4b35)
         case .clock:
             s.box(0,0,72,54,dusk ? 0x6b7c8a : 0xb4c7c9)
             s.box(0,38,72,16,0x596b69)
             s.box(29,15,14,25,0xb89c72); s.polygon([(28,15),(36,4),(44,15)],0x45575c)
-            s.box(31,19,10,10,0xf2ebd5); s.box(35,21,2,4,0x2f383d); s.box(35,24,4,2,0x2f383d)
+            s.circle(36,24,5,0xf2ebd5); s.box(35,20,2,4,0x2f383d); s.box(35,23,4,2,0x2f383d)
             s.box(12,28,17,12,0x967e5b); s.box(43,26,18,14,0x967e5b)
         case .cup:
             s.box(0,0,72,54,0xcfc2af); s.box(0,35,72,19,0x7d5c43)
@@ -351,14 +643,14 @@ struct SouvenirScene {
             s.box(0,25,72,14,0x589191); s.box(0,37,72,17,0xdfd0a8)
             s.polygon([(24,38),(28,24),(36,21),(44,24),(48,38)],0xe8b4a2)
             s.box(33,24,2,12,0xd49683); s.box(37,24,2,12,0xd49683)
-            s.box(34,36,4,4,0xf7f4eb)
+            s.circle(36,36,3,0xf7f4eb)
             s.box(14,42,5,2,0xd97d6c); s.box(16,40,1,6,0xd97d6c)
         case .film:
             s.box(0,0,72,54,0x2e3540)
             s.polygon([(14,14),(58,6),(60,44),(14,36)],0x465261)
             s.box(20,20,26,18,0x242930); s.box(22,22,22,14,0xd9ccb2)
             s.box(22,16,22,4,0xefe8d8); s.box(26,16,3,4,0x242930); s.box(34,16,3,4,0x242930)
-            s.box(50,24,8,8,0x8b99a8); s.box(53,27,2,2,0x242930)
+            s.circle(54,28,5,0x8b99a8); s.circle(54,28,2,0x242930)
         case .flame:
             s.box(0,0,72,54,0x3d2f2e)
             s.box(0,38,72,16,0x593e36)
