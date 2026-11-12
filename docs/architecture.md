@@ -101,7 +101,11 @@
 
 `FlightWindowController` 持有唯一非激活 `ControlFloatingPanel`，所有飞机入口直接唤回，复用 `FlightPanel`。不挂主窗口 child、不安装失焦或外部点击关闭监听。标题空白可拖动，`flight.window.frame` 保存独立位置，重开按有效屏幕约束；收起保留宿主与页签状态，地图依托 WindowVisibility 停止隐藏刷新。模式与应用隐藏遵循 Hissory：离开陪伴收起，回来须显式唤回。窗口初始只 orderFrontRegardless，不 activate/makeKey。旧 ArrowlessControlPanel 不再承载航程。
 
-`SnakePresence` 是纯信号状态机：App bundle 改变后四秒探头，同 App 十分钟趴下；Hissory 的 120 秒输入闲置、availability 和定时航班已手动开始休息（含等待回到工作）优先打盹。复用 Hissory 两秒采样和激活通知，无新轮询。`SnakePresenceState` 仅状态改变时发布；原生蛇视图在探头态用系统图层轻位移，其余安静姿态为小位图，游动态保留已有每圈位图；窗口不可见／减少动态效果不播放。它不修改航程计时与落地规则。
+`SnakePresence` 是纯信号状态机：App bundle 改变后四秒探头，同 App 十分钟趴下；Hissory 的 120 秒输入闲置、availability 和定时航班已手动开始休息（含等待回到工作）优先打盹。复用 Hissory 两秒采样和激活通知，无新轮询；十分钟仅表示同 App 待机，不推断深度专注。`SnakePresenceState` 仅状态改变时发布，不修改航程计时与落地规则。
+
+`HissoryNotchAnimation.swift` 的 `SnakeMotion` 使用统一的 33 个尾至头采样点绘制游走与姿态。入睡从当前显示帧和路径位置开始，0.55 秒沿原路线减速、0.85 秒就近盘身、最后 0.4 秒闭眼；安静态为低矮舒展且睁眼，探头为 S 形下身支撑、前身竖起并左右探看。探头竖身与唤醒／探头返回采用头部引导的弧线、身体循迹跟随，避免相反姿态直接插值挤成一点；返回接回保存路线，展开后恢复游走速度。头部描边与双眼适配侧边 16×56／26×46pt 和 Notch 16×16pt，路线按头半径内缩，两种路线跨圈接点一致。
+
+原生视图按需预绘制小位图，单一 Core Animation contents 序列播放；游走约 12fps，短过渡约 15fps，只有每段结束的一个可取消 Timer，没有 SwiftUI 逐帧发布。同状态重复配置不重启；重定向从当前离散显示帧取样，代际令牌阻止过期完成回调，隐藏／拆卸取消定时器与图层动画。隐藏期间只保存语义状态、不绘制新帧；重新可见时游走续接保存位置，姿态显示最新静态终态。减少动态效果直接显示清晰终态。`tools/SnakeMotionProbe.swift` 不实例化 tracker 或读真实存档，检查多路径连续性、闭眼顺序、边界、重入、取消与减少动态效果，并生成三个实际画布的关键帧；`--live` 可在独立原生窗口循环体验合成状态。
 
 `FlightSouvenir.earned` 仅从满足出票门槛的历史机票 destination 推导五城纪念品，城市去重，按实际完成时间选最近一次首次获得；不使用 currentDestination，不写额外奖励档案。时间浮窗第三个「纪念品」页签展示全部已获藏品，独立居中 LCD 卡片；侧边摘要不展示纪念品。收藏页隐藏日期、筛选与用时，原时间页状态留在同一 SwiftUI 宿主中。`FlightSouvenirCard` 读取系统减少动态效果，`SouvenirFlipCard` 以本地 `@State` 控制翻面；整张卡片是原生 Button，标签设置矩形 contentShape。正背两面保持相同布局，AnimatableModifier 在旋转经过 90° 时隐藏背向内容，减少动态效果直接切换。五城背面由 `SouvenirScene.swift` 的原创 72×54 多色网格绘制，矩形与扫描转换多边形落在整数网格，Canvas 使用整数倍缩放并关闭抗锯齿；素材一次静态生成，不联网。收藏为单列可滚动卡片，每张 202pt 高、图面 162pt，正面原图案放大至 182×130pt。正背面共用布局，只显示自然中文名称；辅助功能保留当前面与切换提示，没有可见操作文案、照片占位或下载入口。`tools/SouvenirFlipProbe.swift` 只创建合成机票与非激活卡片宿主，发送原生鼠标事件并比较位图验证翻面／返回，不创建 tracker 或读取真实历史。`TravelCompanionTests` 与 `tools/TravelCompanionProbe.swift` 使用隔离合成数据，Probe 禁用地图请求并输出合成浮窗与大小两种蛇姿态截图。
 

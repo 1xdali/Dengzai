@@ -119,7 +119,7 @@ enum HissorySnakeTrack {
         if round != 0 {
             // Each lap uses a fresh deterministic shuffle of vertical turns.
             var seed = UInt64(bitPattern:Int64(round)) &* 6364136223846793005 &+ 1
-            var result = [CGPoint(x:size.width*0.15,y:size.height*0.06)]
+            var result = [CGPoint(x:size.width*0.22,y:size.height*0.08)]
             for row in 0..<7 {
                 seed = seed &* 6364136223846793005 &+ 1442695040888963407
                 let x = size.width*(0.35+Double((seed >> 32)%50)/100)
@@ -127,7 +127,7 @@ enum HissorySnakeTrack {
                 result.append(CGPoint(x:x,y:result.last!.y))
                 result.append(CGPoint(x:x,y:y))
             }
-            result.append(CGPoint(x:size.width*0.15,y:result.last!.y))
+            result.append(CGPoint(x:size.width*0.22,y:result.last!.y))
             result.append(result[0]); return result
         }
         return basePoints(size:size)
