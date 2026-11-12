@@ -17,22 +17,24 @@ struct FlightControl: View {
 }
 struct FlightPanel: View {
     @ObservedObject var model: ClockModel
-    @ObservedObject private var flights = FlightStore.shared
+    @ObservedObject var flights: FlightStore = .shared
+    var mapEnabled = true
     let close: () -> Void
+    @StateObject private var visibility = WindowVisibilityState()
     @State private var history = false
     @State private var expandedTicketID: UUID?
     @State private var ticketLimit = 10
     private var palette: ThemePalette { .glint(model.theme) }
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
-            HStack(spacing:8) {
-                Text("专注航程").font(.system(size:13,weight:.semibold,design:.monospaced))
-                Spacer(minLength:4)
+            HStack {
                 HStack(spacing:2) {
                     headerTab("航程",icon:"airplane",selected:!history) { history = false }
                     headerTab("机票",icon:"ticket",count:flights.ledger.tickets.count,selected:history) { history = true }
                 }.padding(3).background(palette.ink.opacity(0.055),in:RoundedRectangle(cornerRadius:9))
                     .overlay(RoundedRectangle(cornerRadius:9).stroke(palette.ink.opacity(0.08),lineWidth:0.5))
+                Spacer(minLength:4)
+                Button(action:close) { Text("收起").font(.system(size:10)).padding(.horizontal,8).frame(height:26).background(palette.ink.opacity(0.07),in:RoundedRectangle(cornerRadius:8)) }.buttonStyle(.plain)
             }
             ZStack(alignment:.top) {
                 // Keep the map mounted at full size while the ticket tab is open:
@@ -45,12 +47,13 @@ struct FlightPanel: View {
                         .allowsHitTesting(!history).accessibilityHidden(history)
                     if history { ticketHistory }
                 }
-            }
+            }.frame(height:306,alignment:.top).clipped()
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
             Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
                 .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
-        }.padding(12).frame(width:300).foregroundStyle(palette.ink).background(palette.paper)
+        }.padding(12).frame(width:300,height:400,alignment:.topLeading).foregroundStyle(palette.ink).background(palette.paper)
             .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
+            .background(WindowVisibilityReader(state:visibility))
             .preferredColorScheme(.dark)
             .onExitCommand(perform:close)
     }
@@ -68,11 +71,18 @@ struct FlightPanel: View {
                 HStack { Text(flights.departure.name); Spacer(); Text(flights.destination.name) }
                     .font(.system(size:11)).foregroundStyle(palette.muted)
             }
+            if mapEnabled {
             FlightMapSurface(origin:flights.departure,
                 destination:flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
-                moving:flights.flying && !flights.waiting, active:!history, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
+                moving:flights.flying && !flights.waiting, active:!history && visibility.visible, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
+            } else { RoundedRectangle(cornerRadius:10).fill(palette.accent.opacity(0.12)).overlay(Text("合成路线预览 · 不加载地图").font(.system(size:11))).frame(height:172) }
+            HStack {
+                Text(flights.resting ? "休息阶段 · 下一步继续工作" : flights.waiting ? "等待下一步" : "已到访 \(flights.ledger.visitedCityIDs(origin:flights.departure).count) 城")
+                Spacer(minLength:0)
+                if let action = flights.actionText { Button(action) { flights.advance() }.buttonStyle(.plain).foregroundStyle(palette.accent) }
+            }.font(.system(size:10,design:.monospaced)).foregroundStyle(palette.muted)
             if let ticket = flights.ledger.tickets.last {
                 Rectangle().fill(palette.accent.opacity(0.2)).frame(height:1)
                 Text("上一趟已抵达 \(ticket.destination.name) · \(Int(ticket.duration/60)) 分钟")

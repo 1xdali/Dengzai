@@ -91,8 +91,20 @@
 
 ### 页签复用与航程目的地
 
-航程视图在同一次弹窗会话内保持身份：切到机票页隐藏并收起布局，停止地图刷新定时器；返回时复用已有 MapKit 实例、底图与取景，不重新加载。关闭整个弹窗才释放地图。时间衬底使用 withinWindow 的 NSVisualEffectView，popover 材质以 0.55 透明度展示，减少透明度设置下保留完整材质。
+航程视图由独立、可拖动的非激活 NSPanel 承载，飞机入口唤回同一窗口；失焦不自动隐藏，显式收起后再次点击飞机打开。航程与机票页在窗口会话内复用身份：切换页签时地图保留但停止刷新，返回时复用已有 MapKit 实例、底图与取景；收起窗口时地图的 WindowVisibility 状态停止后台刷新。窗口位置独立保存。时间衬底使用 withinWindow 的 NSVisualEffectView，材料保持窗口内效果。
 
 目的地按时长 × 750 km/h 在内置城市库中匹配最近距离，自动模式按已投入时长变化，定时模式按本班 workGoal 固定。统一定时模式顶部城市标签与地图目的地，避免顶部按已过去时长显示另一座城市。从大连出发的当前匹配示例：30 分钟青岛，1 小时南京，2 小时台北；城市库有限，不代表实际航班或严格等距航程。
 
 设置控件与页头调整见[动效记录](history/flight-motion.md)；变更地图时读取[地图记录](history/flight-map.md)，其按段记录旧版方案，最后对应段为后续调整。
+
+## 独立航程与小蛇自然状态（2026-11-12）
+
+`FlightWindowController` 持有唯一非激活 `ControlFloatingPanel`，所有飞机入口直接唤回，复用 `FlightPanel`。不挂主窗口 child、不安装失焦或外部点击关闭监听。标题空白可拖动，`flight.window.frame` 保存独立位置，重开按有效屏幕约束；收起保留宿主与页签状态，地图依托 WindowVisibility 停止隐藏刷新。模式与应用隐藏遵循 Hissory：离开陪伴收起，回来须显式唤回。窗口初始只 orderFrontRegardless，不 activate/makeKey。旧 ArrowlessControlPanel 不再承载航程。
+
+`SnakePresence` 是纯信号状态机：App bundle 改变后四秒探头，同 App 十分钟趴下；Hissory 的 120 秒输入闲置、availability 和定时航班已手动开始休息（含等待回到工作）优先打盹。复用 Hissory 两秒采样和激活通知，无新轮询。`SnakePresenceState` 仅状态改变时发布；原生蛇视图在探头态用系统图层轻位移，其余安静姿态为小位图，游动态保留已有每圈位图；窗口不可见／减少动态效果不播放。它不修改航程计时与落地规则。
+
+`FlightSouvenir.earned` 仅从满足出票门槛的历史机票 destination 推导五城纪念品，城市去重，按实际完成时间选最近一次首次获得；不使用 currentDestination，不写额外奖励档案。时间浮窗第三个「纪念品」页签展示全部已获藏品，独立居中 LCD 卡片；侧边摘要不展示纪念品。收藏页隐藏日期、筛选与用时，原时间页状态留在同一 SwiftUI 宿主中。`FlightSouvenirCard` 读取系统减少动态效果，`SouvenirFlipCard` 以本地 `@State` 控制翻面；整张卡片是原生 Button，标签设置矩形 contentShape。正背两面保持相同布局，AnimatableModifier 在旋转经过 90° 时隐藏背向内容，减少动态效果直接切换。五城背面由 `SouvenirScene.swift` 的原创 72×54 多色网格绘制，矩形与扫描转换多边形落在整数网格，Canvas 使用整数倍缩放并关闭抗锯齿；素材一次静态生成，不联网。收藏为单列可滚动卡片，每张 202pt 高、图面 162pt，正面原图案放大至 182×130pt。正背面共用布局，只显示自然中文名称；辅助功能保留当前面与切换提示，没有可见操作文案、照片占位或下载入口。`tools/SouvenirFlipProbe.swift` 只创建合成机票与非激活卡片宿主，发送原生鼠标事件并比较位图验证翻面／返回，不创建 tracker 或读取真实历史。`TravelCompanionTests` 与 `tools/TravelCompanionProbe.swift` 使用隔离合成数据，Probe 禁用地图请求并输出合成浮窗与大小两种蛇姿态截图。
+
+侧边摘要主体为 36×154pt，收起为 18×72pt，窗口与绘制画布使用同一尺寸，不增加横向透明 padding。黑色轮廓的上下肩部以三次曲线内凹收向物理屏边，外侧圆润，左右共用轮廓镜像；肩深取 min(12pt, 宽度/3)，摘要保持 12pt，收起为 6pt。摘要内容上下各内缩 20pt（12pt 肩部＋8pt 留白），上一 App／时长组固定 27pt，蛇区 26×46pt，组间距 8pt，底部当前 App 高亮框为 23×25pt；时长单行允许适度缩字。收起蛇画布为 16×56pt，沿用原生蛇路线内缩，不缩 Notch。`HissoryDockGeometry.summaryFrames` 一次计算主体与下方 32pt 圆入口的位置，以实际轮廓保留 5pt 可见间隙；入口 frame 与主体透明肩部区域重叠 7pt，黑色轮廓不接触。左右镜像并将整组约束在 visibleFrame 内，保持主体中心与收起小蛇对应。时间入口由控制器复用独立非激活 `ControlFloatingPanel`，`HissoryDockEntry` 只含数码宠物机按钮，直接调用原 `expand()`；摘要内容不再嵌入口。两窗口之间没有透明大宿主，间隙透传桌面；圆按钮无拖拽 surface。入口仅在侧边摘要态显示，拖拽开始立即隐藏，吸边完成按摘要状态恢复；进入详情、航程、Notch、隐藏及 stop 时收起。原小蛇指针循环、拖拽源宿主保留和 Notch 绘制未改。定向原生验证见 `tools/SideDockEntryProbe.swift`。
+
+航程／时间浮窗使用 willShowFlight 与 willShowTime 两个单向通知，只有通过可见性门槛的展开动作发送，对方仅收起、不转发通知，避免 hide/toggle 递归与反转。侧边摘要展开也通过同一入口；离开陪伴及应用隐藏仍由原可见性路径控制。航程宿主固定 400pt、地图 172pt，单行顶栏不重复标题。HissorySidebarController 支持注入 tracker、FlightStore 和 UserDefaults，原生合成 Probe 使用临时目录及独立偏好域，不读取真实存档。

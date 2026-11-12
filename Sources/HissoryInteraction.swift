@@ -14,7 +14,7 @@ enum HissoryDockTarget {
         return point.x < screen.midX ? .left : .right
     }
     static func edgeFrame(screen:NSRect,visible:NSRect,side:HissoryDockSide,y:CGFloat) -> NSRect {
-        let size = NSSize(width:26,height:72)
+        let size = HissoryDockGeometry.size
         return NSRect(x:side == .right ? screen.maxX-size.width : screen.minX,
                       y:min(max(visible.minY+8,y-size.height/2),visible.maxY-size.height-8),width:size.width,height:size.height)
     }

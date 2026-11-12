@@ -5,6 +5,7 @@ import QuartzCore
 /// A tiny bitmap sequence is played by Core Animation. SwiftUI no longer
 /// invalidates/layouts the entire notch for every decorative snake frame.
 struct HissoryEfficientSnake:View {
+    @ObservedObject private var presence = SnakePresenceState.shared
     let color:Color
     var accent:Color? = nil
     var scale:CGFloat = 0.65
@@ -12,7 +13,7 @@ struct HissoryEfficientSnake:View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var visibility = WindowVisibilityState()
     var body:some View {
-        Native(color:color,accent:accent ?? color.opacity(0.7),scale:scale,wideLoop:wideLoop,active:visibility.visible,reduced:reduceMotion)
+        Native(color:color,accent:accent ?? color.opacity(0.7),scale:scale,wideLoop:wideLoop,active:visibility.visible,reduced:reduceMotion,mood:presence.mood)
             .background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
     }
     private struct Native:NSViewRepresentable {
@@ -22,8 +23,9 @@ struct HissoryEfficientSnake:View {
         let wideLoop:Bool
         let active:Bool
         let reduced:Bool
+        let mood:SnakeMood
         func makeNSView(context:Context)->HissoryNotchAnimationView { HissoryNotchAnimationView() }
-        func updateNSView(_ view:HissoryNotchAnimationView,context:Context) { view.configure(color:NSColor(color),accent:NSColor(accent),scale:scale,wideLoop:wideLoop,active:active,reduced:reduced) }
+        func updateNSView(_ view:HissoryNotchAnimationView,context:Context) { view.configure(color:NSColor(color),accent:NSColor(accent),scale:scale,wideLoop:wideLoop,active:active,reduced:reduced,mood:mood) }
         static func dismantleNSView(_ view:HissoryNotchAnimationView,coordinator:()) { view.stop() }
     }
 }
@@ -33,6 +35,7 @@ final class HissoryNotchAnimationView:NSView {
     private var accent = NSColor.white
     private var scale:CGFloat = 0.65
     private var wideLoop = true
+    private var mood = SnakeMood.roaming
     private var active = false
     private var reduced = false
     private var renderedSize = CGSize.zero
@@ -45,11 +48,12 @@ final class HissoryNotchAnimationView:NSView {
         layer?.contentsGravity = .resize
     }
     required init?(coder:NSCoder) { nil }
-    func configure(color:NSColor,accent:NSColor,scale:CGFloat,wideLoop:Bool,active:Bool,reduced:Bool) {
+    func configure(color:NSColor,accent:NSColor,scale:CGFloat,wideLoop:Bool,active:Bool,reduced:Bool,mood:SnakeMood = .roaming) {
         let resolved = color.usingColorSpace(.sRGB) ?? color
         let resolvedAccent = accent.usingColorSpace(.sRGB) ?? accent
-        guard !ink.isEqual(resolved) || !self.accent.isEqual(resolvedAccent) || self.scale != scale || self.wideLoop != wideLoop || self.active != active || self.reduced != reduced || layer?.contents == nil else { return }
+        guard !ink.isEqual(resolved) || !self.accent.isEqual(resolvedAccent) || self.scale != scale || self.wideLoop != wideLoop || self.active != active || self.reduced != reduced || self.mood != mood || layer?.contents == nil else { return }
         ink = resolved; self.accent = resolvedAccent; self.scale = scale; self.wideLoop = wideLoop
+        self.mood = mood
         self.active = active; self.reduced = reduced
         refresh()
     }
@@ -64,6 +68,7 @@ final class HissoryNotchAnimationView:NSView {
     func stop() {
         lapTimer?.invalidate(); lapTimer = nil
         layer?.removeAnimation(forKey:"snakeFrames")
+        layer?.removeAnimation(forKey:"presence")
     }
     private func refresh() {
         stop()
@@ -71,6 +76,16 @@ final class HissoryNotchAnimationView:NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         renderedSize = bounds.size
+        if mood != .roaming {
+            layer.contentsScale = window?.backingScaleFactor ?? 2
+            layer.contents = Self.presenceFrame(size:bounds.size,density:layer.contentsScale,color:ink,mood:mood)
+            if active && !reduced && window != nil && mood == .peeking {
+                let peek = CABasicAnimation(keyPath:"transform.translation.y")
+                peek.fromValue = 1; peek.toValue = -1; peek.duration = 0.8; peek.autoreverses = true; peek.repeatCount = .infinity
+                layer.add(peek,forKey:"presence")
+            }
+            return
+        }
         let now = Date().timeIntervalSinceReferenceDate
         let lap = reduced ? 0 : Int(now/8)
         let phase = reduced ? 0.4 : now.truncatingRemainder(dividingBy:8)/8
@@ -138,6 +153,23 @@ final class HissoryNotchAnimationView:NSView {
             ctx.addLine(to:CGPoint(x:head.x+cos(angle-0.4)*4*scale,y:head.y+sin(angle-0.4)*4*scale))
             ctx.addLine(to:CGPoint(x:head.x+cos(angle+0.4)*4*scale,y:head.y+sin(angle+0.4)*4*scale)); ctx.closePath(); ctx.fillPath()
         }
+        return ctx.makeImage()
+    }
+    static func presenceFrame(size:CGSize,density:CGFloat,color:NSColor,mood:SnakeMood)->CGImage? {
+        let w = max(1,Int(size.width*density)),h = max(1,Int(size.height*density))
+        guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.scaleBy(x:density,y:density)
+        let x = size.width/2,y = size.height/2
+        ctx.setStrokeColor(color.cgColor); ctx.setLineWidth(3); ctx.setLineCap(.round)
+        ctx.move(to:CGPoint(x:x-5,y:y-2)); ctx.addLine(to:CGPoint(x:x+3,y:y-2))
+        ctx.addLine(to:CGPoint(x:x+4,y:y+(mood == .peeking ? 4 : 0))); ctx.strokePath()
+        ctx.setFillColor(color.cgColor); ctx.fillEllipse(in:CGRect(x:x,y:y-3,width:7,height:6))
+        ctx.setStrokeColor(NSColor.black.cgColor); ctx.setLineWidth(0.8)
+        ctx.move(to:CGPoint(x:x+3,y:y)); ctx.addLine(to:CGPoint(x:x+5,y:y)); ctx.strokePath()
+        if mood == .sleeping {
+            ctx.setStrokeColor(color.withAlphaComponent(0.7).cgColor)
+            ctx.move(to:CGPoint(x:x-2,y:y+5)); ctx.addLine(to:CGPoint(x:x+1,y:y+5)); ctx.addLine(to:CGPoint(x:x-2,y:y+8)); ctx.addLine(to:CGPoint(x:x+1,y:y+8)); ctx.strokePath()
+        } else if mood == .peeking { ctx.setFillColor(NSColor.black.cgColor); ctx.fillEllipse(in:CGRect(x:x+3,y:y,width:1.5,height:1.5)) }
         return ctx.makeImage()
     }
     deinit { lapTimer?.invalidate() }

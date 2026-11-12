@@ -46,7 +46,6 @@ struct NotchView: View {
     let geometry: NotchGeometry
     let write: () -> Void
     let settings: () -> Void
-    @State private var panel: ClockControlPanel?
     private let accent = Color(hex: 0x91D4DF)
     private var timeOnly: Bool { !preferences.showsMusic && !preferences.showsMarket }
     var body: some View {
@@ -83,8 +82,8 @@ struct NotchView: View {
                     Divider().frame(height: 16).padding(.horizontal, 3)
                 }
                 tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
-                FlightControl(showsBackground:false) { panel = panel == .sitting ? nil : .sitting }
-                    .background(panelAnchor(.sitting))
+                FlightControl(showsBackground:false) { FlightWindowController.shared.show(model:model) }
+
                 tool("gear", "陪伴设置", action: settings)
                 Button { NotchPreferences.shared.enabled = false } label: {
                     FloatingClockIcon(size: 17).frame(width: 25, height: 24).contentShape(Rectangle())
@@ -104,12 +103,7 @@ struct NotchView: View {
         Button(action: action) { PhosphorIcon(name, size: 17).frame(width: 25, height: 24).contentShape(Rectangle()) }
             .buttonStyle(.plain).accessibilityLabel(title)
     }
-    private func panelAnchor(_ kind: ClockControlPanel) -> some View {
-        ArrowlessControlPanel(selection: Binding(get: { panel == kind ? kind : nil }, set: { if $0 == nil && panel == kind { panel = nil } }), content: AnyView(controlPanel), placement: .anchor)
-    }
-    @ViewBuilder private var controlPanel: some View {
-        FlightPanel(model: model) { panel = nil }
-    }
+
 }
 /// Concave top shoulders attach to the screen edge; convex lower corners form the lip.
 struct UnevenNotchShape: Shape {

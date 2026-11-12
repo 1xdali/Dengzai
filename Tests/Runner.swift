@@ -135,6 +135,9 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try await ForeignExchangeReliabilityTests().testFallbackCacheAndCooldownSurviveRestart(); passed("FX independent fallback, six-hour cache and cooldown persist across restart")
         await ForeignExchangeReliabilityTests().testBothFailuresRemainBounded(); passed("FX dual-source failures stay bounded without request storms")
         await ForeignExchangeReliabilityTests().testHiddenInflightCompletesAndDailyBudgetPersists(); passed("FX in-flight result caches after hide and six-hour daily budget survives restart")
+        testSnakePresenceBoundaries(); passed("snake real signal boundaries and break independence")
+        try testSouvenirsFromCompletedTickets(); passed("souvenirs completed tickets, deduplication and restart derivation")
+        testFlightWindowPlacement(); passed("independent flight window saved placement and screen clamp")
         print("All \(passedCount) tests passed.")
     }
 }

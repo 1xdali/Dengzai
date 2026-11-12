@@ -22,6 +22,7 @@ import QuartzCore
             settingsHost = nil
             ThumbnailCache.shared.removeAll()
         }
+        FlightWindowController.shared.setClockVisible(modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
         hissory.setClockVisible(modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen)
         let visible = !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         let notch = NotchPreferences.shared.enabled

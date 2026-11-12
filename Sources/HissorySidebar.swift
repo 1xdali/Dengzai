@@ -10,7 +10,26 @@ struct HissoryControl: View {
     }
 }
 enum HissoryDockGeometry {
-    static let size = NSSize(width:26,height:72)
+    static let size = NSSize(width:18,height:72)
+    static let summarySize = NSSize(width:36,height:154)
+    static let entryDiameter:CGFloat = 32
+    static let shoulderDepth:CGFloat = 12
+    static let summaryContentInset:CGFloat = shoulderDepth + 8
+    static let summarySectionGap:CGFloat = 8
+    static let summarySnakeHeight:CGFloat = 46
+    static let entryVisualGap:CGFloat = 5
+    // The contour ends above the body's frame at the button's centerline.
+    // Overlap only the transparent shoulder area to keep the visible gap compact.
+    static let entryGap:CGFloat = entryVisualGap - shoulderDepth
+    static func summaryFrames(screen:NSRect,visible:NSRect,side:HissoryDockSide,centerY:CGFloat) -> (body:NSRect,entry:NSRect) {
+        // Clamp the whole assembly, keeping the summary centered on the snake
+        // whenever there is enough space below it for the detached entry.
+        let x = side == .right ? screen.maxX-summarySize.width : screen.minX
+        let y = min(max(visible.minY+8+entryDiameter+entryGap,centerY-summarySize.height/2),visible.maxY-summarySize.height-8)
+        let body = NSRect(origin:NSPoint(x:x,y:y),size:summarySize)
+        let entry = NSRect(x:body.midX-entryDiameter/2,y:y-entryGap-entryDiameter,width:entryDiameter,height:entryDiameter)
+        return (body,entry)
+    }
     static func docked(in area:NSRect,centerY:CGFloat) -> NSRect {
         HissoryDockTarget.edgeFrame(screen:area,visible:area,side:.left,y:centerY)
     }
@@ -21,13 +40,16 @@ enum HissoryDockGeometry {
     }
 }
 @MainActor final class HissorySidebarController:NSObject,NSWindowDelegate {
-    let tracker = HissoryTracker()
+    let tracker: HissoryTracker
     private let model:ClockModel
+    private let flights:FlightStore
+    private let defaults:UserDefaults
     private var panel:ControlFloatingPanel?
+    private var entryPanel:ControlFloatingPanel?
     private var host:NotchHostingView<AnyView>?
     private var visible = false
-    private var detail = false
-    private var summary = false
+    private(set) var detail = false
+    private(set) var summary = false
     private var dragging = false
     private var dragOffset = NSPoint.zero
     private var dragSide:HissoryDockSide = .left
@@ -38,17 +60,25 @@ enum HissoryDockGeometry {
     private var expandedFrame:NSRect?
     private weak var screen:NSScreen?
     private var state:HissoryDockState { .shared }
-    init(model:ClockModel) {
-        self.model = model; super.init()
+    init(model:ClockModel,tracker:HissoryTracker? = nil,flights:FlightStore? = nil,defaults:UserDefaults = .standard) {
+        self.defaults = defaults; self.model = model; self.tracker = tracker ?? HissoryTracker(); self.flights = flights ?? .shared; super.init()
         state.controller = self
+        NotificationCenter.default.addObserver(self,selector:#selector(toggleForTimeFloat),name:FlightWindowController.willShowFlight,object:nil)
+        self.tracker.isResting = { [weak store = self.flights] in store?.resting ?? false }
     }
     func setClockVisible(_ value:Bool,screen:NSScreen?) {
         visible = value
         if !dragging { self.screen = state.side == .notch ? screen : (panel?.screen ?? screen) }
-        guard value else { panel?.orderOut(nil); return }
+        guard value else { panel?.orderOut(nil); entryPanel?.orderOut(nil); return }
         refresh()
     }
+    @objc private func toggleForTimeFloat() {
+        guard detail || summary else { return }
+        detail = false; summary = false; refresh()
+    }
     func toggle() {
+        guard visible else { return }
+        if !detail && !summary { NotificationCenter.default.post(name:FlightWindowController.willShowTime,object:self) }
         if !detail, state.side != .notch, let panel { centerY = panel.frame.midY }
         if detail { detail = false; summary = false }
         else if state.side == .notch {
@@ -57,11 +87,18 @@ enum HissoryDockGeometry {
         else { summary.toggle() }
         refresh()
     }
+    func expand() {
+        guard visible else { return }
+        NotificationCenter.default.post(name:FlightWindowController.willShowTime,object:self)
+        detail = true; summary = false; refresh()
+    }
+    var expandedVisible:Bool { visible && (detail || summary) && (panel?.isVisible ?? false) }
     func drag(to point:NSPoint,ended:Bool) {
         let starting = !dragging
         let targetScreen = NSScreen.screens.first { $0.frame.contains(point) } ?? screen ?? NSScreen.main
         guard let targetScreen else { return }
         if starting {
+            entryPanel?.orderOut(nil)
             dragReturned = false
             dragSide = state.side == .notch ? (point.x < targetScreen.frame.midX ? .left : .right) : state.side
             let source = state.side == .notch ? state.notchFrame : (panel?.frame ?? .zero)
@@ -107,7 +144,7 @@ enum HissoryDockGeometry {
     private func ensurePanel() {
         guard panel == nil else { return }
         let panel = ControlFloatingPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        panel.title = "Hissory · 灯仔"; panel.isOpaque = false; panel.backgroundColor = .clear
+        panel.title = "时间浮窗 · 灯仔"; panel.isOpaque = false; panel.backgroundColor = .clear
         panel.isReleasedWhenClosed = false; panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
         panel.cancel = { [weak self] in self?.summary = false; self?.detail = false; self?.refresh() }
@@ -115,8 +152,26 @@ enum HissoryDockGeometry {
         let host = NotchHostingView(rootView:AnyView(EmptyView())); host.sizingOptions = []
         panel.contentView = host; self.panel = panel; self.host = host
     }
+    private func showEntry(frame:NSRect) {
+        if entryPanel == nil {
+            let entry = ControlFloatingPanel(contentRect:frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+            entry.title = "时间浮窗入口 · 灯仔"
+            entry.isOpaque = false; entry.backgroundColor = .clear
+            entry.isReleasedWhenClosed = false; entry.level = .statusBar
+            entry.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+            entry.hasShadow = false; entry.isMovableByWindowBackground = false
+            entry.cancel = { [weak self] in self?.summary = false; self?.refresh() }
+            let entryHost = NotchHostingView(rootView:HissoryDockEntry(model:model,expand:{ [weak self] in self?.expand() }))
+            entryHost.sizingOptions = []
+            entry.contentView = entryHost
+            entryPanel = entry
+        }
+        entryPanel?.setFrame(frame,display:true)
+        entryPanel?.orderFrontRegardless()
+    }
     private func refresh() {
         guard visible,!dragging else { return }
+        entryPanel?.orderOut(nil)
         if state.side == .notch && !NotchPreferences.shared.enabled { state.side = .left }
         if state.side == .notch && !summary && !detail { panel?.orderOut(nil); return }
         ensurePanel()
@@ -128,25 +183,24 @@ enum HissoryDockGeometry {
         host?.layer?.cornerRadius = detail ? 16 : 0
         host?.layer?.masksToBounds = detail
         if detail {
-            host?.rootView = AnyView(HissoryContentView(tracker:tracker,collapse:{ [weak self] in
+            host?.rootView = AnyView(HissoryContentView(tracker:tracker,flights:flights,collapse:{ [weak self] in
                 guard let self else { return }
                 self.centerY = self.panel?.frame.midY
                 self.detail = false; self.summary = false; self.refresh()
-            }))
+            }).defaultAppStorage(defaults))
             let preferred = expandedFrame ?? NSRect(x:panel.frame.midX-130,y:(centerY ?? area.midY)-min(450,area.height-24)/2,width:260,height:min(450,area.height-24))
             panel.setFrame(HissoryDockGeometry.expanded(in:area,preferred:preferred),display:true)
         } else if summary {
-            host?.rootView = AnyView(HissoryLiveDockView(model:model,tracker:tracker,summary:true,right:state.side == .right,expand:{ [weak self] in self?.detail = true; self?.summary = false; self?.refresh() }))
-            let width:CGFloat = 44,height:CGFloat = 166
-            let x = state.side == .right ? screen.frame.maxX-width : state.side == .notch ? min(area.maxX-width,state.notchFrame.midX-width/2) : screen.frame.minX
-            let y = state.side == .notch ? area.maxY-height-8 : min(max(area.minY+8,(centerY ?? area.midY)-height/2),area.maxY-height-8)
-            panel.setFrame(NSRect(x:x,y:y,width:width,height:height),display:true)
+            host?.rootView = AnyView(HissoryLiveDockView(model:model,tracker:tracker,summary:true,right:state.side == .right))
+            let frames = HissoryDockGeometry.summaryFrames(screen:screen.frame,visible:area,side:state.side,centerY:centerY ?? area.midY)
+            panel.setFrame(frames.body,display:true)
+            showEntry(frame:frames.entry)
         } else {
-            host?.rootView = AnyView(HissoryLiveDockView(model:model,tracker:tracker,right:state.side == .right,expand:{ }))
+            host?.rootView = AnyView(HissoryLiveDockView(model:model,tracker:tracker,right:state.side == .right))
             panel.setFrame(HissoryDockTarget.edgeFrame(screen:screen.frame,visible:area,side:state.side,y:centerY ?? area.maxY-100),display:true)
         }
         panel.orderFrontRegardless()
     }
     func windowDidMove(_ notification:Notification) { if detail && !positioning { expandedFrame = panel?.frame } }
-    func stop() { tracker.stop(); panel?.orderOut(nil) }
+    func stop() { tracker.stop(); panel?.orderOut(nil); entryPanel?.orderOut(nil); NotificationCenter.default.removeObserver(self) }
 }

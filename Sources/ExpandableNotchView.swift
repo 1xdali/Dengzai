@@ -32,7 +32,6 @@ struct ExpandableNotchView: View {
     @ObservedObject var expansion = NotchExpansionState()
     let write: () -> Void
     let settings: () -> Void
-    @State private var selection: ClockControlPanel?
     private var timeTint: Color { Color(hex: NotchMinuteColor.colors[NotchMinuteColor.index(at: model.date)]) }
     var body: some View {
         VStack(spacing: 0) {
@@ -61,7 +60,7 @@ struct ExpandableNotchView: View {
         }.frame(height: geometry.height).fixedSize(horizontal: false, vertical: true)
         if geometry.expansionHeight > 0 {
             NotchExpandedPanel(model: model, preferences: preferences, music: music, market: market, width: geometry.size.width,
-                focus: { selection = .timer }, activity: { selection = selection == .sitting ? nil : .sitting },
+                activity: { FlightWindowController.shared.show(model:model) },
                 write: { expansion.expanded = false; write() }, settings: { expansion.expanded = false; settings() }, close: { expansion.expanded = false })
         }
         }.fixedSize(horizontal: false, vertical: true)
@@ -69,12 +68,10 @@ struct ExpandableNotchView: View {
             .foregroundStyle(.white.opacity(0.9)).background(.black).clipShape(UnevenNotchShape())
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
             .preferredColorScheme(.dark)
-            .background(ArrowlessControlPanel(selection: $selection, content: AnyView(content)))
+
             .background(NotchOutsideDismiss(expansion: expansion))
     }
-    @ViewBuilder private var content: some View {
-        FlightPanel(model: model) { selection = nil }
-    }
+
 }
 struct NotchExpandedPanel: View {
     @ObservedObject var model: ClockModel
@@ -82,7 +79,6 @@ struct NotchExpandedPanel: View {
     @ObservedObject var music: AppleMusicStore
     let market: MarketStore?
     var width: CGFloat = 440
-    let focus: () -> Void
     let activity: () -> Void
     let write: () -> Void
     let settings: () -> Void

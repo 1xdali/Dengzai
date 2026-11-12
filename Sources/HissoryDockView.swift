@@ -1,15 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// A tiny digital snake: the head is the current app, the tail is the previous
-/// app and its duration. Clicking anywhere unfolds the detailed prototype.
+/// Edge companion and App summary. The time-window entry has its own panel.
 struct HissoryDockView: View {
     @ObservedObject var model:ClockModel
     let previous:HissorySession?
     let current:HissorySession?
     var summary = false
     var right = false
-    let expand:() -> Void
     @StateObject private var colors = HissoryAppColors()
     private var accent:Color { Color(hex:model.theme.glow) }
     private var bodyColor:Color {
@@ -17,31 +15,30 @@ struct HissoryDockView: View {
         return colors.color(bundle:bundle)
     }
     var body: some View {
-        VStack(spacing:4) {
+        VStack(spacing:summary ? HissoryDockGeometry.summarySectionGap : 4) {
             if summary {
-                if let previous {
-                    HissoryDockAppIcon(bundle:previous.bundle).frame(width:13,height:13)
-                    Text("\(Int(previous.duration/60))m").font(.system(size:9,weight:.semibold,design:.monospaced))
-                }
-                HissoryEfficientSnake(color:bodyColor,accent:accent,scale:1,wideLoop:false).frame(width:28,height:56).padding(.vertical,3)
+                VStack(spacing:3) {
+                    if let previous {
+                        HissoryDockAppIcon(bundle:previous.bundle).frame(width:13,height:13)
+                        Text("\(Int(previous.duration/60))m").font(.system(size:9,weight:.semibold,design:.monospaced))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                            .frame(width:HissoryDockGeometry.summarySize.width-8,height:11)
+                    }
+                }.frame(height:27)
+                HissoryEfficientSnake(color:bodyColor,accent:accent,scale:1,wideLoop:false).frame(width:26,height:HissoryDockGeometry.summarySnakeHeight)
                     .overlay(HissoryPointerSurface(embedded:false))
                 Group {
                     if let current {
                         HissoryDockAppIcon(bundle:current.bundle).frame(width:17,height:17)
-                            .padding(4).overlay(HissoryOrbitHighlight(color:accent))
+                            .padding(.horizontal,3).padding(.vertical,4).overlay(HissoryOrbitHighlight(color:accent))
                             .accessibilityLabel("正在记录："+current.app)
                     } else { Image(systemName:"pause").frame(width:25,height:25).accessibilityLabel("暂停记录") }
                 }
-                Button(action:expand) {
-                    HissoryPocketDeviceIcon(color:accent).frame(width:20,height:20)
-                        .frame(width:30,height:24)
-                        .background(accent.opacity(0.12),in:RoundedRectangle(cornerRadius:3))
-                }.buttonStyle(.plain).accessibilityLabel("循迹进入看板")
             } else {
-                HissoryEfficientSnake(color:bodyColor,accent:.white.opacity(0.7),scale:1,wideLoop:false).frame(width:17,height:56)
+                HissoryEfficientSnake(color:bodyColor,accent:.white.opacity(0.7),scale:1,wideLoop:false).frame(width:16,height:56)
             }
-        }.padding(.vertical,8).padding(.horizontal,4)
-            .frame(width:summary ? 44 : 26,height:summary ? 166 : 72)
+        }.padding(.vertical,summary ? HissoryDockGeometry.summaryContentInset : 8).padding(.horizontal,summary ? 4 : 1)
+            .frame(width:summary ? HissoryDockGeometry.summarySize.width : HissoryDockGeometry.size.width,height:summary ? HissoryDockGeometry.summarySize.height : HissoryDockGeometry.size.height)
             .foregroundStyle(accent).background(Color.black)
             .mask { HissoryDockOutline().scale(x:right ? -1 : 1,y:1) }
             .contentShape(Rectangle())
@@ -63,19 +60,32 @@ struct HissoryDockAppIcon: View {
     }
 }
 
-/// Flat against the physical screen edge, rounded on the two exposed corners.
+/// Concave shoulders flow out of the screen edge into the rounded outer body.
+/// The right dock mirrors this same contour, including both shoulder tangents.
 struct HissoryDockOutline: Shape {
     func path(in rect:CGRect) -> Path {
-        let r:CGFloat = 11
+        let shoulder = min(HissoryDockGeometry.shoulderDepth,rect.width / 3)
+        let radius = min(16,rect.width * 0.42)
+        let neck = rect.minX + shoulder
+        let top = rect.minY + shoulder
+        let bottom = rect.maxY - shoulder
         return Path { path in
             path.move(to:CGPoint(x:rect.minX,y:rect.minY))
-            path.addQuadCurve(to:CGPoint(x:rect.minX+5,y:rect.minY+5),control:CGPoint(x:rect.minX,y:rect.minY+5))
-            path.addLine(to:CGPoint(x:rect.maxX-r,y:rect.minY))
-            path.addQuadCurve(to:CGPoint(x:rect.maxX,y:rect.minY+r),control:CGPoint(x:rect.maxX,y:rect.minY))
-            path.addLine(to:CGPoint(x:rect.maxX,y:rect.maxY-r))
-            path.addQuadCurve(to:CGPoint(x:rect.maxX-r,y:rect.maxY),control:CGPoint(x:rect.maxX,y:rect.maxY))
-            path.addLine(to:CGPoint(x:rect.minX+5,y:rect.maxY-5))
-            path.addQuadCurve(to:CGPoint(x:rect.minX,y:rect.maxY),control:CGPoint(x:rect.minX,y:rect.maxY-5))
+            path.addCurve(to:CGPoint(x:neck,y:top),
+                          control1:CGPoint(x:rect.minX,y:top),
+                          control2:CGPoint(x:neck-shoulder*0.55,y:top))
+            path.addLine(to:CGPoint(x:rect.maxX-radius,y:top))
+            path.addCurve(to:CGPoint(x:rect.maxX,y:top+radius),
+                          control1:CGPoint(x:rect.maxX-radius*0.45,y:top),
+                          control2:CGPoint(x:rect.maxX,y:top+radius*0.45))
+            path.addLine(to:CGPoint(x:rect.maxX,y:bottom-radius))
+            path.addCurve(to:CGPoint(x:rect.maxX-radius,y:bottom),
+                          control1:CGPoint(x:rect.maxX,y:bottom-radius*0.45),
+                          control2:CGPoint(x:rect.maxX-radius*0.45,y:bottom))
+            path.addLine(to:CGPoint(x:neck,y:bottom))
+            path.addCurve(to:CGPoint(x:rect.minX,y:rect.maxY),
+                          control1:CGPoint(x:neck-shoulder*0.55,y:bottom),
+                          control2:CGPoint(x:rect.minX,y:bottom))
             path.closeSubpath()
         }
     }
@@ -176,8 +186,24 @@ struct HissoryLiveDockView:View {
     @ObservedObject var tracker:HissoryTracker
     var summary = false
     var right = false
+    var body:some View {
+        HissoryDockView(model:model,previous:tracker.previousSession,current:tracker.currentSession,summary:summary,right:right)
+    }
+}
+
+/// Independent control: no snake pointer surface, so a click cannot begin a dock drag.
+struct HissoryDockEntry:View {
+    @ObservedObject var model:ClockModel
     let expand:()->Void
     var body:some View {
-        HissoryDockView(model:model,previous:tracker.previousSession,current:tracker.currentSession,summary:summary,right:right,expand:expand)
+        Button(action:expand) {
+            HissoryPocketDeviceIcon(color:Color(hex:model.theme.glow))
+                .frame(width:18,height:18)
+                .frame(width:HissoryDockGeometry.entryDiameter,height:HissoryDockGeometry.entryDiameter)
+                .background(.black,in:Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.14),lineWidth:0.5))
+                .contentShape(Circle())
+        }.buttonStyle(.plain).help("打开时间浮窗")
+            .accessibilityLabel("打开时间浮窗")
     }
 }

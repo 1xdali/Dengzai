@@ -108,6 +108,8 @@ struct HissoryLedger {
     @Published private(set) var isLoading = true
     private var loader:HistoryLoader<HissoryHistory>?
     private var ledger = HissoryLedger()
+    private var presence = SnakePresence()
+    var isResting: () -> Bool = { false }
     private var foregroundSession:HissorySession?
     private var timer: Timer?
     private var observations: [(NotificationCenter,NSObjectProtocol)] = []
@@ -206,10 +208,12 @@ struct HissoryLedger {
             observedDay = today
         }
         let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:CGEventType(rawValue:UInt32.max)!)
-        recordForeground(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,idleSeconds:idleSeconds,executablePath:front?.executableURL?.path)
+        recordForeground(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,idleSeconds:idleSeconds,executablePath:front?.executableURL?.path,resting:isResting())
     }
-    func recordForeground(at now:Date,app:String?,bundle:String?,idleSeconds:Double,executablePath:String? = nil) {
+    func recordForeground(at now:Date,app:String?,bundle:String?,idleSeconds:Double,executablePath:String? = nil,resting:Bool = false) {
         let excluded = HissoryAppPolicy.excludes(bundle:bundle,executablePath:executablePath)
+        let mood = presence.sample(at:now,bundle:bundle,idle:idleSeconds,available:reasons.isEmpty && !excluded,resting:resting)
+        if SnakePresenceState.shared.mood != mood { SnakePresenceState.shared.mood = mood }
         let isIdle = excluded || !reasons.isEmpty || idleSeconds >= 120
         if idle != isIdle { idle = isIdle }
         if foregroundSession?.bundle != bundle || idle {

@@ -57,11 +57,11 @@ struct ClockModeView: View {
             tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", help: model.muted ? "取消静音" : "静音") { AppleMusicStore.shared.toggleClockSound(model) }
                 .opacity(model.soundSuppressed ? 0.65 : 1)
                 .accessibilityValue(model.muted ? "已静音" : model.callActive && model.autoMuteInCalls ? "通话中自动静音" : "声音已开启")
-            FlightControl(iconTint:Color(hex:model.theme.glow)) { controls.panel = controls.panel == .sitting ? nil : .sitting }
+            FlightControl(iconTint:Color(hex:model.theme.glow)) { FlightWindowController.shared.show(model:model) }
             tool("gear", help: "时钟设置", action: settings)
         }
         .padding(.horizontal, 8).padding(.bottom, 8)
-        .background(ArrowlessControlPanel(selection: $controls.panel, content: AnyView(controlPanel)))
+
     }
     private func tool(_ icon: String, text: String? = nil, help: String, action: @escaping () -> Void) -> some View {
         Button { ClockClick.perform(action) } label: {
@@ -72,9 +72,7 @@ struct ClockModeView: View {
                 .contentShape(RoundedRectangle(cornerRadius: 7))
         }.buttonStyle(ClockToolButtonStyle()).accessibilityLabel(help)
     }
-    @ViewBuilder private var controlPanel: some View {
-        FlightPanel(model: model) { controls.panel = nil }
-    }
+
 
 }
 
