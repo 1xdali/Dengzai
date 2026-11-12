@@ -22,13 +22,14 @@ func testSouvenirsFromCompletedTickets() throws {
         FocusFlight(origin:FlightCity.city("DLC"),destination:FlightCity.city(city),startedAt:start,endedAt:start.addingTimeInterval(duration),focusedSeconds:duration)
     }
     precondition(FlightSouvenir.earned(tickets:[]).isEmpty)
-    precondition(FlightSouvenir.earned(tickets:[ticket("PEK",1499),ticket("HGH")]).isEmpty)
-    let tickets = [ticket("PEK"),ticket("PEK"),ticket("NRT")]
+    precondition(FlightSouvenir.earned(tickets:[ticket("PEK",1499),ticket("HGH",1200)]).isEmpty)
+    precondition(FlightSouvenir.catalog.count == FlightCity.all.count)
+    let tickets = [ticket("PEK"),ticket("PEK"),ticket("NRT"),ticket("HGH")]
     let earned = FlightSouvenir.earned(tickets:tickets)
-    precondition(Set(earned.map(\.id)) == ["PEK","NRT"] && earned.count == 2)
+    precondition(Set(earned.map(\.id)) == ["PEK","NRT","HGH"] && earned.count == 3)
     let all = FlightSouvenir.catalog.map { ticket($0.id) }
     precondition(Set(FlightSouvenir.earned(tickets:all + all.reversed()).map(\.id)) == Set(FlightSouvenir.catalog.map(\.id)))
-    precondition(FlightSouvenir.earned(tickets:all.filter { $0.destination.id != "PEK" }).count == 4)
+    precondition(FlightSouvenir.earned(tickets:all.filter { $0.destination.id != "PEK" }).count == FlightSouvenir.catalog.count - 1)
     let restored = try JSONDecoder().decode([FocusFlight].self,from:JSONEncoder().encode(tickets))
     precondition(FlightSouvenir.earned(tickets:restored) == earned)
 }

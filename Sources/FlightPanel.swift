@@ -15,37 +15,45 @@ struct FlightControl: View {
         }.buttonStyle(ClockToolButtonStyle(filled:showsBackground)).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
     }
 }
+enum FlightPanelTab { case flight, tickets, souvenirs }
+
 struct FlightPanel: View {
     @ObservedObject var model: ClockModel
     @ObservedObject var flights: FlightStore = .shared
     var mapEnabled = true
     let close: () -> Void
     @StateObject private var visibility = WindowVisibilityState()
-    @State private var history = false
+    @State private var tab: FlightPanelTab = .flight
     @State private var expandedTicketID: UUID?
     @State private var ticketLimit = 10
     private var palette: ThemePalette { .glint(model.theme) }
+    private var earnedSouvenirsCount: Int { FlightSouvenir.earned(tickets: flights.ledger.tickets).count }
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
             HStack {
                 HStack(spacing:2) {
-                    headerTab("航程",icon:"airplane",selected:!history) { history = false }
-                    headerTab("机票",icon:"ticket",count:flights.ledger.tickets.count,selected:history) { history = true }
+                    headerTab("航程",icon:"airplane",selected:tab == .flight) { tab = .flight }
+                    headerTab("机票",icon:"ticket",count:flights.ledger.tickets.count,selected:tab == .tickets) { tab = .tickets }
+                    headerTab("纪念品",icon:"star",count:earnedSouvenirsCount,selected:tab == .souvenirs) { tab = .souvenirs }
                 }.padding(3).background(palette.ink.opacity(0.055),in:RoundedRectangle(cornerRadius:9))
                     .overlay(RoundedRectangle(cornerRadius:9).stroke(palette.ink.opacity(0.08),lineWidth:0.5))
                 Spacer(minLength:4)
                 Button(action:close) { Text("收起").font(.system(size:10)).padding(.horizontal,8).frame(height:26).background(palette.ink.opacity(0.07),in:RoundedRectangle(cornerRadius:8)) }.buttonStyle(.plain)
             }
             ZStack(alignment:.top) {
-                // Keep the map mounted at full size while the ticket tab is open:
+                // Keep the map mounted at full size while other tabs are open:
                 // collapsing it to zero height would tear down the MKMapView and
                 // reload tiles when switching back, which reads as a flash.
                 if flights.isLoading {
                     ProgressView("正在读取航程…").frame(maxWidth:.infinity,minHeight:172)
                 } else {
-                    currentFlight.opacity(history ? 0 : 1)
-                        .allowsHitTesting(!history).accessibilityHidden(history)
-                    if history { ticketHistory }
+                    currentFlight.opacity(tab == .flight ? 1 : 0)
+                        .allowsHitTesting(tab == .flight).accessibilityHidden(tab != .flight)
+                    if tab == .tickets { ticketHistory }
+                    if tab == .souvenirs {
+                        FlightSouvenirCollection(tickets: flights.ledger.tickets, palette: palette)
+                            .frame(height: 306)
+                    }
                 }
             }.frame(height:306,alignment:.top).clipped()
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
@@ -64,7 +72,7 @@ struct FlightPanel: View {
                 HStack {
                     Text(flights.departure.id)
                     Spacer()
-                    FlyingRouteIcon(active:flights.flying && !history).frame(width:34,height:27)
+                    FlyingRouteIcon(active:flights.flying && tab == .flight).frame(width:34,height:27)
                     Spacer()
                     Text(flights.destination.id)
                 }.font(.system(size:27,weight:.medium,design:.monospaced))
@@ -75,7 +83,7 @@ struct FlightPanel: View {
             FlightMapSurface(origin:flights.departure,
                 destination:flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
-                moving:flights.flying && !flights.waiting, active:!history && visibility.visible, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
+                moving:flights.flying && !flights.waiting, active:tab == .flight && visibility.visible, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
             } else { RoundedRectangle(cornerRadius:10).fill(palette.accent.opacity(0.12)).overlay(Text("合成路线预览 · 不加载地图").font(.system(size:11))).frame(height:172) }
             HStack {
@@ -131,15 +139,15 @@ struct FlightPanel: View {
     }
     private func headerTab(_ title:String,icon:String,count:Int? = nil,selected:Bool,action:@escaping ()->Void) -> some View {
         Button(action:action) {
-            HStack(spacing:4) {
-                Image(systemName:icon).font(.system(size:10,weight:.medium))
-                Text(title).font(.system(size:10,weight:selected ? .semibold : .regular))
+            HStack(spacing:3) {
+                Image(systemName:icon).font(.system(size:9.5,weight:.medium))
+                Text(title).font(.system(size:10,weight:selected ? .semibold : .regular)).lineLimit(1)
                 if let count { Text(String(count)).font(.system(size:9,design:.monospaced)).opacity(0.7) }
             }.foregroundStyle(selected ? palette.accent : palette.muted)
-                .padding(.horizontal,7).frame(height:24)
+                .padding(.horizontal,6).frame(height:24)
                 .background(selected ? palette.accent.opacity(0.13) : .clear,in:RoundedRectangle(cornerRadius:6))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(title == "航程" ? "当前行程" : "机票历史")
+        }.buttonStyle(.plain).accessibilityLabel(title == "航程" ? "当前行程" : title == "机票" ? "机票历史" : "旅途纪念品")
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

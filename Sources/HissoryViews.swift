@@ -27,14 +27,13 @@ struct HissoryContentView: View {
  var body: some View {
   VStack(spacing:0) {
    HStack(spacing:4) {
-    ForEach(["时间轴","数码宠物","纪念品"],id:\.self) { item in
+    ForEach(["时间轴","数码宠物"],id:\.self) { item in
      Button { mode = item; hovered = nil; calendarOpen = false } label: { Text(item == "数码宠物" ? "时间块" : item) }
       .buttonStyle(HissoryButtonStyle(selected:mode == item || (item == "数码宠物" && mode == "蛇")))
     }
     Spacer(minLength:2)
     Button("收起",action:collapse).buttonStyle(HissoryButtonStyle())
    }.padding(8)
-   if mode != "纪念品" {
    HStack(spacing:6) {
     appFilter
     Button { calendarOpen.toggle() } label: { Image(systemName:"calendar") }
@@ -59,10 +58,7 @@ struct HissoryContentView: View {
      .accessibilityLabel("回到今天")
    }.buttonStyle(.plain).foregroundStyle(HissoryChrome.secondary).padding(.horizontal,12).padding(.bottom,10)
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
-   }
-    if mode == "纪念品" {
-     FlightSouvenirCollection(tickets:flights.ledger.tickets)
-    } else if tracker.isLoading {
+    if tracker.isLoading {
      ProgressView("正在读取使用记录…").frame(maxWidth:.infinity,maxHeight:.infinity)
     } else if calendarOpen {
      HissoryPetCalendar(tracker:tracker,colors:colors,selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false })
@@ -72,7 +68,6 @@ struct HissoryContentView: View {
      if dayFilter.isSelectionEmpty { Text("所选 App 当日无记录").font(.system(size:11,design:.monospaced)).foregroundStyle(HissoryChrome.muted).frame(maxWidth:.infinity,maxHeight:.infinity) }
      else { timeline }
     } else { snake }
-    if mode != "纪念品" {
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if let error = tracker.storageError { Text(error).font(.system(size:9)).foregroundColor(.orange).padding(.horizontal,12) }
     HStack(alignment:.bottom) {
@@ -90,8 +85,8 @@ struct HissoryContentView: View {
     Text(hoverDetail)
       .font(.system(size:9,design:.monospaced)).foregroundStyle(HissoryChrome.muted)
       .frame(maxWidth:.infinity,alignment:.leading).frame(height:12).padding(.horizontal,10).padding(.bottom,8)
-    }
   }
+  .onAppear { if mode == "纪念品" { mode = "时间轴" } }
   .onChange(of:tracker.day) { _ in hovered = nil; hoveredCell = nil }
   .onChange(of:mode) { _ in hovered = nil; hoveredCell = nil }
   .onChange(of:calendarOpen) { _ in hovered = nil; hoveredCell = nil }
