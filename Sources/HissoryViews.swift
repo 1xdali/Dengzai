@@ -17,16 +17,21 @@ struct HissoryContentView: View {
  @State private var hoveredCell: HissoryCellOwner?
  @State private var hoveringDayStart = false
  @State private var calendarOpen = false
+ @State private var selectedApp:HissoryAppUsage?
+ @State private var filterOpen = false
+ private var dayFilter:HissoryDayFilter { HissoryDayFilter(sessions:tracker.visible,bundle:selectedApp?.bundle) }
+ private var selectedName:String? { selectedApp.map { app in dayFilter.apps.first { $0.bundle == app.bundle }?.name ?? app.name } }
  @StateObject private var visibility = WindowVisibilityState()
  @Environment(\.accessibilityReduceMotion) private var reduceMotion
  var body: some View {
   VStack(spacing:0) {
-   HStack(spacing:0) {
+   HStack(spacing:4) {
     ForEach(["时间轴","数码宠物"],id:\.self) { item in
      Button { mode = item; hovered = nil; calendarOpen = false } label: { Text(item == "数码宠物" ? "时间块" : item) }
       .buttonStyle(HissoryButtonStyle(selected:mode == item || (item == "数码宠物" && mode == "蛇")))
     }
     Spacer(minLength:2)
+    appFilter
     Button("收起",action:collapse).buttonStyle(HissoryButtonStyle())
    }.padding(8)
    HStack(spacing:6) {
@@ -58,22 +63,25 @@ struct HissoryContentView: View {
      HissoryPetCalendar(tracker:tracker,colors:colors,selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false })
       .frame(maxHeight:.infinity,alignment:.top)
     } else if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? "时间正在留下轨迹" : "这一天还没有记录"); Text("只记录前台应用，不读取内容").font(.system(size:9,design:.monospaced)).foregroundColor(HissoryChrome.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
-    else if mode == "时间轴" { timeline } else { snake }
+    else if mode == "时间轴" {
+     if dayFilter.isSelectionEmpty { Text("所选 App 当日无记录").font(.system(size:11,design:.monospaced)).foregroundStyle(HissoryChrome.muted).frame(maxWidth:.infinity,maxHeight:.infinity) }
+     else { timeline }
+    } else { snake }
     Rectangle().fill(HissoryChrome.line).frame(height:0.5)
     if let error = tracker.storageError { Text(error).font(.system(size:9)).foregroundColor(.orange).padding(.horizontal,12) }
     HStack(alignment:.bottom) {
      VStack(alignment:.leading,spacing:3) {
-      Text(hoveredCell.map { $0.session.app + " · 格内占时" } ?? (hovered?.app ?? "活跃时间")).font(.system(size:10,design:.monospaced)).foregroundStyle(HissoryChrome.muted).lineLimit(1)
+      Text(selectedName.map { $0 + " · 当日总用时" } ?? hoveredCell.map { $0.session.app + " · 格内占时" } ?? (hovered?.app ?? "活跃时间")).font(.system(size:10,design:.monospaced)).foregroundStyle(HissoryChrome.muted).lineLimit(1)
        .frame(height:12,alignment:.leading)
-      Text(hissoryDurationText(hoveredCell?.duration ?? hovered?.duration ?? tracker.total))
+      Text(hissoryDurationText(selectedApp != nil ? dayFilter.total : (hoveredCell?.duration ?? hovered?.duration ?? tracker.total)))
        .font(.system(size:22,weight:.medium,design:.monospaced)).monospacedDigit()
      }
      Spacer()
-     HissoryDockAppIcon(bundle:hovered?.bundle ?? tracker.visible.last?.bundle ?? "")
-      .frame(width:26,height:26).opacity(hovered == nil ? 0 : 1)
+     HissoryDockAppIcon(bundle:selectedApp?.bundle ?? hovered?.bundle ?? "")
+      .frame(width:26,height:26).opacity(selectedApp == nil && hovered == nil ? 0 : 1)
       .frame(width:28,height:28,alignment:.bottomTrailing)
     }.frame(height:44).padding(.horizontal,10).padding(.top,8)
-    Text(hoveredCell.map { "格内范围 · " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? hovered.map { $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? " ")
+    Text(hoverDetail)
       .font(.system(size:9,design:.monospaced)).foregroundStyle(HissoryChrome.muted)
       .frame(maxWidth:.infinity,alignment:.leading).frame(height:12).padding(.horizontal,10).padding(.bottom,8)
 
@@ -86,8 +94,57 @@ struct HissoryContentView: View {
   .task(id:Set(tracker.visible.map(\.bundle))) { await colors.load(Set(tracker.visible.map(\.bundle))) }
   .foregroundColor(HissoryChrome.ink).background(HissoryChrome.paper).overlay { Canvas { ctx,size in var path = Path(); for y in stride(from:0.0,to:size.height,by:3) { path.move(to:CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:size.width,y:y)) }; ctx.stroke(path,with:.color(.black.opacity(0.18)),lineWidth:1) }.allowsHitTesting(false) }.overlay(RoundedRectangle(cornerRadius:16).stroke(HissoryChrome.line,lineWidth:1)).clipShape(RoundedRectangle(cornerRadius:16)).preferredColorScheme(.dark)
  }
+ private var hoverDetail:String {
+  if let cell = hoveredCell {
+   return "格内 " + hissoryDurationText(cell.duration) + " · " + cell.start.formatted(date:.omitted,time:.shortened) + " — " + cell.end.formatted(date:.omitted,time:.shortened)
+  }
+  if let session = hovered {
+   return hissoryDurationText(session.duration) + " · " + session.start.formatted(date:.omitted,time:.shortened) + " — " + session.end.formatted(date:.omitted,time:.shortened)
+  }
+  return " "
+ }
+ private func selectApp(_ app:HissoryAppUsage?) {
+  selectedApp = app; hovered = nil; hoveredCell = nil; filterOpen = false
+ }
+ private func filterRow(_ app:HissoryAppUsage?) -> some View {
+  let selected = app?.bundle == selectedApp?.bundle
+  return Button { selectApp(app) } label: {
+   HStack(spacing:8) {
+    if let app { HissoryDockAppIcon(bundle:app.bundle).frame(width:18,height:18) }
+    else { Image(systemName:"square.grid.2x2").frame(width:18,height:18) }
+    VStack(alignment:.leading,spacing:2) {
+     Text(app?.name ?? "全部 App").lineLimit(1)
+     if let app,dayFilter.apps.filter({ $0.name == app.name }).count > 1 {
+      Text(app.bundle).font(.system(size:9,design:.monospaced)).foregroundStyle(HissoryChrome.muted).lineLimit(1)
+     }
+    }
+    Spacer(minLength:4)
+    Text(hissoryDurationText(app?.duration ?? tracker.total)).monospacedDigit()
+    Image(systemName:"checkmark").frame(width:10).opacity(selected ? 1 : 0)
+   }.font(.system(size:11,design:.monospaced)).padding(8).contentShape(Rectangle())
+    .background(selected ? HissoryChrome.line : .clear)
+  }.buttonStyle(.plain)
+ }
+ private var appFilter:some View {
+   Button { filterOpen.toggle() } label: {
+    Image(systemName:"line.3.horizontal.decrease")
+     .font(.system(size:12,weight:.medium)).frame(width:30,height:28)
+     .contentShape(Rectangle())
+     .overlay(Rectangle().stroke(HissoryChrome.line,lineWidth:0.7))
+   }.buttonStyle(.plain).foregroundStyle(selectedApp == nil ? HissoryChrome.secondary : HissoryChrome.ink)
+    .accessibilityLabel("筛选 App：" + (selectedName ?? "全部 App"))
+    .help("筛选 App：" + (selectedName ?? "全部 App"))
+    .popover(isPresented:$filterOpen,arrowEdge:.bottom) {
+     VStack(spacing:0) {
+      filterRow(nil)
+      Rectangle().fill(HissoryChrome.line).frame(height:0.5)
+      ScrollView { VStack(spacing:0) { ForEach(dayFilter.apps) { app in filterRow(app) } } }.frame(maxHeight:260)
+     }.frame(width:280).padding(4).foregroundStyle(HissoryChrome.ink).background(HissoryChrome.paper)
+    }
+ }
+
  var timeline: some View {
-  let sessions = tracker.visible
+  let sessions = dayFilter.visible
   let resolved = colors.resolved(sessions)
   return ScrollView { LazyVStack(alignment:.leading,spacing:0) {
    ForEach(sessions.reversed()) { item in
@@ -108,6 +165,7 @@ struct HissoryContentView: View {
     let points = hissoryBoardPoints(size:boardSize,day:tracker.day).map { CGPoint(x:$0.x+turnGutter,y:$0.y) }
     let filled = min(points.count,Int(ceil(recordedTotal/capacity*Double(points.count))))
     let owners = hissoryDominantCellOwners(sessions:sessions,capacity:capacity,boardCount:points.count)
+    let matches = selectedApp.map { hissoryDominantCellOwners(sessions:sessions,capacity:capacity,boardCount:points.count,bundle:$0.bundle) } ?? owners
     let cellSize = max(2,min(boardSize.width/8,boardSize.height/10)-3)
     ZStack(alignment:.topLeading) {
      Canvas { ctx,_ in
@@ -119,31 +177,40 @@ struct HissoryContentView: View {
       for nextRow in stride(from:8,to:filled,by:8) {
        let from = points[nextRow-1], to = points[nextRow]
        let side:CGFloat = (nextRow/8) % 2 == 1 ? 1 : -1
-       let edge = from.x+side*(cellSize/2+2)
-       let bend = edge+side*10
+       let edge = from.x+side*(cellSize/2+3)
+       let bend = edge+side*8
        var arrow = Path()
        arrow.move(to:CGPoint(x:edge,y:from.y))
-       arrow.addCurve(to:CGPoint(x:edge,y:to.y),control1:CGPoint(x:bend,y:from.y),control2:CGPoint(x:bend,y:to.y))
-       arrow.move(to:CGPoint(x:edge+side*2.5,y:to.y-2.2))
+       arrow.addLine(to:CGPoint(x:bend,y:from.y))
+       arrow.addLine(to:CGPoint(x:bend,y:to.y))
        arrow.addLine(to:CGPoint(x:edge,y:to.y))
-       arrow.addLine(to:CGPoint(x:edge+side*2.5,y:to.y+2.2))
-       ctx.stroke(arrow,with:.color(Color(hex:0x356344)),style:StrokeStyle(lineWidth:1.2,lineCap:.round,lineJoin:.round))
+       arrow.move(to:CGPoint(x:edge+side*4,y:to.y-3.5))
+       arrow.addLine(to:CGPoint(x:edge+side*2,y:to.y-3.5))
+       arrow.addLine(to:CGPoint(x:edge+side*2,y:to.y))
+       arrow.addLine(to:CGPoint(x:edge,y:to.y))
+       arrow.addLine(to:CGPoint(x:edge+side*2,y:to.y))
+       arrow.addLine(to:CGPoint(x:edge+side*2,y:to.y+3.5))
+       arrow.addLine(to:CGPoint(x:edge+side*4,y:to.y+3.5))
+       ctx.stroke(arrow,with:.color(Color(hex:0x365340)),style:StrokeStyle(lineWidth:4,lineCap:.butt,lineJoin:.miter))
+       ctx.stroke(arrow,with:.color(Color(hex:0x71916a)),style:StrokeStyle(lineWidth:2.5,lineCap:.butt,lineJoin:.miter))
+       ctx.stroke(arrow,with:.color(Color(hex:0xa5b695)),style:StrokeStyle(lineWidth:1,lineCap:.butt,lineJoin:.miter))
       }
      }
      ForEach(0..<min(filled,owners.count),id:\.self) { cell in
-      if let owner = owners[cell] {
+      if let owner = matches[cell] ?? owners[cell] {
        HissoryDockAppIcon(bundle:owner.session.bundle)
         .frame(width:cellSize,height:cellSize)
+        .opacity(matches[cell] == nil ? 0.18 : 1)
         .overlay(RoundedRectangle(cornerRadius:4).stroke(hoveredCell?.index == cell ? HissoryChrome.secondary : .clear,lineWidth:1))
         .position(points[cell])
       }
      }
-    }.help(hoveredCell.map { $0.session.app + " · 格内累计 " + hissoryDurationText($0.duration) + " · 范围 " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? "悬停时间格查看格内占时最多的应用")
+    }.help(hoveredCell.map { $0.session.app + " · 格内累计 " + hissoryDurationText($0.duration) + " · 范围 " + $0.start.formatted(date:.omitted,time:.shortened) + " — " + $0.end.formatted(date:.omitted,time:.shortened) } ?? (selectedApp == nil ? "悬停时间格查看格内占时最多的应用" : "亮格显示所选 App 的格内实际累计用时；淡格为其他 App"))
     .onContinuousHover { phase in
      switch phase {
      case .active(let p):
       let cell = points.indices.first { abs(points[$0].x-p.x) <= cellSize/2 && abs(points[$0].y-p.y) <= cellSize/2 }
-      let next = cell.flatMap { $0 < owners.count ? owners[$0] : nil }
+      let next = cell.flatMap { $0 < matches.count ? matches[$0] : nil }
       hoveredCell = next
       hovered = next?.session
       hoveringDayStart = false
@@ -154,8 +221,13 @@ struct HissoryContentView: View {
     .background(Color(red:0.86,green:0.91,blue:0.82),in:RoundedRectangle(cornerRadius:9))
     .overlay(RoundedRectangle(cornerRadius:9).stroke(.black.opacity(0.4),lineWidth:2))
    VStack(spacing:7) {
-    ForEach(Array(tracker.totals.prefix(3)),id:\.0) { item in
-     HStack { Circle().fill(sessions.first { $0.app == item.0 }.map(tint) ?? .gray).frame(width:6,height:6); Text(item.0).lineLimit(1); Spacer(); Text(hissoryDurationText(item.1)).foregroundStyle(HissoryChrome.muted) }
+    if selectedApp != nil {
+     Text(dayFilter.isSelectionEmpty ? "所选 App 当日无记录 · 保留全日时间格" : "亮格含所选 App · 淡格为其他 App")
+      .foregroundStyle(HissoryChrome.muted).frame(maxWidth:.infinity,alignment:.leading)
+    } else {
+     ForEach(Array(dayFilter.apps.prefix(3))) { item in
+      HStack { Circle().fill(sessions.first { $0.bundle == item.bundle }.map(tint) ?? .gray).frame(width:6,height:6); Text(item.name).lineLimit(1); Spacer(); Text(hissoryDurationText(item.duration)).foregroundStyle(HissoryChrome.muted) }
+     }
     }
    }.font(.system(size:10,design:.monospaced))
   }.padding(12)
@@ -295,7 +367,7 @@ struct HissoryCellOwner {
  let start:Date
  let end:Date
 }
-func hissoryDominantCellOwners(sessions:[HissorySession],capacity:TimeInterval,boardCount:Int) -> [HissoryCellOwner?] {
+func hissoryDominantCellOwners(sessions:[HissorySession],capacity:TimeInterval,boardCount:Int,bundle:String? = nil) -> [HissoryCellOwner?] {
  guard boardCount > 0, capacity.isFinite, capacity > 0 else { return [] }
  let sessions = sessions.filter { $0.duration > 0 }
  let total = sessions.reduce(0) { $0+$1.duration }
@@ -314,7 +386,7 @@ func hissoryDominantCellOwners(sessions:[HissorySession],capacity:TimeInterval,b
   while index < sessions.count && offset < upper {
    let session = sessions[index]
    let from = max(lower,offset), to = min(upper,offset+session.duration)
-   if to > from {
+   if to > from && (bundle == nil || session.bundle == bundle) {
     if representatives[session.bundle] == nil { representatives[session.bundle] = session; order.append(session.bundle) }
     totals[session.bundle,default:0] += to-from
     if start == nil { start = session.start.addingTimeInterval(from-offset) }

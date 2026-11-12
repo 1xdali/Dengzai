@@ -17,6 +17,9 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         print("PASS: synthetic dominant cell ownership, repeated bundles, boundaries, ties, gaps and partial cells")
         var passedCount = 0
         func passed(_ name: String) { passedCount += 1; print("PASS: \(name)") }
+        try testHissorySystemAssistants(); passed("Hissory system assistants: exact identities, history projections, raw preservation and sampling boundaries")
+        testHissoryBundleFilter(); passed("Hissory bundle filtering: repeated segments, renamed/same-name apps, totals and empty dates")
+        testHissoryMinorityAppCells(); passed("Hissory minority app cells: original positions, exact clipped overlaps, repeated segments and absent bundle")
         try testHissoryLiveForeground(); passed("Hissory current foreground appears immediately and records switches")
         testHissorySinglePellet(); passed("Hissory one pellet: stable target until eaten, next random target and lap reset")
         testHissoryExplicitAppColors(); passed("Hissory explicit Notion, Safari, WeChat, T3 and unknown app colors")

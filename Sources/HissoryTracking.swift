@@ -12,6 +12,60 @@ struct HissorySession: Codable, Identifiable, Sendable {
     var duration: TimeInterval { max(0,end.timeIntervalSince(start)) }
 }
 
+/// Exact Apple identities only; never exclude by display-name substring or activation policy.
+enum HissoryAppPolicy {
+    static let excludedBundles:Set<String> = [
+        "com.apple.notificationcenterui", "com.apple.UserNotificationCenter",
+        "com.apple.SecurityAgent", "com.apple.SecurityAgentHelper",
+        "com.apple.SecurityAgentHelper.arm64", "com.apple.SecurityAgentHelper.x86_64",
+        "com.apple.LocalAuthentication.UIAgent"
+    ]
+    static func excludes(bundle:String?,executablePath:String? = nil) -> Bool {
+        if let bundle,excludedBundles.contains(bundle) { return true }
+        guard let executablePath else { return false }
+        let path = URL(fileURLWithPath:executablePath).standardizedFileURL.path
+        let paths:Set<String> = [
+            "/System/Library/CoreServices/NotificationCenter.app/Contents/MacOS/NotificationCenter",
+            "/System/Library/CoreServices/UserNotificationCenter.app/Contents/MacOS/UserNotificationCenter",
+            "/System/Library/Frameworks/LocalAuthentication.framework/Support/coreautha.bundle/Contents/MacOS/coreautha",
+            "/System/Library/Frameworks/Security.framework/Versions/A/MachServices/SecurityAgent.bundle/Contents/MacOS/SecurityAgent"
+        ]
+        if paths.contains(path) { return true }
+        let root = "/System/Library/Frameworks/Security.framework/Versions/A/MachServices/SecurityAgent.bundle/Contents/XPCServices/"
+        return ["arm64","x86_64"].contains { path == root+"SecurityAgentHelper-"+$0+".xpc/Contents/MacOS/SecurityAgentHelper-"+$0 }
+    }
+    static func includes(_ session:HissorySession) -> Bool { !excludes(bundle:session.bundle) }
+}
+
+struct HissoryAppUsage: Identifiable {
+    var id:String { bundle }
+    let bundle:String
+    let name:String
+    var duration:TimeInterval
+}
+
+/// Summaries use bundle identity, including when an app changes its display name.
+struct HissoryDayFilter {
+    let sessions:[HissorySession]
+    let bundle:String?
+    var apps:[HissoryAppUsage] {
+        var totals:[String:HissoryAppUsage] = [:]
+        for session in sessions where HissoryAppPolicy.includes(session) && session.duration > 0 {
+            let previous = totals[session.bundle]?.duration ?? 0
+            totals[session.bundle] = HissoryAppUsage(bundle:session.bundle,name:session.app,duration:previous+session.duration)
+        }
+        return totals.values.sorted {
+            if $0.duration != $1.duration { return $0.duration > $1.duration }
+            if $0.name != $1.name { return $0.name < $1.name }
+            return $0.bundle < $1.bundle
+        }
+    }
+    var visible:[HissorySession] { sessions.filter { HissoryAppPolicy.includes($0) && $0.duration > 0 && (bundle == nil || $0.bundle == bundle) } }
+    var total:TimeInterval { visible.reduce(0) { $0+$1.duration } }
+    var isDayEmpty:Bool { !sessions.contains { HissoryAppPolicy.includes($0) && $0.duration > 0 } }
+    var isSelectionEmpty:Bool { !isDayEmpty && visible.isEmpty }
+}
+
 /// Sampling attributes the elapsed interval to the previous foreground app.
 /// Unknown gaps, idle time and unavailable intervals never become app usage.
 struct HissoryLedger {
@@ -19,11 +73,12 @@ struct HissoryLedger {
     private var last: Date?
     private var previous: (name:String,bundle:String)?
     private var wasAvailable = false
-    mutating func sample(at now:Date,app:String?,bundle:String?,available:Bool,idleSeconds:Double,calendar:Calendar = .current) {
+    mutating func sample(at now:Date,app:String?,bundle:String?,available:Bool,idleSeconds:Double,calendar:Calendar = .current,executablePath:String? = nil) {
+        let excluded = HissoryAppPolicy.excludes(bundle:bundle,executablePath:executablePath)
         defer {
             last = max(last ?? now,now)
-            previous = app.flatMap { name in bundle.map { (name,$0) } }
-            wasAvailable = available && idleSeconds < 120
+            previous = excluded ? nil : app.flatMap { name in bundle.map { (name,$0) } }
+            wasAvailable = !excluded && available && idleSeconds < 120
         }
         guard let last, let previous, wasAvailable, now > last, now.timeIntervalSince(last) < 15 else { return }
         let end = min(now,now.addingTimeInterval(120-max(0,idleSeconds)))
@@ -103,7 +158,7 @@ struct HissoryLedger {
             ledger.sessions=history.sessions+recent
             days=history.days;dayTotals=history.totals;appTotals=history.apps
             for session in recent { index(session) }
-            sessions=ledger.sessions
+            sessions=ledger.sessions.filter(HissoryAppPolicy.includes)
         case .failure:
             storageError="使用记录读取失败，原文件已保留"
         }
@@ -151,10 +206,11 @@ struct HissoryLedger {
             observedDay = today
         }
         let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:CGEventType(rawValue:UInt32.max)!)
-        recordForeground(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,idleSeconds:idleSeconds)
+        recordForeground(at:now,app:front?.localizedName,bundle:front?.bundleIdentifier ?? front?.localizedName,idleSeconds:idleSeconds,executablePath:front?.executableURL?.path)
     }
-    func recordForeground(at now:Date,app:String?,bundle:String?,idleSeconds:Double) {
-        let isIdle = !reasons.isEmpty || idleSeconds >= 120
+    func recordForeground(at now:Date,app:String?,bundle:String?,idleSeconds:Double,executablePath:String? = nil) {
+        let excluded = HissoryAppPolicy.excludes(bundle:bundle,executablePath:executablePath)
+        let isIdle = excluded || !reasons.isEmpty || idleSeconds >= 120
         if idle != isIdle { idle = isIdle }
         if foregroundSession?.bundle != bundle || idle {
             foregroundSession = nil
@@ -163,19 +219,20 @@ struct HissoryLedger {
         if !idle,foregroundSession == nil,let app,let bundle {
             foregroundSession = HissorySession(app:app,bundle:bundle,start:now,end:now)
         }
-        let name = app ?? "等待应用"
+        let name = excluded ? "暂停记录" : (app ?? "等待应用")
         if current != name { current = name }
-        if currentBundle != bundle { currentBundle = bundle }
+        let visibleBundle = excluded ? nil : bundle
+        if currentBundle != visibleBundle { currentBundle = visibleBundle }
         let previousCount=ledger.sessions.count
         let previousLast=ledger.sessions.last
-        ledger.sample(at:now,app:app,bundle:bundle,available:reasons.isEmpty,idleSeconds:idleSeconds)
-        if sessions.count != ledger.sessions.count || sessions.last?.id != ledger.sessions.last?.id || sessions.last?.end != ledger.sessions.last?.end {
+        ledger.sample(at:now,app:app,bundle:bundle,available:reasons.isEmpty,idleSeconds:idleSeconds,executablePath:executablePath)
+        if previousCount != ledger.sessions.count || previousLast?.id != ledger.sessions.last?.id || previousLast?.end != ledger.sessions.last?.end {
             if let previousLast, let replacement=ledger.sessions.dropFirst(max(0,previousCount-1)).first,
                replacement.id == previousLast.id, replacement.end != previousLast.end {
                 index(replacement,replacing:previousLast)
             }
             for session in ledger.sessions.dropFirst(previousCount) { index(session) }
-            sessions = ledger.sessions
+            sessions = ledger.sessions.filter(HissoryAppPolicy.includes)
         }
         if now.timeIntervalSince(lastSave) >= 30 { save() }
     }
@@ -206,6 +263,7 @@ struct HissoryLedger {
         let day=Calendar.current.startOfDay(for:session.start)
         if let old,let last=days[day]?.indices.last,days[day]?[last].id == old.id { days[day]?[last]=session }
         else { days[day,default:[]].append(session) }
+        guard HissoryAppPolicy.includes(session) else { return }
         let delta=session.duration-(old?.duration ?? 0)
         dayTotals[day,default:0] += delta
         appTotals[day,default:[:]][session.app,default:0] += delta
@@ -227,12 +285,13 @@ struct HissoryLedger {
         if let next = Calendar.current.date(byAdding:.day,value:offset,to:day), next <= Date() { day = next }
     }
     func sessions(on date:Date) -> [HissorySession] {
-        days[Calendar.current.startOfDay(for:date)] ?? []
+        (days[Calendar.current.startOfDay(for:date)] ?? []).filter(HissoryAppPolicy.includes)
     }
     var currentSession:HissorySession? {
         guard !idle else { return nil }
         if let last = sessions.last,last.bundle == currentBundle,
-           Calendar.current.isDateInToday(last.end) { return last }
+           Calendar.current.isDateInToday(last.end),
+           last.end >= (foregroundSession?.start ?? .distantPast) { return last }
         return foregroundSession
     }
     var previousSession:HissorySession? {
@@ -256,7 +315,7 @@ private struct HissoryHistory {
         self.sessions=sessions
         days=Dictionary(grouping:sessions) { Calendar.current.startOfDay(for:$0.start) }
         for (day,records) in days {
-            for session in records {
+            for session in records where HissoryAppPolicy.includes(session) {
                 totals[day,default:0] += session.duration
                 apps[day,default:[:]][session.app,default:0] += session.duration
             }

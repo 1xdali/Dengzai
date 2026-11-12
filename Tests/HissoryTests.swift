@@ -265,3 +265,117 @@ func testHissoryDominantCellOwnership() {
  XCTAssertTrue(hissoryDominantCellOwners(sessions:[session("a",0,1)],capacity:0,boardCount:80).isEmpty)
  XCTAssertTrue(hissoryDominantCellOwners(sessions:[session("a",0,1)],capacity:10,boardCount:0).isEmpty)
 }
+
+func testHissoryBundleFilter() {
+ let base = Date(timeIntervalSince1970:1800000000)
+ func session(_ name:String,_ bundle:String,_ from:Double,_ to:Double) -> HissorySession {
+  HissorySession(app:name,bundle:bundle,start:base.addingTimeInterval(from),end:base.addingTimeInterval(to))
+ }
+ let records = [session("Shared","a",0,3),session("Shared","b",3,7),session("Renamed","a",20,25),session("Zero","zero",25,25)]
+ let all = HissoryDayFilter(sessions:records,bundle:nil)
+ XCTAssertEqual(all.apps.map(\.bundle),["a","b"])
+ XCTAssertEqual(all.apps.map(\.duration),[8,4])
+ XCTAssertEqual(all.apps.first?.name,"Renamed")
+ XCTAssertEqual(all.total,12)
+ let selected = HissoryDayFilter(sessions:records,bundle:"a")
+ XCTAssertEqual(selected.visible.map(\.bundle),["a","a"])
+ XCTAssertEqual(selected.total,8)
+ XCTAssertFalse(selected.isSelectionEmpty)
+ let sameNames = HissoryDayFilter(sessions:[session("Shared","a",0,3),session("Shared","b",3,7)],bundle:nil)
+ XCTAssertEqual(sameNames.apps.map(\.bundle),["b","a"])
+ let nextDay = HissoryDayFilter(sessions:[session("Shared","b",86400,86410)],bundle:"a")
+ XCTAssertEqual(nextDay.bundle,"a")
+ XCTAssertEqual(nextDay.total,0)
+ XCTAssertTrue(nextDay.visible.isEmpty)
+ XCTAssertTrue(nextDay.isSelectionEmpty)
+ XCTAssertFalse(nextDay.isDayEmpty)
+ let emptyDay = HissoryDayFilter(sessions:[],bundle:"a")
+ XCTAssertEqual(emptyDay.total,0)
+ XCTAssertTrue(emptyDay.isDayEmpty)
+ XCTAssertFalse(emptyDay.isSelectionEmpty)
+ XCTAssertEqual(HissoryDayFilter(sessions:records,bundle:nil).total,12)
+}
+
+func testHissoryMinorityAppCells() {
+ let base = Date(timeIntervalSince1970:1800000000)
+ func session(_ bundle:String,_ from:Double,_ to:Double) -> HissorySession {
+  HissorySession(app:bundle,bundle:bundle,start:base.addingTimeInterval(from),end:base.addingTimeInterval(to))
+ }
+ // Active time, not wall time: B occupies the end of cell 0 and start of cell 1.
+ let records = [session("a",0,9),session("b",100,102),session("a",102,109),session("b",200,201),session("a",201,212)]
+ let original = hissoryDominantCellOwners(sessions:records,capacity:40,boardCount:4)
+ let selected = hissoryDominantCellOwners(sessions:records,capacity:40,boardCount:4,bundle:"b")
+ XCTAssertEqual(original.count,3)
+ XCTAssertEqual(selected.count,original.count)
+ XCTAssertEqual(original.compactMap { $0?.session.bundle },["a","a","a"])
+ XCTAssertEqual(selected[0]?.session.bundle,"b")
+ XCTAssertEqual(selected[0]?.duration,1)
+ XCTAssertEqual(selected[0]?.start,base.addingTimeInterval(100))
+ XCTAssertEqual(selected[0]?.end,base.addingTimeInterval(101))
+ XCTAssertEqual(selected[1]?.duration,2)
+ XCTAssertEqual(selected[1]?.start,base.addingTimeInterval(101))
+ XCTAssertEqual(selected[1]?.end,base.addingTimeInterval(201))
+ XCTAssertTrue(selected[2] == nil)
+ XCTAssertEqual(selected.compactMap { $0?.duration }.reduce(0,+),3)
+ let absent = hissoryDominantCellOwners(sessions:records,capacity:40,boardCount:4,bundle:"missing")
+ XCTAssertEqual(absent.count,original.count)
+ XCTAssertTrue(absent.allSatisfy { $0 == nil })
+ // Filtering must not replace the original owners used for dim background icons.
+ XCTAssertEqual(hissoryDominantCellOwners(sessions:records,capacity:40,boardCount:4).compactMap { $0?.session.id },original.compactMap { $0?.session.id })
+}
+
+@MainActor func testHissorySystemAssistants() throws {
+ let base = Date()
+ for bundle in HissoryAppPolicy.excludedBundles {
+  XCTAssertTrue(HissoryAppPolicy.excludes(bundle:bundle))
+ }
+ let path = "/System/Library/Frameworks/LocalAuthentication.framework/Support/coreautha.bundle/Contents/MacOS/coreautha"
+ XCTAssertTrue(HissoryAppPolicy.excludes(bundle:nil,executablePath:path))
+ XCTAssertTrue(!HissoryAppPolicy.excludes(bundle:"org.example.coreautha",executablePath:"/Applications/coreautha.app/Contents/MacOS/coreautha"))
+ for bundle in ["com.apple.finder","com.apple.Safari","com.apple.systempreferences","org.example.SecurityAgentHelper","SecurityAgentHelper","coreautha"] {
+  XCTAssertTrue(!HissoryAppPolicy.excludes(bundle:bundle))
+ }
+ let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+ try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+ defer { try? FileManager.default.removeItem(at:folder) }
+ let noise = HissoryAppPolicy.excludedBundles.sorted().map { HissorySession(app:"System helper",bundle:$0,start:base.addingTimeInterval(-86400),end:base.addingTimeInterval(-86390)) }
+ let valid = HissorySession(app:"Finder",bundle:"com.apple.finder",start:base,end:base.addingTimeInterval(5))
+ let legacy = folder.appendingPathComponent("synthetic.json")
+ let original = try JSONEncoder().encode(noise+[valid])
+ try original.write(to:legacy)
+ let destination = folder.appendingPathComponent("history")
+ let tracker = HissoryTracker(directory:destination,legacyFile:legacy)
+ tracker.finishHistoryLoad()
+ XCTAssertEqual(tracker.sessions.map(\.id),[valid.id])
+ XCTAssertTrue(tracker.sessions(on:noise[0].start).isEmpty)
+ XCTAssertEqual(tracker.visible.map(\.id),[valid.id])
+ XCTAssertEqual(tracker.total,5)
+ XCTAssertEqual(tracker.totals.count,1)
+ let filter = HissoryDayFilter(sessions:noise+[valid],bundle:nil)
+ XCTAssertEqual(filter.apps.map(\.bundle),["com.apple.finder"])
+ XCTAssertEqual(filter.total,5)
+ XCTAssertTrue(HissoryDayFilter(sessions:noise,bundle:nil).isDayEmpty)
+ XCTAssertEqual(try Data(contentsOf:legacy),original)
+ // dayFile expects the local midnight used by the storage index.
+ let raw = try Data(contentsOf:HissoryTracker.dayFile(Calendar.current.startOfDay(for:noise[0].start),in:destination))
+ XCTAssertEqual(try JSONDecoder().decode([HissorySession].self,from:raw).count,noise.count)
+ var ledger = HissoryLedger()
+ func sample(_ offset:Double,_ bundle:String,_ path:String? = nil) {
+  ledger.sample(at:base.addingTimeInterval(offset),app:bundle,bundle:bundle,available:true,idleSeconds:0,executablePath:path)
+ }
+ sample(0,"com.apple.finder"); sample(2,"com.apple.finder")
+ sample(4,"com.apple.SecurityAgent"); sample(6,"com.apple.SecurityAgent")
+ sample(8,"com.apple.finder"); sample(10,"com.apple.finder")
+ sample(12,"unknown",path); sample(14,"unknown",path)
+ sample(16,"com.apple.finder"); sample(18,"com.apple.finder")
+ XCTAssertEqual(ledger.sessions.map(\.duration),[4,4,2])
+ XCTAssertTrue(ledger.sessions.allSatisfy { $0.bundle == "com.apple.finder" })
+ tracker.recordForeground(at:base.addingTimeInterval(20),app:"Finder",bundle:"com.apple.finder",idleSeconds:0)
+ tracker.recordForeground(at:base.addingTimeInterval(22),app:"coreautha",bundle:nil,idleSeconds:0,executablePath:path)
+ XCTAssertTrue(tracker.idle)
+ XCTAssertTrue(tracker.currentSession == nil)
+ XCTAssertTrue(tracker.currentBundle == nil)
+ tracker.recordForeground(at:base.addingTimeInterval(28),app:"Finder",bundle:"com.apple.finder",idleSeconds:0)
+ XCTAssertEqual(tracker.currentSession?.start,base.addingTimeInterval(28))
+ XCTAssertEqual(tracker.currentSession?.duration,0)
+}
