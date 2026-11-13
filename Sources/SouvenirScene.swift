@@ -249,42 +249,92 @@ struct SouvenirScene {
             }
             return s
         case "CDG":
-            // Eiffel Tower at dusk over the Seine.
-            s.box(0,0,72,54,0x7e92a6); s.box(0,20,72,22,0x9fa9b3); s.box(55,7,6,6,0xe8d59a)
-            s.box(0,41,72,13,0x486978); s.box(0,37,72,4,0x4a6953)
-            s.box(35,3,2,8,0x453b35)
-            s.polygon([(34,11),(38,11),(41,24),(31,24)],0x5e4d42)
-            s.box(29,24,14,2,0x3d3129)
-            s.polygon([(30,26),(42,26),(49,40),(23,40)],0x5e4d42)
-            s.box(26,31,20,2,0x3d3129)
-            s.polygon([(31,40),(36,34),(41,40)],0x9fa9b3)
-            s.box(23,40,6,2,0x3d3129); s.box(43,40,6,2,0x3d3129)
-            for (x,y,w) in [(12,45,11),(31,47,12),(50,44,10)] { s.box(x,y,w,1,0x8ab0ba) }
+            // Paris Eiffel Tower (巴黎铁塔): view from Champ de Mars / Trocadéro across Seine; wrought-iron lattice puddle iron tower, open arch base, double observation decks & beacon against twilight Parisian sky.
+            s.gradientV(0, 0, 72, 38, 0x485e78, 0xd4a582)
+            s.gradientV(0, 38, 72, 16, 0x243e4f, 0x14232c)
+            // Distant Paris Haussmannian zinc rooftops and stone facades
+            for bx in [2, 10, 18, 50, 58, 66] { s.box(bx, 32, 6, 8, 0x475661) }
+            // Seine riverbank quays & green chestnut tree line
+            s.polygon([(0, 40), (22, 36), (50, 36), (72, 40)], 0x3d5c43)
+            // Eiffel Tower: wrought-iron lattice architecture (authentic proportions)
+            // Spire, pinnacle & rotating beacon light
+            s.box(35, 2, 2, 8, 0xd4a85b)
+            s.box(34, 10, 4, 3, 0x6e5237) // 3rd level observation deck (sommet)
+            // Top slender tower section tapering down
+            s.polygon([(34, 13), (38, 13), (40, 22), (32, 22)], 0x8a6847)
+            s.box(30, 22, 12, 2, 0x523c27) // 2nd level platform
+            // Mid lattice section
+            s.polygon([(31, 24), (41, 24), (45, 33), (27, 33)], 0x8a6847)
+            s.box(24, 33, 24, 3, 0x523c27) // 1st level broad platform
+            // Bottom 4 pillar legs spread wide & monumental ground arch
+            s.polygon([(24, 36), (30, 36), (22, 44), (16, 44)], 0x6e5237) // west leg
+            s.polygon([(42, 36), (48, 36), (56, 44), (50, 44)], 0x6e5237) // east leg
+            // Ground level open archway (characteristic semi-circular arch between legs)
+            s.polygon([(26, 44), (36, 37), (46, 44)], 0xd4a582) // sky showing through arch
+            // Cross-lattice girder details
+            for y in [16, 20, 26, 30] { s.box(33, y, 6, 1, 0x38281a) }
+            // Seine reflection of golden floodlit tower
+            for y in stride(from: 42, through: 52, by: 2) { s.box(32, y, 8, 1, 0xc49b56) }
             return s
         case "SYD":
-            // Sydney Opera House white billowing shells over harbor water.
-            s.box(0,0,72,54,0xaac7cf); s.cloud(10,7,0xeef0e4); s.box(56,6,7,7,0xebd494)
-            s.box(0,31,72,23,0x3c7d8c); s.box(0,41,72,13,0x2e6473)
-            s.box(10,33,52,4,0xb8b09c); s.box(12,35,48,2,0x8f8876)
-            s.polygon([(14,33),(24,18),(32,33)],0xf2efe4); s.polygon([(24,18),(28,33),(32,33)],0xd5d2c5)
-            s.polygon([(28,33),(38,13),(48,33)],0xf5f2e8); s.polygon([(38,13),(43,33),(48,33)],0xd5d2c5)
-            s.polygon([(44,33),(52,21),(58,33)],0xf2efe4); s.polygon([(52,21),(55,33),(58,33)],0xd5d2c5)
-            for (x,y,w) in [(6,40,12),(28,45,16),(52,42,12)] { s.box(x,y,w,1,0x86bac2) }
+            // Sydney Opera House (悉尼歌剧院): view from Circular Quay across Sydney Harbour; white precast concrete spherical chevron shells, glass curtain walls & dark granite podium.
+            s.gradientV(0, 0, 72, 30, 0x5a829e, 0xbfd8e6)
+            s.gradientV(0, 30, 72, 24, 0x1f5469, 0x0f2e3a)
+            // Sydney Harbour Bridge steel arch shadow in distant left background
+            s.line(0, 22, 12, 14, 0x425e6e); s.line(12, 14, 20, 22, 0x425e6e)
+            // Monumental dark pink-granite podium platform (Bennelong Point)
+            s.box(8, 30, 58, 6, 0x736960); s.box(10, 33, 54, 3, 0x544c45)
+            // 3 interlocking vaulted shell pairs (Concert Hall & Opera Theatre sails)
+            // Left pair (smaller drama theatre shell)
+            s.polygon([(12, 30), (22, 16), (30, 30)], 0xf2efe4)
+            s.polygon([(22, 16), (26, 30), (30, 30)], 0xd6d2c4) // shaded sail facet
+            // Central main shells (highest Concert Hall ridge)
+            s.polygon([(24, 30), (36, 11), (46, 30)], 0xf7f5eb)
+            s.polygon([(36, 11), (41, 30), (46, 30)], 0xd9d5c7)
+            // Right shell cluster
+            s.polygon([(42, 30), (52, 18), (60, 30)], 0xf2efe4)
+            s.polygon([(52, 18), (56, 30), (60, 30)], 0xd6d2c4)
+            // Tinted French bronze glass curtain walls filling shell openings
+            s.polygon([(18, 25), (22, 17), (26, 25)], 0x4d636e)
+            s.polygon([(30, 23), (36, 12), (40, 23)], 0x4d636e)
+            s.polygon([(48, 24), (52, 19), (56, 24)], 0x4d636e)
+            // Shimmering harbour water & white shell reflections
+            for (x, y, w) in [(10, 39, 14), (28, 41, 20), (52, 40, 12), (18, 47, 24), (44, 49, 16)] {
+                s.box(x, y, w, 1, 0x78a8ba)
+            }
             return s
         case "SFO":
-            // Golden Gate Bridge: vermilion Art Deco towers, sweeping cables, foggy bay.
-            s.box(0,0,72,54,0xc2ced1); s.cloud(8,8,0xe8ecef); s.cloud(42,11,0xe2e8ea)
-            s.box(0,34,72,20,0x457582); s.box(0,43,72,11,0x355e6b)
-            s.polygon([(0,34),(12,26),(24,34)],0x6a8068); s.polygon([(52,34),(64,25),(72,30),(72,34)],0x6a8068)
-            s.box(18,11,3,26,0xb84835); s.box(51,11,3,26,0xb84835)
-            s.box(17,16,5,2,0x943525); s.box(50,16,5,2,0x943525)
-            s.box(0,29,72,2,0xb84835); s.box(0,31,72,1,0x7d2c1e)
-            for x in stride(from: 22, through: 50, by: 4) {
-                let d = abs(x - 36)
-                let cy = 28 - (d * d) / 14
-                s.box(x,cy,1,29-cy,0xc45a47)
+            // San Francisco Golden Gate Bridge (旧金山金门桥): view looking towards Marin Headlands across Golden Gate strait; International Orange suspension towers, catenary main cables & characteristic Pacific coastal fog bank.
+            s.gradientV(0, 0, 72, 34, 0x5a7e94, 0xb8ced6)
+            s.gradientV(0, 34, 72, 20, 0x2b5466, 0x143442)
+            // Marin Headlands rugged coastal hills
+            s.polygon([(0, 34), (16, 22), (32, 26), (46, 19), (60, 28), (72, 32), (72, 36), (0, 36)], 0x4f634b)
+            // Iconic rolling white Pacific summer fog bank rolling through strait
+            s.cloud(4, 22, 0xe8eef2); s.cloud(36, 20, 0xdfe8ed); s.cloud(54, 24, 0xe8eef2)
+            // South & North Art Deco suspension towers (International Orange: #C0362C)
+            for tx in [18, 52] {
+                // Tapered tower shaft with portal strut cutouts
+                s.box(tx, 8, 4, 28, 0xba3220)
+                // 4 portal cross-struts (Art Deco stepped bracing)
+                for y in [13, 19, 25, 31] { s.box(tx, y, 4, 1, 0x8a2012) }
+                // Tower top saddle & finials
+                s.box(tx-1, 7, 6, 2, 0xba3220)
             }
-            s.polygon([(0,29),(18,12),(19,12),(36,28),(51,12),(53,12),(72,29),(69,29),(52,14),(36,29),(19,14),(3,29)],0xb84835)
+            // Roadway truss deck crossing entire channel
+            s.box(0, 30, 72, 3, 0xba3220)
+            s.box(0, 33, 72, 1, 0x781d11) // shadow under deck
+            // Two sweeping catenary main suspension cables
+            s.line(0, 24, 18, 8, 0xba3220)
+            s.line(52, 8, 72, 26, 0xba3220)
+            for x in stride(from: 19, through: 51, by: 2) {
+                let d = Double(x - 35)
+                let cy = Int(round(8.0 + (d * d) / 32.0))
+                s.box(x, cy, 1, 1, 0xba3220)
+                // Vertical wire rope suspenders hanging from cable to road deck
+                if x % 3 == 0 && cy < 30 {
+                    s.line(x, cy+1, x, 30, 0xa32817)
+                }
+            }
             return s
         case "DDG":
             // Dandong Broken Bridge (鸭绿江断桥): Sino-Korean Friendship Bridge in background, Yalu River waters, grey steel Pratt truss spans with severed twisted girders and bullet hole scars ending mid-river.
@@ -321,18 +371,36 @@ struct SouvenirScene {
             }
             return s
         case "FCO":
-            // Roman Colosseum: curved 3-tier travertine arches with broken upper wall.
-            s.box(0,0,72,54,0xcfd1b8); s.cloud(8,7,0xebe7d5); s.box(56,6,7,7,0xebd18d)
-            s.box(0,38,72,16,0xb5a37b)
-            s.box(12,17,34,22,0xc7b086); s.box(46,24,14,15,0xb39a70)
-            s.box(12,16,34,2,0x9e845c); s.box(12,23,48,2,0x9e845c); s.box(12,30,48,2,0x9e845c)
-            for tierY in [19,26,33] {
-                let maxX = tierY == 19 ? 43 : 56
-                for x in stride(from: 15, through: maxX, by: 5) {
-                    s.box(x,tierY,3,4,0x594a38)
+            // Rome Colosseum (罗马斗兽场): view from Via dei Fori Imperiali; golden travertine amphitheatre with four tiered arcades (Doric, Ionic, Corinthian), damaged outer perimeter wall revealing interior brick corridors under Roman sun.
+            s.gradientV(0, 0, 72, 34, 0x4d7594, 0xd9c5a0)
+            s.gradientV(0, 34, 72, 20, 0x8a7a5e, 0x544733)
+            // Stone piazza ground with cobblestones
+            for y in stride(from: 38, through: 52, by: 4) { s.box(0, y, 72, 1, 0x6e6049) }
+            // Colosseum massive travertine structure
+            // Intact high outer wall on left (4 storeys) stepping down to broken lower tiers on right
+            s.polygon([(8, 38), (8, 14), (46, 14), (64, 25), (64, 38)], 0xcfb88f)
+            // Shadow of inner hollow interior visible through collapsed right side
+            s.polygon([(46, 14), (64, 25), (60, 38), (42, 38)], 0x735a40)
+            // 4 horizontal travertine entablature cornices
+            s.box(8, 13, 38, 2, 0xe0cca6) // attic top cornice
+            s.box(8, 20, 48, 2, 0xe0cca6) // 3rd storey cornice
+            s.box(8, 26, 54, 2, 0xe0cca6) // 2nd storey cornice
+            s.box(8, 32, 56, 2, 0xe0cca6) // 1st storey cornice
+            // Arcaded openings (open round Roman arches with deep shadows)
+            for tier in [15, 22, 28] {
+                let maxX = tier == 15 ? 42 : (tier == 22 ? 52 : 58)
+                for x in stride(from: 10, through: maxX, by: 5) {
+                    s.box(x, tier, 3, 4, 0x3d2f21) // open archway shadow
+                    s.box(x, tier, 3, 1, 0x241a12) // arch keystone
                 }
             }
-            s.polygon([(4,38),(6,24),(8,38)],0x496b4d); s.polygon([(63,38),(65,25),(67,38)],0x496b4d)
+            // Ground tier entrance arches
+            for x in stride(from: 10, through: 58, by: 5) {
+                s.box(x, 34, 3, 4, 0x302317)
+            }
+            // Iconic Roman umbrella pines (Pinus pinea) on left and right foreground
+            s.box(4, 28, 2, 10, 0x473223); s.circle(5, 26, 5, 0x2b4f2c)
+            s.box(67, 30, 2, 8, 0x473223); s.circle(68, 28, 4, 0x2b4f2c)
             return s
         case "CAN":
             // Cantonese Dim Sum: bamboo table, double-tiered bamboo steamer baskets, plump translucent Har Gow (shrimp dumplings) & Siu Mai.
@@ -451,45 +519,137 @@ struct SouvenirScene {
             }
             return s
         case "ARN":
-            // Swedish Dala Horse painted red with folk saddle pattern.
-            s.box(0,0,72,54,0xc2d0d4); s.box(0,37,72,17,0x9e7c58)
-            s.box(25,24,22,10,0xc43c35); s.box(23,13,7,14,0xc43c35); s.box(19,13,6,5,0xc43c35)
-            s.box(24,9,2,4,0xc43c35); s.box(27,10,2,3,0xc43c35)
-            s.box(26,34,4,9,0xc43c35); s.box(41,34,4,9,0xc43c35)
-            s.box(31,26,10,5,0x4a7ea6); s.box(33,27,6,3,0xebd265); s.box(35,28,2,1,0xf0ece1)
+            // Sweden Dala Horse (瑞典达拉木马): view from Dalarna workshop; handcrafted pine horse painted brilliant Falun red with traditional white, blue and yellow kurbits floral saddle ornamentation.
+            s.gradientV(0, 0, 72, 54, 0xd4dbde, 0x9eabb0)
+            s.box(0, 36, 72, 18, 0x735740) // Swedish pine workbench
+            for y in [42, 48] { s.box(0, y, 72, 1, 0x4f3a29) }
+            // Horse body: classic stylized Scandinavian carved wooden silhouette in bright Falun red (#C8281C)
+            s.box(24, 22, 24, 13, 0xc42a1b) // torso
+            s.polygon([(24, 22), (24, 11), (31, 14), (31, 22)], 0xc42a1b) // upright arched neck
+            s.box(18, 11, 8, 6, 0xc42a1b)   // head & muzzle
+            s.box(23, 7, 3, 5, 0xc42a1b); s.box(27, 8, 3, 5, 0xc42a1b) // pointed pricked ears
+            // 4 stout rounded carved pine legs standing squarely
+            s.box(24, 34, 5, 11, 0xc42a1b); s.box(30, 34, 4, 10, 0xa82013)
+            s.box(40, 34, 4, 10, 0xa82013); s.box(44, 34, 5, 11, 0xc42a1b)
+            // Mane: white and blue comb pattern running down crest
+            for my in stride(from: 10, through: 20, by: 3) {
+                s.box(29, my, 3, 2, 0xf2ece1); s.box(31, my+1, 2, 1, 0x2b548a)
+            }
+            // Traditional "Kurbits" folk-art harness & saddle (curved floral swirls in white, royal blue and gold)
+            s.box(31, 23, 11, 8, 0xf5f2eb) // white saddle base
+            s.circle(36, 27, 3, 0x255b9e)   // blue central rosette
+            s.circle(36, 27, 1, 0xf5c738)   // yellow pistil
+            s.line(26, 17, 32, 24, 0xf5c738) // golden breast-strap
+            s.circle(21, 13, 1, 0x1f1f21)     // black eye dot
             return s
         case "LIM":
-            // Peru Alpaca with colorful woven saddle before green Andean peaks.
-            s.box(0,0,72,54,0xb7cfd4); s.polygon([(0,36),(18,14),(36,36)],0x598063); s.polygon([(26,36),(48,12),(72,36)],0x486e54)
-            s.box(0,36,72,18,0x7da168)
-            s.box(27,26,18,10,0xf2ede0); s.box(25,15,6,13,0xf2ede0); s.box(23,15,8,5,0xf2ede0)
-            s.box(25,11,2,4,0xf2ede0); s.box(29,11,2,4,0xf2ede0); s.box(25,17,2,2,0x332d29)
-            s.box(28,36,3,7,0xe3dccb); s.box(40,36,3,7,0xe3dccb)
-            s.box(31,26,10,6,0xc94b45); s.box(33,27,6,2,0xebd059); s.box(33,30,6,2,0x4988a3)
+            // Peru Alpaca (秘鲁羊驼): view at Machu Picchu citadel against sheer green peak of Huayna Picchu; fluffy cream woolly alpaca wearing handwoven Andean rainbow pom-poms & chullo harness.
+            s.gradientV(0, 0, 72, 34, 0x5a829e, 0xb5d2de)
+            s.gradientV(0, 34, 72, 20, 0x3d7338, 0x21471d)
+            // Huayna Picchu iconic sugarloaf emerald green mountain peak in background
+            s.polygon([(10, 34), (28, 8), (46, 34)], 0x3d6639)
+            s.polygon([(28, 8), (38, 19), (46, 34)], 0x2d4d29) // shaded mountain ridge
+            s.polygon([(36, 34), (54, 14), (72, 34)], 0x487542)
+            // Inca granite agricultural terraces in foreground
+            s.box(0, 32, 72, 3, 0x8a8479); s.box(0, 42, 72, 3, 0x736c63)
+            // Fluffy white/cream Huacaya alpaca standing proudly on terrace
+            s.circle(34, 30, 9, 0xf5f0e4); s.circle(42, 30, 8, 0xf2ede1) // rounded barrel body
+            s.box(28, 14, 7, 17, 0xf5f0e4) // long slender upright neck
+            s.circle(28, 13, 5, 0xf7f4eb)   // cute round head with fluffy fleece
+            s.box(25, 9, 2, 4, 0xded8cb); s.box(29, 9, 2, 4, 0xded8cb) // spear-shaped ears
+            s.circle(26, 13, 1, 0x261e1a)   // large dark gentle eye
+            s.box(22, 14, 4, 3, 0xded6c5); s.box(22, 16, 2, 1, 0x261e1a) // black muzzle tip
+            // 4 slender woolly legs
+            s.box(27, 38, 3, 9, 0xe8e0d1); s.box(33, 38, 3, 9, 0xd4ccbd)
+            s.box(40, 38, 3, 9, 0xd4ccbd); s.box(45, 38, 3, 9, 0xe8e0d1)
+            // Colorful Andean woven saddle blanket (Aguayo) with geometric stripes
+            s.box(33, 26, 11, 7, 0xc72c2c) // red stripe
+            s.box(33, 28, 11, 2, 0xf5c72a) // yellow gold stripe
+            s.box(33, 30, 11, 2, 0x2475ab) // cyan blue stripe
+            // Hanging rainbow wool pom-poms around neck (traditional Peruvian decoration)
+            for (px, py, pc): (Int, Int, UInt32) in [(25, 23, 0xd92929), (27, 24, 0xeb9e23), (29, 24, 0x2b8f44), (31, 23, 0x85298f)] {
+                s.circle(px, py, 1, pc)
+            }
             return s
         case "BNE":
-            // Koala clinging to eucalyptus branch.
-            s.box(0,0,72,54,0xbcd4c8); s.box(42,0,8,54,0x8c735b); s.box(44,0,2,54,0xa3896e)
-            s.polygon([(14,16),(42,26),(42,30),(14,20)],0x7a624c)
-            s.box(27,23,14,14,0x8f9496); s.box(24,13,15,12,0x9fa4a6)
-            s.circle(23,15,4,0x7e8385); s.circle(39,15,4,0x7e8385)
-            s.box(28,17,2,2,0x2a2d2e); s.box(34,17,2,2,0x2a2d2e); s.box(30,19,4,5,0x36393b)
-            s.box(28,26,6,8,0xd9dcd6)
-            for (lx,ly) in [(8,12),(15,8),(53,16),(58,28)] { s.box(lx,ly,7,4,0x5f8c63) }
+            // Brisbane Koala (布里斯班考拉): Lone Pine Koala Sanctuary; fluffy grey marsupial with round white-tufted ears & leathery black oval nose, wedged in the fork of a smooth bark gum tree eating eucalyptus leaves.
+            s.gradientV(0, 0, 72, 54, 0x6e96a8, 0xbad0d9)
+            // Eucalyptus / gum tree trunk and branching fork
+            s.box(44, 0, 10, 54, 0xd4cec5) // smooth white/cream gum tree bark
+            s.box(42, 0, 2, 54, 0x8a8479)  // trunk shadow
+            s.polygon([(16, 24), (44, 36), (44, 42), (16, 30)], 0xbab2a6) // lateral bough
+            // Koala round cuddly body curled into the fork
+            s.circle(34, 30, 10, 0x787d82); s.circle(34, 30, 8, 0x8f959c) // ash grey back
+            s.circle(30, 32, 6, 0xe8ecef)   // white fluffy chest bib
+            // Round head with chubby cheeks
+            s.circle(28, 20, 8, 0x8f959c)
+            // Large signature fluffy ears with white interior tufts
+            s.circle(22, 15, 5, 0x6e7378); s.circle(22, 15, 3, 0xf2f5f7)
+            s.circle(35, 16, 5, 0x6e7378); s.circle(35, 16, 3, 0xf2f5f7)
+            // Large black leathery oval nose (dominant koala feature)
+            s.box(26, 20, 5, 7, 0x1f2224)
+            s.circle(23, 19, 1, 0x121314); s.circle(33, 19, 1, 0x121314) // dark beady eyes
+            // Paws gripping tree bark with strong curved black claws
+            s.box(38, 33, 5, 4, 0x6e7378); s.box(42, 34, 2, 2, 0x1a1a1c) // claws
+            // Fresh eucalyptus leaves (sickle-shaped blue-green gum leaves)
+            for (lx, ly) in [(10, 16), (18, 12), (24, 8), (52, 20), (56, 30), (50, 42)] {
+                s.polygon([(lx, ly), (lx+8, ly-3), (lx+12, ly+2), (lx+4, ly+4)], 0x486b4f)
+                s.line(lx, ly, lx+10, ly, 0x739c7a) // central leaf vein
+            }
             return s
         case "PER":
-            // Black swan gliding on Swan River.
-            s.box(0,0,72,54,0xb8d1cb); s.box(0,28,72,26,0x48828a); s.box(0,40,72,14,0x366973)
-            s.box(24,28,22,8,0x2b2f33); s.polygon([(24,32),(18,27),(25,28)],0x2b2f33)
-            s.box(42,17,3,13,0x2b2f33); s.box(42,15,6,4,0x2b2f33); s.box(48,16,4,2,0xd9563f)
-            for (x,y,w) in [(16,38,24),(22,42,16),(8,46,12),(48,44,14)] { s.box(x,y,w,1,0x8cbab8) }
+            // Perth Black Swan (珀斯黑天鹅): sailing on Swan River with Perth CBD modern glass skyline reflected across blue waters; jet-black plumage, elegant S-curved neck & vivid coral-red bill with white bar.
+            s.gradientV(0, 0, 72, 30, 0x547996, 0xbad0de)
+            s.gradientV(0, 30, 72, 24, 0x1f576e, 0x0f2e3a)
+            // Perth skyline across river (Central Park tower & glass high-rises)
+            for (bx, bw, bh) in [(4, 7, 14), (13, 9, 18), (24, 8, 15), (52, 10, 16), (64, 6, 12)] {
+                s.box(bx, 30-bh, bw, bh, 0x446073)
+                s.box(bx+1, 31-bh, bw-2, 2, 0x8fbdd4) // glass roof highlight
+            }
+            // Western Australia Black Swan (Cygnus atratus) gliding on water
+            // Ruffled buoyant body feathers with raised curled wing primaries
+            s.polygon([(20, 34), (46, 34), (48, 40), (22, 40)], 0x1a1c1e)
+            s.circle(32, 35, 7, 0x242729); s.circle(36, 34, 6, 0x141517)
+            // Slender, graceful upright S-curved neck
+            s.line(42, 36, 44, 24, 0x1a1c1e); s.line(43, 36, 45, 24, 0x1a1c1e)
+            s.line(44, 24, 46, 18, 0x1a1c1e); s.line(45, 24, 47, 18, 0x1a1c1e)
+            // Sleek black head & red eye
+            s.circle(47, 17, 3, 0x1a1c1e)
+            s.circle(46, 16, 1, 0xd42a2a) // red iris eye
+            // Vivid bright coral-red bill with white subterminal band (key black swan trait)
+            s.polygon([(49, 17), (56, 18), (49, 20)], 0xd92b23) // scarlet bill
+            s.box(52, 17, 2, 2, 0xf5f5fa) // distinct white bar across beak
+            // Clean bow wave and rippling water wake
+            for (rx, ry, rw) in [(14, 42, 22), (24, 45, 18), (38, 43, 16), (48, 41, 10)] {
+                s.box(rx, ry, rw, 1, 0x68a2b8)
+            }
             return s
         case "CPH":
-            // Little Mermaid bronze statue on harbor rock.
-            s.box(0,0,72,54,0xaec4c9); s.box(0,27,72,27,0x4b7b87)
-            for (hx,hc): (Int, UInt32) in [(6,0xc96d55),(14,0xd9b35b),(22,0x6b8c9e)] { s.box(hx,18,7,9,hc) }
-            s.polygon([(24,42),(30,33),(44,33),(50,42)],0x6a6e6b)
-            s.box(34,20,4,10,0x4b5c54); s.box(34,16,4,4,0x4b5c54); s.polygon([(34,30),(38,30),(44,35),(36,35)],0x4b5c54)
+            // Copenhagen Little Mermaid (哥本哈根小美人鱼): Edvard Eriksen bronze statue sitting melancholically on granite boulder at Langelinie promenade with Copenhagen port waters and historic wind turbine.
+            s.gradientV(0, 0, 72, 34, 0x4f708a, 0xadc4d1)
+            s.gradientV(0, 34, 72, 20, 0x244f63, 0x142e3b)
+            // Distant Refshaleøen industrial harbour & modern white wind turbine
+            s.box(62, 10, 1, 16, 0xd4dee3) // turbine mast
+            s.line(62, 10, 56, 6, 0xd4dee3); s.line(62, 10, 68, 6, 0xd4dee3); s.line(62, 10, 62, 17, 0xd4dee3) // blades
+            // Natural weathered granite boulders jutting out of the shallow shoreline
+            s.polygon([(20, 44), (28, 33), (48, 33), (56, 44)], 0x63696e) // main rock
+            s.polygon([(22, 44), (30, 35), (46, 35), (54, 44)], 0x7c858c) // sunlit face
+            s.box(14, 41, 12, 6, 0x4d5357) // side boulder
+            // Bronze sculpture with aged greenish verdigris patina & bronze highlights
+            // Head with hair tied back, looking downwards toward water
+            s.circle(36, 16, 3, 0x42544a)
+            s.box(34, 18, 2, 3, 0x38453d) // neck tilted
+            // Slender human torso & arms resting on stone
+            s.box(34, 21, 5, 8, 0x4f6156)
+            s.box(35, 23, 2, 3, 0x8a7a59) // warm bronze rub highlight on shoulder/arm
+            s.line(33, 22, 30, 30, 0x38453d) // left arm supporting weight on boulder
+            // Lower body transitioning into fish tail & double fins draped over the stone
+            s.polygon([(34, 29), (42, 29), (46, 37), (38, 37)], 0x38453d) // tail
+            s.polygon([(44, 36), (50, 35), (48, 39)], 0x2b3630) // tail fluke
+            // Gentle Baltic harbour tide washing over base of boulder
+            for (wx, wy, ww) in [(16, 46, 18), (34, 45, 22), (52, 47, 14)] {
+                s.box(wx, wy, ww, 1, 0x8bb8c7)
+            }
             return s
         case "SIN":
             // Singapore Merlion spouting water arc into Marina Bay with Marina Bay Sands towers in background.
@@ -560,33 +720,101 @@ struct SouvenirScene {
             s.polygon([(0, 54), (16, 44), (36, 48), (56, 44), (72, 54)], 0x224a2f)
             return s
         case "BKK":
-            // Golden Chedi / Thai temple stupa.
-            s.box(0,0,72,54,0xc99c7a); s.box(0,38,72,16,0x456b78)
-            s.box(16,33,40,6,0xd9d2c2)
-            s.polygon([(22,33),(36,8),(50,33)],0xd9a83e); s.box(35,4,2,6,0xf2cf66)
-            s.polygon([(12,35),(20,25),(28,35)],0xb84639); s.polygon([(44,35),(52,25),(60,35)],0xb84639)
+            // Bangkok Wat Phra Kaew & Grand Palace (曼谷大皇宫与玉佛寺金色舍利塔): Phra Sri Rattana Chedi bell-shaped stupa covered in thousands of real gold-leaf glass tiles glittering under tropical Thai sun.
+            s.gradientV(0, 0, 72, 34, 0x487a99, 0xb8d4e0)
+            s.gradientV(0, 34, 72, 20, 0x6e8a60, 0x3d5435)
+            // Grand Palace marble courtyard platform & carved balustrade
+            s.box(10, 36, 52, 6, 0xded8cc); s.box(12, 40, 48, 2, 0xb5ad9e)
+            // Golden bell stupa (Chedi)
+            // Slender spire (ringed spire + lotus bud spire finial)
+            s.box(35, 3, 2, 8, 0xfff0aa) // topmost crystal drop
+            for sy in [6, 8, 10] { s.box(34, sy, 4, 1, 0xedd04a) }
+            // Octagonal high pedestal ring
+            s.box(32, 11, 8, 3, 0xd4a52c)
+            // Bulbous golden bell (Anda / bell dome)
+            s.polygon([(30, 14), (42, 14), (48, 28), (24, 28)], 0xf2be38)
+            s.polygon([(32, 14), (40, 14), (44, 28), (28, 28)], 0xffdb59) // central golden sheen
+            s.box(22, 28, 28, 4, 0xd4a52c) // lower mouldings
+            s.box(18, 32, 36, 4, 0xb8891d) // stepped octagonal base
+            // Gilded guardian Yaksha (demon guardian giant) standing by stairs on left
+            s.box(14, 28, 4, 8, 0x247a38); s.box(15, 26, 2, 2, 0xe8b835) // green demon face & gold crown
+            s.box(17, 30, 1, 6, 0xbaa247) // club
+            // Red and gold tiered Thai temple roofs (Prasat) flanking on right
+            s.polygon([(48, 32), (58, 22), (68, 32)], 0xc43125) // orange-red glazed tiles
+            s.box(48, 31, 20, 2, 0xedd04a) // golden eaves trim with chofah bird horn
+            s.line(68, 31, 70, 27, 0xedd04a) // soaring chofah skyward hook
             return s
         case "JFK":
-            // Statue of Liberty crown & glowing golden torch.
-            s.box(0,0,72,54,0x4b6278); s.box(0,40,72,14,0x355366)
-            s.box(24,26,14,16,0x669c88); s.box(27,20,8,7,0x669c88)
-            for (sx,sy) in [(24,17),(28,15),(31,15),(34,15),(38,17)] { s.box(sx,sy,2,3,0x78b39d) }
-            s.box(44,17,4,15,0x669c88); s.box(42,14,8,3,0xd9a848)
-            s.polygon([(43,14),(46,6),(49,14)],0xf2c85b); s.box(45,9,2,4,0xfff2a6)
+            // New York Statue of Liberty (自由女神像): Liberty Island harbor view looking up from Upper New York Bay; copper verdigris patina, 7-spike radiate crown, tabula ansata tablet & gilded flame blazing gold.
+            s.gradientV(0, 0, 72, 34, 0x3d5a75, 0x9fbcd4)
+            s.gradientV(0, 34, 72, 20, 0x22485e, 0x0f2b3b)
+            // Fort Wood 11-pointed star-shaped granite fortress base & pedestal
+            s.box(22, 34, 28, 8, 0x827c73); s.box(24, 32, 24, 3, 0x9c968c)
+            // Classical Greek neoclassical copper statue (oxidized sea green #649B88)
+            // Flowing draped stola & palla robe
+            s.polygon([(26, 24), (38, 24), (42, 34), (22, 34)], 0x588f7b)
+            s.box(28, 22, 12, 12, 0x67a18d)
+            // Left arm cradling the Declaration tablet (JULY IV MDCCLXXVI)
+            s.box(22, 24, 4, 6, 0x528271)
+            // Head and classical facial features facing harbour
+            s.circle(32, 18, 3, 0x73ab97)
+            // 7-ray radiate crown (symbolizing 7 seas and 7 continents)
+            for (rx, ry) in [(28, 14), (30, 13), (32, 12), (34, 13), (36, 14)] {
+                s.line(32, 18, rx, ry, 0x88c2ad)
+            }
+            // Raised right arm holding torch aloft towards Manhattan
+            s.line(38, 22, 46, 11, 0x67a18d); s.line(39, 22, 47, 11, 0x588f7b)
+            s.box(45, 9, 4, 3, 0x3d352b) // copper torch balcony
+            // Pure 24-karat gold leaf flame (restored 1986 gilded torch) gleaming bright
+            s.circle(47, 7, 3, 0xf5c727)
+            s.box(46, 5, 2, 2, 0xfff3a8) // incandescent flame core
+            s.line(47, 4, 48, 2, 0xf5b027) // flame tip
             return s
         case "SEA":
-            // Space Needle & snowy Mt. Rainier.
-            s.box(0,0,72,54,0xaec4cc); s.polygon([(4,38),(24,16),(44,38)],0x7d9299); s.polygon([(16,25),(24,16),(32,25)],0xf0efe8)
-            s.box(0,38,72,16,0x457380)
-            s.box(47,6,2,33,0x6d7c82); s.box(45,19,6,20,0x7e8e94)
-            s.box(37,15,22,4,0xeae8de); s.box(41,13,14,2,0xd95f48)
+            // Seattle Space Needle & snowy Mount Rainier (西雅图太空针塔与雷尼尔雪山): view from Kerry Park on Queen Anne Hill; massive glaciated volcanic peak rising above Puget Sound with 605-ft flying saucer Space Needle.
+            s.gradientV(0, 0, 72, 34, 0x4f7087, 0xb8cee0)
+            s.gradientV(0, 34, 72, 20, 0x224a5c, 0x142f3b)
+            // Massive snow-capped Mount Rainier (active stratovolcano, 14,411 ft) in distant background
+            s.polygon([(0, 34), (24, 12), (48, 34)], 0x6e7b8a)
+            s.polygon([(16, 22), (24, 12), (32, 22)], 0xf5f8fa) // snow dome peak
+            s.polygon([(24, 12), (36, 26), (48, 34)], 0x546270) // shaded glacier crevasses
+            // Kerry Park Queen Anne hill evergreen fir trees in middleground
+            for px in [4, 12, 60, 66] { s.polygon([(px, 34), (px+3, 24), (px+6, 34)], 0x1f3823) }
+            // Space Needle (1962 World's Fair icon)
+            // Central aircraft warning beacon needle
+            s.box(47, 2, 1, 8, 0xd4dee3)
+            // Flying saucer observation deck (Halos of the Needle + rotating restaurant)
+            s.polygon([(36, 12), (58, 12), (54, 16), (40, 16)], 0xf0f3f5)
+            s.box(38, 13, 18, 2, 0x24333b) // panoramic observation window strip
+            s.box(42, 10, 10, 2, 0xd95938) // "Astronaut Red" / "Orbital Olive" roof saucer ring
+            // 3 tripod steel legs curving inwards to narrow waist and flaring out to concrete base
+            s.line(42, 16, 45, 26, 0xc2cfd6); s.line(45, 26, 43, 38, 0xc2cfd6)
+            s.line(52, 16, 49, 26, 0xc2cfd6); s.line(49, 26, 51, 38, 0xc2cfd6)
+            s.box(46, 16, 2, 22, 0x8f9ea6) // central core elevator shaft (high-speed glass elevators)
             return s
         case "ORD":
-            // Chicago Cloud Gate ("The Bean") reflecting skyline.
-            s.box(0,0,72,54,0xaec5cf); s.box(0,36,72,18,0x8e9699)
-            for (bx,by,bw) in [(8,14,8),(19,8,9),(32,12,8),(44,6,10),(57,16,8)] { s.box(bx,by,bw,22,0x5a6d78) }
-            s.polygon([(18,35),(22,22),(36,19),(50,22),(54,35),(45,35),(36,30),(27,35)],0xc7d4db)
-            s.box(24,23,24,4,0xe8f0f2); s.box(28,28,16,3,0x758894)
+            // Chicago Cloud Gate ("The Bean" 云门): Millennium Park AT&T Plaza; seamless liquid-mercury polished stainless steel elliptical sculpture reflecting Chicago's Michigan Avenue historic cliff skyline and blue sky.
+            s.gradientV(0, 0, 72, 34, 0x486b87, 0xaec9de)
+            s.gradientV(0, 34, 72, 20, 0x7a838a, 0x474e54)
+            // Historic Michigan Avenue streetwall skyscrapers in background (The Heritage, Crain Communications)
+            for (bx, bw, bh) in [(4, 8, 18), (14, 10, 24), (26, 8, 20), (44, 9, 26), (55, 12, 19)] {
+                s.box(bx, 34-bh, bw, bh, 0x455663)
+                for wy in stride(from: 34-bh+3, through: 31, by: 4) { s.box(bx+2, wy, bw-4, 1, 0xebd388) }
+            }
+            // Plaza paving stones
+            s.box(0, 34, 72, 20, 0x6e767d)
+            for y in stride(from: 37, through: 52, by: 4) { s.box(0, y, 72, 1, 0x565d63) }
+            // Cloud Gate / The Bean (Anish Kapoor mirror-polished stainless steel legume)
+            // Outer smooth curved elliptical dome
+            s.polygon([(16, 36), (22, 22), (36, 18), (50, 22), (56, 36), (46, 36), (36, 31), (26, 36)], 0xcad7e0)
+            // High curvature mirrored reflection of Chicago blue sky on top surface
+            s.polygon([(26, 22), (36, 19), (46, 22), (40, 26), (32, 26)], 0x618da8)
+            // Distorted reflection of skyline along mid-belly of The Bean
+            s.box(22, 25, 28, 3, 0x3d4a54)
+            s.box(25, 24, 22, 2, 0xf0f7fa) // brilliant white specular sun glare
+            // 12-ft concave underbelly arch (the "omphalos" where visitors walk underneath)
+            s.polygon([(28, 36), (36, 31), (44, 36)], 0x1f262b) // deep shadowy concave center
+            s.box(34, 33, 4, 2, 0x8fa3b0) // visitors reflected upside down
             return s
         case "LIS":
             // Pastel de Nata on blue-white Portuguese azulejo tile.
