@@ -287,17 +287,38 @@ struct SouvenirScene {
             s.polygon([(0,29),(18,12),(19,12),(36,28),(51,12),(53,12),(72,29),(69,29),(52,14),(36,29),(19,14),(3,29)],0xb84835)
             return s
         case "DDG":
-            // Dandong Broken Bridge over Yalu River: steel truss ending abruptly mid-river.
-            s.box(0,0,72,54,0xb8cec4); s.box(54,6,7,7,0xebd394); s.cloud(9,7,0xe8ebd8)
-            s.polygon([(0,27),(14,19),(30,27)],0x678570); s.polygon([(46,27),(62,18),(72,23),(72,27)],0x5a7864)
-            s.box(0,27,72,27,0x4b7d85); s.box(0,39,72,15,0x38636e)
-            s.box(0,25,44,3,0x495459); s.box(44,25,2,4,0x333c40)
-            s.box(10,28,4,10,0x78766e); s.box(26,28,4,10,0x78766e); s.box(40,28,4,10,0x78766e)
-            s.box(2,18,40,2,0x5d696e)
-            for x in stride(from: 4, through: 40, by: 6) {
-                s.box(x,18,1,7,0x5d696e); s.box(x+3,20,1,5,0x495459)
+            // Dandong Broken Bridge (鸭绿江断桥): Sino-Korean Friendship Bridge in background, Yalu River waters, grey steel Pratt truss spans with severed twisted girders and bullet hole scars ending mid-river.
+            s.gradientV(0, 0, 72, 30, 0x829ba8, 0xcfdce0)
+            s.gradientV(0, 30, 72, 24, 0x3d6878, 0x1f3c47)
+            // Distant North Korean Sinuiju bank (far side)
+            s.polygon([(0, 28), (24, 25), (48, 26), (72, 27), (72, 30), (0, 30)], 0x5a6e60)
+            // Sino-Korean Friendship Bridge (modern running bridge) parallel behind
+            s.box(0, 24, 72, 2, 0x596469)
+            // Granite stone piers in Yalu River (solid masonry cutwaters)
+            for px in [10, 26, 42] {
+                s.box(px, 28, 6, 12, 0x5e5a52)
+                s.box(px+1, 27, 4, 13, 0x827d73) // pier highlight
             }
-            for (x,y,w) in [(12,41,14),(48,36,12),(24,47,18),(50,46,10)] { s.box(x,y,w,1,0x8cb8ba) }
+            // Severed stone pier (the 4th pier where the American bomb destroyed the bridge spans)
+            s.box(58, 30, 6, 10, 0x47433c)
+            // Steel Pratt truss spans of the Broken Bridge (4 intact truss spans from Dandong bank to mid-river)
+            s.box(0, 26, 48, 3, 0x2b3136) // bridge road deck
+            s.box(0, 16, 46, 2, 0x384047) // top steel chord
+            // Vertical & diagonal steel truss cross-bracing
+            for x in stride(from: 2, through: 44, by: 6) {
+                s.box(x, 17, 1, 9, 0x384047)
+                s.line(x, 26, x+6, 17, 0x24282c)
+            }
+            // Twisted, torn, ruptured steel girders at the explosion break point (end of 4th span)
+            s.line(46, 16, 52, 22, 0xd47348) // rusted bent steel flange
+            s.line(48, 26, 54, 30, 0xa34e29) // downward hanging severed beam into river
+            s.box(46, 18, 3, 2, 0x873e20)
+            // Viewing platform red lanterns & national flag on Dandong bridgehead
+            s.box(45, 23, 2, 3, 0xc72c1e)
+            // Rippling river currents around stone piers
+            for (x, y, w) in [(6, 41, 14), (22, 42, 16), (38, 43, 14), (54, 42, 12), (14, 48, 20)] {
+                s.box(x, y, w, 1, 0x7da4b3)
+            }
             return s
         case "FCO":
             // Roman Colosseum: curved 3-tier travertine arches with broken upper wall.
@@ -395,13 +416,39 @@ struct SouvenirScene {
             s.polygon([(14, 38), (22, 38), (18, 44)], 0xedd63b); s.polygon([(15, 39), (21, 39), (18, 43)], 0xf7e868)
             return s
         case "CJU":
-            // Jeju Dol Hareubang volcanic stone statue with tangerines.
-            s.box(0,0,72,54,0xaac7cc); s.box(0,26,72,12,0x498491); s.box(0,37,72,17,0x6d9963)
-            s.box(26,16,20,28,0x595e61); s.box(24,13,24,4,0x45494c); s.box(28,10,16,4,0x595e61)
-            s.box(30,19,4,4,0x35383b); s.box(38,19,4,4,0x35383b)
-            s.box(34,22,4,5,0x45494c); s.box(29,31,14,3,0x45494c)
-            s.circle(13,41,4,0xe88835); s.box(12,36,2,2,0x497843)
-            s.circle(58,42,4,0xe88835); s.box(57,37,2,2,0x497843)
+            // Jeju Dol Hareubang (济州岛石头爷爷): porous black volcanic basalt grandfather statue, wide round bulging eyes, broad flat nose, mushroom cap hat, hands resting on belly, surrounded by golden Jeju Hallabong mandarins.
+            s.gradientV(0, 0, 72, 34, 0x5a7e94, 0xabc8d4)
+            s.gradientV(0, 34, 72, 20, 0x4d7547, 0x2e4f2b)
+            // Basalt statue standing in Jeju tangerine grove
+            // Hat: brimmed volcanic stone cap (mushroom / phallic traditional shape)
+            s.box(22, 10, 28, 4, 0x24282b); s.box(25, 7, 22, 4, 0x363b40)
+            // Head & face (chiseled dark porous basalt with vesicular texture)
+            s.box(24, 14, 24, 16, 0x43494f)
+            // Huge protruding round eyes with thick stone eyelids (signature feature)
+            s.circle(30, 18, 4, 0x24282b); s.circle(30, 18, 2, 0x616970)
+            s.circle(42, 18, 4, 0x24282b); s.circle(42, 18, 2, 0x616970)
+            // Broad flat nose with flaring nostrils
+            s.box(34, 20, 4, 5, 0x2b3036); s.box(33, 23, 6, 2, 0x1f2326)
+            // Subtle slight grin / mouth carved in stone
+            s.box(32, 27, 8, 2, 0x24282b)
+            // Body with hands resting on torso: one hand higher, one lower (peace / civil official posture)
+            s.box(22, 30, 28, 18, 0x3d434a)
+            // Left hand raised to chest level
+            s.box(25, 33, 8, 4, 0x59626b); s.box(31, 33, 2, 4, 0x24282b)
+            // Right hand resting on lower belly
+            s.box(37, 39, 8, 4, 0x59626b); s.box(37, 39, 2, 4, 0x24282b)
+            // Porous basalt stone pits (vesicles)
+            for (px, py) in [(26, 15), (44, 16), (28, 28), (40, 28), (24, 42), (46, 44)] {
+                s.box(px, py, 1, 1, 0x1a1c1e)
+            }
+            // Jeju Hallabong mandarins (济州岛丑橘 / 凸顶柑) with distinct protruding stem knob and green leaf
+            for (ox, oy) in [(10, 40), (58, 41), (18, 45)] {
+                s.circle(ox, oy, 5, 0xe87a1a) // orange fruit
+                s.box(ox-1, oy-6, 3, 2, 0xe87a1a) // Hallabong protruding knob
+                s.box(ox, oy-7, 1, 2, 0x3d6e2e)  // green stem
+                s.box(ox+1, oy-7, 2, 1, 0x548f3e) // fresh leaf
+                s.box(ox-2, oy-2, 2, 2, 0xf5a442) // bright rind highlight
+            }
             return s
         case "ARN":
             // Swedish Dala Horse painted red with folk saddle pattern.
@@ -570,16 +617,51 @@ struct SouvenirScene {
             }
             return s
         case "JNZ":
-            // Jinzhou BBQ: charcoal grill with glowing embers, 4 meat skewers, cumin & smoke.
-            s.box(0,0,72,54,0x3b3336); s.box(0,38,72,16,0x594942)
-            s.box(12,28,48,11,0x4c5359); s.box(16,39,3,8,0x3a4045); s.box(53,39,3,8,0x3a4045)
-            s.box(14,29,44,4,0xd94b2b); s.box(18,30,36,2,0xf29f4b)
-            for (sx,my) in [(18,22),(28,21),(38,22),(48,21)] {
-                s.box(sx+1,18,1,15,0xc7cfd4)
-                s.box(sx,my,3,3,0xb85a35); s.box(sx,my+4,3,3,0xd67c47); s.box(sx,my+8,3,2,0xa64b2a)
-                s.box(sx+1,my+1,1,1,0xf2cf79)
+            // Jinzhou BBQ (锦州烧烤): realistic stainless steel table, iron skewer trough, charcoal fire bed, grilled lamb skewers, chicken wings & garlic eggplant with chili powder and ground cumin.
+            s.gradientV(0, 0, 72, 54, 0x242022, 0x141213)
+            // Stainless steel night market table top
+            s.gradientV(0, 26, 72, 28, 0x8a9296, 0x545b61)
+            for y in [34, 42, 50] { s.box(0, y, 72, 1, 0x9ca3a8) }
+            // Long rectangular stainless barbecue trough / grill
+            s.box(4, 20, 64, 12, 0x3d4347)
+            s.box(6, 21, 60, 9, 0x1a1a1c) // charcoal pit
+            // Glowing charcoal embers (red-hot lump charcoal)
+            for cx in stride(from: 8, through: 60, by: 5) {
+                s.box(cx, 24, 4, 4, 0x8a150c)
+                s.box(cx+1, 25, 2, 2, 0xe84b1a)
+                s.box(cx+1, 25, 1, 1, 0xf7a93b) // white-hot ash glow
             }
-            for (x,y) in [(20,10),(32,7),(44,11),(52,8)] { s.box(x,y,2,4,0xd8d6d2); s.box(x+1,y-3,2,3,0xbab8b4) }
+            // Steel wire grate
+            for gx in stride(from: 6, through: 64, by: 4) { s.box(gx, 21, 1, 9, 0x6e7880) }
+            // 4 real metal flat skewers of lamb meat (羊肉串): alternating lean meat, fat cube, charred edges, dusted with red chili and cumin
+            for (i, sx) in [12, 22, 32, 42].enumerated() {
+                // Stainless flat skewer needle & handle
+                s.line(sx+2, 10, sx+2, 34, 0xd4dee3)
+                s.box(sx+1, 32, 3, 5, 0x99aab3) // handle grip
+                // Skewered meat chunks: char-grilled lamb cubes
+                for cy in stride(from: 14, through: 28, by: 4) {
+                    let isFat = (cy == 18 && i % 2 == 1) || (cy == 22 && i % 2 == 0)
+                    let baseC: UInt32 = isFat ? 0xcc9662 : 0x732918
+                    let charC: UInt32 = isFat ? 0x96683e : 0x381008
+                    s.box(sx, cy, 5, 4, baseC)
+                    s.box(sx, cy+2, 5, 1, charC) // charred grill mark
+                    // Cumin seeds & red pepper flakes
+                    s.box(sx+1, cy+1, 1, 1, 0xd4a537) // cumin
+                    s.box(sx+3, cy+2, 1, 1, 0xc9180c) // chili flake
+                }
+            }
+            // Whole grilled eggplant with minced garlic & scallion (烤茄子) on right
+            s.box(54, 18, 14, 15, 0x381e30) // purple eggplant skin
+            s.box(56, 19, 10, 13, 0xd4c28c) // tender eggplant meat
+            // Minced golden fried garlic & chopped fresh green scallions
+            for gy in stride(from: 20, through: 30, by: 3) {
+                s.box(57, gy, 3, 2, 0xbaa14a); s.box(62, gy+1, 3, 2, 0xbaa14a)
+                s.box(60, gy, 2, 2, 0x3d823d); s.box(58, gy+2, 2, 1, 0xc42718)
+            }
+            // Real barbecue smoke rising in wisps
+            for (wx, wy) in [(18, 8), (28, 5), (38, 7), (48, 6)] {
+                s.line(wx, wy+6, wx+2, wy+2, 0x8a8482); s.line(wx+2, wy+2, wx-1, wy-2, 0x595554)
+            }
             return s
         case "NKG":
             // Nanjing Yunjin cloud brocade: crimson silk with gold cloud motifs.
