@@ -19,7 +19,7 @@ import SwiftUI
         NotificationCenter.default.post(name:Self.willShowFlight,object:self)
         if panel == nil {
             let p = ControlFloatingPanel(contentRect:NSRect(x:0,y:0,width:300,height:400),styleMask:[.borderless,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
-            p.minSize = NSSize(width:300,height:380)
+            p.minSize = NSSize(width:300,height:400)
             p.maxSize = NSSize(width:900,height:1000)
             p.title = "航程浮窗 · 灯仔"; p.isReleasedWhenClosed = false
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
@@ -40,7 +40,7 @@ import SwiftUI
     }
     static func placed(size:NSSize,saved:NSRect?,area:NSRect) -> NSRect {
         let targetSize: NSSize
-        if let saved, saved.width >= 300, saved.height >= 380 {
+        if let saved, saved.width >= 300, saved.height >= 400 {
             targetSize = NSSize(width: min(saved.width, area.width), height: min(saved.height, area.height))
         } else {
             targetSize = size
