@@ -69,94 +69,134 @@ struct SouvenirScene {
     }
     static let cities: [String: SouvenirScene] = {
         var result: [String: SouvenirScene] = [:]
-        // Dalian: a full sail, terracotta hull, distant headland and layered sea.
+        // Dalian (大连 · 星海湾大桥与帆船): Xinghai Bay cross-sea suspension bridge, deep Bohai sea, sleek white yacht sailboat under sunset glow.
         var s = SouvenirScene()
-        s.box(0,0,72,54,0xb9d7c2); s.box(0,23,72,31,0x558f8b)
-        s.box(0,32,72,22,0x397c7e); s.box(0,44,72,10,0x30656b)
-        s.box(55,5,7,7,0xe8d99a); s.box(53,7,11,3,0xe8d99a)
-        s.cloud(8,6,0xe2e5c8); s.cloud(35,12,0xd5e2ca)
-        s.polygon([(0,23),(7,17),(14,18),(22,24)],0x668c73)
-        s.polygon([(57,24),(65,19),(72,18),(72,26)],0x6c9980)
-        s.box(35,9,1,30,0x344e49)
-        s.polygon([(33,12),(33,32),(16,32)],0xf0e8bc)
-        s.polygon([(38,17),(51,32),(38,32)],0xd4dba8)
-        s.polygon([(33,17),(33,32),(28,32)],0xd5c98e)
-        s.box(14,35,42,2,0x384d45)
-        s.polygon([(16,37),(54,37),(47,43),(24,43)],0xad6c4d)
-        s.box(24,41,23,2,0x795b45); s.box(29,34,12,1,0xe3d59b)
-        for (x,y,w) in [(4,29,9),(56,31,11),(6,41,9),(47,46,16),(21,48,18),(3,51,11),(57,39,7),(29,45,10)] { s.box(x,y,w,1,0x8bb8a5) }
+        s.gradientV(0, 0, 72, 34, 0x2b5278, 0xf59e0b) // sunset sea sky
+        s.gradientV(0, 34, 72, 20, 0x162c45, 0x0c1929) // deep Bohai sea
+        for (wx, wy, ww): (Int, Int, Int) in [(4, 38, 16), (26, 44, 24), (54, 40, 14), (12, 50, 26)] {
+            s.box(wx, wy, ww, 1, 0xeb984e) // sunset golden ripples
+        }
+        // Distant Xinghai Bay cross-sea bridge double-deck span
+        s.line(0, 32, 72, 32, 0x475569); s.line(0, 34, 72, 34, 0x334155)
+        for px in [16, 26, 50, 60] {
+            s.line(px, 24, px, 34, 0x64748b) // bridge towers
+            s.line(px - 5, 32, px, 24, 0x94a3b8); s.line(px + 5, 32, px, 24, 0x94a3b8) // stay cables
+        }
+        // Modern sleek white racing sailboat (星海湾大帆船)
+        s.line(38, 6, 38, 38, 0xd1d5db) // tall aluminum mast
+        s.polygon([(37, 8), (37, 34), (18, 34)], 0xf8fafc) // mainsail
+        s.polygon([(36, 12), (36, 32), (24, 32)], 0xffffff)
+        s.line(22, 34, 37, 16, 0x2563eb) // blue sail stripe
+        s.polygon([(39, 12), (54, 34), (39, 34)], 0xf1f5f9) // jib sail
+        s.polygon([(16, 36), (56, 36), (50, 42), (22, 42)], 0x1e293b) // navy hull
+        s.line(18, 36, 54, 36, 0xdc2626) // waterline red pinstripe
+        s.box(50, 40, 6, 2, 0xffffff); s.box(54, 38, 4, 2, 0xffffff) // bow wave foam
         result["DLC"] = s
-        // Beijing: a broad red gate, gold double eaves and stone terraces.
-        s = SouvenirScene(); s.box(0,0,72,54,0xcacda7)
-        s.box(55,6,8,8,0xe6bb76); s.cloud(5,7,0xe3dfba); s.cloud(35,3,0xdeddb9)
-        s.box(0,34,72,20,0x989c77)
-        s.box(0,34,12,6,0x64795b); s.box(62,31,10,9,0x718361)
-        s.box(15,23,42,17,0xa65d45); s.box(21,14,30,12,0xb97650)
-        s.polygon([(16,15),(23,11),(49,11),(56,15),(52,18),(20,18)],0x59654b)
-        s.box(21,16,30,2,0xd1ad67); s.box(27,10,18,1,0x83734a)
-        s.polygon([(6,26),(13,22),(59,22),(66,26),(61,29),(11,29)],0x53624b)
-        s.box(12,27,48,2,0xd7b36e); s.box(15,29,42,1,0x794f3b)
-        for x in stride(from: 24, through: 46, by: 7) { s.box(x,19,3,3,0x614f3c); s.box(x,19,1,2,0xd6ae70) }
-        for x in [21,33,45] { s.box(x,34,6,7,0x634d3c); s.box(x+1,32,4,2,0x634d3c) }
-        s.box(11,41,50,3,0xd3cda5); s.box(7,45,58,3,0xb9b793); s.box(3,49,66,3,0xd8d0aa)
-        for x in stride(from: 13, through: 60, by: 6) { s.box(x,39,1,4,0xe6d9ae) }
-        s.box(33,44,6,1,0x8f9273); s.box(31,48,10,1,0x8f9273)
+        // Beijing (北京 · 天安门城楼): Imperial Tiananmen Gate, double-eaved yellow glazed tile roof, vermilion palace wall, five arched gateways and white marble Jinshui bridges.
+        s = SouvenirScene()
+        s.gradientV(0, 0, 72, 30, 0x3b82f6, 0x93c5fd) // crisp Beijing autumn blue sky
+        s.cloud(6, 6, 0xffffff); s.cloud(48, 4, 0xffffff)
+        // White marble stepped terrace & Jinshui bridges (汉白玉金水桥与台基)
+        s.box(0, 42, 72, 12, 0xe5e7eb)
+        s.line(0, 42, 72, 42, 0xd1d5db)
+        for bx in [14, 25, 36, 47, 58] {
+            s.box(bx - 2, 42, 4, 4, 0xffffff) // bridge balustrade posts
+            s.box(bx - 1, 46, 2, 8, 0x9ca3af) // arch shadow
+        }
+        // Red palace wall podium (红墙城台)
+        s.box(6, 26, 60, 16, 0xb91c1c)
+        // Five arched gateway portals (五座拱券门洞)
+        for gx in [15, 23, 31, 41, 49] {
+            let gw = (gx == 31) ? 10 : 8 // central gateway is wider
+            s.box(gx, 34, gw, 8, 0x450a0a)
+            s.circle(gx + gw / 2, 34, gw / 2, 0x450a0a)
+        }
+        s.box(34, 30, 4, 4, 0x7f1d1d) // central portrait frame
+        // Wooden palace gallery on terrace (城楼木构重檐殿宇)
+        s.box(14, 18, 44, 8, 0x991b1b)
+        for cx in stride(from: 16, through: 56, by: 4) {
+            s.line(cx, 18, cx, 26, 0x7f1d1d) // red pavilion columns
+        }
+        // Imperial double-eave golden yellow glazed tile roof (重檐歇山顶)
+        s.polygon([(8, 20), (20, 14), (52, 14), (64, 20)], 0xf59e0b) // lower eave
+        s.polygon([(14, 14), (24, 7), (48, 7), (58, 14)], 0xfcd34d)  // upper eave
+        s.polygon([(22, 7), (36, 3), (50, 7)], 0xf59e0b)        // ridge roof
+        s.line(22, 7, 50, 7, 0xd97706) // main ridge line with kissing beasts
         result["PEK"] = s
-        // Shanghai: Oriental Pearl spheres against a twilight river skyline.
-        s = SouvenirScene(); s.box(0,0,72,54,0xa5b8b6); s.box(0,20,72,19,0x9caaa7)
-        s.box(56,6,7,7,0xe2cc9d); s.cloud(5,7,0xc9d1bb)
-        for (x,y,w) in [(0,26,7),(9,22,6),(18,29,7),(46,25,6),(55,19,7),(64,27,8)] { s.box(x,y,w,14,0x667e7b) }
-        s.polygon([(57,18),(59,14),(61,18),(61,38),(57,38)],0x526e70)
-        s.box(47,15,5,24,0x526e70); s.box(48,12,3,3,0x526e70)
-        s.box(34,4,1,35,0x4f6565); s.box(33,9,3,26,0x556d6b)
-        s.box(31,14,7,5,0xa7706a); s.box(30,15,9,3,0xbe8d7e); s.box(32,14,3,2,0xe4c198)
-        s.box(29,27,11,7,0xa26763); s.box(27,29,15,3,0xbd8777); s.box(30,27,5,3,0xe1bc91)
-        s.polygon([(31,34),(33,34),(28,40),(25,40)],0x536c68)
-        s.polygon([(36,34),(38,34),(44,40),(41,40)],0x536c68)
-        for x in [11,20,48,58,66] { for y in stride(from: 28, through: 36, by: 4) { s.box(x,y,2,1,0xc7be90) } }
-        s.box(0,40,72,14,0x496f76); s.box(0,40,72,2,0x7c9690)
-        for (x,y,w) in [(7,45,10),(26,44,14),(47,48,17),(2,51,17),(29,50,7),(57,44,10)] { s.box(x,y,w,1,0x91aaa0) }
-        s.box(30,46,7,1,0xc6ae88); s.box(32,48,4,1,0xb49f83)
-        result["PVG"] = s
-        // Chengdu: cream-and-ink panda nestled in a layered bamboo grove.
-        s = SouvenirScene(); s.box(0,0,72,54,0xb6c69a)
-        s.box(0,35,72,19,0x8fa879); s.polygon([(0,42),(20,36),(48,40),(72,35),(72,54),(0,54)],0x739363)
-        for (x,y) in [(6,1),(15,6),(57,0),(65,9)] {
-            s.box(x,y,2,43,0x527c57); s.box(x,y,1,43,0x729761)
-            for yy in stride(from: y+6, through: 38, by: 9) {
-                s.box(x-1,yy,4,1,0xa2b884)
-                s.polygon([(x+1,yy),(x+10,yy-4),(x+6,yy+1)],0x608652)
-                s.polygon([(x,yy+3),(x-7,yy-1),(x-4,yy+4)],0x496f4e)
+        // Shanghai (上海 · 东方明珠与外滩夜景): Oriental Pearl Tower with magenta jewel spheres, twilight Huangpu River, Lujiazui skyline and waterfront reflections.
+        s = SouvenirScene()
+        s.gradientV(0, 0, 72, 34, 0x1e1b4b, 0x4338ca) // Lujiazui twilight sky
+        s.gradientV(0, 34, 72, 20, 0x0f172a, 0x1e293b) // Huangpu River waters
+        for (wx, wy, ww): (Int, Int, Int) in [(6, 38, 14), (24, 44, 24), (52, 40, 16), (12, 50, 26)] {
+            s.box(wx, wy, ww, 1, 0xec4899) // neon pink river reflections
+        }
+        // Lujiazui skyscrapers silhouettes
+        for (bx, by, bw, bh): (Int, Int, Int, Int) in [(4, 20, 8, 14), (14, 16, 7, 18), (48, 14, 9, 20), (59, 18, 10, 16)] {
+            s.box(bx, by, bw, bh, 0x1e293b)
+            for wy in stride(from: by + 2, through: by + bh - 3, by: 4) {
+                s.box(bx + 2, wy, 2, 1, 0xfef08a) // golden office lights
             }
         }
-        s.box(23,45,28,3,0x5e7d56)
-        s.box(24,31,25,13,0xe1dfb8); s.box(28,28,17,18,0xe1dfb8)
-        s.box(23,35,6,10,0x384e42); s.box(44,35,6,10,0x384e42)
-        s.box(28,43,7,4,0x384e42); s.box(40,43,7,4,0x384e42)
-        s.box(23,16,8,9,0x344b40); s.box(43,16,8,9,0x344b40)
-        s.box(25,23,24,12,0xece5c4); s.box(29,20,16,17,0xece5c4)
-        s.box(28,25,6,6,0x3c5145); s.box(40,25,6,6,0x3c5145)
-        s.box(30,26,2,2,0xece5c4); s.box(41,26,2,2,0xece5c4)
-        s.box(35,31,4,2,0x344b40); s.box(36,33,2,2,0x7c8160)
-        s.box(46,29,2,16,0x5b834f); s.polygon([(47,33),(55,28),(52,34)],0x416b48)
-        s.box(9,47,5,1,0xb6bf85); s.box(56,49,7,1,0xb6bf85)
+        // Oriental Pearl Tower (东方明珠广播电视塔)
+        s.line(31, 34, 26, 40, 0x94a3b8); s.line(41, 34, 46, 40, 0x94a3b8)
+        s.line(36, 28, 36, 34, 0x94a3b8)
+        s.circle(36, 27, 6, 0xdb2777) // lower magenta ruby jewel sphere
+        s.circle(36, 27, 4, 0xf472b6)
+        s.box(34, 25, 2, 2, 0xffffff) // specular highlight
+        s.box(35, 15, 2, 8, 0x94a3b8)
+        s.circle(36, 15, 4, 0xdb2777) // upper sphere
+        s.circle(36, 15, 2, 0xf472b6)
+        s.box(35, 14, 1, 1, 0xffffff)
+        s.circle(36, 8, 2, 0xdb2777) // space cabin sphere
+        s.line(36, 1, 36, 6, 0xffffff) // antenna needle
+        s.box(35, 0, 2, 1, 0xef4444) // red aircraft warning light
+        result["PVG"] = s
+        // Chengdu (成都 · 基地大熊猫竹林): Giant panda nestled in lush Sichuan misty bamboo grove, eating fresh green bamboo shoots on mossy log.
+        s = SouvenirScene()
+        s.gradientV(0, 0, 72, 32, 0x14532d, 0x166534) // dense misty bamboo grove
+        s.gradientV(0, 32, 72, 22, 0x3f6212, 0x1e3a0a) // mossy forest floor
+        for bx in [6, 14, 56, 64] {
+            s.box(bx, 0, 3, 44, 0x22c55e); s.line(bx, 0, bx, 44, 0x86efac)
+            for by in stride(from: 6, through: 40, by: 10) {
+                s.box(bx - 1, by, 5, 2, 0x15803d) // bamboo joint rings
+                s.polygon([(bx + 3, by), (bx + 10, by - 3), (bx + 6, by + 2)], 0x4ade80) // bamboo leaf
+            }
+        }
+        s.polygon([(12, 44), (60, 44), (56, 50), (16, 50)], 0x451a03) // sitting log
+        s.box(16, 43, 40, 2, 0x65a30d) // green velvet moss
+        s.circle(36, 32, 13, 0xf8fafc)  // fluffy white body
+        s.circle(24, 40, 5, 0x09090b); s.circle(48, 40, 5, 0x09090b) // hind legs
+        s.box(25, 28, 22, 5, 0x09090b) // black shoulder band
+        s.circle(26, 31, 4, 0x09090b); s.circle(46, 31, 4, 0x09090b) // front paws
+        s.circle(36, 21, 10, 0xffffff) // panda head
+        s.circle(28, 13, 4, 0x09090b); s.circle(44, 13, 4, 0x09090b) // round ears
+        s.polygon([(30, 18), (34, 20), (32, 24), (28, 22)], 0x09090b) // eye patch left
+        s.box(31, 20, 1, 1, 0xffffff)
+        s.polygon([(42, 18), (38, 20), (40, 24), (44, 22)], 0x09090b) // eye patch right
+        s.box(41, 20, 1, 1, 0xffffff)
+        s.box(35, 25, 2, 2, 0x09090b) // black nose
+        s.line(28, 30, 44, 24, 0x4ade80); s.box(36, 26, 3, 2, 0x86efac) // fresh bamboo shoot
         result["CTU"] = s
-        // Tokyo journey: snow-capped Fuji, still water and a cherry branch.
-        s = SouvenirScene(); s.box(0,0,72,54,0xc8c7b0)
-        s.box(52,6,9,9,0xd49a83); s.box(50,8,13,5,0xd49a83)
-        s.cloud(7,10,0xe6dfc2)
-        s.polygon([(5,37),(32,12),(39,12),(65,37)],0x788e8b)
-        s.polygon([(32,12),(39,12),(48,22),(42,21),(39,24),(34,21),(29,23),(23,23)],0xebe5cb)
-        s.polygon([(35,24),(39,25),(51,37),(38,37)],0x657f7f)
-        s.box(0,36,72,18,0x829f98); s.box(0,43,72,11,0x678c88)
-        s.polygon([(24,39),(45,39),(39,43),(31,43)],0xaebcb0)
-        s.box(29,45,13,1,0xb5c3ad); s.box(12,49,16,1,0x9fb5a2); s.box(50,46,17,1,0x9fb5a2)
-        s.polygon([(0,34),(9,30),(18,32),(25,37),(0,40)],0x536f58)
-        s.polygon([(57,36),(67,30),(72,31),(72,40)],0x536f58)
-        s.polygon([(0,0),(4,0),(6,8),(18,14),(17,16),(4,11)],0x6e6551)
-        s.box(15,12,13,2,0x6e6551)
-        for (x,y) in [(4,5),(10,10),(19,11),(25,13),(2,14)] {
-            s.box(x,y,5,3,0xcd9a8d); s.box(x+1,y-1,3,5,0xdab3a0); s.box(x+2,y+1,1,1,0xeee0bd)
+        // Tokyo/Narita (东京/成田 · 富士山与樱花): Symmetrical snow-capped Mount Fuji, serene Lake Kawaguchiko, pink cherry blossom branch (Sakura).
+        s = SouvenirScene()
+        s.gradientV(0, 0, 72, 34, 0x38bdf8, 0xbfdbfe) // clear Fuji morning sky
+        s.circle(58, 8, 7, 0xfef08a) // rising sun
+        s.gradientV(0, 34, 72, 20, 0x0284c7, 0x075985) // Lake Kawaguchiko water
+        for (wx, wy, ww): (Int, Int, Int) in [(8, 38, 16), (26, 44, 22), (54, 40, 14)] {
+            s.box(wx, wy, ww, 1, 0x7dd3fc)
+        }
+        s.polygon([(4, 34), (36, 10), (68, 34)], 0x1e3a5f) // deep indigo mountain body
+        s.polygon([(26, 18), (36, 10), (46, 18)], 0xf8fafc) // snow cap
+        for (sx, sy): (Int, Int) in [(28, 22), (32, 24), (36, 25), (40, 24), (44, 22)] {
+            s.line(sx, 18, sx, sy, 0xf8fafc) // jagged snow fingers
+        }
+        s.polygon([(16, 34), (36, 44), (56, 34)], 0x172554) // inverted Fuji reflection
+        s.polygon([(30, 34), (36, 38), (42, 34)], 0x93c5fd)
+        // Cherry blossom (Sakura) bough framing the top-left
+        s.line(0, 2, 18, 14, 0x451a03); s.line(18, 14, 28, 18, 0x451a03)
+        for (px, py): (Int, Int) in [(8, 4), (14, 8), (18, 16), (24, 14), (28, 20), (6, 10), (12, 16)] {
+            s.circle(px, py, 2, 0xfbcfe8)
+            s.circle(px, py, 1, 0xf43f5e)
         }
         result["NRT"] = s
         for city in FlightCity.all where result[city.id] == nil {
