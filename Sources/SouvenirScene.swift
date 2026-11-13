@@ -773,6 +773,273 @@ struct SouvenirScene {
             s.box(0,0,72,54,0x2e3d4f); s.box(0,34,72,20,0xdce8ed)
             s.circle(36,29,9,0xeef5f7); s.box(32,26,8,7,0xf2b84b); s.box(34,28,4,3,0xfff2a6)
             return s
+        case "HGH":
+            // Hangzhou Longjing tea: tall glass tumbler showing floating tender green tea shoots.
+            s.box(0,0,72,54,0xc8d6c7); s.box(0,36,72,18,0x8f7052)
+            s.box(25,12,22,30,0xdfebdf); s.box(26,14,20,27,0xbdd4be)
+            s.box(27,20,18,20,0x9dbd8c)
+            for (tx,ty) in [(30,24),(35,28),(41,23),(32,32),(38,34)] {
+                s.box(tx,ty,2,6,0x4f7d3a); s.box(tx+1,ty-1,2,3,0x679c4a)
+            }
+            s.box(24,41,24,2,0xcad4ca)
+            for (x,y) in [(31,8),(39,6)] { s.box(x,y,2,4,0xf2efe4) }
+            return s
+        case "WUH":
+            // Wuhan Hot Dry Noodles: blue-and-white porcelain bowl with golden noodles, sesame paste & chopped scallions.
+            s.box(0,0,72,54,0xd9d0bf); s.box(0,35,72,19,0x8a6344)
+            s.polygon([(16,24),(56,24),(48,40),(24,40)],0x3b5c7d)
+            s.box(20,23,32,4,0xf0ece1)
+            s.box(22,22,28,6,0xd4a559); s.box(24,21,24,4,0x9c6838)
+            for x in stride(from: 25, through: 45, by: 4) {
+                s.box(x,20,2,2,0x4f8742); s.box(x+2,22,2,2,0xbd4232)
+            }
+            s.box(42,12,24,2,0x5c3d28); s.box(44,16,22,2,0x5c3d28)
+            return s
+        case "TAO":
+            // Qingdao Shell Carving: iridescent nautilus shell inlaid on rosewood screen.
+            s.box(0,0,72,54,0x422f28); s.box(8,6,56,42,0x634235); s.box(12,10,48,34,0x291d19)
+            s.circle(36,27,13,0xdedac5); s.circle(34,26,10,0xb2cfc5); s.circle(33,26,7,0xd5b0ba)
+            s.box(32,25,4,4,0xf0ebd8)
+            for r in stride(from: 14, through: 48, by: 7) { s.box(r,36,4,2,0xebd5a0) }
+            return s
+        case "ICN":
+            // Incheon traditional Hanok folding fan with red/blue Taegeuk yin-yang medallion.
+            s.box(0,0,72,54,0xc8d2c6); s.box(0,38,72,16,0x8a6e54)
+            s.polygon([(36,38),(10,18),(22,10),(36,8),(50,10),(62,18)],0xf0eada)
+            s.polygon([(36,38),(16,22),(26,15),(36,13),(46,15),(56,22)],0xdfd4bc)
+            s.circle(36,22,7,0xc43c33); s.box(36,22,7,7,0x2e5987); s.box(33,22,4,4,0xc43c33)
+            s.box(34,36,4,7,0x543622)
+            return s
+        case "LHR":
+            // London Big Ben (Elizabeth Tower) with illuminated clock face and Gothic spire.
+            s.box(0,0,72,54,0x4f6475); s.box(0,40,72,14,0x354a59)
+            s.box(29,18,14,24,0xb89c74); s.polygon([(28,18),(36,4),(44,18)],0x45555c)
+            s.box(35,1,2,5,0xd9ab48)
+            s.circle(36,25,5,0xf5ebd0); s.box(35,22,2,4,0x2b2e30); s.box(35,24,4,2,0x2b2e30)
+            s.box(10,32,19,10,0x695945); s.box(43,30,22,12,0x695945)
+            return s
+        case "SHE":
+            // Shenyang Mukden Palace Dazheng Hall: octagonal red imperial hall with flying eaves.
+            s.box(0,0,72,54,0xc4cca5); s.box(0,36,72,18,0x7d8a63)
+            s.box(20,24,32,14,0xa64535); s.box(26,14,20,12,0xb85642)
+            s.polygon([(14,16),(24,10),(48,10),(58,16),(52,19),(20,19)],0xd9aa3e)
+            s.polygon([(20,26),(28,21),(44,21),(52,26)],0xd9aa3e)
+            s.box(33,29,6,9,0x422d25); s.box(34,26,4,3,0x422d25)
+            s.box(14,38,44,3,0xd9d3b8)
+            return s
+        case "CGQ":
+            // Changchun Red Flag green vintage tramcar on steel rails.
+            s.box(0,0,72,54,0xb0c7b8); s.box(0,34,72,20,0x5f7a65)
+            s.box(0,32,72,3,0x78736d); s.box(0,34,72,1,0x9e988e)
+            s.box(12,18,48,14,0x2f6b47); s.box(10,24,52,4,0xebd263)
+            s.box(32,10,8,8,0x4f5254)
+            for x in [16,26,36,46] { s.box(x,20,7,5,0xc7dbe0) }
+            s.circle(20,33,3,0x282a2b); s.circle(52,33,3,0x282a2b)
+            return s
+        case "CGO":
+            // Shaolin Temple bronze temple bell hung from temple timber frame.
+            s.box(0,0,72,54,0xc8c3ab); s.box(0,38,72,16,0x6e785b)
+            s.box(12,8,48,5,0x4f3523); s.box(14,13,5,26,0x4f3523); s.box(53,13,5,26,0x4f3523)
+            s.polygon([(26,16),(46,16),(50,33),(22,33)],0x826f49)
+            s.box(21,32,30,4,0x615233); s.box(30,20,12,2,0xb0985f); s.box(30,25,12,2,0xb0985f)
+            s.box(48,27,18,3,0x875d38)
+            return s
+        case "KMG":
+            // Kunming vibrant Yunnan Camellia bloom with glossy emerald leaves.
+            s.box(0,0,72,54,0xd9d2bf); s.box(0,38,72,16,0x759469)
+            s.polygon([(18,34),(32,22),(28,40)],0x336136); s.polygon([(54,34),(40,22),(44,40)],0x336136)
+            s.circle(36,24,13,0xc93a43); s.circle(36,24,9,0xd94e57); s.circle(36,24,5,0xeb7a83)
+            s.circle(36,24,3,0xf2cf61)
+            return s
+        case "CSX":
+            // Changsha Hunan Silk Embroidery: circular embroidery hoop with pair of colorful carps.
+            s.box(0,0,72,54,0xd6ccb4); s.box(34,38,4,12,0x6e4e35)
+            s.circle(36,22,18,0xb89265); s.circle(36,22,16,0xf2ece1)
+            s.polygon([(26,20),(34,16),(32,24)],0xd94d3b); s.circle(32,18,3,0xd94d3b); s.box(24,20,4,2,0xf0ebd8)
+            s.polygon([(44,24),(36,28),(38,20)],0x2b2e30); s.circle(38,26,3,0x2b2e30); s.box(43,23,4,2,0xf0ebd8)
+            return s
+        case "HAK":
+            // Haikou carved coconut shell teapot with palm tree by tropical sea.
+            s.box(0,0,72,54,0x9ec7cf); s.box(0,28,72,26,0x438694); s.box(0,38,72,16,0xdfd1a1)
+            s.box(58,18,3,20,0x664932); s.polygon([(59,18),(47,12),(54,20)],0x3e7a46); s.polygon([(60,18),(69,11),(64,20)],0x3e7a46)
+            s.circle(28,34,9,0x472f1e); s.circle(28,34,7,0x5c3e29)
+            s.box(16,32,4,3,0x3b2516); s.box(37,30,5,8,0x3b2516); s.box(26,23,4,3,0x6e4a32)
+            return s
+        case "URC":
+            // Urumqi Kazakh Dombra long-necked string instrument.
+            s.box(0,0,72,54,0xcfd1b4); s.box(0,36,72,18,0x7d945f)
+            s.box(35,4,2,24,0x593822); s.box(33,4,6,4,0x784f32)
+            s.polygon([(30,28),(42,28),(46,44),(26,44)],0x995c33)
+            s.box(31,30,10,12,0xd49b65); s.box(35,27,2,18,0xeae6d8)
+            return s
+        case "PUS":
+            // Busan Haeundae colorful clam seashell on sandy beach with breaking waves.
+            s.box(0,0,72,54,0x9dbec7); s.box(0,24,72,14,0x387787); s.box(0,36,72,18,0xe3d3ab)
+            s.polygon([(20,38),(27,21),(36,18),(45,21),(52,38)],0xdea999)
+            s.box(31,21,3,17,0xc78271); s.box(38,21,3,17,0xc78271)
+            s.polygon([(26,38),(46,38),(42,43),(30,43)],0xb56a57)
+            for (x,y,w) in [(6,36,18),(48,35,16)] { s.box(x,y,w,2,0xf0f5f7) }
+            return s
+        case "FUK":
+            // Fukuoka Hakata Tonkotsu Ramen: rich milky broth, tender chashu, nori & ajitsuke tamago.
+            s.box(0,0,72,54,0xd4c7b2); s.box(0,34,72,20,0x7d573c)
+            s.polygon([(18,24),(54,24),(46,40),(26,40)],0x2b2e30)
+            s.box(21,23,30,4,0xc9453a)
+            s.circle(36,25,12,0xf0e7cf)
+            s.box(26,24,7,7,0xb5734e); s.box(27,25,5,5,0xd9966f)
+            s.circle(44,25,4,0xebd578); s.circle(44,25,2,0xd98632)
+            s.box(32,18,6,7,0x2b382d)
+            s.box(40,12,24,2,0x543622)
+            return s
+        case "SGN":
+            // Saigon Vietnamese Phin drip coffee: metal filter dripping dark coffee over condensed milk layer.
+            s.box(0,0,72,54,0xc4cfbd); s.box(0,36,72,18,0x82644b)
+            s.box(28,26,16,16,0xdfebed); s.box(30,27,12,14,0x3b2216); s.box(30,37,12,4,0xf5f0dc)
+            s.box(25,24,22,3,0xa3adb0); s.box(28,14,16,11,0xb8c4c7); s.box(27,12,18,3,0x939fa3)
+            s.box(35,26,2,3,0x3b2216)
+            for (x,y) in [(33,9),(39,7)] { s.box(x,y,2,3,0xf0eee4) }
+            return s
+        case "DPS":
+            // Bali intricate wooden floral carving (Balinese floral relief).
+            s.box(0,0,72,54,0x543825); s.box(6,6,60,42,0x7a4f32); s.box(9,9,54,36,0x9c6541)
+            s.circle(36,27,11,0xd4935f); s.circle(36,27,6,0x7a4f32); s.circle(36,27,2,0xf0d099)
+            for (cx,cy) in [(20,18),(52,18),(20,36),(52,36)] {
+                s.circle(cx,cy,5,0xb87b4b); s.circle(cx,cy,2,0x543825)
+            }
+            return s
+        case "CMB":
+            // Ceylon Tea: tin of Ceylon black tea with blooming golden lion crest and teacup.
+            s.box(0,0,72,54,0xbcc9ba); s.box(0,36,72,18,0x755c47)
+            s.box(16,14,20,26,0x28593a); s.box(18,16,16,22,0x1f472d); s.box(23,22,6,7,0xd9ab3b)
+            s.box(15,12,22,3,0xd9ab3b)
+            s.polygon([(44,26),(62,26),(58,38),(48,38)],0xf0ebe1); s.box(46,27,14,3,0x873e27)
+            return s
+        case "MLE":
+            // Maldives turquoise lagoon, coral reef & branching pink coral.
+            s.box(0,0,72,54,0x9dd4d6); s.box(0,22,72,32,0x2b9ea8); s.box(0,38,72,16,0x1b747d)
+            s.box(34,30,4,16,0xe36d75)
+            s.polygon([(34,36),(24,28),(26,26),(34,32)],0xe36d75); s.box(22,26,4,3,0xf08d94)
+            s.polygon([(36,34),(46,26),(48,28),(38,36)],0xe36d75); s.box(46,24,4,3,0xf08d94)
+            s.box(33,26,6,5,0xf08d94)
+            for (x,y) in [(12,28),(54,32),(20,44)] { s.circle(x,y,3,0x38b8c2) }
+            return s
+        case "AMS":
+            // Amsterdam classic thatched windmill by canal with vibrant tulips.
+            s.box(0,0,72,54,0xb0cdd6); s.cloud(10,8,0xebf2f5)
+            s.box(0,34,72,20,0x3b717d); s.box(0,30,72,6,0x5a8a57)
+            s.polygon([(29,32),(33,14),(39,14),(43,32)],0x7a4e37)
+            s.polygon([(32,14),(36,9),(40,14)],0x3b2b23)
+            s.box(22,14,28,2,0xf0ece1); s.box(35,3,2,24,0xf0ece1)
+            for tx in stride(from: 4, through: 24, by: 5) {
+                s.box(tx,27,3,4,0xd93b3b); s.box(tx+1,30,1,3,0x3f7a3f)
+            }
+            return s
+        case "MAD":
+            // Madrid Spanish lace fan with vibrant red and gold carnations.
+            s.box(0,0,72,54,0xdfd4be); s.box(0,38,72,16,0x8c664b)
+            s.polygon([(36,38),(10,18),(22,10),(36,8),(50,10),(62,18)],0x2b2927)
+            s.polygon([(36,38),(16,22),(26,15),(36,13),(46,15),(56,22)],0xc4352b)
+            s.circle(36,20,5,0xd9a838); s.circle(28,22,4,0xd9a838); s.circle(44,22,4,0xd9a838)
+            s.box(34,36,4,6,0x543622)
+            return s
+        case "KEF":
+            // Reykjavik Northern Lights (Aurora Borealis) waving green & violet over snow-covered volcanic peaks.
+            s.box(0,0,72,54,0x1b2333)
+            s.polygon([(0,14),(18,8),(38,16),(56,7),(72,13),(72,20),(54,15),(34,22),(16,15),(0,20)],0x4ee396)
+            s.polygon([(8,17),(26,11),(46,18),(68,12),(68,17),(46,22),(24,16),(8,21)],0x9e6be3)
+            for (x,y) in [(12,5),(32,4),(50,6),(64,8)] { s.box(x,y,1,1,0xffffff) }
+            s.polygon([(0,36),(18,24),(36,36)],0x384752); s.polygon([(26,36),(48,20),(70,36)],0x2f3d47)
+            s.box(0,36,72,18,0xd4e2e8)
+            return s
+        case "CAI":
+            // Cairo Great Pyramids of Giza with glowing desert dunes and camel.
+            s.box(0,0,72,54,0xdfc596); s.circle(56,12,7,0xf2b94e)
+            s.box(0,36,72,18,0xd4a559); s.box(0,44,72,10,0xb88842)
+            s.polygon([(10,38),(28,15),(46,38)],0xd9aa5b); s.polygon([(28,15),(37,38),(46,38)],0xad7e39)
+            s.polygon([(38,38),(51,21),(64,38)],0xd49f50)
+            s.box(16,42,4,3,0x543d2c); s.box(19,39,2,6,0x543d2c); s.box(14,44,2,4,0x543d2c)
+            return s
+        case "CMN":
+            // Casablanca pierced brass lantern (Fanoos) with intricate light patterns.
+            s.box(0,0,72,54,0x2b313b); s.box(0,40,72,14,0x403730)
+            s.box(35,5,2,8,0xd9ab41); s.box(31,12,10,4,0x99722b)
+            s.polygon([(28,16),(44,16),(48,32),(24,32)],0xd49f39)
+            s.polygon([(24,32),(48,32),(44,38),(28,38)],0x99722b)
+            s.box(33,20,6,8,0xffebb0)
+            for (x,y) in [(14,18),(20,28),(52,22),(58,30)] { s.box(x,y,2,2,0xf2cf6d) }
+            return s
+        case "JNB":
+            // Johannesburg Zulu beaded collar with vivid geometric triangles.
+            s.box(0,0,72,54,0x383533); s.box(0,38,72,16,0x594a43)
+            s.circle(36,26,17,0xd9aa38); s.circle(36,26,14,0xc4372b); s.circle(36,26,11,0x2d6899); s.circle(36,26,7,0x383533)
+            for x in stride(from: 24, through: 48, by: 6) {
+                s.polygon([(x,26),(x+3,21),(x+6,26)],0xf2ece1)
+            }
+            return s
+        case "MEL":
+            // Melbourne flat white ceramic coffee cup with delicate latte art rosetta on wooden cafe table.
+            s.box(0,0,72,54,0xbaa691); s.box(0,32,72,22,0x6e4e35)
+            s.circle(36,27,15,0xede8dc); s.circle(36,27,13,0x73482b)
+            s.box(35,16,2,18,0xf5f0e4)
+            for y in [18,22,26,30] {
+                s.box(31,y,10,2,0xf5f0e4)
+            }
+            s.box(50,23,5,8,0xede8dc); s.box(51,25,3,4,0x6e4e35)
+            return s
+        case "CHC":
+            // Christchurch snow-covered Southern Alps reflected in crystal Lake Tekapo.
+            s.box(0,0,72,54,0x9ec0d1); s.cloud(14,8,0xeff5f7)
+            s.polygon([(0,34),(18,14),(36,34)],0x526c7d); s.polygon([(14,19),(18,14),(23,21)],0xf2f7f7)
+            s.polygon([(26,34),(46,10),(68,34)],0x455f70); s.polygon([(40,16),(46,10),(54,18)],0xf2f7f7)
+            s.box(0,34,72,20,0x3b8599); s.box(0,34,72,2,0x6ab2c4)
+            s.polygon([(18,34),(36,44),(0,44)],0x2d6d7d)
+            return s
+        case "HNL":
+            // Honolulu Hawaiian Koa wood Ukulele on sandy beach with hibiscus.
+            s.box(0,0,72,54,0x99cbcf); s.box(0,26,72,14,0x3b8996); s.box(0,38,72,16,0xdfd2a6)
+            s.box(35,6,2,18,0x6e4529); s.box(33,4,6,4,0x875734)
+            s.circle(36,28,8,0x875734); s.circle(36,38,10,0x875734)
+            s.circle(36,33,4,0x382214)
+            s.box(35,8,2,30,0xe8e6db)
+            s.circle(18,44,5,0xd93847); s.circle(18,44,2,0xf5d061)
+            return s
+        case "LAX":
+            // Los Angeles vintage 35mm Hollywood film strip and director clapperboard.
+            s.box(0,0,72,54,0x292b30)
+            s.polygon([(10,14),(62,6),(64,42),(12,38)],0x40454f)
+            s.box(16,18,40,18,0x1b1c1f)
+            for x in stride(from: 14, through: 56, by: 8) {
+                s.box(x,10,4,3,0xf2ece1); s.box(x,36,4,3,0xf2ece1)
+            }
+            s.box(22,22,12,10,0x7d94a8); s.box(38,22,12,10,0xa87d8a)
+            return s
+        case "YVR":
+            // Vancouver brilliant red Canadian Maple leaf against evergreen pines.
+            s.box(0,0,72,54,0xb4cbcf); s.box(0,36,72,18,0x4d6649)
+            for px in [8,58] { s.polygon([(px,36),(px+4,18),(px+8,36)],0x2b422a) }
+            s.polygon([(36,8),(44,18),(54,16),(48,25),(52,32),(39,30),(36,38),(33,30),(20,32),(24,25),(18,16),(28,18)],0xc72c2c)
+            s.box(35,30,2,12,0x692424)
+            return s
+        case "SCL":
+            // Santiago snow-crested Andes mountains looming over cityscape.
+            s.box(0,0,72,54,0x9dbec9)
+            s.polygon([(0,34),(20,11),(40,34)],0x4c5d6e); s.polygon([(15,17),(20,11),(26,19)],0xf2f7f7)
+            s.polygon([(28,34),(50,8),(72,34)],0x3d4d5c); s.polygon([(44,14),(50,8),(58,16)],0xf2f7f7)
+            s.box(0,34,72,20,0x7d776f)
+            for (bx,by,bw,bh) in [(4,30,8,12),(16,26,7,16),(28,24,9,18),(42,27,8,15),(56,25,8,17)] {
+                s.box(bx,by,bw,bh,0x4f5459)
+                for wy in stride(from: by+2, through: by+bh-3, by: 3) { s.box(bx+2,wy,2,1,0xebdc96) }
+            }
+            return s
+        case "EZE":
+            // Buenos Aires Argentine Tango dancers under vintage La Boca streetlamp.
+            s.box(0,0,72,54,0x333b47); s.box(0,38,72,16,0x54473e)
+            s.box(16,8,2,32,0x24282e); s.box(14,8,6,3,0x24282e); s.box(15,11,4,4,0xf2cf61)
+            s.polygon([(30,26),(44,26),(48,42),(34,42)],0x1c2026) // leader
+            s.circle(36,18,3,0xd9a882); s.box(34,15,6,2,0x1c2026)
+            s.polygon([(40,28),(48,35),(42,42)],0xc4333b)       // follower red dress
+            s.circle(44,22,3,0xd9a882)
+            return s
         default:
             return nil
         }
