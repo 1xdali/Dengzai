@@ -50,10 +50,36 @@ final class EditorResizeGrip: NSView {
             let point = window.convertPoint(toScreen: drag.locationInWindow)
             let dx = point.x - start.x, dy = point.y - start.y
             var frame = original
-            if grip.contains(.left) { frame.origin.x = min(original.minX + dx, original.maxX - window.minSize.width); frame.size.width = original.maxX - frame.minX }
-            if grip.contains(.right) { frame.size.width = max(window.minSize.width, original.width + dx) }
-            if grip.contains(.bottom) { frame.origin.y = min(original.minY + dy, original.maxY - window.minSize.height); frame.size.height = original.maxY - frame.minY }
-            if grip.contains(.top) { frame.size.height = max(window.minSize.height, original.height + dy) }
+            if grip.contains(.left) {
+                var newX = min(original.minX + dx, original.maxX - window.minSize.width)
+                if window.maxSize.width > 0 && window.maxSize.width < 100_000 {
+                    newX = max(newX, original.maxX - window.maxSize.width)
+                }
+                frame.origin.x = newX
+                frame.size.width = original.maxX - frame.minX
+            }
+            if grip.contains(.right) {
+                var newW = max(window.minSize.width, original.width + dx)
+                if window.maxSize.width > 0 && window.maxSize.width < 100_000 {
+                    newW = min(newW, window.maxSize.width)
+                }
+                frame.size.width = newW
+            }
+            if grip.contains(.bottom) {
+                var newY = min(original.minY + dy, original.maxY - window.minSize.height)
+                if window.maxSize.height > 0 && window.maxSize.height < 100_000 {
+                    newY = max(newY, original.maxY - window.maxSize.height)
+                }
+                frame.origin.y = newY
+                frame.size.height = original.maxY - frame.minY
+            }
+            if grip.contains(.top) {
+                var newH = max(window.minSize.height, original.height + dy)
+                if window.maxSize.height > 0 && window.maxSize.height < 100_000 {
+                    newH = min(newH, window.maxSize.height)
+                }
+                frame.size.height = newH
+            }
             window.setFrame(frame, display: true)
         }
         window.invalidateCursorRects(for: self)

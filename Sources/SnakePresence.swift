@@ -311,7 +311,7 @@ struct FlightSouvenirCollection:View {
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
         } else {
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10)], spacing: 10) {
                     ForEach(items) { item in
                         FlightSouvenirCard(souvenir: item, palette: palette)
                     }

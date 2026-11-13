@@ -18,31 +18,42 @@ import SwiftUI
         guard allowed else { return }
         NotificationCenter.default.post(name:Self.willShowFlight,object:self)
         if panel == nil {
-            let p = ControlFloatingPanel(contentRect:NSRect(x:0,y:0,width:324,height:400),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+            let p = ControlFloatingPanel(contentRect:NSRect(x:0,y:0,width:300,height:400),styleMask:[.borderless,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
+            p.minSize = NSSize(width:300,height:380)
+            p.maxSize = NSSize(width:900,height:1000)
             p.title = "航程浮窗 · 灯仔"; p.isReleasedWhenClosed = false
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
             p.hidesOnDeactivate = false
             p.level = .statusBar; p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
             p.isMovableByWindowBackground = true; p.delegate = self
             p.cancel = { [weak self] in self?.hide() }
-            let host = NSHostingView(rootView:FlightPanel(model:model,flights:flights,mapEnabled:mapEnabled) { [weak self] in self?.hide() }.frame(height:400,alignment:.top))
+            let host = NSHostingView(rootView:FlightPanel(model:model,flights:flights,mapEnabled:mapEnabled) { [weak self] in self?.hide() })
+            host.autoresizingMask = [.width, .height]
             host.wantsLayer = true; host.layer?.cornerRadius = 14; host.layer?.masksToBounds = true
             p.contentView = host
-            p.setContentSize(host.fittingSize)
             let saved = defaults.string(forKey:"flight.window.frame").map(NSRectFromString)
             let area = NSScreen.screens.first { screen in saved.map { screen.visibleFrame.intersects($0) } ?? false }?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1000,height:800)
-            p.setFrame(Self.placed(size:p.frame.size,saved:saved,area:area),display:false)
+            p.setFrame(Self.placed(size:NSSize(width:300,height:400),saved:saved,area:area),display:false)
             panel = p
         }
         panel?.orderFrontRegardless()
     }
     static func placed(size:NSSize,saved:NSRect?,area:NSRect) -> NSRect {
-        let origin = saved?.origin ?? NSPoint(x:area.midX-size.width/2,y:area.midY-size.height/2)
-        return NSRect(x:max(area.minX,min(origin.x,area.maxX-size.width)),y:max(area.minY,min(origin.y,area.maxY-size.height)),width:size.width,height:size.height)
+        let targetSize: NSSize
+        if let saved, saved.width >= 300, saved.height >= 380 {
+            targetSize = NSSize(width: min(saved.width, area.width), height: min(saved.height, area.height))
+        } else {
+            targetSize = size
+        }
+        let origin = saved?.origin ?? NSPoint(x:area.midX-targetSize.width/2,y:area.midY-targetSize.height/2)
+        return NSRect(x:max(area.minX,min(origin.x,area.maxX-targetSize.width)),y:max(area.minY,min(origin.y,area.maxY-targetSize.height)),width:targetSize.width,height:targetSize.height)
     }
     func hide() { panel?.orderOut(nil) }
     func setClockVisible(_ value:Bool) { allowed = value; if !value { hide() } }
     func windowDidMove(_ notification:Notification) {
+        if let panel { defaults.set(NSStringFromRect(panel.frame),forKey:"flight.window.frame") }
+    }
+    func windowDidResize(_ notification:Notification) {
         if let panel { defaults.set(NSStringFromRect(panel.frame),forKey:"flight.window.frame") }
     }
 }

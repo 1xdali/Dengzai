@@ -72,7 +72,7 @@ struct FlightMapSurface: View {
                     .padding(7).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).allowsHitTesting(false)
 
             }
-        }.frame(height:172).background(Color.black.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius:10))
+        }.frame(minHeight:160,maxHeight:.infinity).background(Color.black.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius:10))
     }
 }
 

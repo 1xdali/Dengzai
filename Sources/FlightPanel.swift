@@ -45,22 +45,24 @@ struct FlightPanel: View {
                 // collapsing it to zero height would tear down the MKMapView and
                 // reload tiles when switching back, which reads as a flash.
                 if flights.isLoading {
-                    ProgressView("正在读取航程…").frame(maxWidth:.infinity,minHeight:172)
+                    ProgressView("正在读取航程…").frame(maxWidth:.infinity,minHeight:160,maxHeight:.infinity)
                 } else {
                     currentFlight.opacity(tab == .flight ? 1 : 0)
                         .allowsHitTesting(tab == .flight).accessibilityHidden(tab != .flight)
                     if tab == .tickets { ticketHistory }
                     if tab == .souvenirs {
                         FlightSouvenirCollection(tickets: flights.ledger.tickets, palette: palette)
-                            .frame(height: 306)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-            }.frame(height:306,alignment:.top).clipped()
+            }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top).clipped()
             if let error = flights.storageError { Text(error).font(.system(size:10)).foregroundStyle(palette.danger) }
             Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
                 .font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
-        }.padding(12).frame(width:300,height:400,alignment:.topLeading).foregroundStyle(palette.ink).background(palette.paper)
+        }.padding(12).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).foregroundStyle(palette.ink).background(palette.paper)
             .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
+            .overlay(EditorResizeEdges())
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.ink.opacity(0.1), lineWidth: 0.5).allowsHitTesting(false))
             .background(WindowVisibilityReader(state:visibility))
             .preferredColorScheme(.dark)
             .onExitCommand(perform:close)
@@ -85,7 +87,7 @@ struct FlightPanel: View {
                 elapsed:flights.elapsed,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
                 moving:flights.flying && !flights.waiting, active:tab == .flight && visibility.visible, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
-            } else { RoundedRectangle(cornerRadius:10).fill(palette.accent.opacity(0.12)).overlay(Text("合成路线预览 · 不加载地图").font(.system(size:11))).frame(height:172) }
+            } else { RoundedRectangle(cornerRadius:10).fill(palette.accent.opacity(0.12)).overlay(Text("合成路线预览 · 不加载地图").font(.system(size:11))).frame(minHeight:160,maxHeight:.infinity) }
             HStack {
                 Text(flights.resting ? "休息阶段 · 下一步继续工作" : flights.waiting ? "等待下一步" : "已到访 \(flights.ledger.visitedCityIDs(origin:flights.departure).count) 城")
                 Spacer(minLength:0)
@@ -96,7 +98,7 @@ struct FlightPanel: View {
                 Text("上一趟已抵达 \(ticket.destination.name) · \(Int(ticket.duration/60)) 分钟")
                     .font(.system(size:10,design:.monospaced)).foregroundStyle(palette.muted)
             }
-        }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
     }
     private var ticketHistory: some View {
         Group {
@@ -104,7 +106,7 @@ struct FlightPanel: View {
                 VStack(spacing:12) {
                     Image(systemName:"ticket").font(.system(size:26)).foregroundStyle(palette.accent)
                     Text("第一张机票正在路上").font(.system(size:12,design:.monospaced))
-                }.frame(maxWidth:.infinity).padding(.vertical,24)
+                }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(.vertical,24)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical,showsIndicators:false) {
@@ -112,7 +114,7 @@ struct FlightPanel: View {
                             hasMore:ticketLimit < flights.ledger.tickets.count,
                             select:{ expandedTicketID = $0 },loadMore:{ ticketLimit += 10 }).equatable()
                             .padding(.bottom,6)
-                    }.frame(height:290)
+                    }.frame(maxWidth:.infinity,maxHeight:.infinity)
                     .task(id:expandedTicketID) {
                         guard let id = expandedTicketID else { return }
                         // Let the fixed-hinge spring finish its height change;
