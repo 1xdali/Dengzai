@@ -41,6 +41,32 @@ struct SouvenirScene {
             }
         }
     }
+    mutating func line(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int, _ color: UInt32) {
+        var x = x0, y = y0
+        let dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1
+        let dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1
+        var err = dx + dy
+        while true {
+            box(x, y, 1, 1, color)
+            if x == x1 && y == y1 { break }
+            let e2 = 2 * err
+            if e2 >= dy { err += dy; x += sx }
+            if e2 <= dx { err += dx; y += sy }
+        }
+    }
+    mutating func gradientV(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ from: UInt32, _ to: UInt32) {
+        guard h > 0 else { return }
+        let r0 = Double((from >> 16) & 255), g0 = Double((from >> 8) & 255), b0 = Double(from & 255)
+        let r1 = Double((to >> 16) & 255), g1 = Double((to >> 8) & 255), b1 = Double(to & 255)
+        for i in 0..<h {
+            let t = Double(i) / Double(max(1, h - 1))
+            let r = UInt32(round(r0 + (r1 - r0) * t))
+            let g = UInt32(round(g0 + (g1 - g0) * t))
+            let b = UInt32(round(b0 + (b1 - b0) * t))
+            let c = (r << 16) | (g << 8) | b
+            box(x, y + i, w, 1, c)
+        }
+    }
     static let cities: [String: SouvenirScene] = {
         var result: [String: SouvenirScene] = [:]
         // Dalian: a full sail, terracotta hull, distant headland and layered sea.
@@ -143,48 +169,83 @@ struct SouvenirScene {
         var s = SouvenirScene()
         switch cityID {
         case "XIY":
-            // Terracotta Warriors pit: earthen walls, walkways, rows of armored clay warriors.
-            s.box(0,0,72,54,0x4a3d33)
-            s.box(0,0,72,8,0x786552); s.box(0,8,72,2,0x3a2f26)
-            s.box(0,10,6,44,0x665545); s.box(66,10,6,44,0x665545)
-            s.box(34,10,4,44,0x6b5a49)
-            for row in 0..<3 {
-                let y = 14 + row * 12
-                s.box(6,y+10,28,2,0x362b23); s.box(38,y+10,28,2,0x362b23)
-                for col in 0..<6 {
-                    let x = (col < 3 ? 9 + col * 8 : 40 + (col - 3) * 8)
-                    let clay: UInt32 = (row == 2) ? 0xb59573 : (row == 1 ? 0xa18365 : 0x8c7157)
-                    let armor: UInt32 = (row == 2) ? 0x876c52 : 0x6e5742
-                    s.box(x+1,y,3,2,clay)          // topknot & head
-                    s.box(x,y+2,5,3,clay)
-                    s.box(x+1,y+3,1,1,0x3b2f26); s.box(x+3,y+3,1,1,0x3b2f26)
-                    s.box(x-1,y+5,7,5,armor)       // armored torso & shoulders
-                    s.box(x+1,y+5,3,4,clay)
-                    s.box(x,y+10,2,2,armor); s.box(x+3,y+10,2,2,armor)
-                    if col % 2 == 0 { s.box(x+5,y+1,1,10,0x59493b) }
+            // Terracotta Warriors pit: archaeological earthen partition walls, wooden beam shadows, 4 ranks of armored terracotta warriors.
+            s.gradientV(0, 0, 72, 54, 0x3d3128, 0x241d18)
+            // Ceiling beams & steel hangar truss
+            s.box(0, 0, 72, 4, 0x5e4f42); s.box(0, 4, 72, 1, 0x2b221a)
+            for x in stride(from: 8, through: 64, by: 14) { s.box(x, 0, 2, 8, 0x4a3d31) }
+            // Earthen baulks (tamped earth partition walls dividing the trenches)
+            s.box(0, 8, 7, 46, 0x826d57); s.box(5, 8, 2, 46, 0x635240)
+            s.box(65, 8, 7, 46, 0x826d57); s.box(65, 8, 2, 46, 0x635240)
+            s.box(33, 8, 6, 46, 0x826d57); s.box(37, 8, 2, 46, 0x635240)
+            // Tamped clay pit floor with brick paving lines
+            for y in [18, 28, 38, 48] {
+                s.box(7, y, 26, 1, 0x3d3126); s.box(39, y, 26, 1, 0x3d3126)
+            }
+            // 4 rows of Terracotta Warriors standing in trench columns
+            for row in 0..<4 {
+                let y = 10 + row * 10
+                let clayH: UInt32 = row == 3 ? 0xbaa186 : (row == 2 ? 0xaa9075 : (row == 1 ? 0x967e65 : 0x7d6750))
+                let clayS: UInt32 = row == 3 ? 0x7a634e : (row == 2 ? 0x695440 : (row == 1 ? 0x544332 : 0x403224))
+                let armor: UInt32 = row == 3 ? 0x574435 : (row == 2 ? 0x4a3a2d : (row == 1 ? 0x3d2f23 : 0x2e2319))
+                for trench in 0..<2 {
+                    let baseX = trench == 0 ? 9 : 41
+                    for col in 0..<3 {
+                        let x = baseX + col * 8
+                        // Cast shadow beneath warrior
+                        s.box(x-1, y+8, 7, 2, 0x1a1410)
+                        // Topknot tilted to right side (Qin dynasty military style)
+                        s.box(x+2, y, 2, 1, clayH)
+                        // Head & face
+                        s.box(x+1, y+1, 3, 2, clayH); s.box(x+2, y+2, 1, 1, clayS)
+                        // Torso with layered stone/leather armor plates
+                        s.box(x, y+3, 5, 4, armor)
+                        s.box(x+1, y+3, 1, 1, clayH); s.box(x+3, y+3, 1, 1, clayH)
+                        s.box(x+2, y+5, 1, 1, 0xc98242) // ribbon / knot
+                        // Arms clasped forward holding weapon shaft
+                        s.box(x, y+4, 1, 3, clayS); s.box(x+4, y+4, 1, 3, clayS)
+                        // Skirt of tunic and armored leggings
+                        s.box(x+1, y+7, 3, 2, clayS)
+                        if col == 1 { s.box(x+5, y+1, 1, 8, 0x382c21) } // Bronze spear shaft
+                    }
                 }
             }
             return s
         case "IST":
-            // Cappadocia sunrise: layered pastel sky, fairy chimneys, 4 colorful hot air balloons.
-            s.box(0,0,72,54,0xc8b5a6); s.box(0,0,72,18,0x9fb8bf); s.box(0,32,72,22,0x8f6b54)
-            s.polygon([(0,36),(18,28),(34,35),(52,27),(72,34),(72,54),(0,54)],0xa87d5e)
-            for (fx,fw,fh) in [(6,6,14),(16,5,11),(48,7,15),(60,5,12)] {
-                s.polygon([(fx,46),(fx+1,46-fh),(fx+fw-1,46-fh),(fx+fw,46)],0xb88c6a)
-                s.box(fx,46-fh-2,fw,3,0x8c6449)
+            // Cappadocia sunrise over Goreme: dawn gradient, tuff volcanic fairy chimneys, 5 hot air balloons drifting at various depths.
+            s.gradientV(0, 0, 72, 34, 0x486487, 0xf0b889)
+            // Distant soft morning sun glow
+            s.circle(52, 28, 6, 0xffe2a8); s.circle(52, 28, 3, 0xfff3d4)
+            // Fairy chimneys (honeycomb volcanic rock formations of Cappadocia)
+            s.gradientV(0, 32, 72, 22, 0xc79873, 0x825435)
+            s.polygon([(0, 36), (16, 26), (32, 34), (52, 24), (72, 32), (72, 54), (0, 54)], 0xb3825f)
+            for (fx, fw, fh) in [(6, 7, 18), (17, 6, 14), (46, 8, 20), (58, 6, 15)] {
+                s.polygon([(fx, 48), (fx+1, 48-fh), (fx+fw-1, 48-fh), (fx+fw, 48)], 0xba8863)
+                // Basalt dark "cap" rock atop chimney
+                s.box(fx-1, 48-fh-2, fw+2, 3, 0x5e412d)
+                // Cave dwelling windows carved into tuff
+                s.box(fx+2, 48-fh+4, 2, 2, 0x3d2719)
             }
-            let balloons: [(Int,Int,Int,UInt32,UInt32)] = [
-                (20,14,6,0xd65b45,0xf0c259),
-                (44,10,5,0x498ea6,0xece5cc),
-                (58,20,4,0xd9823b,0x5a8c69),
-                (10,24,4,0x8c5e8a,0xe8c478)
+            // Hot air balloons at varying distances (realistic striped envelopes + burners + baskets)
+            let balloons: [(Int, Int, Int, UInt32, UInt32, UInt32)] = [
+                (24, 15, 7, 0xd43f2c, 0xf0c04a, 0x2e6b94), // foreground large balloon
+                (45, 9, 5, 0x2b8096, 0xf0e8cc, 0xd95938),  // mid-range balloon
+                (60, 20, 4, 0x8a4b8a, 0xf0c85b, 0x3d825c), // mid-range right
+                (12, 8, 3, 0xd9753b, 0x477d9c, 0xf2d677),  // distant small balloon
+                (36, 25, 3, 0x4f8752, 0xf0b043, 0xc94038)  // low valley balloon
             ]
-            for (bx,by,r,c1,c2) in balloons {
-                s.circle(bx,by,r,c1)
-                s.box(bx-1,by-r,2,r*2+1,c2)
-                s.polygon([(bx-r/2,by+r-1),(bx+r/2,by+r-1),(bx+2,by+r+3),(bx-2,by+r+3)],c1)
-                s.box(bx-2,by+r+3,1,2,0x4d3b2c); s.box(bx+1,by+r+3,1,2,0x4d3b2c)
-                s.box(bx-2,by+r+5,4,3,0x6e4a32)
+            for (bx, by, r, c1, c2, c3) in balloons {
+                s.circle(bx, by, r, c1)
+                // Vertical patterned stripes
+                s.box(bx-r/2, by-r+1, r, 2*r-2, c2)
+                s.box(bx-1, by-r, 2, 2*r, c3)
+                // Tapered skirt
+                s.polygon([(bx-r/2, by+r-1), (bx+r/2, by+r-1), (bx+2, by+r+2), (bx-2, by+r+2)], c1)
+                // Burner glow
+                s.box(bx, by+r+2, 1, 1, 0xfff0aa)
+                // Suspension cables & wicker basket
+                s.box(bx-2, by+r+3, 1, 2, 0x38281d); s.box(bx+1, by+r+3, 1, 2, 0x38281d)
+                s.box(bx-2, by+r+4, 4, 2, 0x734827)
             }
             return s
         case "CDG":
@@ -253,36 +314,85 @@ struct SouvenirScene {
             s.polygon([(4,38),(6,24),(8,38)],0x496b4d); s.polygon([(63,38),(65,25),(67,38)],0x496b4d)
             return s
         case "CAN":
-            // Cantonese Dim Sum: bamboo steamer basket with plump dumplings & teacup.
-            s.box(0,0,72,54,0xd6c7b0); s.box(0,33,72,21,0x9c7350)
-            s.box(16,28,40,12,0xc49c66); s.box(18,30,36,8,0xab824e)
-            s.box(18,22,36,7,0x594436); s.box(16,21,40,2,0xd9b57e)
-            for (dx,dy) in [(24,22),(35,21),(45,22)] {
-                s.circle(dx,dy,4,0xf5efe0); s.box(dx-2,dy-2,4,2,0xe8d9b5); s.box(dx-1,dy-3,2,1,0xd97d54)
+            // Cantonese Dim Sum: bamboo table, double-tiered bamboo steamer baskets, plump translucent Har Gow (shrimp dumplings) & Siu Mai.
+            s.gradientV(0, 0, 72, 54, 0xdfd4c0, 0xb89d7d)
+            // Cantonese teahouse wooden table with plank grain
+            s.box(0, 32, 72, 22, 0x8a5d3b)
+            for y in [38, 45, 51] { s.box(0, y, 72, 1, 0x6e4526) }
+            // Bottom bamboo steamer tier
+            s.box(14, 28, 44, 14, 0xc49b63); s.box(16, 40, 40, 2, 0x9c7440)
+            s.box(15, 27, 42, 2, 0xe0bc82)
+            // Top bamboo steamer tier (open lid angled behind)
+            s.polygon([(46, 12), (64, 18), (60, 28), (42, 22)], 0xb88e58)
+            s.box(14, 20, 44, 10, 0xc49b63); s.box(16, 21, 40, 8, 0x4a3728) // dark interior
+            s.box(15, 19, 42, 2, 0xe0bc82)
+            // Steamer paper liner
+            s.box(18, 22, 36, 6, 0xf5f0e1)
+            // 3 Har Gow (crystal shrimp dumplings: translucent pleated wheat-starch skin showing pink shrimp)
+            for (gx, gy) in [(22, 23), (32, 22), (42, 24)] {
+                s.circle(gx+2, gy+1, 4, 0xf5ede1)
+                s.box(gx+1, gy, 3, 2, 0xe88f82) // shrimp pink glow
+                s.box(gx, gy-1, 4, 1, 0xd9c2ad)  // pleats
             }
-            s.box(55,34,9,7,0x7da391); s.box(56,34,7,2,0xe6ebe0)
-            for (x,y) in [(25,12),(35,10),(44,13)] { s.box(x,y,2,5,0xf2efe4); s.box(x+1,y-3,2,3,0xf2efe4) }
+            // Celadon porcelain teacup with fragrant Jasmine tea
+            s.circle(58, 40, 7, 0x8fae9d); s.circle(58, 40, 5, 0xc2a65b)
+            s.circle(58, 40, 2, 0xebd578)
+            // Rising fragrant tea and dumpling steam
+            for (x, y) in [(25, 11), (34, 7), (43, 10)] {
+                s.line(x, y+6, x+2, y, 0xf2efe4); s.line(x+2, y, x, y-3, 0xe8e4d8)
+            }
             return s
         case "CKG":
-            // Chongqing Hotpot: copper yuan-yang pot with spicy red chili broth & steam.
-            s.box(0,0,72,54,0x453533); s.box(0,34,72,20,0x6e4a38)
-            s.circle(36,28,16,0xb88649); s.circle(36,28,13,0xc94230)
-            s.box(36,15,13,26,0xebdfc3)
-            s.box(35,15,2,26,0xb88649)
-            s.box(26,22,4,2,0x8a1c14); s.box(29,29,5,2,0x8a1c14); s.box(25,33,3,2,0x5e8c49)
-            s.box(41,24,4,3,0xd48e48); s.box(42,31,4,2,0x5e8c49)
-            s.box(16,26,4,5,0x8f6331); s.box(52,26,4,5,0x8f6331)
-            for (x,y) in [(26,8),(36,6),(46,9)] { s.box(x,y,2,4,0xf0ebe1) }
+            // Chongqing Hotpot: heavy brass jiugongge / yuan-yang pot boiling with deep chili oil, star anise, dried red peppers & bone broth.
+            s.gradientV(0, 0, 72, 54, 0x3d2c28, 0x1f1412)
+            s.box(0, 32, 72, 22, 0x54392c)
+            for y in [38, 45, 52] { s.box(0, y, 72, 1, 0x38231a) }
+            // Heavy copper hotpot outer rim & handles
+            s.circle(36, 28, 18, 0xb87f3b); s.circle(36, 28, 15, 0xd49b4b)
+            // Brass handles on sides
+            s.box(14, 26, 4, 6, 0x8f5f24); s.box(54, 26, 4, 6, 0x8f5f24)
+            // Half spicy crimson beef tallow broth, half milky white bone broth
+            s.circle(36, 28, 14, 0x9e1e14) // spicy base
+            s.box(36, 14, 14, 28, 0xebdcc7) // bone broth right half
+            // S-curve brass divider
+            s.box(35, 14, 2, 28, 0xb87f3b)
+            // Floating Sichuan ingredients: dried facing-heaven chilies, Sichuan peppercorns, scallions
+            s.box(25, 20, 4, 2, 0x5e0802); s.box(28, 27, 5, 2, 0x5e0802); s.box(24, 34, 4, 2, 0x5e0802)
+            s.circle(30, 22, 1, 0x2e110b); s.circle(24, 28, 1, 0x2e110b)
+            s.box(42, 22, 4, 3, 0xd47228); s.box(44, 30, 4, 2, 0x3d7a3d) // jujube date & scallion
+            // Boiling broth bubbles & rising spicy steam
+            s.circle(28, 24, 2, 0xd94334); s.circle(41, 26, 2, 0xfff4db)
+            for (x, y) in [(28, 6), (36, 4), (44, 7)] {
+                s.line(x, y+6, x+1, y+2, 0xf0e6db); s.line(x+1, y+2, x-1, y-2, 0xded2c3)
+            }
             return s
         case "BOS":
-            // Boston Lobster: bright red lobster on wooden pier with lemon.
-            s.box(0,0,72,54,0xb4ccd1); s.box(0,22,72,32,0x9e7753)
-            for y in stride(from: 26, through: 50, by: 6) { s.box(0,y,72,1,0x78563a) }
-            s.box(31,20,10,16,0xc94130); s.box(32,36,8,8,0xb33424); s.polygon([(29,44),(43,44),(45,48),(27,48)],0xc94130)
-            s.polygon([(23,16),(30,22),(26,25),(20,19)],0xd9513f); s.box(19,12,7,6,0xc94130); s.box(21,12,2,3,0x9e7753)
-            s.polygon([(49,16),(42,22),(46,25),(52,19)],0xd9513f); s.box(46,12,7,6,0xc94130); s.box(49,12,2,3,0x9e7753)
-            s.box(33,15,1,5,0x9e291c); s.box(38,15,1,5,0x9e291c)
-            s.circle(55,40,5,0xebd259); s.circle(55,40,3,0xf5e58c)
+            // Boston Lobster: boiled bright-scarlet North Atlantic lobster on weathered New England pine dock, with melted butter & lemon wedge.
+            s.gradientV(0, 0, 72, 54, 0x7a99a8, 0x3d5966)
+            // Weathered wooden dock planks with salt crust
+            s.box(0, 20, 72, 34, 0x7d6a57)
+            for y in stride(from: 25, through: 50, by: 6) { s.box(0, y, 72, 1, 0x47392c) }
+            // Lobster body: carapace, tail segments, flipper fans
+            s.box(31, 18, 10, 16, 0xc72c1e) // carapace
+            s.box(33, 16, 6, 3, 0xa82013)  // head & rostrum
+            // Tail with 4 articulate segments
+            for (i, ty) in [34, 38, 42, 45].enumerated() {
+                let w = 8 - i
+                s.box(36 - w/2, ty, w, 3, 0xb82518)
+            }
+            // Tail fan (uropods)
+            s.polygon([(30, 48), (42, 48), (45, 52), (27, 52)], 0xc72c1e)
+            // Huge crusher & pincher claws (Boston lobster signature)
+            s.polygon([(23, 15), (31, 20), (27, 24), (20, 18)], 0xd93829)
+            s.circle(18, 13, 5, 0xc72c1e); s.box(15, 12, 3, 2, 0x7d6a57) // claw gap
+            s.polygon([(49, 15), (41, 20), (45, 24), (52, 18)], 0xd93829)
+            s.circle(54, 13, 5, 0xc72c1e); s.box(54, 12, 3, 2, 0x7d6a57)
+            // Long scarlet antennae
+            s.line(34, 16, 22, 6, 0x8a150c); s.line(38, 16, 50, 6, 0x8a150c)
+            // Small ramekin of golden melted clarified butter
+            s.circle(58, 38, 5, 0xedebe4); s.circle(58, 38, 3, 0xf0c83e)
+            // Fresh cut yellow lemon wedge
+            s.polygon([(14, 38), (22, 38), (18, 44)], 0xedd63b); s.polygon([(15, 39), (21, 39), (18, 43)], 0xf7e868)
             return s
         case "CJU":
             // Jeju Dol Hareubang volcanic stone statue with tangerines.
@@ -335,29 +445,72 @@ struct SouvenirScene {
             s.box(34,20,4,10,0x4b5c54); s.box(34,16,4,4,0x4b5c54); s.polygon([(34,30),(38,30),(44,35),(36,35)],0x4b5c54)
             return s
         case "SIN":
-            // Merlion spouting water arc into Marina Bay.
-            s.box(0,0,72,54,0x9fb8c2); s.box(0,32,72,22,0x3c7687)
-            s.box(16,14,12,20,0xeae7dc); s.box(15,12,14,6,0xd5d2c5)
-            s.box(25,17,2,2,0x3a4347); s.box(18,34,10,4,0xb5b2a8)
-            for (wx,wy) in [(29,19),(33,20),(37,22),(41,25),(44,29),(46,33)] {
-                s.box(wx,wy,3,2,0xd9f0f2)
+            // Singapore Merlion spouting water arc into Marina Bay with Marina Bay Sands towers in background.
+            s.gradientV(0, 0, 72, 34, 0x4a738c, 0xaecdd9)
+            s.gradientV(0, 34, 72, 20, 0x2b6378, 0x143947)
+            // Marina Bay Sands hotel 3 towers & skypark surfboard rooftop across bay
+            for tx in [40, 50, 60] { s.box(tx, 14, 5, 20, 0x6e8894) }
+            s.polygon([(36, 13), (68, 11), (67, 14), (37, 15)], 0x546e7a)
+            // Merlion statue (white mythical creature: lion head & scaly fish body)
+            s.box(14, 18, 14, 22, 0xf0ede1) // body
+            s.box(12, 14, 16, 7, 0xf2efe6)  // lion mane & head
+            s.circle(23, 17, 2, 0x3d4145)     // eye
+            s.polygon([(18, 40), (28, 40), (25, 46), (15, 46)], 0xd9d5c5) // fish tail
+            // Pedestal terrace
+            s.box(10, 44, 22, 4, 0x8a9194)
+            // Graceful continuous water spout arching from lion mouth across bay into water
+            for (wx, wy) in [(28, 18), (32, 19), (36, 21), (40, 24), (43, 28), (45, 33), (46, 38)] {
+                s.box(wx, wy, 2, 2, 0xffffff)
+                s.box(wx, wy+1, 2, 2, 0xbfe8f5)
             }
+            // Water splash & ripples at splashdown
+            s.box(43, 40, 8, 2, 0xedf7fa)
+            s.box(40, 42, 14, 1, 0x82b9c7)
             return s
         case "DXB":
-            // Burj Khalifa soaring stepped spire.
-            s.box(0,0,72,54,0x5a6e82); s.box(54,8,6,6,0xebcf94)
-            s.box(0,40,72,14,0x375469)
-            s.box(35,3,2,37,0x9eb8c7); s.box(33,12,6,28,0x8aa4b5); s.box(31,21,10,19,0x7892a3); s.box(28,30,16,10,0x678091)
-            s.box(14,28,6,12,0x4a5e6e); s.box(50,25,7,15,0x4a5e6e)
+            // Dubai Burj Khalifa: world tallest stepped skyscraper reflecting desert sunset gold into Arabian Gulf.
+            s.gradientV(0, 0, 72, 54, 0x2e4259, 0xd48750)
+            s.gradientV(0, 42, 72, 12, 0x1a3344, 0x0f222e)
+            // Glowing sunset reflection on water
+            for y in stride(from: 43, through: 52, by: 2) { s.box(30, y, 12, 1, 0xe8a864) }
+            // Burj Khalifa Y-shaped tiered architecture with 26 stepped setbacks and stainless steel spire
+            s.box(35, 2, 2, 40, 0xdcebf2) // top spire & pinnacle
+            s.box(34, 10, 4, 32, 0xb8cdd9)
+            s.box(33, 18, 6, 24, 0x9cb5c4)
+            s.box(31, 26, 10, 16, 0x819eaf)
+            s.box(29, 32, 14, 10, 0x678799)
+            s.box(27, 37, 18, 5, 0x517385)
+            // Left & right wing setbacks reflecting orange sunset light
+            s.box(31, 26, 2, 16, 0xf0c07d); s.box(39, 30, 2, 12, 0x517385)
+            // Downtown Dubai low-rise skyline shadows
+            for (bx, bw, bh) in [(6, 12, 10), (18, 8, 14), (46, 10, 12), (58, 10, 8)] {
+                s.box(bx, 42-bh, bw, bh, 0x3d4f5c)
+                s.box(bx+2, 44-bh, 2, 2, 0xf2d98d) // illuminated window
+            }
             return s
         case "KUL":
-            // Petronas Twin Towers with skybridge.
-            s.box(0,0,72,54,0x63788a); s.box(0,40,72,14,0x3d4e59)
-            for tx in [22,43] {
-                s.box(tx+3,5,1,8,0xc4d0d6); s.box(tx+1,13,5,27,0x8da0ab); s.box(tx,20,7,20,0x768a96)
-                for y in stride(from: 16, through: 36, by: 4) { s.box(tx+2,y,3,1,0xebd594) }
+            // Kuala Lumpur Petronas Twin Towers: Islamic 8-point geometric floorplate, stainless steel multi-faceted facade & double-decker skybridge.
+            s.gradientV(0, 0, 72, 54, 0x253545, 0x597287)
+            s.box(0, 42, 72, 12, 0x1a2630)
+            // Twin towers side-by-side
+            for tx in [20, 43] {
+                // Pinnacle spires
+                s.box(tx+4, 3, 1, 9, 0xf0f5fa)
+                s.box(tx+3, 12, 3, 4, 0xcddde6)
+                // Multi-tiered cylinder & setbacks
+                s.box(tx+2, 16, 5, 26, 0xa8c0cc)
+                s.box(tx+1, 23, 7, 19, 0x8ba6b3)
+                s.box(tx, 30, 9, 12, 0x73909e)
+                // Stainless steel highlights and horizontal rings
+                for y in [18, 22, 26, 31, 36, 40] {
+                    s.box(tx, y, 9, 1, 0xffffff)
+                }
             }
-            s.box(29,24,14,2,0xb3c2c9)
+            // Double-decker Skybridge connecting towers on floors 41 and 42 (Y=26..29)
+            s.box(28, 26, 16, 3, 0xd4e2e8)
+            s.line(29, 29, 32, 34, 0x8ba6b3); s.line(43, 29, 40, 34, 0x8ba6b3) // V-shaped support struts
+            // Lush KLCC park greenery in foreground
+            s.polygon([(0, 54), (16, 44), (36, 48), (56, 44), (72, 54)], 0x224a2f)
             return s
         case "BKK":
             // Golden Chedi / Thai temple stupa.
