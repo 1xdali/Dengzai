@@ -2,7 +2,10 @@
 set -eu
 cd "${0:A:h}"
 mkdir -p .build/release
-swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang Sources/*.swift -o .build/release/LearningNotes
+APP_SOURCES=(Sources/*.swift)
+APP_SOURCES=("${(@)APP_SOURCES:#Sources/ForeignExchangeFallback.swift}")
+swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${APP_SOURCES[@]}" -o .build/release/LearningNotes
+zsh tools/build-plugins.sh
 # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
 xcrun strip -S -x .build/release/LearningNotes 2> .build/release/strip.log
 APP="$PWD/dist/灯仔.app"
@@ -17,21 +20,20 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>灯仔</string>
 <key>CFBundleDisplayName</key><string>灯仔</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>5.0.0</string>
-<key>CFBundleVersion</key><string>500</string>
+<key>CFBundleShortVersionString</key><string>6.0.0</string>
+<key>CFBundleVersion</key><string>600</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 dali</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
-<key>NSAppleEventsUsageDescription</key><string>灯仔需要控制 Apple Music，以显示播放信息、切歌和选择播放列表。</string>
+<key>NSAppleEventsUsageDescription</key><string>灯仔需要控制 Apple Music 与 Apple 备忘录，以显示音乐信息及保存笔记。</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
-cp Resources/Phosphor-LICENSE.txt "$APP/Contents/Resources/"
-cp Resources/Bloub-LICENSE.txt "$APP/Contents/Resources/"
-cp Resources/Glint-LICENSE.txt "$APP/Contents/Resources/"
-cp Resources/ArkPixel-LICENSE.txt "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/AppIcons"
+cp Resources/AppIcons/*.png "$APP/Contents/Resources/AppIcons/"
+cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"

@@ -103,14 +103,14 @@ struct NotchExpandedPanel: View {
                 } else {
                     Button(music.busy ? "连接中" : "连接音乐") { music.connect() }.font(.system(size: 11)).disabled(music.busy)
                 }
-                Divider().frame(height: 14).padding(.horizontal, 8)
+                Rectangle().fill(Color.white.opacity(0.32)).frame(width:1,height:14).padding(.horizontal,8).accessibilityHidden(true)
             }
             if !preferences.displaysMusic { Spacer(minLength: 0) }
             action(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
             FlightControl(showsBackground:false,open:activity)
             action("gear", "陪伴设置", action: settings)
-            Button { preferences.enabled = false; close() } label: { FloatingClockIcon(size: 17).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel("经典时钟")
-            action("pencil-simple", "进入创作", action: write)
+            Button { preferences.enabled = false; close() } label: { FloatingClockIcon(size: 17).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel("时钟")
+            action("pencil-simple", "打开创作", action: write)
         }.padding(.horizontal, 24).frame(width: width, height: 26)
             .padding(.bottom, 6)
             .foregroundStyle(.white.opacity(0.65)).buttonStyle(.plain)

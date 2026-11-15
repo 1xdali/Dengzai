@@ -1,0 +1,138 @@
+import AppKit
+import SwiftUI
+
+enum DengzaiIcon:String,CaseIterable,Identifiable {
+    case classic,peek,pixel,vinyl,face,retro,blueprint
+    var id:String { rawValue }
+    var title:String {
+        switch self {
+        case .classic:return "经典"
+        case .peek:return "探头"
+        case .pixel:return "像素"
+        case .vinyl:return "软胶"
+        case .face:return "灯脸"
+        case .retro:return "暖阳"
+        case .blueprint:return "蓝图"
+        }
+    }
+}
+
+@MainActor final class AppIconStore:ObservableObject {
+    static let shared=AppIconStore()
+    @Published private(set) var selected:DengzaiIcon
+    private var images:[DengzaiIcon:NSImage]=[:]
+    private let defaults:UserDefaults
+    init(defaults:UserDefaults = .standard) {
+        self.defaults=defaults
+        selected=DengzaiIcon(rawValue:defaults.string(forKey:"Dengzai.AppIcon") ?? "") ?? .classic
+    }
+    func image(for icon:DengzaiIcon)->NSImage {
+        if let cached=images[icon] { return cached }
+        let url=Bundle.main.url(forResource:icon.rawValue,withExtension:"png",subdirectory:"AppIcons")
+            ?? Bundle.main.url(forResource:"AppIcon",withExtension:"icns")
+        guard let url,let data=try? Data(contentsOf:url),let bitmap=NSBitmapImageRep(data:data) else {
+            return NSImage(named:NSImage.applicationIconName) ?? NSImage(size:NSSize(width:128,height:128))
+        }
+        bitmap.size=NSSize(width:128,height:128)
+        let image=NSImage(size:bitmap.size)
+        image.addRepresentation(bitmap)
+        images[icon]=image
+        return image
+    }
+    func select(_ icon:DengzaiIcon) {
+        selected=icon
+        defaults.set(icon.rawValue,forKey:"Dengzai.AppIcon")
+        apply()
+    }
+    func apply() { NSApp.applicationIconImage=image(for:selected) }
+}
+
+/// Browsing a shelf does not change the app icon until the centered item is used.
+struct AppIconGallery:View {
+    @ObservedObject var icons:AppIconStore = .shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var browsing:DengzaiIcon?
+    private let styles=DengzaiIcon.allCases
+    private var focused:DengzaiIcon { browsing ?? icons.selected }
+    private var focusedIndex:Int { styles.firstIndex(of:focused) ?? 0 }
+    private var inUse:Bool { focused == icons.selected }
+
+    var body:some View {
+        VStack(spacing:0) {
+            HStack {
+                Text("图标风格").font(SettingsMetrics.body)
+                Spacer()
+                Text("\(focusedIndex+1) / \(styles.count)").font(SettingsMetrics.caption).monospacedDigit()
+                    .foregroundStyle(SettingsMetrics.muted)
+            }.padding(.top,4)
+            AppIconStage(images:styles.map { icons.image(for:$0) },focusedIndex:focusedIndex,
+                         reducedMotion:reduceMotion,reducedTransparency:reduceTransparency,
+                         browse:{ index in browsing=styles[index] },use:{ index in icons.select(styles[index]) })
+                .frame(height:190)
+                .accessibilityLabel("应用图标展示台")
+                .accessibilityAdjustableAction { direction in
+                    if direction == .increment { browse(to:focusedIndex+1) }
+                    if direction == .decrement { browse(to:focusedIndex-1) }
+                }
+
+            HStack(spacing:20) {
+                navigationButton("chevron.left",label:"上一个图标",enabled:focusedIndex > 0) { browse(to:focusedIndex-1) }
+                VStack(spacing:7) {
+                    Text(focused.title).font(.system(size:16,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
+                    Button { if !inUse { icons.select(focused) } } label: {
+                        HStack(spacing:4) {
+                            if inUse { Image(systemName:"checkmark").font(.system(size:11,weight:.semibold)) }
+                            Text(inUse ? "正在使用" : "点击使用").font(.system(size:12,weight:.medium))
+                        }.foregroundStyle(inUse ? Color(hex:0xBA6847) : SettingsMetrics.muted)
+                            .frame(minWidth:100,minHeight:22).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }.frame(width:132)
+                navigationButton("chevron.right",label:"下一个图标",enabled:focusedIndex < styles.count-1) { browse(to:focusedIndex+1) }
+            }
+            .padding(.top,1)
+            HStack(spacing:7) {
+                ForEach(Array(styles.enumerated()),id:\.element) { index,icon in
+                    Button { browse(to:index) } label: {
+                        Circle().fill(index == focusedIndex ? Color(hex:0xBA6847) : Color.black.opacity(0.16))
+                            .frame(width:4,height:4).frame(width:13,height:18).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("预览"+icon.title)
+                }
+            }.padding(.top,10)
+            Text("更换 Dock 与应用切换器中的图标，下次启动仍会保留。")
+                .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+                .frame(maxWidth:.infinity,alignment:.leading).padding(.top,12)
+        }
+        .onMoveCommand { direction in
+            if direction == .left { browse(to:focusedIndex-1) }
+            if direction == .right { browse(to:focusedIndex+1) }
+        }
+        .onAppear { browsing=icons.selected }
+        .onChange(of:icons.selected) { icon in browsing=icon }
+    }
+
+    private func browse(to index:Int) {
+        browsing=styles[AppIconStageLayout.clamped(index,count:styles.count)]
+    }
+
+    private func navigationButton(_ symbol:String,label:String,enabled:Bool,action:@escaping ()->Void)->some View {
+        Button(action:action) {
+            Image(systemName:symbol).font(.system(size:12,weight:.medium))
+                .foregroundStyle(SettingsMetrics.ink.opacity(enabled ? 0.65 : 0.18))
+                .frame(width:30,height:30)
+                .background(.white.opacity(enabled ? 0.8 : 0.3),in:Circle())
+                .overlay(Circle().strokeBorder(.black.opacity(0.045),lineWidth:0.5))
+        }.buttonStyle(.plain).disabled(!enabled).accessibilityLabel(label)
+    }
+
+}
+
+/// Geometry is shared by direct dragging, spring settling and accessibility stepping.
+struct AppIconStageLayout {
+    static func clamped(_ index:Int,count:Int)->Int { min(max(0,index),max(0,count-1)) }
+    static func scale(at distance:CGFloat)->CGFloat { max(0.6,1-min(abs(distance),2)*0.21) }
+    static func opacity(at distance:CGFloat)->Double { Double(min(1,max(0,(2.25-abs(distance))/0.9))) }
+    let width:CGFloat
+    var step:CGFloat { min(132,max(100,width*0.26)) }
+}
+

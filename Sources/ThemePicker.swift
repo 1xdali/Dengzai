@@ -81,7 +81,7 @@ struct ThemePickerPopover: View {
                 model.contentHeight = ceil(height)
             }
         }
-        .frame(width: 320, height: min(model.contentHeight, model.availableHeight))
+        .frame(width: 372, height: min(model.contentHeight, model.availableHeight))
         .background(theme.palette.paper)
         .foregroundStyle(theme.palette.ink)
         .tint(theme.palette.accent)
@@ -94,12 +94,12 @@ private struct ThemePickerContent: View {
     @ObservedObject var theme: ThemeStore
     @ObservedObject var model: ThemeOrbModel
     private var palette: ThemePalette { theme.palette }
-    private static let width: CGFloat = 320
+    private static let width: CGFloat = 372
     private static let inset: CGFloat = 16
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header("主题", trailing: ThemePresets.all.first { $0.id == theme.presetID }?.name ?? "自定义")
+            header("预设", trailing: ThemePresets.all.first { $0.id == theme.presetID }?.name ?? "自定义")
             // 色样均分整行；-3 抵消选中描边留出的外圈，让首尾色样贴齐内容线
             HStack(spacing: 0) {
                 ForEach(ThemePresets.all.filter { $0.glintIndex == nil }) { preset in
@@ -109,98 +109,92 @@ private struct ThemePickerContent: View {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { theme.applyPreset(preset) }
                     } label: {
-                        ThemeSwatch(
-                            colors: preset.resultColors.map { Color(nsColor: $0) },
-                            selected: theme.presetID == preset.id,
-                            ring: palette.ink
-                        )
-                        .frame(maxWidth: .infinity)
+                        ThemeSwatch(colors: preset.resultColors.map { Color(nsColor: $0) }, selected: theme.presetID == preset.id, ring: palette.ink)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
-
                     .accessibilityLabel("预设：\(preset.name)")
                 }
             }
             .padding(.horizontal, -3)
-            .padding(.top, 6)
+            .padding(.top, 8)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 8) {
                 ForEach(ThemePresets.glint.filter { $0.name != "Phosphor" }) { preset in
                     Button { theme.applyPreset(preset) } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 3) {
                             ThemeSwatch(colors: preset.resultColors.map { Color(nsColor: $0) }, selected: theme.presetID == preset.id, ring: palette.ink)
-                            Text(preset.name).font(.system(size: 8)).foregroundStyle(palette.ink)
+                            Text(preset.name).font(.system(size: 10)).foregroundStyle(palette.muted).lineLimit(1)
                         }
                     }.buttonStyle(.plain).accessibilityLabel("主题：" + preset.name)
                 }
-            }.padding(.top, 8)
-            HStack(spacing: 6) {
-                Text("外观")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.ink.opacity(0.55))
-                PillPicker(
-                    options: AppearanceMode.allCases.map { ($0, $0.title) },
-                    selection: theme.appearance,
-                    palette: palette,
-                    enabled: theme.mono == nil && !theme.isGlint,
-                    horizontalPadding: 5
-                ) { mode in
-                    withAnimation(.easeInOut(duration: 0.18)) { theme.setAppearance(mode) }
-                }
+            }.padding(.top, 6)
 
-                Spacer(minLength: 8)
-                Text("小形象")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(palette.ink.opacity(0.55))
-                PillPicker(options: CompanionColorMode.allCases.map { ($0, $0.compactTitle) },
-                    selection: theme.companionColorMode, palette: palette, horizontalPadding: 5) { mode in
-                    theme.setCompanionColorMode(mode)
+            divider
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    header("颜色", trailing: nil)
+                    ArcPolarField(theme: theme, model: model)
+                        .frame(width: 164).frame(maxHeight: .infinity)
                 }
-
+                VStack(alignment: .leading, spacing: 8) {
+                    header("纸面", trailing: theme.material.title)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                        ForEach(ThemeMaterial.allCases, id: \.self) { material in
+                            MaterialChip(
+                                material: material,
+                                selected: theme.material == material && !palette.isFlat,
+                                hue: theme.textureHueBucket,
+                                palette: palette
+                            ) {
+                                withAnimation(.easeInOut(duration: 0.15)) { theme.setMaterial(material) }
+                            }
+                        }
+                    }
+                    ThemeSlider(
+                        title: "纹理",
+                        value: theme.grain,
+                        colors: [palette.ink.opacity(0.12), palette.ink.opacity(0.55)],
+                        palette: palette,
+                        onChange: { theme.setGrain($0) },
+                        onBegin: { theme.beginLiveEdit() },
+                        onEnd: { theme.endLiveEdit() }
+                    ).padding(.top, 4)
+                    ThemeSlider(
+                        title: "染色",
+                        value: theme.intensity,
+                        colors: theme.colors.map { Color(nsColor: $0) },
+                        palette: palette,
+                        onChange: { theme.setIntensity($0) },
+                        onBegin: { theme.beginLiveEdit() },
+                        onEnd: { theme.endLiveEdit() }
+                    )
+                }
+                .frame(maxWidth: .infinity)
             }
-            .padding(.top, 14)
+            .fixedSize(horizontal: false, vertical: true)
 
-            ArcPolarField(theme: theme, model: model)
-                .frame(height: 184)
-                .padding(.top, 14)
-
-            header("材质", trailing: theme.material.title)
-                .padding(.top, 16)
-            HStack(spacing: 8) {
-                ForEach(ThemeMaterial.allCases, id: \.self) { material in
-                    MaterialChip(
-                        material: material,
-                        selected: theme.material == material && !palette.isFlat,
-                        hue: theme.textureHueBucket,
-                        palette: palette
-                    ) {
-                        withAnimation(.easeInOut(duration: 0.15)) { theme.setMaterial(material) }
+            divider
+            HStack(alignment: .top, spacing: 16) {
+                stackedOption("外观") {
+                    PillPicker(
+                        options: AppearanceMode.allCases.map { ($0, $0.title) },
+                        selection: theme.appearance,
+                        palette: palette,
+                        enabled: theme.mono == nil && !theme.isGlint,
+                        horizontalPadding: 10
+                    ) { mode in
+                        withAnimation(.easeInOut(duration: 0.18)) { theme.setAppearance(mode) }
+                    }
+                }
+                Spacer(minLength: 0)
+                stackedOption("小形象") {
+                    PillPicker(options: CompanionColorMode.allCases.map { ($0, $0.compactTitle) },
+                        selection: theme.companionColorMode, palette: palette, horizontalPadding: 10) { mode in
+                        theme.setCompanionColorMode(mode)
                     }
                 }
             }
-            .padding(.top, 8)
-
-            VStack(spacing: 12) {
-                ThemeSlider(
-                    title: "纹理",
-                    value: theme.grain,
-                    colors: [palette.ink.opacity(0.12), palette.ink.opacity(0.55)],
-                    palette: palette,
-                    onChange: { theme.setGrain($0) },
-                    onBegin: { theme.beginLiveEdit() },
-                    onEnd: { theme.endLiveEdit() }
-                )
-                ThemeSlider(
-                    title: "染色",
-                    value: theme.intensity,
-                    colors: theme.colors.map { Color(nsColor: $0) },
-                    palette: palette,
-                    onChange: { theme.setIntensity($0) },
-                    onBegin: { theme.beginLiveEdit() },
-                    onEnd: { theme.endLiveEdit() }
-                )
-            }
-            .padding(.top, 16)
         }
         .padding(.horizontal, Self.inset)
         .padding(.top, 14)
@@ -209,18 +203,32 @@ private struct ThemePickerContent: View {
         .frame(width: Self.width)
     }
 
-    private func header(_ title: String, trailing: String) -> some View {
+    private var divider: some View {
+        Rectangle().fill(palette.ink.opacity(0.08)).frame(height: 0.5).padding(.vertical, 12)
+    }
+
+    private func header(_ title: String, trailing: String?) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(palette.ink.opacity(0.55))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.ink.opacity(0.8))
             Spacer(minLength: 0)
-            Text(trailing)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(palette.muted)
+            if let trailing {
+                Text(trailing)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.muted)
+            }
+        }
+    }
+
+    private func stackedOption<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 11)).foregroundStyle(palette.muted)
+            control()
         }
     }
 }
+
 
 /// 让 popover 箭头也用纸色，不露出系统灰底。
 private struct PopoverPaper: ViewModifier {
@@ -317,7 +325,7 @@ struct MaterialChip: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(selected ? palette.ink.opacity(0.6) : palette.ink.opacity(0.1), lineWidth: selected ? 1.5 : 0.8)
                     )
-                    .frame(height: 38)
+                    .frame(height: 30)
                 Text(material.title)
                     .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? palette.ink : palette.muted)
@@ -347,13 +355,14 @@ struct ArcPolarField: View {
 
                 ZStack {
                     Circle()
-                        .fill(AngularGradient(colors: Self.hueRing, center: .center))
+                        // Tinted by the current harmony colours, so the disc follows the handles instead of showing a rainbow.
+                        .fill(AngularGradient(colors: (theme.colors + theme.colors.prefix(1)).map { Color(nsColor: $0) }, center: .center))
                         .overlay(Circle().fill(RadialGradient(
-                            colors: [Color.black.opacity(0.55), Color.black.opacity(0.12), .clear],
+                            colors: [palette.card.opacity(0.85), palette.card.opacity(0.25), .clear],
                             center: .center, startRadius: 0, endRadius: maxR
                         )))
                         .frame(width: maxR * 2, height: maxR * 2)
-                        .opacity(palette.isDark ? 0.55 : 0.4)
+                        .opacity(palette.isDark ? 0.7 : 0.6)
                         .position(center)
 
                     ForEach(Array(handles(center: center, maxR: maxR).enumerated()), id: \.offset) { _, item in
@@ -441,10 +450,6 @@ struct ArcPolarField: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
 
-    }
-
-    private static let hueRing: [Color] = stride(from: 0.0, through: 1.0, by: 1.0 / 12).map {
-        Color(hue: $0, saturation: 0.92, brightness: 0.9)
     }
 
     private struct Handle {

@@ -98,6 +98,7 @@ struct HissoryLedger {
     }
 }
 
+#if UNIT_TEST || (FEATURE_WORKER && !FLIGHT_ENGINE)
 @MainActor final class HissoryTracker: ObservableObject {
     @Published private(set) var sessions: [HissorySession] = []
     @Published private(set) var current = "等待应用"
@@ -304,6 +305,8 @@ struct HissoryLedger {
     }
 
 }
+
+#endif
 
 func hissoryDurationText(_ seconds:TimeInterval) -> String {
     let n = Int(seconds)

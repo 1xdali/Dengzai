@@ -60,7 +60,12 @@ struct NotionClient: NotionSaving {
             let error = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             return (error?["additional_data"] as? [String: Any])?["rate_limit_reason"] as? String == "public_api_request_blocked"
         }
-        while let http = response as? HTTPURLResponse, [429, 529].contains(http.statusCode),
+        // 读取类请求可安全重放，额外重试临时 5xx；写入遇到 5xx 结果不明，仍交给保存检查点核对。
+        let readOnly = method == "GET" || path == "search" || path.hasSuffix("/query")
+        func retryable(_ status: Int) -> Bool {
+            [429, 529].contains(status) || (readOnly && [500, 502, 503, 504].contains(status))
+        }
+        while let http = response as? HTTPURLResponse, retryable(http.statusCode),
               !blocked(data), attempt < rateLimitRetries {
             attempt += 1
             let wait = HTTPRetryAfter.delay(http.value(forHTTPHeaderField: "Retry-After"), fallback: pow(2, Double(attempt - 1)))

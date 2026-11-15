@@ -36,16 +36,64 @@ enum Secret {
     @Published var isError = false
     @Published var connected = false
     @Published private(set) var target: NotionTarget
+    @Published var service: NoteService
+    @Published var appleNotesTarget: AppleNotesTarget
+    @Published private(set) var titleDateFormat = Draft.titleDateFormat
+    private(set) var currentTitleDatePrefix: String = ""
     private let targetDefaults: UserDefaults
-    var showsLink: Bool { target.linkProperty != nil }
+    var showsLink: Bool { service == .appleNotes || target.linkProperty != nil }
+    var destinationName: String { service == .appleNotes ? "Apple 备忘录" : "Notion" }
     var canChangeTarget: Bool { !busy && !draft.awaitingConfirmation && draft.savedURL == nil }
     func setTarget(_ value: NotionTarget) throws {
         guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换目标库。") }
         target = value; value.persist(defaults: targetDefaults)
     }
+    func setService(_ value: NoteService) throws {
+        guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换保存服务。") }
+        service = value
+        value.persist(defaults: targetDefaults)
+        connected = value == .appleNotes ? true : !readToken().isEmpty
+        updateSaveStatusMessage()
+    }
+    func setAppleNotesTarget(_ value: AppleNotesTarget) throws {
+        guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换目标文件夹。") }
+        appleNotesTarget = value
+        value.persist(defaults: targetDefaults)
+    }
+    func setTitleDateFormat(_ format: String) {
+        guard !locked else { return }
+        let pattern = format.isEmpty ? Draft.defaultDateFormat : format
+        titleDateFormat = pattern
+        UserDefaults.standard.set(pattern, forKey: Draft.titleDateFormatKey)
+        if titleIncludesDate {
+            let newPrefix = Draft.datePrefix(draft.created, pattern: pattern)
+            let oldTitle = draft.title
+
+            let suffix: String?
+            if !currentTitleDatePrefix.isEmpty && oldTitle.hasPrefix(currentTitleDatePrefix) {
+                let s = String(oldTitle.dropFirst(currentTitleDatePrefix.count))
+                suffix = s
+            } else if let s = Draft.extractTitleSuffix(from: oldTitle) {
+                suffix = s
+            } else if oldTitle.isEmpty {
+                suffix = ""
+            } else {
+                suffix = nil // 用户手写的纯自定义无日期标题，保持不变
+            }
+
+            if let suffix {
+                edit(\.title, newPrefix + suffix)
+                currentTitleDatePrefix = newPrefix
+            }
+        }
+    }
+    private func updateSaveStatusMessage() {
+        guard !locked else { return }
+        setStatus("草稿已留在这台 Mac · 尚未保存到 \(destinationName)", error: false)
+    }
     /// Refresh cached capabilities on editor entry, without changing the selected destination.
     func refreshTargetCapabilities() async {
-        guard canChangeTarget else { return }
+        guard service == .notion, canChangeTarget else { return }
         let original = target
         let token = readToken()
         guard !token.isEmpty else { return }
@@ -64,24 +112,32 @@ enum Secret {
     let disk: DraftDisk
     let readToken: () -> String
     let makeClient: (String) -> any NotionSaving
+    let makeAppleNotesClient: () -> any AppleNotesSaving
     var lastSavedURL: String?
     /// 正文落盘合并间隔；0 = 每次编辑同步写（测试用）。退出、关窗、保存前都会 flush。
     let saveDelay: TimeInterval
     private var pendingWrite: DispatchWorkItem?
     var locked: Bool { busy || draft.awaitingConfirmation || draft.savedURL != nil || loadFailed }
 
-    init(directory: URL? = nil, targetDefaults: UserDefaults = .standard, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }) {
+    init(directory: URL? = nil, targetDefaults: UserDefaults = .standard, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }, makeAppleNotesClient: @escaping () -> any AppleNotesSaving = { AppleNotesClient() }) {
         self.targetDefaults = targetDefaults
         self.target = NotionTarget.load(defaults: targetDefaults)
+        self.service = NoteService.load(defaults: targetDefaults)
+        self.appleNotesTarget = AppleNotesTarget.load(defaults: targetDefaults)
         self.readToken = readToken
         self.saveDelay = saveDelay
         self.makeClient = makeClient
+        self.makeAppleNotesClient = makeAppleNotesClient
         disk = DraftDisk(directory: directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LearningNotes"))
         do { draft = try disk.load() }
         catch { draft = Draft(); loadFailed = true; message = "无法读取本地草稿，为保护原文已暂停编辑。请打开草稿文件夹检查。"; isError = true }
+        if let pending=draft.pendingService { service=pending }
         if draft.awaitingConfirmation { message = "上次保存结果尚未确认，原文仍保留。请点击确认保存结果。" }
-        connected = UserDefaults.standard.bool(forKey: "NotionConfigured")
+        let expectedPrefix = Draft.datePrefix(draft.created, pattern: titleDateFormat)
+        currentTitleDatePrefix = Draft.extractTitlePrefix(from: draft.title, expected: expectedPrefix) ?? expectedPrefix
+        connected = service == .appleNotes ? true : UserDefaults.standard.bool(forKey: "NotionConfigured")
         if draft.savedURL != nil { finishSavedDraft() }
+        updateSaveStatusMessage()
         refreshDefaultDate()
     }
     /// 空白便签跨天后使用今天的日期；已有内容、自定义标题和待确认保存保持原样。
@@ -89,10 +145,14 @@ enum Secret {
         guard !locked, titleIncludesDate,
               draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               draft.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              draft.title == Draft.datePrefix(draft.created),
               !Calendar.current.isDate(draft.created, inSameDayAs: now) else { return }
+        let untouchedPrefix = draft.title == currentTitleDatePrefix
+            || draft.title == Draft.datePrefix(draft.created, pattern: titleDateFormat)
+        guard draft.title.isEmpty || untouchedPrefix || Draft.extractTitleSuffix(from: draft.title) == "" else { return }
         draft.created = now
-        draft.title = Draft.datePrefix(now)
+        let newPrefix = Draft.datePrefix(now, pattern: titleDateFormat)
+        draft.title = newPrefix
+        currentTitleDatePrefix = newPrefix
         pendingWrite?.cancel()
         pendingWrite = nil
         writeDraft()
@@ -110,11 +170,38 @@ enum Secret {
     }
     /// 设置：新篇标题是否带日期。当前这篇若还没改过标题，也立即跟着变。
     func setTitleIncludesDate(_ on: Bool) {
+        guard !locked else { return }
         titleIncludesDate = on
         UserDefaults.standard.set(on, forKey: Draft.titleDateKey)
-        let prefix = Draft.datePrefix(draft.created)
-        if on, draft.title.isEmpty { edit(\.title, prefix) }
-        if !on, draft.title == prefix { edit(\.title, "") }
+        let prefix = Draft.datePrefix(draft.created, pattern: titleDateFormat)
+        let oldTitle = draft.title
+        if on {
+            let suffix: String
+            if !currentTitleDatePrefix.isEmpty && oldTitle.hasPrefix(currentTitleDatePrefix) {
+                let s = String(oldTitle.dropFirst(currentTitleDatePrefix.count))
+                suffix = s
+            } else if let s = Draft.extractTitleSuffix(from: oldTitle) {
+                suffix = s
+            } else {
+                suffix = oldTitle
+            }
+            edit(\.title, prefix + suffix)
+            currentTitleDatePrefix = prefix
+        } else {
+            let suffix: String?
+            if !currentTitleDatePrefix.isEmpty && oldTitle.hasPrefix(currentTitleDatePrefix) {
+                let s = String(oldTitle.dropFirst(currentTitleDatePrefix.count))
+                suffix = s
+            } else if let s = Draft.extractTitleSuffix(from: oldTitle) {
+                suffix = s
+            } else {
+                suffix = nil
+            }
+            if let suffix {
+                edit(\.title, suffix)
+            }
+            currentTitleDatePrefix = ""
+        }
     }
     /// 立即写出尚未落盘的编辑。
     func flush() {
@@ -126,7 +213,7 @@ enum Secret {
     private func writeDraft() {
         do {
             try disk.save(draft)
-            setStatus("草稿已留在这台 Mac · 尚未保存到 Notion", error: false)
+            setStatus("草稿已留在这台 Mac · 尚未保存到 \(destinationName)", error: false)
         } catch {
             setStatus("本地草稿保存失败，请先复制正文备份：\(error.localizedDescription)", error: true)
         }
@@ -137,26 +224,32 @@ enum Secret {
         if isError != error { isError = error }
     }
     func fail(_ error: Error) { message = error.localizedDescription; isError = true }
-    /// Notion 已确认收到：换新篇，并清掉本地草稿、历史与图片，本机不再留副本。
-    func finishSavedDraft() {
+    /// 已确认收到：换新篇，并清掉本地草稿、历史与图片，本机不再留副本。
+    func finishSavedDraft(destinationName: String? = nil) {
+        let dest = destinationName ?? self.destinationName
         do {
-            let next = Draft()
+            let next = Draft(datedTitle: titleIncludesDate, dateFormat: titleDateFormat)
             try disk.save(next)
             lastSavedURL = draft.savedURL
             draft = next
+            currentTitleDatePrefix = titleIncludesDate ? next.title : ""
             do {
                 try disk.purgeLocalCopies()
-                message = "已保存到 Notion · 本地记录已清空"
+                message = "已保存到 \(dest) · 本地记录已清空"
                 isError = false
             } catch {
-                fail(NoteError(message: "已保存到 Notion，但部分本地图片未能清除：\(error.localizedDescription)"))
+                fail(NoteError(message: "已保存到 \(dest)，但部分本地图片未能清除：\(error.localizedDescription)"))
             }
-        } catch { fail(NoteError(message: "Notion 已保存，但本地草稿未能清空。原文保留，请再次点击完成保存。")) }
+        } catch { fail(NoteError(message: "\(dest) 已保存，但本地草稿未能清空。原文保留，请再次点击完成保存。")) }
     }
     func save() async {
         guard !busy, !loadFailed else { return }
         flush()
         if draft.savedURL != nil { finishSavedDraft(); return }
+        if service == .appleNotes {
+            await saveToAppleNotes()
+            return
+        }
         let token = readToken()
         guard !token.isEmpty else { showSettings = true; return }
         busy = true; isError = false
@@ -248,10 +341,62 @@ enum Secret {
             children[index] = NoteMarkup.uploadedImage(id)
         }
     }
+    private func saveToAppleNotes() async {
+        busy=true;isError=false
+        defer { busy=false }
+        if draft.awaitingConfirmation && draft.appleNoteID == nil {
+            fail(NoteError(message:"上次创建结果待确认，请先在 Apple 备忘录核对，未自动重建。"));return
+        }
+        if draft.appleAttachmentPending == true {
+            fail(NoteError(message:"图片追加结果待确认，请核对 Apple 备忘录；未重复追加，草稿和图片已保留。"));return
+        }
+        do {
+            let paths=NoteMarkup.localImagePaths(NoteMarkup.parse(draft.body))
+            let urls=try paths.map { try MediaFiles.imageURL($0,directory:disk.directory) }
+            let client=makeAppleNotesClient()
+            if draft.appleNoteID == nil {
+                draft.pendingService = .appleNotes
+                draft.awaitingConfirmation=true
+                do { try disk.save(draft) } catch { draft.awaitingConfirmation=false;draft.pendingService=nil;throw error }
+                message="正在创建 Apple 备忘录…"
+                let id=try await client.createNote(title:draft.title,body:draft.body,link:draft.link,
+                    folderID:appleNotesTarget.folderID.isEmpty ? nil : appleNotesTarget.folderID,imageURLs:[])
+                draft.appleNoteID=id
+                try disk.save(draft)
+            }
+            guard let id=draft.appleNoteID else { return }
+            let count=draft.appleImagesSaved ?? 0
+            guard count <= urls.count else { throw NoteError(message:"附件检查点与草稿不一致，请手动核对。") }
+            for index in count..<urls.count {
+                draft.appleAttachmentPending=true
+                try disk.save(draft)
+                message="正在追加图片（\(index+1)/\(urls.count)）…"
+                try await client.appendImage(noteID:id,url:urls[index])
+                draft.appleImagesSaved=index+1
+                draft.appleAttachmentPending=false
+                try disk.save(draft)
+            }
+            draft.savedURL="notes://note/\(id)"
+            try disk.save(draft)
+            finishSavedDraft(destinationName:"Apple 备忘录")
+        } catch {
+            fail(NoteError(message:"Apple 备忘录保存未完成：\(error.localizedDescription)。请核对保存结果，草稿和原图已保留；不会自动重建或重复追加。"))
+        }
+    }
+    func confirmAppleNotesSaved() {
+        guard !busy,service == .appleNotes,draft.awaitingConfirmation else { return }
+        // Explicit user verification permits completing a previously ambiguous write.
+        draft.savedURL=draft.appleNoteID.map { "notes://note/"+$0 } ?? "notes://"
+        do { try disk.save(draft);finishSavedDraft(destinationName:"Apple 备忘录") } catch { fail(error) }
+    }
     func clearPendingAfterVerification() {
         guard !busy else { return }
         var next = draft
         next.awaitingConfirmation = false
+        next.pendingService=nil
+        next.appleNoteID=nil
+        next.appleImagesSaved=nil
+        next.appleAttachmentPending=nil
         next.notionTarget = nil
         next.remotePageID = nil
         next.remotePageURL = nil

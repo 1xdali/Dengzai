@@ -3,16 +3,18 @@ import AppKit
 
 struct FlightControl: View {
     @ObservedObject private var flights = FlightStore.shared
+    @ObservedObject private var plugins=PluginManager.shared
     var showsBackground = true
     var iconTint:Color = .white.opacity(0.65)
     let open: () -> Void
     var body: some View {
-        Button(action:open) {
+        if plugins.installed.contains("flight") { Button(action:open) {
             HStack(spacing:4) {
                 FlightPlaneIcon(active:flights.flying && !flights.waiting,tint:iconTint).frame(width:22,height:22)
                 Text(flights.elapsedText).font(.system(size:10,design:.monospaced))
             }.padding(.horizontal,4).frame(minHeight:28).contentShape(Rectangle())
         }.buttonStyle(ClockToolButtonStyle(filled:showsBackground)).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
+        }
     }
 }
 enum FlightPanelTab { case flight, tickets, souvenirs }
@@ -27,7 +29,7 @@ struct FlightPanel: View {
     @State private var expandedTicketID: UUID?
     @State private var ticketLimit = 10
     private var palette: ThemePalette { .glint(model.theme) }
-    private var earnedSouvenirsCount: Int { FlightSouvenir.earned(tickets: flights.ledger.tickets).count }
+    private var earnedSouvenirsCount: Int { flights.earnedSouvenirs.count }
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
             HStack {
@@ -51,7 +53,7 @@ struct FlightPanel: View {
                         .allowsHitTesting(tab == .flight).accessibilityHidden(tab != .flight)
                     if tab == .tickets { ticketHistory }
                     if tab == .souvenirs {
-                        FlightSouvenirCollection(tickets: flights.ledger.tickets, palette: palette)
+                        FlightSouvenirCollection(tickets: flights.ledger.tickets, palette: palette, prepared:flights.earnedSouvenirs)
                             .frame(minHeight: 306, maxHeight: .infinity)
                     }
                 }
@@ -180,60 +182,74 @@ private struct FlightTicketRows:View,Equatable {
 struct FlightPreferences: View {
     @ObservedObject private var flights = FlightStore.shared
     let palette: ThemePalette
+    /// Expanded rows are flattened so a settings section can divide them.
+    var expanded = false
     var body: some View {
-        VStack(alignment:.leading,spacing:9) {
-            HStack {
-                Text("起始城市").font(.system(size:12))
-                Spacer()
-                Menu {
-                    ForEach(FlightCity.all) { city in
-                        Button { flights.chooseCity(city.id) } label: {
-                            if flights.ledger.startingCityID == city.id { Label(city.name + " · " + city.id,systemImage:"checkmark") }
-                            else { Text(city.name + " · " + city.id) }
-                        }
-                    }
-                } label: {
-                    Text(FlightCity.city(flights.ledger.startingCityID).name + " · " + flights.ledger.startingCityID + "  ▾")
-                        .font(.system(size:11)).foregroundStyle(palette.ink)
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).environment(\.layoutDirection,.leftToRight).fixedSize().accessibilityLabel("起始城市")
+        if expanded { Group { rows } }
+        else { VStack(alignment:.leading,spacing:9) { rows }.frame(maxWidth:.infinity,alignment:.leading) }
+    }
+    @ViewBuilder private var rows: some View {
+        HStack {
+            label("起始城市",detail:"下一程从这里出发")
+            Spacer()
+            SettingsMenuPicker(title:"起始城市",selection:Binding(
+                get:{ flights.ledger.startingCityID },
+                set:{ flights.chooseCity($0) }
+            )) {
+                ForEach(FlightCity.all) { city in
+                    Text(city.name + " · " + city.id).tag(city.id)
+                }
             }
-            HStack(spacing:8) {
-                Text("航程模式").font(.system(size:12))
-                Spacer(minLength:4)
-                HStack(spacing:2) {
-                    ForEach(FocusFlightMode.allCases,id:\.self) { mode in
-                        Button { flights.setMode(mode) } label: {
-                            Text(mode.title).font(.system(size:11,weight:flights.ledger.mode == mode ? .semibold : .regular))
-                                .foregroundStyle(flights.ledger.mode == mode ? palette.ink : palette.muted)
-                                .padding(.horizontal,8).frame(height:25)
-                                .background(flights.ledger.mode == mode ? palette.cardStrong : .clear,in:RoundedRectangle(cornerRadius:6))
-                        }.buttonStyle(.plain).accessibilityAddTraits(flights.ledger.mode == mode ? .isSelected : [])
-                    }
-                }.padding(2).background(palette.ink.opacity(0.06),in:RoundedRectangle(cornerRadius:8)).fixedSize()
-            }
+        }.frame(minHeight:expanded ? SettingsMetrics.rowHeight : nil)
+        HStack(spacing:8) {
+            label("航程模式",detail:flights.ledger.mode == .automatic ? "Mac 可用时自动累计，离开后结算" : "按设定的专注与休息时长交替")
+            Spacer(minLength:4)
+            HStack(spacing:2) {
+                ForEach(FocusFlightMode.allCases,id:\.self) { mode in
+                    Button { flights.setMode(mode) } label: {
+                        Text(mode.title).font(.system(size:expanded ? 13 : 11,weight:flights.ledger.mode == mode ? .semibold : .regular))
+                            .foregroundStyle(flights.ledger.mode == mode ? palette.ink : palette.muted)
+                            .padding(.horizontal,8).frame(height:expanded ? 28 : 25)
+                            .background(flights.ledger.mode == mode ? palette.cardStrong : .clear,in:RoundedRectangle(cornerRadius:6))
+                    }.buttonStyle(.plain).accessibilityAddTraits(flights.ledger.mode == mode ? .isSelected : [])
+                }
+            }.padding(2).background(palette.ink.opacity(0.06),in:RoundedRectangle(cornerRadius:8)).fixedSize()
+        }.frame(minHeight:expanded ? SettingsMetrics.rowHeight : nil)
 
-            if flights.ledger.mode == .scheduled {
+        if flights.ledger.mode == .scheduled {
+            if expanded {
+                minuteRow("专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240)
+                minuteRow("休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60)
+            } else {
                 VStack(spacing:8) {
-                    HStack {
-                        Text("专注时长").font(.system(size:10.5)).foregroundStyle(palette.muted)
-                        Spacer(minLength:8)
-                        FlightMinuteInput(title:"专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240,palette:palette)
-                    }
-                    HStack {
-                        Text("休息时长").font(.system(size:10.5)).foregroundStyle(palette.muted)
-                        Spacer(minLength:8)
-                        FlightMinuteInput(title:"休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60,palette:palette)
-                    }
+                    minuteRow("专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240)
+                    minuteRow("休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60)
                 }.padding(.leading,12).padding(.top,3)
                     .overlay(alignment:.leading) { Rectangle().fill(palette.ink.opacity(0.12)).frame(width:1).padding(.vertical,2) }
             }
+        }
 
+        if !expanded {
             Text(flights.ledger.mode == .automatic ? "自动记录专注，离开后结算。" : "定时专注与休息，点击时间继续。")
                 .font(.system(size:10)).foregroundStyle(palette.muted)
                 .fixedSize(horizontal:false,vertical:true).padding(.top,3)
-        }.frame(maxWidth:.infinity,alignment:.leading)
+        }
     }
-
+    @ViewBuilder private func label(_ title:String,detail:String)->some View {
+        if expanded {
+            VStack(alignment:.leading,spacing:3) {
+                Text(title).font(SettingsMetrics.body)
+                Text(detail).font(SettingsMetrics.caption).foregroundStyle(palette.muted)
+            }
+        } else { Text(title).font(.system(size:12)) }
+    }
+    private func minuteRow(_ title:String,value:Binding<Int>,range:ClosedRange<Int>)->some View {
+        HStack {
+            Text(title).font(expanded ? SettingsMetrics.body : .system(size:10.5)).foregroundStyle(expanded ? palette.ink : palette.muted)
+            Spacer(minLength:8)
+            FlightMinuteInput(title:title,value:value,range:range,palette:palette,expanded:expanded)
+        }.frame(minHeight:expanded ? SettingsMetrics.rowHeight : nil)
+    }
 }
 
 struct FlightMinuteInput: View {
@@ -241,6 +257,7 @@ struct FlightMinuteInput: View {
     @Binding var value: Int
     let range: ClosedRange<Int>
     let palette: ThemePalette
+    var expanded = false
     @State private var draft = ""
     @FocusState private var focused: Bool
     private func commit() {
@@ -251,16 +268,16 @@ struct FlightMinuteInput: View {
         HStack(spacing:8) {
             TextField(title,text:$draft)
                 .textFieldStyle(.plain).multilineTextAlignment(.trailing)
-                .font(.system(size:11,weight:.regular,design:.monospaced))
-                .foregroundStyle(palette.ink.opacity(0.8)).padding(.horizontal,8).frame(width:58,height:25)
-                .background(palette.card,in:RoundedRectangle(cornerRadius:6))
+                .font(.system(size:expanded ? 13 : 11,weight:.regular,design:.monospaced))
+                .foregroundStyle(palette.ink.opacity(0.8)).padding(.horizontal,8).frame(width:expanded ? 60 : 58,height:expanded ? 26 : 25)
+                .background(expanded ? Color.white : palette.card,in:RoundedRectangle(cornerRadius:6))
                 .overlay(RoundedRectangle(cornerRadius:6).stroke(focused ? palette.accent : palette.ink.opacity(0.16),lineWidth:focused ? 1 : 0.5))
                 .focused($focused).onSubmit { commit(); focused = false }
                 .onChange(of:focused) { if !$0 { commit() } }
                 .onChange(of:value) { if !focused { draft = String($0) } }
                 .onAppear { draft = String(value) }
                 .accessibilityLabel(title + "分钟数").help("输入 \(range.lowerBound)–\(range.upperBound) 分钟，下一班生效")
-            Text("分钟").font(.system(size:10)).foregroundStyle(palette.muted)
+            Text("分钟").font(.system(size:expanded ? 13 : 10)).foregroundStyle(palette.muted).frame(width:expanded ? 30 : nil,alignment:.trailing)
         }.fixedSize()
     }
 }

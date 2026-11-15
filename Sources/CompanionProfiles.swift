@@ -1,5 +1,5 @@
 // Radial measurements adapted from jeremy-prt/bloub (MIT).
-// Copyright (c) 2026 Jérémy Perret. See Resources/Bloub-LICENSE.txt.
+// Copyright (c) 2026 Jérémy Perret (MIT). Notice: OpenSourceCredits.swift.
 import Foundation
 
 enum CompanionProfiles {

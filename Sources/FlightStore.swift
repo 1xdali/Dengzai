@@ -2,9 +2,18 @@ import AppKit
 import Combine
 import CoreGraphics
 
+#if UNIT_TEST || (FEATURE_WORKER && FLIGHT_ENGINE)
 @MainActor final class FlightStore: ObservableObject {
     static let shared = FlightStore()
-    @Published private(set) var ledger: FlightLedger
+    @Published private(set) var earnedSouvenirs:[FlightSouvenir]=[]
+    @Published private(set) var ledger: FlightLedger {
+        didSet {
+            // Existing tickets are immutable; only issue/load changes the collection.
+            if oldValue.tickets.count != ledger.tickets.count || (earnedSouvenirs.isEmpty && !ledger.tickets.isEmpty) {
+                earnedSouvenirs=FlightSouvenir.earned(tickets:ledger.tickets)
+            }
+        }
+    }
     @Published private(set) var now = Date()
     @Published private(set) var storageError: String?
     @Published private(set) var isLoading = true
@@ -146,3 +155,5 @@ import CoreGraphics
         }
     }
 }
+
+#endif

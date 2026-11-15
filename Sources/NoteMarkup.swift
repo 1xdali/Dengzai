@@ -5,6 +5,7 @@ enum NoteBlock: Equatable {
     case heading(Int, String)
     case bullet(String)
     case numbered(String)
+    case todo(Bool, String)
     case quote(String)
     case code(String)
     case divider
@@ -13,7 +14,7 @@ enum NoteBlock: Equatable {
 
 enum NoteMarkup {
     static func parse(_ body: String) -> [NoteBlock] {
-        let lines = body.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = normalizedLines(body).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var blocks: [NoteBlock] = []
         var plain: [String] = []
         var index = 0
@@ -25,9 +26,8 @@ enum NoteMarkup {
             plain = []
             for line in pending {
                 guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                for chunk in Payload.chunks(line) where !chunk.isEmpty {
-                    blocks.append(.paragraph(chunk))
-                }
+                // 长度由 children 按 rich_text 切分，这里先切会拆断 ** 等行内标记。
+                blocks.append(.paragraph(line))
             }
         }
 
@@ -65,6 +65,9 @@ enum NoteMarkup {
                 let text = trimmed.hasPrefix("> ") ? String(trimmed.dropFirst(2)) : ""
                 blocks.append(.quote(text)); index += 1; continue
             }
+            if let todo = todoItem(trimmed) {
+                flushPlain(); blocks.append(.todo(todo.checked, todo.text)); index += 1; continue
+            }
             if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
                 flushPlain()
                 blocks.append(.bullet(String(trimmed.dropFirst(2)))); index += 1; continue
@@ -87,21 +90,25 @@ enum NoteMarkup {
         for block in blocks {
             switch block {
             case .paragraph(let text):
-                result.append(richBlock("paragraph", text))
+                result += richBlocks("paragraph", text)
             case .heading(let level, let text):
                 let key = "heading_\(min(3, max(1, level)))"
-                result.append(richBlock(key, text))
+                result += richBlocks(key, text)
             case .bullet(let text):
-                result.append(richBlock("bulleted_list_item", text))
+                result += richBlocks("bulleted_list_item", text)
             case .numbered(let text):
-                result.append(richBlock("numbered_list_item", text))
+                result += richBlocks("numbered_list_item", text)
+            case .todo(let checked, let text):
+                result += richBlocks("to_do", text, extra: ["checked": checked])
             case .quote(let text):
-                result.append(richBlock("quote", text))
+                result += richBlocks("quote", text)
             case .code(let text):
-                for chunk in Payload.chunks(text.isEmpty ? " " : text) {
+                let tokens = Payload.chunks(text.isEmpty ? " " : text).map { Payload.textToken($0) }
+                for start in stride(from: 0, to: tokens.count, by: maxRichTextItems) {
+                    let part = Array(tokens[start..<min(tokens.count, start + maxRichTextItems)])
                     result.append([
                         "object": "block", "type": "code",
-                        "code": ["rich_text": Payload.rich(chunk), "language": "plain text"]
+                        "code": ["rich_text": part, "language": "plain text"]
                     ])
                 }
             case .divider:
@@ -135,6 +142,32 @@ enum NoteMarkup {
         }
     }
 
+    /// Notion 每个 rich_text 数组最多 100 项。
+    static let maxRichTextItems = 100
+
+    /// 统一 CRLF / CR 换行，避免行尾残留 \r 让标记识别失败。
+    static func normalizedLines(_ body: String) -> String {
+        body.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    }
+
+    /// `- [ ] ` / `- [x] `（也接受 `*` 开头）。
+    static func todoItem(_ line: String) -> (checked: Bool, text: String)? {
+        guard line.count >= 6, line.hasPrefix("- [") || line.hasPrefix("* [") else { return nil }
+        let marker = line.dropFirst(3).prefix(3)
+        switch marker {
+        case " ] ": return (false, String(line.dropFirst(6)))
+        case "x] ", "X] ": return (true, String(line.dropFirst(6)))
+        default: return nil
+        }
+    }
+
+    /// Notion 只接受 http(s) 等完整链接；相对路径或非法链接会让整页请求 400。
+    static func notionLink(_ url: String) -> String? {
+        guard url.utf16.count <= 2000, let parts = URLComponents(string: url),
+              ["http", "https", "mailto"].contains(parts.scheme?.lowercased() ?? "") else { return nil }
+        return url
+    }
+
     static func inlineRich(_ text: String) -> [[String: Any]] {
         var result: [[String: Any]] = []
         var remaining = text
@@ -143,7 +176,7 @@ enum NoteMarkup {
                 if match.lower > remaining.startIndex {
                     result.append(contentsOf: Payload.chunks(String(remaining[remaining.startIndex..<match.lower])).map { Payload.plainText($0) }.flatMap { $0 })
                 }
-                result.append(match.token)
+                result.append(contentsOf: splitToken(match.token))
                 remaining = String(remaining[match.upper...])
             } else {
                 result.append(contentsOf: Payload.chunks(remaining).map { Payload.plainText($0) }.flatMap { $0 })
@@ -153,8 +186,26 @@ enum NoteMarkup {
         return result.isEmpty ? Payload.rich("") : result
     }
 
-    private static func richBlock(_ type: String, _ text: String) -> [String: Any] {
-        ["object": "block", "type": type, type: ["rich_text": inlineRich(text)]]
+    /// 粗体、链接等片段同样受 2000 字符限制，超长时按字符切开并保留样式。
+    private static func splitToken(_ token: [String: Any]) -> [[String: Any]] {
+        guard var text = token["text"] as? [String: Any], let content = text["content"] as? String,
+              content.utf16.count > Payload.chunkLimit else { return [token] }
+        return Payload.chunks(content).map { chunk in
+            var copy = token
+            text["content"] = chunk
+            copy["text"] = text
+            return copy
+        }
+    }
+
+    /// rich_text 超过 100 项时拆成多个同类型块，而不是让 Notion 拒绝整页。
+    private static func richBlocks(_ type: String, _ text: String, extra: [String: Any] = [:]) -> [[String: Any]] {
+        let tokens = inlineRich(text)
+        return stride(from: 0, to: tokens.count, by: maxRichTextItems).map { start in
+            var content = extra
+            content["rich_text"] = Array(tokens[start..<min(tokens.count, start + maxRichTextItems)])
+            return ["object": "block", "type": type, type: content]
+        }
     }
 
     /// Notion / CommonMark：整行仅有 3 个及以上的 `-` / `*` / `_` 即为分割线。
@@ -237,6 +288,6 @@ enum NoteMarkup {
         let urlStart = text.index(labelEnd, offsetBy: 2)
         let url = String(text[urlStart..<urlEnd]).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty, !url.isEmpty else { return nil }
-        return InlineMatch(lower: labelStart, upper: text.index(after: urlEnd), token: Payload.textToken(label, link: url))
+        return InlineMatch(lower: labelStart, upper: text.index(after: urlEnd), token: Payload.textToken(label, link: notionLink(url)))
     }
 }

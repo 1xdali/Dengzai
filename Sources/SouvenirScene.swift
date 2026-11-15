@@ -3199,19 +3199,12 @@ struct SouvenirScene {
 struct SouvenirSceneView: View {
     let cityID: String
     var body: some View {
-        Canvas { context, size in
-            guard let scene = SouvenirScene.cities[cityID] else { return }
-            let unit = max(1, floor(min(size.width / 72, size.height / 54)))
-            let origin = CGPoint(x: floor((size.width - 72*unit)/2), y: floor((size.height - 54*unit)/2))
-            context.withCGContext { cg in
-                cg.setShouldAntialias(false)
-                for y in 0..<54 {
-                    for x in 0..<72 {
-                        let rgb = scene.pixels[y*72+x]
-                        cg.setFillColor(CGColor(red: CGFloat((rgb >> 16) & 255)/255, green: CGFloat((rgb >> 8) & 255)/255, blue: CGFloat(rgb & 255)/255, alpha: 1))
-                        cg.fill(CGRect(x: origin.x+CGFloat(x)*unit, y: origin.y+CGFloat(y)*unit, width: unit, height: unit))
-                    }
-                }
+        GeometryReader { geometry in
+            if let image=SouvenirRasterCache.scene(cityID) {
+                let unit=max(1,floor(min(geometry.size.width/72,geometry.size.height/54)))
+                Image(decorative:image,scale:1).resizable().interpolation(.none)
+                    .frame(width:72*unit,height:54*unit)
+                    .frame(width:geometry.size.width,height:geometry.size.height)
             }
         }.accessibilityHidden(true)
     }

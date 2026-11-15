@@ -13,6 +13,8 @@ func XCTUnwrap<T>(_ value: T?) throws -> T { guard let value else { throw NoteEr
 func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _ = try expression() } catch { return }; fatalError("Expected error") }
 @main struct TestRunner {
     @MainActor static func main() async throws {
+        // Some suites persist a custom title format in the shared test defaults; start every run from the default format.
+        UserDefaults.standard.removeObject(forKey: Draft.titleDateFormatKey)
         testHissoryDominantCellOwnership()
         print("PASS: synthetic dominant cell ownership, repeated bundles, boundaries, ties, gaps and partial cells")
         var passedCount = 0
@@ -135,6 +137,17 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testSnakePresenceBoundaries(); passed("snake real signal boundaries and break independence")
         try testSouvenirsFromCompletedTickets(); passed("souvenirs completed tickets, deduplication and restart derivation")
         testFlightWindowPlacement(); passed("independent flight window saved placement and screen clamp")
+        let appleNotes = AppleNotesTests()
+        try appleNotes.testTargetAndFolderSerialization(); passed("Apple Notes target, folder serialization and defaults")
+        appleNotes.testDateFormatNormalizationAndPrefix(); passed("custom date format normalization, presets and title prefix")
+        try await appleNotes.testStoreServiceAndAppleNotesSaving(); passed("Apple Notes service switching, custom format title, folder selection and save")
+        appleNotes.testHTMLRendering(); passed("Apple Notes HTML rendering with markdown blocks and inline styles")
+        try appleNotes.testTitleFollowsDateFormatChanges(); passed("title immediately follows date format changes and preserves user text")
+        try await appleNotes.testPendingAppleNotesSurvivesRestartWithoutDuplicateWrites(); passed("Apple Notes checkpoints survive restart without duplicate writes")
+        try appleNotes.testSouvenirRastersAreDetailedAndCached(); passed("all city souvenir fronts are detailed and cached")
+        try await PluginTests().testIndependentPackageLifecycle(); passed("independent plugin package lifecycle and integrity")
+        PluginTests().testPreferencesNavigationDoesNotMutateWorkingMode(); passed("independent settings navigation and routing")
+        try await FeatureSessionTests().testQueuedCommandsAndGracefulUninstall(); passed("feature plugin startup command queue and graceful uninstall")
         print("All \(passedCount) tests passed.")
     }
 }

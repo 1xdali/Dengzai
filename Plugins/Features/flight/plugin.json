@@ -1,0 +1,18 @@
+{
+  "id": "flight",
+  "name": "专注航程",
+  "summary": "独立航程计时、机票与纪念品，保留原有入口。",
+  "version": "1.0.0",
+  "api": 1,
+  "order": 20,
+  "defines": ["FEATURE_WORKER", "FLIGHT_ENGINE"],
+  "sources": [
+    "Sources/FlightLedger.swift",
+    "Sources/FlightStore.swift",
+    "Sources/HissoryTracking.swift",
+    "Sources/TravelModels.swift",
+    "Sources/HistoryLoader.swift",
+    "Sources/FeaturePluginProtocol.swift",
+    "Plugins/Features/Worker.swift"
+  ]
+}

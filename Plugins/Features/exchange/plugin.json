@@ -1,0 +1,14 @@
+{
+  "id": "exchange",
+  "name": "实时汇率",
+  "summary": "常用外币兑人民币参考汇率，四路数据源自动切换，显示在创作标题栏。",
+  "version": "1.0.0",
+  "api": 1,
+  "order": 10,
+  "sources": [
+    "Sources/ForeignExchangeTypes.swift",
+    "Sources/ForeignExchangeFallback.swift",
+    "Sources/HTTPRetryAfter.swift",
+    "Plugins/Exchange/Worker.swift"
+  ]
+}

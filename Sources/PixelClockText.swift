@@ -12,25 +12,29 @@ struct PixelClockText: View {
         }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
 }
-/// Fits the Chinese reminder into the existing clock slot without changing its layout.
+/// Chinese reminder at an intrinsic, whole-device-pixel size so every dot is identical.
+/// The 12×12 Ark glyphs share an empty top row; it is dropped so the 11 inked rows
+/// centre on the same line as the neighbouring 7-row digits and icons.
 struct PixelReminderText: View {
     let text:String
+    var pixel:CGFloat = 1.5
+    /// Snaps to half points (one Retina device pixel) for a target inked height.
+    static func pixel(forInkHeight height:CGFloat)->CGFloat { max(1,(height/11*2).rounded()/2) }
     var body:some View {
-        Canvas { context,size in
-            let columns=CGFloat(text.count * 13 - 1)
-            let pixel=min(2,size.width/columns,size.height/12)
-            let origin=CGPoint(x:(size.width-columns*pixel)/2,y:(size.height-12*pixel)/2)
+        let pixel=self.pixel
+        Canvas { context,_ in
             for (index,character) in text.enumerated() {
-                let rect=CGRect(x:origin.x+CGFloat(index)*13*pixel,y:origin.y,width:12*pixel,height:12*pixel)
+                let rect=CGRect(x:CGFloat(index)*13*pixel,y:-pixel,width:12*pixel,height:12*pixel)
                 context.fill(PixelClockGlyph(character:character).path(in:rect),with:.foreground)
             }
-        }.accessibilityLabel(text)
+        }.frame(width:CGFloat(max(0,text.count*13-1))*pixel,height:11*pixel).fixedSize()
+            .accessibilityElement(children:.ignore).accessibilityLabel(text)
     }
 }
 struct PixelClockGlyph: Shape {
     let character: Character
     static let rows: [Character: [String]] = [
-        // Chinese bitmap glyphs: Ark Pixel, SIL OFL 1.1 (Resources/ArkPixel-LICENSE.txt).
+        // Chinese bitmap glyphs: Ark Pixel, SIL OFL 1.1 (notice: OpenSourceCredits.swift).
         "回":["000000000000","011111111110","010000000010","010111110010","010100010010","010100010010","010100010010","010111110010","010000000010","010000000010","011111111110","000000000000"],
         "到":["000000000000","011111100010","000100000010","001001000010","011111010010","000100010010","011111010010","000100010010","000100010010","001111000010","110000000110","000000000000"],
         "起":["000000000000","000100111100","011110000100","000100000100","000100000100","111110111100","000100100000","010100100010","010110100010","010100011110","101100000000","100011111110"],

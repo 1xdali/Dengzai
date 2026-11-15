@@ -10,6 +10,7 @@
 
 - 修改窗口、动画、计时或存储前，读 `docs/architecture.md` 对应模块；涉及布局取舍时核对 `docs/history/interaction-decisions.md` 相关关键词。
 - 修改 Notion、行情、汇率或音乐时，读 `docs/integrations.md` 对应服务；构建、签名或发布时读 `docs/release.md`。
+- 新建或修改功能插件（`Plugins/Features/`、插件清单、`PluginManager`、`FeaturePluginSession`）时，读 `docs/plugin-development.md`。
 - 回复功能说明时以 `docs/usage.md` 为入口；历史决策和采样证据在 `docs/history/`，不将旧方案当作当前行为。
 - `tools/restart-preview.sh` 实现上面的构建、正常退出、重启要求；脚本不会打 DMG、提交或推送。
 - Claude 的 Read hook 已配置模块资料注入，真实会话尚待登录恢复后验证；未验证或没有该 hook 的工具按本节读取，不依赖全局规则已被加载。

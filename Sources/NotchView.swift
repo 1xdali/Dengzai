@@ -79,7 +79,7 @@ struct NotchView: View {
                         musicTool("skip-forward", "下一首") { music.perform(.next) }
                     }.disabled(!music.connected)
                     MusicPlaylistButton(music: music).frame(width: 24, height: 24)
-                    Divider().frame(height: 16).padding(.horizontal, 3)
+                    Rectangle().fill(Color.white.opacity(0.32)).frame(width:1,height:16).padding(.horizontal,3).accessibilityHidden(true)
                 }
                 tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
                 FlightControl(showsBackground:false) { FlightWindowController.shared.show(model:model) }
@@ -87,7 +87,7 @@ struct NotchView: View {
                 tool("gear", "陪伴设置", action: settings)
                 Button { NotchPreferences.shared.enabled = false } label: {
                     FloatingClockIcon(size: 17).frame(width: 25, height: 24).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("切换到经典时钟")
+                }.buttonStyle(.plain).accessibilityLabel("切换到时钟模式")
                 tool("pencil-simple", "展开灯仔，编辑笔记", action: write)
             }.padding(.leading, 16).padding(.trailing, 14).frame(width: geometry.rightWing ?? geometry.wing)
         }.frame(width: geometry.size.width, height: geometry.height)
@@ -128,18 +128,19 @@ struct UnevenNotchShape: Shape {
 struct NotchMarketView: View {
     @ObservedObject var store: MarketStore
     var open: () async -> String? = { await TradingViewLauncher.open() }
+    @ObservedObject private var preferences=NotchPreferences.shared
     @State private var notice: String?
     var body: some View {
         Button {
             Task { notice = await open() }
         } label: {
             HStack(spacing: 8) {
-                NotchBitcoinIcon(size: 17)
-                PixelClockText(text: store.btcQuote.map { MarketFormat.price($0.price, asset: .btc) } ?? "—", pixel: 1.5)
+                NotchPixelAssetIcon(asset:preferences.marketAsset,size:17)
+                PixelClockText(text: store.companionQuote.map { MarketFormat.price($0.price, asset: preferences.marketAsset) } ?? "—", pixel: 1.5)
                     .fixedSize()
             }.frame(minHeight: 26).contentShape(Rectangle())
         }.buttonStyle(.plain)
-            .accessibilityLabel("BTC 价格，打开 TradingView")
+            .accessibilityLabel(preferences.marketAsset.name+" 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView")
 
             .alert("无法打开 TradingView", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button("好") { notice = nil } } message: { Text(notice ?? "") }
     }
@@ -201,10 +202,10 @@ struct NotchTimeButton: View {
         else { model.use24Hour.toggle() }
     }
     var body: some View {
-        HStack(spacing:8) {
+        HStack(spacing:6) {
         Button(action:click) {
             VStack(alignment:alignment,spacing:0) {
-                if let reminder { PixelReminderText(text:reminder).frame(width:72.25,height:17) }
+                if let reminder { PixelReminderText(text:reminder,pixel:1.5) }
                 else { PixelClockText(text:displayedTime) }
             }
             .foregroundStyle(color)

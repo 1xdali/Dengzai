@@ -2,7 +2,7 @@ import SwiftUI
 
 enum WindowMode { case clock, text }
 enum SettingsTab: String, CaseIterable {
-    case text = "创作", clock = "陪伴"
+    case text = "创作", clock = "时钟", companion = "陪伴"
     func palette(text: ThemePalette, clock: ClockTheme) -> ThemePalette {
         self != .text ? .glint(clock) : text
     }
@@ -12,6 +12,7 @@ enum SettingsTab: String, CaseIterable {
     let tabIndicator = SettingsTabIndicator()
     @Published var mode: WindowMode = .clock
     @Published var settingsTab: SettingsTab = .text
+    var settingsHandler:((SettingsTab)->Void)?
     var beforeSurfaceChange: (() -> Void)?
     func showText(_ store: NoteStore) {
         if mode != .text || store.showSettings { beforeSurfaceChange?() }
@@ -25,6 +26,7 @@ enum SettingsTab: String, CaseIterable {
         mode = .clock
     }
     func openSettings(_ store: NoteStore, tab: SettingsTab) {
+        if let settingsHandler { settingsHandler(tab); return }
         if !store.showSettings || settingsTab != tab { beforeSurfaceChange?() }
         tabIndicator.snap(to: tab)
         settingsTab = tab

@@ -1,7 +1,7 @@
 import AppKit
 
 /// Spherical eye projection, gaze noise and state poses ported from jeremy-prt/bloub.
-/// Copyright (c) 2026 Jérémy Perret, MIT; Resources/Bloub-LICENSE.txt.
+/// Copyright (c) 2026 Jérémy Perret (MIT). Notice: OpenSourceCredits.swift.
 enum CompanionFace {
     struct Pose {
         var yaw = 28.49, pitch = 28.62, roll = -13.0

@@ -40,6 +40,10 @@ func testSouvenirsFromCompletedTickets() throws {
     precondition(FlightSouvenir.earned(tickets:all.filter { $0.destination.id != "PEK" }).count == FlightSouvenir.catalog.count - 1)
     let restored = try JSONDecoder().decode([FocusFlight].self,from:JSONEncoder().encode(tickets))
     precondition(FlightSouvenir.earned(tickets:restored) == earned)
+    let visits = [ticket("PEK",1500),ticket("HGH",1700),ticket("NRT",1900)]
+    precondition(FlightSouvenir.earned(tickets:visits.reversed()).map(\.id) == ["NRT","HGH","PEK"])
+    let revisited = visits + [ticket("PEK",2100),ticket("HGH",1499)]
+    precondition(FlightSouvenir.earned(tickets:revisited).map(\.id) == ["PEK","NRT","HGH"])
 }
 @MainActor func testFlightWindowPlacement() {
     let area = NSRect(x:100,y:50,width:900,height:700)

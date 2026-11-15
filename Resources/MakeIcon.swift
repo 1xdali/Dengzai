@@ -1,6 +1,7 @@
 import AppKit
 let size = 1024
-let image = NSImage(contentsOfFile: "Resources/AppIcon-source.jpg")!
+let source = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "Resources/AppIcons/classic.png"
+let image = NSImage(contentsOfFile: source)!
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 for pixels in [16, 32, 128, 256, 512] {

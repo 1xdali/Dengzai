@@ -68,7 +68,7 @@ struct MarketTickerView: View {
         HStack(spacing: 4) {
             Button(action: openTradingView) {
                 HStack(spacing: 3) {
-                    MarketAssetIcon(asset: store.asset, size: 14)
+                    NotchPixelAssetIcon(asset: store.asset, size: 14)
                     Text(store.asset.rawValue)
                         .font(.system(size: 9.5, weight: .semibold)).fixedSize()
                     Text(store.quote.map { MarketFormat.price($0.price, asset: store.asset) } ?? "—")
@@ -136,10 +136,14 @@ private struct MarketNavigationButtonStyle: ButtonStyle {
 struct MarketSettingsView: View {
     @ObservedObject var store: MarketStore
     let palette: ThemePalette
+    var detail: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("显示合约行情").font(.system(size: 12)).foregroundStyle(palette.ink.opacity(0.85))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("显示合约行情").font(detail == nil ? .system(size: 12) : SettingsMetrics.body).foregroundStyle(detail == nil ? palette.ink.opacity(0.85) : palette.ink)
+                    if let detail { Text(detail).font(SettingsMetrics.caption).foregroundStyle(palette.muted) }
+                }
                 Spacer(minLength: 8)
                 Toggle("显示合约行情", isOn: $store.enabled).labelsHidden().fixedSize()
             }

@@ -52,14 +52,14 @@ final class HissoryPointerView:NSView {
 struct HissoryNotchSnake:View {
     let color:Color
     @ObservedObject private var state = HissoryDockState.shared
+    @ObservedObject private var plugins=PluginManager.shared
     var body:some View {
-        if state.side == .notch {
-            HissoryEfficientSnake(color:color)
-                .frame(width:16,height:16)
-                .padding(2)
-                .frame(width:20,height:20).background(.black)
+        if plugins.installed.contains("hissory") && state.side == .notch {
+            let mascot = HissoryNotchMascot(color:color)
+            mascot
                 .overlay(HissoryPointerSurface(embedded:true))
-                .accessibilityLabel("Hissory 小蛇，点击撑开，可拖到屏幕左右侧")
+                .accessibilityElement(children:.ignore)
+                .accessibilityLabel(mascot.accessibilityText)
         }
     }
 }

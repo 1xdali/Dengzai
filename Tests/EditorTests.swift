@@ -196,7 +196,7 @@ import AppKit
     func testTitleDateIsOptionalAndFallsBackToFirstLine() throws {
         let plain = Draft(datedTitle: false)
         XCTAssertEqual(plain.title, "")
-        XCTAssertTrue(Draft(datedTitle: true).title.hasSuffix(" · "))
+        XCTAssertTrue(Draft(datedTitle: true, dateFormat: Draft.defaultDateFormat).title.hasSuffix(" · "))
         var draft = plain
         draft.body = "\n# 第一行想法\n第二行"
         XCTAssertEqual(Payload.resolvedTitle(draft), "第一行想法")

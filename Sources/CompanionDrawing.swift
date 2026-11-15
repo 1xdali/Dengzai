@@ -2,7 +2,7 @@ import AppKit
 
 /// Native, time-sampled morphing inspired by the public Grok Bot motion study.
 /// Measured profiles and eye motion adapted from jeremy-prt/bloub,
-/// Copyright (c) 2026 Jérémy Perret (MIT). See Resources/Bloub-LICENSE.txt.
+/// Copyright (c) 2026 Jérémy Perret (MIT). Notice: OpenSourceCredits.swift.
 /// The compact writing cycle is specific to 灯仔; it does not indicate AI work.
 enum CompanionDrawing {
     private static let tau = Double.pi * 2

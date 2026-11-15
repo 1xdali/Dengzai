@@ -125,8 +125,9 @@ struct ClockView: View {
                     if showsSeconds || !model.use24Hour { secondaryTimeReadout }
                 }.opacity(reminder == nil ? 1 : 0)
                 if let reminder {
-                    Text(reminder).font(.system(size:26*scale,weight:.bold,design:.rounded))
-                        .foregroundStyle(themeGlow).lineLimit(1).minimumScaleFactor(0.6)
+                    // Ink height tracks the 48pt digits' cap height at every clock size.
+                    PixelReminderText(text:reminder,pixel:PixelReminderText.pixel(forInkHeight:30*scale))
+                        .foregroundStyle(themeGlow)
                 }
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)

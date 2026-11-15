@@ -1,0 +1,148 @@
+import SwiftUI
+
+enum SettingsActionRole { case normal, prominent, destructive }
+
+/// Native menu selection shared by destination and city settings.
+struct SettingsMenuPicker<Selection:Hashable,Content:View>:View {
+    let title:String
+    @Binding var selection:Selection
+    @ViewBuilder let content:Content
+    var body:some View {
+        Picker(title,selection:$selection) { content }
+            .labelsHidden().pickerStyle(.menu).fixedSize()
+    }
+}
+
+/// Capsule buttons matching native macOS settings: neutral grey, blue primary, pink destructive.
+struct SettingsActionStyle:ButtonStyle {
+    var role:SettingsActionRole = .normal
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration:Configuration)->some View {
+        configuration.label.font(.system(size:13,weight:role == .prominent ? .semibold : .regular))
+            .foregroundStyle(foreground.opacity(enabled ? 1 : 0.45))
+            .padding(.horizontal,14).frame(minHeight:28)
+            .background(background.opacity(enabled ? 1 : 0.6),in:Capsule())
+            .opacity(configuration.isPressed ? 0.72 : 1)
+            .contentShape(Capsule())
+    }
+    private var foreground:Color {
+        switch role { case .normal:return SettingsMetrics.ink;case .prominent:return .white;case .destructive:return Color(hex:0xD70015) }
+    }
+    private var background:Color {
+        switch role { case .normal:return Color.black.opacity(0.07);case .prominent:return Color(hex:0x0A72F5);case .destructive:return Color(hex:0xFF3B30).opacity(0.14) }
+    }
+}
+
+/// One scale for all independent settings pages; system controls keep native sizing.
+enum SettingsMetrics {
+    static let body=Font.system(size:14)
+    static let caption=Font.system(size:12)
+    static let sectionTitle=Font.system(size:15,weight:.semibold)
+    static let rowHeight:CGFloat=30
+    static let rowPadding:CGFloat=7
+    static let pageInset:CGFloat=20
+    static let cardInset:CGFloat=14
+    static let cardRadius:CGFloat=14
+    static let sectionGap:CGFloat=22
+    static let sidebarIcon:CGFloat=24
+    static let sidebarWidth:CGFloat=224
+    static let ink=Color(hex:0x1D1D1F)
+    static let muted=Color(hex:0x66676D)
+    static let page=Color(hex:0xFAFAFA)
+    static let card=Color(hex:0xF1F1F2)
+    static let divider=Color.black.opacity(0.075)
+    static let selection=Color.black.opacity(0.045)
+    static let accessoryWidth:CGFloat=220
+}
+
+/// Lays out each child as a row and draws hairlines between them, like grouped native forms.
+/// Custom views whose body is a `Group` contribute their rows individually.
+struct SettingsDividedStack<Content:View>:View {
+    var divider:Color = SettingsMetrics.divider
+    var showsDividers=true
+    @ViewBuilder let content:Content
+    var body:some View { _VariadicView.Tree(SettingsDividedLayout(divider:divider,showsDividers:showsDividers)) { content } }
+}
+private struct SettingsDividedLayout:_VariadicView_UnaryViewRoot {
+    let divider:Color
+    let showsDividers:Bool
+    @ViewBuilder func body(children:_VariadicView.Children)->some View {
+        let last=children.last?.id
+        VStack(alignment:.leading,spacing:0) {
+            ForEach(children) { child in
+                child.padding(.vertical,showsDividers ? SettingsMetrics.rowPadding : 3).frame(maxWidth:.infinity,alignment:.leading)
+                if showsDividers && child.id != last { Rectangle().fill(divider).frame(height:0.5) }
+            }
+        }
+    }
+}
+
+/// Title with optional explanation on the left, control on the right.
+struct SettingsRow<Accessory:View>:View {
+    let title:String
+    var detail:String? = nil
+    @ViewBuilder let accessory:Accessory
+    var body:some View {
+        HStack(spacing:16) {
+            VStack(alignment:.leading,spacing:3) {
+                Text(title).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
+                if let detail { Text(detail).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true) }
+            }
+            Spacer(minLength:16)
+            accessory
+        }.frame(maxWidth:.infinity,minHeight:SettingsMetrics.rowHeight)
+    }
+}
+
+/// Leading identity block (icon, name, status) used at the top of a page or catalog card.
+struct SettingsIdentityRow<Icon:View,Accessory:View>:View {
+    let title:String
+    let subtitle:String
+    var subtitleColor:Color = SettingsMetrics.muted
+    @ViewBuilder let icon:Icon
+    @ViewBuilder let accessory:Accessory
+    var body:some View {
+        HStack(spacing:12) {
+            icon.frame(width:40,height:40)
+            VStack(alignment:.leading,spacing:3) {
+                Text(title).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
+                Text(subtitle).font(.system(size:13)).foregroundStyle(subtitleColor).lineLimit(2)
+            }
+            Spacer(minLength:16)
+            accessory
+        }.frame(maxWidth:.infinity,minHeight:44)
+    }
+}
+
+/// Plain grouped card without a section title.
+struct SettingsCard<Content:View>:View {
+    @ViewBuilder let content:Content
+    var body:some View {
+        SettingsDividedStack { content }
+            .font(SettingsMetrics.body)
+            .padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,4)
+            .frame(maxWidth:.infinity,alignment:.leading)
+            .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
+    }
+}
+
+struct SettingsToggleRow:View {
+    let title:String
+    var detail:String? = nil
+    @Binding var value:Bool
+    var body:some View {
+        SettingsRow(title:title,detail:detail) {
+            Toggle(title,isOn:$value).labelsHidden().toggleStyle(.switch).controlSize(.regular).fixedSize()
+        }
+    }
+}
+struct SettingsSegmentStyle:ButtonStyle {
+    let selected:Bool
+    func makeBody(configuration:Configuration)->some View {
+        configuration.label.font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
+            .frame(maxWidth:.infinity).frame(height:26)
+            .background(selected ? Color.white : Color.clear,in:RoundedRectangle(cornerRadius:6))
+            .shadow(color:.black.opacity(selected ? 0.08 : 0),radius:1,y:1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}

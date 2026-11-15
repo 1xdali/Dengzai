@@ -22,13 +22,13 @@ import QuartzCore
             settingsHost = nil
             ThumbnailCache.shared.removeAll()
         }
-        FlightWindowController.shared.setClockVisible(modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
-        hissory.setClockVisible(modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen)
-        let visible = !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
+        FlightWindowController.shared.setClockVisible(PluginManager.shared.installed.contains("flight") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
+        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen)
+        let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         let notch = NotchPreferences.shared.enabled
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
         AppleMusicStore.shared.setVisible(modes.mode == .clock && notch && NotchPreferences.shared.displaysMusic && visible)
-        foreignExchange?.setVisible(modes.mode == .text && store?.showSettings == false && visible)
+        foreignExchange?.setVisible(PluginManager.shared.installed.contains("exchange") && modes.mode == .text && store?.showSettings == false && visible)
     }
     func windowDidChangeOcclusionState(_ notification: Notification) {
         if !modeTransitioning { updateDataVisibility() }
@@ -91,7 +91,7 @@ import QuartzCore
             let host = NotchHostingView(rootView: NotchPresentationView(model: glint.model, preferences: .shared, music: .shared, market: market, geometry: geometry, expansion: notchExpansion, write: { [weak self] in
                 guard let self else { return }; self.modes.showText(self.store)
             }, settings: { [weak self] in
-                guard let self else { return }; self.modes.openSettings(self.store, tab: .clock)
+                guard let self else { return }; self.modes.openSettings(self.store, tab: .companion)
             }).ignoresSafeArea())
             host.sizingOptions = []
             if #available(macOS 13.3, *) { host.safeAreaRegions = [] }
@@ -104,6 +104,7 @@ import QuartzCore
         }))
     }
     func applyMode() {
+        if onboarding != nil { window?.orderOut(nil); return }
         guard window != nil else { return }
         if modeTransitioning { pendingModeUpdate = true; return }
         let modeChanged = appliedMode != nil && appliedMode != modes.mode

@@ -24,7 +24,7 @@ struct ClockModeView: View {
                             .frame(width: 44, height: 12).contentShape(Rectangle())
                     }.buttonStyle(.plain).padding(.top, 3)
                         .onHover { controls.handleHovered = $0 }
-                        .accessibilityLabel("切换到 Notch 模式")
+                        .accessibilityLabel("切换到陪伴模式")
                 }
             }
     }
@@ -35,7 +35,7 @@ struct ClockModeView: View {
                 NotchModeIcon(size: 20)
                     .foregroundStyle(Color(hex: model.theme.glow).opacity(0.7))
                     .frame(width: 24, height: 26).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("切换到 Notch 模式")
+            }.buttonStyle(.plain).accessibilityLabel("切换到陪伴模式")
             Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 14).padding(.horizontal, 2)
             MarketHeaderView(store: market, theme: model.theme, scale: CGFloat(model.size.scale))
         }.padding(.horizontal, 8).padding(.top, 8))
@@ -51,7 +51,7 @@ struct ClockModeView: View {
             Button { ClockClick.perform(write) } label: {
                 PhosphorIcon("pencil-simple", size: 20).frame(width: 30, height: 28).contentShape(Rectangle())
             }.buttonStyle(ClockWriteButtonStyle(accent: Color(hex: model.theme.glow), ink: Color(hex: model.theme.baseBottom), hovered: controls.writeHovered, anticipation: ClockAnticipation.fraction(at: model.date) * model.intensity.scale))
-                .onHover { controls.writeHovered = $0 }.accessibilityLabel("进入创作")
+                .onHover { controls.writeHovered = $0 }.accessibilityLabel("打开创作")
             ClockThemeOrbButton(model:model)
             Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14).padding(.horizontal, 2)
             tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", help: model.muted ? "取消静音" : "静音") { AppleMusicStore.shared.toggleClockSound(model) }

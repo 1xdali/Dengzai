@@ -12,7 +12,7 @@ struct HissoryEfficientSnake:View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var visibility = WindowVisibilityState()
     var body:some View {
-        Native(color:color,accent:accent ?? color.opacity(0.7),scale:scale,wideLoop:wideLoop,active:visibility.visible,reduced:reduceMotion,mood:presence.mood)
+        Native(color:color,accent:accent ?? color.opacity(0.7),scale:scale,wideLoop:wideLoop,active:visibility.visible,reduced:reduceMotion,mood:presence.mood,bands:[],lap:presence.lapSeconds)
             .background(WindowVisibilityReader(state:visibility)).accessibilityHidden(true)
     }
     private struct Native:NSViewRepresentable {
@@ -23,8 +23,10 @@ struct HissoryEfficientSnake:View {
         let active:Bool
         let reduced:Bool
         let mood:SnakeMood
+        let bands:[SnakeBand]
+        let lap:Double
         func makeNSView(context:Context)->HissoryNotchAnimationView { HissoryNotchAnimationView() }
-        func updateNSView(_ view:HissoryNotchAnimationView,context:Context) { view.configure(color:NSColor(color),accent:NSColor(accent),scale:scale,wideLoop:wideLoop,active:active,reduced:reduced,mood:mood) }
+        func updateNSView(_ view:HissoryNotchAnimationView,context:Context) { view.configure(color:NSColor(color),accent:NSColor(accent),scale:scale,wideLoop:wideLoop,active:active,reduced:reduced,mood:mood,bands:bands,lap:lap) }
         static func dismantleNSView(_ view:HissoryNotchAnimationView,coordinator:()) { view.stop() }
     }
 }
@@ -38,9 +40,13 @@ struct SnakePose {
     var track:[CGPoint] = []
     var pellet:CGPoint? = nil
     var trailOpacity:CGFloat = 1
+    /// 0…1 forked-tongue extension; flicks when the snake notices a new app.
+    var tongue:CGFloat = 0
+    /// Sleeping "z" rise, 0…1; negative hides it.
+    var doze:CGFloat = -1
     static func blend(_ a:Self,_ b:Self,_ fraction:Double)->Self {
         let t = CGFloat(max(0,min(1,fraction)))
-        return Self(body:zip(a.body,b.body).map { CGPoint(x:$0.x+($1.x-$0.x)*t,y:$0.y+($1.y-$0.y)*t) },eyes:a.eyes+(b.eyes-a.eyes)*t,look:a.look+(b.look-a.look)*t,track:t < 0.5 ? a.track : b.track,pellet:t < 0.5 ? a.pellet : b.pellet,trailOpacity:t < 0.5 ? a.trailOpacity*(1-t*2) : b.trailOpacity*(t*2-1))
+        return Self(body:zip(a.body,b.body).map { CGPoint(x:$0.x+($1.x-$0.x)*t,y:$0.y+($1.y-$0.y)*t) },eyes:a.eyes+(b.eyes-a.eyes)*t,look:a.look+(b.look-a.look)*t,track:t < 0.5 ? a.track : b.track,pellet:t < 0.5 ? a.pellet : b.pellet,trailOpacity:t < 0.5 ? a.trailOpacity*(1-t*2) : b.trailOpacity*(t*2-1),tongue:a.tongue+(b.tongue-a.tongue)*t)
     }
 }
 
@@ -51,6 +57,22 @@ struct SnakeMotion {
     var radius:CGFloat { wide ? 2.1 : 2.8 }
     var margin:CGFloat { radius+0.8 }
     static func ease(_ t:Double)->Double { let x = max(0,min(1,t)); return x*x*(3-2*x) }
+    static func flick(_ t:Double,at start:Double,length:Double)->CGFloat {
+        let u = (t-start)/length
+        return u <= 0 || u >= 1 ? 0 : CGFloat(sin(u * .pi))
+    }
+    /// Idle loop: a slow breath (body swells about its centre) plus a rising "z" when asleep.
+    func breathe(_ source:SnakePose,mood:SnakeMood,time t:Double)->SnakePose {
+        var pose = source
+        let swell = CGFloat(sin(t * .pi * 2))*(mood == .sleeping ? 0.07 : 0.04)
+        let xs = source.body.map(\.x), ys = source.body.map(\.y)
+        let c = CGPoint(x:((xs.min() ?? 0)+(xs.max() ?? 0))/2,y:((ys.min() ?? 0)+(ys.max() ?? 0))/2)
+        pose.body = source.body.map { CGPoint(x:c.x+($0.x-c.x)*(1+swell),y:c.y+($0.y-c.y)*(1+swell*1.4)) }
+        if mood == .sleeping { pose.doze = CGFloat(t); pose.eyes = 0 }
+        // Settled snakes blink once per breath and glance at the work.
+        else { pose.eyes = t > 0.82 && t < 0.9 ? 0.15 : 1; pose.look = source.look+CGFloat(sin(t * .pi * 2))*0.3 }
+        return pose
+    }
     func route(_ lap:Int)->[CGPoint] {
         // Head and outline stay inside even at the extreme corners of a 16pt canvas.
         let inset = margin
@@ -66,7 +88,7 @@ struct SnakeMotion {
             let d = distance-0.25+Double(i)/32*0.25
             // Side routes now share the same seam as well as the notch routes.
             return point(d)
-        },look:CGFloat(sin(phase * .pi * 2 + Double(lap))) * 0.15,track:route(lap),pellet:HissorySnakeTrack.pellet(after:phase,round:lap,farther:wide).map { HissorySnakeTrack.point(at:$0,points:route(lap)) })
+        },look:CGFloat(sin(phase * .pi * 2 + Double(lap))) * 0.15,track:route(lap),pellet:HissorySnakeTrack.pellet(after:phase,round:lap,farther:wide).map { HissorySnakeTrack.point(at:$0,points:route(lap)) },tongue:Self.flick(phase,at:0.5,length:0.06))
     }
     func rest(_ mood:SnakeMood,near source:SnakePose,look:CGFloat = 0)->SnakePose {
         let head = source.body.last ?? CGPoint(x:size.width/2,y:size.height/2)
@@ -150,7 +172,7 @@ struct SnakeMotion {
         pose.trailOpacity = CGFloat(Self.ease(time/2.2))
         return pose
     }
-    func image(_ pose:SnakePose,density:CGFloat,color:NSColor,accent:NSColor? = nil)->CGImage? {
+    func image(_ pose:SnakePose,density:CGFloat,color:NSColor,accent:NSColor? = nil,bands:[SnakeBand] = [])->CGImage? {
         let width = max(1,Int(ceil(size.width*density))),height = max(1,Int(ceil(size.height*density)))
         guard let ctx = CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:width*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue),let head = pose.body.last else { return nil }
         ctx.translateBy(x:0,y:CGFloat(height)); ctx.scaleBy(x:density,y:-density)
@@ -170,7 +192,31 @@ struct SnakeMotion {
         }
         let line:CGFloat = wide ? 2.15 : 2.8
         body(NSColor.white.withAlphaComponent(0.55),line+0.7)
-        body(color,line)
+        if bands.isEmpty { body(color,line) }
+        else {
+            // Each app owns a body segment sized by today's use; the frontmost app sits behind the head.
+            let last = pose.body.count-1, total = bands.reduce(0) { $0+$1.share }
+            var start = 0
+            ctx.setLineWidth(line)
+            for (index,band) in bands.enumerated() where start < last {
+                let end = index == bands.count-1 ? last : min(last-3,start+max(3,Int((Double(last)*band.share/total).rounded())))
+                guard end > start else { continue }
+                let rgb = band.rgb
+                ctx.setStrokeColor(CGColor(srgbRed:CGFloat(rgb >> 16 & 0xFF)/255,green:CGFloat(rgb >> 8 & 0xFF)/255,blue:CGFloat(rgb & 0xFF)/255,alpha:1))
+                ctx.beginPath(); ctx.addLines(between:Array(pose.body[start...end])); ctx.strokePath()
+                start = end
+            }
+        }
+        if pose.tongue > 0.05,pose.body.count > 2 {
+            let neck = pose.body[pose.body.count-3]
+            let dx = head.x-neck.x, dy = head.y-neck.y, len = max(0.01,hypot(dx,dy))
+            let ux = dx/len, uy = dy/len, reach = radius+(wide ? 2.2 : 3)*pose.tongue
+            let tip = CGPoint(x:head.x+ux*reach,y:head.y+uy*reach)
+            ctx.setStrokeColor(NSColor(srgbRed:1,green:0.35,blue:0.42,alpha:1).cgColor); ctx.setLineWidth(wide ? 0.55 : 0.7)
+            ctx.move(to:head); ctx.addLine(to:tip)
+            for side:CGFloat in [-1,1] { ctx.move(to:tip); ctx.addLine(to:CGPoint(x:tip.x+(ux-uy*side)*0.8,y:tip.y+(uy+ux*side)*0.8)) }
+            ctx.strokePath()
+        }
         let rect = CGRect(x:head.x-radius,y:head.y-radius*0.88,width:radius*2,height:radius*1.76)
         ctx.setFillColor(color.cgColor); ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.65).cgColor); ctx.setLineWidth(0.5)
         ctx.addEllipse(in:rect); ctx.drawPath(using:.fillStroke)
@@ -189,6 +235,15 @@ struct SnakeMotion {
                 ctx.move(to:CGPoint(x:x-0.65,y:y)); ctx.addLine(to:CGPoint(x:x+0.55,y:y+0.28)); ctx.strokePath()
             }
         }
+        if pose.doze >= 0 {
+            // Two pixel "z" glyphs drift up-right from the head and fade.
+            for (offset,unit) in [(0.0,wide ? 0.55 : 0.7),(0.5,wide ? 0.45 : 0.55)] as [(Double,CGFloat)] {
+                let p = CGFloat((Double(pose.doze)+offset).truncatingRemainder(dividingBy:1))
+                let o = CGPoint(x:min(size.width-unit*3,head.x+radius+p*3),y:max(0,head.y-radius-1-p*5))
+                ctx.setFillColor(NSColor.white.withAlphaComponent(0.85*(1-p)).cgColor)
+                for (x,y) in [(0,0),(1,0),(2,0),(1,1),(0,2),(1,2),(2,2)] { ctx.fill(CGRect(x:o.x+CGFloat(x)*unit,y:o.y+CGFloat(y)*unit,width:unit,height:unit)) }
+            }
+        }
         return ctx.makeImage()
     }
 }
@@ -199,6 +254,10 @@ final class HissoryNotchAnimationView:NSView {
     private var scale:CGFloat = 0.65
     private var wideLoop = true
     private var mood = SnakeMood.roaming
+    private var bands:[SnakeBand] = []
+    /// Applied from the next lap so pace changes never jerk the current one.
+    private var lapSeconds:Double = 8
+    private var sequenceLap:Double = 8
     private var active = false
     private var reduced = false
     private var renderedSize = CGSize.zero
@@ -225,19 +284,20 @@ final class HissoryNotchAnimationView:NSView {
         let index = min(poses.count-1,Int(elapsed/duration*Double(poses.count-1)))
         return poses[index]
     }
-    func configure(color:NSColor,accent:NSColor,scale:CGFloat,wideLoop:Bool,active:Bool,reduced:Bool,mood:SnakeMood = .roaming) {
+    func configure(color:NSColor,accent:NSColor,scale:CGFloat,wideLoop:Bool,active:Bool,reduced:Bool,mood:SnakeMood = .roaming,bands:[SnakeBand] = [],lap:Double = 8) {
         let color = color.usingColorSpace(.sRGB) ?? color
         let accent = accent.usingColorSpace(.sRGB) ?? accent
+        lapSeconds = max(4,lap)
         let changedMood = self.mood != mood
-        let style = !ink.isEqual(color) || !self.accent.isEqual(accent) || self.scale != scale || self.wideLoop != wideLoop
+        let style = !ink.isEqual(color) || !self.accent.isEqual(accent) || self.scale != scale || self.wideLoop != wideLoop || self.bands != bands
         guard changedMood || style || self.active != active || self.reduced != reduced || layer?.contents == nil else { return }
         // App-colour changes during the four-second peek must not cancel its rise.
         // Recolour the existing sequence at the same clock time; retain its timer.
         if style && !changedMood && self.active == active && self.reduced == reduced && active && window != nil && layer?.contents != nil && self.scale == scale && self.wideLoop == wideLoop {
-            ink = color; self.accent = accent
+            ink = color; self.accent = accent; self.bands = bands
             if !poses.isEmpty,let animation = layer?.animation(forKey:"snakeFrames")?.copy() as? CAKeyframeAnimation {
                 let density = window?.backingScaleFactor ?? 2
-                let images = poses.compactMap { motion.image($0,density:density,color:ink,accent:accent) }
+                let images = poses.compactMap { motion.image($0,density:density,color:ink,accent:accent,bands:bands) }
                 animation.values = images
                 animation.beginTime = layer?.convertTime(started,from:nil) ?? started
                 CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -251,9 +311,10 @@ final class HissoryNotchAnimationView:NSView {
         let terminal = poses.last ?? source
         let wasActive = self.active
         let wasTraveling = traveling
+        let restBase = frozenRest
         captureDistance()
         cancel()
-        ink = color; self.accent = accent; self.scale = scale; self.wideLoop = wideLoop
+        ink = color; self.accent = accent; self.bands = bands; self.scale = scale; self.wideLoop = wideLoop
         self.mood = mood; self.active = active; self.reduced = reduced
         frozen = source
         guard active,window != nil,bounds.width > 0,bounds.height > 0 else {
@@ -270,11 +331,12 @@ final class HissoryNotchAnimationView:NSView {
             showStatic(mood == .roaming ? motion.roam(distance) : (target ?? motion.rest(mood,near:source)))
             if !reduced && mood == .roaming { roam() }
             else if !reduced && mood == .peeking { peek(from:current()) }
+            else if !reduced { rest(from:current()) }
         } else if changedMood {
             transition(from:source,traveling:wasTraveling)
         } else if mood == .roaming { roam() }
         else if mood == .peeking { peek(from:source) }
-        else { showStatic(source) }
+        else { rest(from:restBase ?? source) }
     }
     override func layout() {
         super.layout()
@@ -304,32 +366,54 @@ final class HissoryNotchAnimationView:NSView {
     private func captureDistance() {
         if traveling && poses.count > 1 {
             let index = min(poses.count-1,Int(max(0,CACurrentMediaTime()-started)/duration*Double(poses.count-1)))
-            distance += Double(index)/Double(poses.count-1)*duration/8
+            distance += Double(index)/Double(poses.count-1)*duration/sequenceLap
         }
         traveling = false
     }
     private func cancel() {
         lapTimer?.invalidate(); lapTimer = nil
         layer?.removeAnimation(forKey:"snakeFrames")
-        poses = []; sequenceGeneration += 1
+        poses = []; sequenceGeneration += 1; frozenRest = nil
     }
     func stop() {
         let source = current()
         hiddenPose = poses.last ?? source; hiddenMood = mood
         frozen = source; captureDistance(); cancel()
     }
+    /// Base (un-breathed) rest pose of the running idle loop.
+    private var frozenRest:SnakePose?
+    /// Sleep/settle breathing repeats on the layer itself: no timer, stops with the layer.
+    private func rest(from source:SnakePose) {
+        var base = source; base.doze = -1; base.tongue = 0
+        let restingMood = mood
+        cancel()
+        guard active,!reduced,window != nil else { showStatic(base); return }
+        let density = window?.backingScaleFactor ?? 2
+        let sequence = (0..<24).map { motion.breathe(base,mood:restingMood,time:Double($0)/24) }
+        let images = sequence.compactMap { motion.image($0,density:density,color:ink,accent:accent,bands:bands) }
+        guard images.count == sequence.count else { return }
+        let seconds = restingMood == .sleeping ? 4.0 : 3.2
+        poses = sequence; started = CACurrentMediaTime(); duration = seconds; frozenRest = base
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        layer?.contentsScale = density; layer?.contents = images.first
+        let animation = CAKeyframeAnimation(keyPath:"contents")
+        animation.values = images; animation.calculationMode = .discrete
+        animation.duration = seconds; animation.repeatCount = .infinity
+        layer?.add(animation,forKey:"snakeFrames")
+        CATransaction.commit()
+    }
     private func showStatic(_ pose:SnakePose) {
         frozen = pose
         CATransaction.begin(); CATransaction.setDisableActions(true)
         layer?.contentsScale = window?.backingScaleFactor ?? 2
-        layer?.contents = motion.image(pose,density:layer?.contentsScale ?? 2,color:ink,accent:accent)
+        layer?.contents = motion.image(pose,density:layer?.contentsScale ?? 2,color:ink,accent:accent,bands:bands)
         CATransaction.commit()
     }
     private func play(_ sequence:[SnakePose],seconds:Double,completion:(()->Void)? = nil) {
         cancel()
         guard active,!reduced,window != nil,!sequence.isEmpty else { return }
         let density = window?.backingScaleFactor ?? 2
-        let images = sequence.compactMap { motion.image($0,density:density,color:ink,accent:accent) }
+        let images = sequence.compactMap { motion.image($0,density:density,color:ink,accent:accent,bands:bands) }
         guard images.count == sequence.count else { return }
         poses = sequence; started = CACurrentMediaTime(); duration = seconds
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -354,10 +438,11 @@ final class HissoryNotchAnimationView:NSView {
     private func roam() {
         let start = distance
         // End at the lap seam to regenerate only the next small batch.
-        let seconds = max(0.1,(floor(start)+1-start)*8)
+        let lap = lapSeconds
+        let seconds = max(0.1,(floor(start)+1-start)*lap)
         let count = max(2,Int(ceil(seconds*12)))
-        play((0...count).map { motion.roam(start+Double($0)/Double(count)*seconds/8) },seconds:seconds) { [weak self] in self?.roam() }
-        traveling = true
+        play((0...count).map { motion.roam(start+Double($0)/Double(count)*seconds/lap) },seconds:seconds) { [weak self] in self?.roam() }
+        traveling = true; sequenceLap = lap
     }
     private func transition(from source:SnakePose,traveling wasTraveling:Bool) {
         if mood == .roaming {
@@ -372,6 +457,7 @@ final class HissoryNotchAnimationView:NSView {
             play(frames,seconds:1.8) { [weak self] in
                 guard let self,self.mood == targetMood else { return }
                 if targetMood == .peeking { self.peek(from:self.current()) }
+                else { self.rest(from:self.current()) }
             }
         }
     }
@@ -380,7 +466,9 @@ final class HissoryNotchAnimationView:NSView {
         let frames = (0...36).map { i -> SnakePose in
             let t = Double(i)/36
             let look = CGFloat(sin(t * .pi * 2))
-            return motion.looking(from:source,look:look)
+            var pose = motion.looking(from:source,look:look)
+            pose.tongue = max(SnakeMotion.flick(t,at:0.12,length:0.14),SnakeMotion.flick(t,at:0.58,length:0.14))
+            return pose
         }
         play(frames,seconds:2.4) { [weak self] in
             guard let self,self.mood == .peeking else { return }

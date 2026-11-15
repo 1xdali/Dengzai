@@ -26,6 +26,10 @@ enum MarketConnection: Equatable {
             refreshFreshness()
         }
     }
+    @Published private(set) var companionQuote:MarketQuote?
+    var companionAsset:MarketAsset = .btc {
+        didSet { guard oldValue != companionAsset else { return };companionQuote=cache[companionAsset] }
+    }
     @Published private(set) var btcQuote: MarketQuote?
     @Published private(set) var quote: MarketQuote?
     @Published private(set) var connection: MarketConnection = .paused
@@ -129,6 +133,7 @@ enum MarketConnection: Equatable {
         guard cache[asset] == nil || next.time >= cache[asset]!.time else { return }
         cache[asset] = next; received[asset] = Date()
         if asset == .btc, btcQuote != next { btcQuote = next }
+        if asset == companionAsset,companionQuote != next { companionQuote=next }
         guard asset == self.asset else { return }
         if quote != next { quote = next }
         lastReceived = received[asset]

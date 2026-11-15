@@ -63,8 +63,13 @@ final class NoteTests: XCTestCase {
     @MainActor func testDefaultDateRefreshesOnlyUntouchedDrafts() throws {
         let defaults = UserDefaults.standard
         let previous = defaults.object(forKey: Draft.titleDateKey)
+        let previousFormat = defaults.object(forKey: Draft.titleDateFormatKey)
         defaults.set(true, forKey: Draft.titleDateKey)
-        defer { defaults.set(previous, forKey: Draft.titleDateKey) }
+        defaults.set("YYYY-MM-DD 测试", forKey: Draft.titleDateFormatKey)
+        defer {
+            defaults.set(previous, forKey: Draft.titleDateKey)
+            defaults.set(previousFormat, forKey: Draft.titleDateFormatKey)
+        }
         let today = Date()
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!
@@ -172,15 +177,15 @@ final class NoteTests: XCTestCase {
     }
     func testLongUnicodeBodyRoundTripsIntoNotionBlocks() throws {
         var draft = Draft()
-        // 单段超长正文：按 rich_text 1600 上限切块，而不是每行一块
+        // 单段超长正文：同一段落内按 rich_text 1600 上限切成多个片段，不拆断字形簇
         draft.body = String(repeating: "学习👩🏽‍💻", count: 2000)
         draft.link = "https://example.com/article"
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Payload.make(draft)) as? [String: Any])
         let blocks = try XCTUnwrap(object["children"] as? [[String: Any]])
-        let contents = blocks.compactMap { block -> String? in
+        let contents = blocks.flatMap { block -> [String] in
             let paragraph = block["paragraph"] as? [String: Any]
-            let rich = paragraph?["rich_text"] as? [[String: Any]]
-            return (rich?.first?["text"] as? [String: Any])?["content"] as? String
+            let rich = paragraph?["rich_text"] as? [[String: Any]] ?? []
+            return rich.compactMap { ($0["text"] as? [String: Any])?["content"] as? String }
         }
         XCTAssertGreaterThan(contents.count, 1)
         XCTAssertEqual(contents.joined(), draft.body)

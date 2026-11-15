@@ -26,11 +26,13 @@ enum Payload {
             ]
         ]
     }
-    static func chunks(_ text: String, limit: Int = 1600) -> [String] {
+    /// Notion 按 UTF-16 计 2000 上限；留余量，并按字形簇切分，避免拆坏 emoji 组合。
+    static let chunkLimit = 1600
+    static func chunks(_ text: String, limit: Int = chunkLimit) -> [String] {
         var parts = [String](), part = "", size = 0
-        for scalar in text.unicodeScalars {
-            let value = String(scalar)
-            if size + value.utf16.count > limit { parts.append(part); part = ""; size = 0 }
+        for character in text {
+            let value = String(character)
+            if size + value.utf16.count > limit, !part.isEmpty { parts.append(part); part = ""; size = 0 }
             part += value; size += value.utf16.count
         }
         if !part.isEmpty { parts.append(part) }

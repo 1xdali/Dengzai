@@ -20,6 +20,18 @@
 
 API 结构参考：[按名称搜索](https://developers.notion.com/reference/post-search)、[读取数据源](https://developers.notion.com/reference/retrieve-a-data-source)、[读取数据库](https://developers.notion.com/reference/retrieve-a-database)，客户端继续固定使用 `2025-09-03` 版本。
 
+## Apple 备忘录（Apple Notes）目标与保存
+
+设置 → 创作，在「保存目标」可切换 Notion 与 Apple 备忘录。选择 Apple 备忘录后：
+- 灯仔通过本机自动化写入，无需 API 密钥；iCloud 等账户仍由备忘录按账户设置同步。首次触发或刷新时向系统申请自动化权限（控制备忘录）。
+- 自动读取 Apple 备忘录账户及文件夹列表，用户可在「目标文件夹」下拉选择指定文件夹（如 iCloud 备忘录、工作、生活或日记等），也可保留「默认备忘录」。点击刷新按钮可重新加载文件夹，点「使用」保存当前文件夹偏好。
+- 保存时将笔记标题、正文 Markdown 内容（标题、段落、列表、引用、代码块、分割线、粗体／斜体／行内代码）与可选链接转换为清晰 HTML 结构直接写入目标文件夹中的新备忘录。
+- 待办 `- [ ]` / `- [x]` 写为 ☐ / ☑ 列表（Notion 端为原生待办块）。子文件夹按所属账户显示，区分 iCloud 与「我的 Mac」；目标文件夹或账户失效、未授权自动化时给出对应中文提示。
+- 正文中粘贴的本地图片通过 AppleScript 附件机制原生添加到备忘录中，无需上传外部图床。
+- 创建笔记与逐张附件均持久化检查点；超时或附件结果不明时不自动重建或重复追加，保留草稿和原图。核对完整保存后可手动完成收好；重试前需核对远端结果。指定文件夹失效时明确报错，不回退默认文件夹。
+- 全部写入成功后才清理本地草稿与图片。选择备忘录时不读取 Notion 密钥或加载目标库。
+- 标题支持自定义日期格式（如 `YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY.MM.DD`、`YYYY年M月d日` 或任意自定义格式），自动规整大小写并实时提供标题前缀预览。
+
 ## 合约行情
 
 BTC、ETH、HYPE、XAU 分别对应 `BINANCE:BTCUSDT.P`、`BINANCE:ETHUSDT.P`、`BINANCE:HYPEUSDT.P`、`BINANCE:XAUUSDT.P`。价格是 USDT 永续合约的最新成交价，不是标记价、指数价或黄金现货。经典时钟可轮换，Notch 固定 BTC。
@@ -60,30 +72,33 @@ wss://fstream.binance.com/market/stream?streams=btcusdt@ticker/ethusdt@ticker/hy
 时钟每秒刷新与行情状态相互独立，行情更新不通知文本编辑页面。不将网络逻辑放进时钟视图或全局秒级定时器。
 
 
-## USD/CNY 汇率
+## 外币汇率
 
-胶囊显示 USD/CNY 汇率，保留两位小数，不显示“日参考”标签；数据口径仍是日参考。它不是实时成交价，也不使用 USDT 或离岸 CNH 替代 CNY。新浪已从应用代码移除。
+胶囊以人民币计价显示所选外币，如 `$1 ≈ ¥6.69`、`JP¥100 ≈ ¥4.18`、`₩1000 ≈ ¥5.01`；不足 1 元时保留三位小数。数据口径为各来源的日参考或日更新汇率，不是实时成交价，不使用 USDT 或离岸 CNH 替代 CNY。
 
-### 数据来源
+### 币种选择
 
-首选 [Frankfurter](https://frankfurter.dev/) 的 ECB 数据：`https://api.frankfurter.dev/v2/rate/USD/CNY?providers=ecb`。
-备用为 [欧洲央行官方 XML](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml)。官方数据以 EUR 为基准，按 `EUR/CNY ÷ EUR/USD` 换算 CNY/USD，保留原发布日期。欧洲央行在工作日发布参考汇率，周末与休市日保留最近发布日期。
+设置 › 实时汇率 › 汇率币种（`ForeignExchangeSettings.swift`）可选美元、欧元、日元、英镑、港币、韩元、新台币、新加坡元、澳元、加元、瑞士法郎、泰铢、澳门元、新西兰元、林吉特、卢布，单选，默认美元。选择保存在标准偏好 `foreignExchangeCurrencies`（沿用旧键；旧的多选值只取第一个）。卡片底部显示缓存的数据日期、来源、获取时间，以及最近一次刷新是否失败。
 
-两路均无需 API Key。2026-11-04 本机通过原生 URLSession 实测，两路均返回 2026-11-03 的参考数据，原始汇率同为 6.6723（当前界面显示 6.67）；这是验证记录，不是固定写入应用的价格。
+### 数据来源（按顺序回退，均无需 API Key）
+
+1. [open.er-api.com](https://open.er-api.com/v6/latest/USD)：日更新，包含新台币、澳门元。
+2. [Frankfurter](https://api.frankfurter.dev/v1/latest?base=USD)：欧洲央行日参考，不含新台币、澳门元。
+3. [fawazahmed0 currency-api](https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json)：jsDelivr 失败（非限流）时改用作者文档中的 `latest.currency-api.pages.dev` 镜像。
+4. [欧洲央行官方 XML](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml)：EUR 基准，经 USD 交叉换算。
+
+每路返回整张汇率表，统一换算为“每 1 单位外币合多少人民币”，存于报价的 `rates`；USD/CNY 仍保存在原 `rate` 字段，旧缓存与旧插件回复可继续解码。某来源缺少某币种时该币种显示破折号。2026-11-13 本机实测四路均可用，USD/CNY 分别为 6.69、6.67、6.67、6.67。
 
 ### 网络与缓存
 
-- 成功获取后缓存六小时；缓存和请求预算跨页面、重启保留，不因反复打开编辑器而重发请求。
-- 两路来源分别持久化冷却期限。主来源失败或受限时使用独立备用服务，不通过更换同服务域名绕过限制。
-- 403/418 至少冷却半小时，429 至少五分钟，保留服务器更长的 Retry-After；双源都失败时有限退避，保留有效旧数据，没有数据时显示破折号。
-- 来源日期不得在未来或超过十天；超过七天的缓存降低明度。不会把下载时间改成发布日期。
-- 隐藏后不发起后续轮次；已经开始的一轮可以完成并写入缓存，避免快速切页不断取消导致始终取不到数据。对象释放会取消任务。
-- 旧版本新浪的全局冷却不带入新来源；旧盘中缓存不混入新的日参考链路。
-- 与币安行情完全独立，不增加币安请求。URLSession 查询异步执行，单接口八秒超时。
+- 一次成功获取的整表缓存六小时；缓存和请求预算跨页面、重启保留，切换币种不发请求。
+- 每路来源各自持久化冷却：发请求前预约 60 秒；普通失败冷却 5 分钟；403/418 至少半小时，429 至少五分钟，保留服务器更长的 Retry-After。主来源失败时依序尝试下一路，不通过更换同服务域名绕过限流。
+- 全部失败时返回十天内的最近缓存，胶囊降低明度但保持数值，不弹窗、不刷屏；设置卡片标注数据日期与获取时间。没有缓存时显示破折号。
+- 来源日期不得在未来或超过十天；超过七天的缓存降低明度。
+- 升级后（`reliabilityVersion` 3）只因旧缓存缺少多币种表而提前刷新一次；插件端缓存以 `tableVersion` 2 区分旧的单汇率缓存。
+- 隐藏后不发起后续轮次；与币安行情完全独立。URLSession 单接口八秒超时。
 
-实现：`ForeignExchange.swift` 管理可见性、缓存和全局请求预算，`ForeignExchangeFallback.swift` 管理双通道、校验和各自冷却，`ForeignExchangeCapsule.swift` 负责显示。保留辅助功能说明，不显示 hover 提示。
-
-验证覆盖 USD/CNY 方向、XML 交叉换算、未来/过旧/无效数据、双源切换、缓存恢复、限流持久化和避免请求风暴。`tools/ForeignExchangeLiveProbe.swift` 每路只请求一次，不循环重试；原生窄窗检查使用本地提供者。
+实现：`ForeignExchange.swift` 管理可见性、缓存和全局请求预算，`ForeignExchangeFallback.swift` 管理多路来源、表格换算、校验和各自冷却，`ForeignExchangeTypes.swift` 定义币种表与显示格式，`ForeignExchangeCapsule.swift` 负责显示。保留辅助功能说明，不显示 hover 提示。
 
 ## Apple Music
 
@@ -92,3 +107,7 @@ wss://fstream.binance.com/market/stream?streams=btcusdt@ticker/ethusdt@ticker/hy
 元数据可见时低频校验，部分播放通知不清空已有歌名／歌手；曲目变化才读取封面，ImageIO 最多解码到 64px。模式读写在串行队列内使用 Music 的 `shuffle enabled` 和 `song repeat`，同次调用回读；菜单打开期间单独同步模式，不等待十秒元数据轮询。连续模式点击保留最后选择，普通失败回滚，授权失败清空待执行队列。脚本均有超时，旧状态查询不得覆盖新操作。
 
 音乐与时钟声互斥。退出先等待正在执行的播放操作，再发送暂停，最多五秒；不在退出时申请新自动化权限。隐藏时暂停可见界面的轮询，保留必要的轻量通知。网络、音频及保存验证尽量使用模拟执行器，真实授权和播放需使用者环境验证。
+
+### 汇率插件边界（2026-11-13）
+
+正式构建将获取实现独立为 exchange 插件，主 App 只保留展示、六小时预算和通信协议。插件未安装时不创建工作进程也不显示胶囊；安装后从创作标题栏原位置查看。卸载终止当前工作进程，移除插件自身文件，保留两路冷却和历史缓存。插件采用原有两个数据源，不增加服务。当前开发包单独位于 dist/plugins/，未配置远程发布源。

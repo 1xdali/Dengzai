@@ -1,30 +1,5 @@
 import Foundation
-import CoreFoundation
 import Combine
-
-struct ForeignExchangeQuote: Codable, Equatable, Sendable {
-    let rate: Double
-    let timestamp: Date
-    var reference: Bool? = nil
-    var isReference: Bool { reference == true }
-    var valid: Bool { rate.isFinite && rate > 0 && rate < 100 }
-    var formattedRate: String { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), rate) }
-}
-
-enum ForeignExchangeError: Error {
-    case invalidResponse, unavailable(Int), throttled(Date)
-}
-
-protocol ForeignExchangeProviding: Sendable {
-    func fetch() async throws -> ForeignExchangeQuote
-}
-
-enum ForeignExchangeRetry {
-    static func cooldown(status: Int, retryAfter: String?, now: Date = Date()) -> Date {
-        let fallback: Double = status == 429 ? 300 : 1800
-        return now.addingTimeInterval(max(fallback, HTTPRetryAfter.delay(retryAfter, fallback: fallback, now: now)))
-    }
-}
 
 enum ForeignExchangeStatus { case paused, updating, available, offline, limited }
 
@@ -43,19 +18,25 @@ enum ForeignExchangeStatus { case paused, updating, available, offline, limited 
     private var limitedUntil: Date
     private var lastFetchFailed: Bool
 
-    init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.ForeignExchange")!, provider: any ForeignExchangeProviding = ResilientForeignExchange()) {
+    init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.ForeignExchange")!, provider: any ForeignExchangeProviding = PluginForeignExchangeProvider()) {
         self.defaults = defaults; self.provider = provider
         lastFetchFailed = defaults.bool(forKey: "lastFetchFailed")
         nextRequestAt = Date(timeIntervalSince1970: defaults.double(forKey: "nextRequestAfter"))
         limitedUntil = Date(timeIntervalSince1970: defaults.double(forKey: "limitedUntil"))
-        if provider is ResilientForeignExchange, defaults.integer(forKey: "reliabilityVersion") < 2 {
+        if provider.dailyReference, defaults.integer(forKey: "reliabilityVersion") < 2 {
             // Retiring the old provider must not carry its global cooldown into the new service.
             limitedUntil = .distantPast; nextRequestAt = .distantPast
             defaults.removeObject(forKey: "limitedUntil"); defaults.removeObject(forKey: "nextRequestAfter")
             defaults.set(2, forKey: "reliabilityVersion")
         }
+        if provider.dailyReference, defaults.integer(forKey: "reliabilityVersion") < 3 {
+            // Older caches only hold USD/CNY; fetch the multi-currency table once instead of waiting six hours.
+            nextRequestAt = .distantPast
+            defaults.removeObject(forKey: "nextRequestAfter")
+            defaults.set(3, forKey: "reliabilityVersion")
+        }
 
-        if let data = defaults.data(forKey: "quote"), let cached = try? JSONDecoder().decode(ForeignExchangeQuote.self, from: data), cached.valid, (!(provider is ResilientForeignExchange) || cached.isReference),
+        if let data = defaults.data(forKey: "quote"), let cached = try? JSONDecoder().decode(ForeignExchangeQuote.self, from: data), cached.valid, (!(provider.dailyReference) || cached.isReference),
            cached.timestamp <= Date().addingTimeInterval(300) {
             quote = cached
         }
@@ -95,6 +76,7 @@ enum ForeignExchangeStatus { case paused, updating, available, offline, limited 
                     self.lastFetchFailed = false
                     self.defaults.set(false, forKey: "lastFetchFailed")
                     if let data = try? JSONEncoder().encode(quote) { self.defaults.set(data, forKey: "quote") }
+                    self.defaults.set(Date().timeIntervalSince1970, forKey: "lastSuccessAt")
                 } catch {
                     self?.requestInFlight = false
                     guard let self else { return }

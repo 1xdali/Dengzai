@@ -1,0 +1,12 @@
+{
+  "id": "template",
+  "name": "插件模板",
+  "summary": "复制本目录并改名后使用；下划线开头的目录不会被构建。",
+  "version": "1.0.0",
+  "api": 1,
+  "order": 100,
+  "defines": ["FEATURE_WORKER"],
+  "sources": [
+    "Plugins/Features/_template/Worker.swift"
+  ]
+}

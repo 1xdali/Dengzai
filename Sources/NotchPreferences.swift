@@ -11,6 +11,18 @@ final class NotchPreferences: ObservableObject {
             defaults.set(allowsExpansion, forKey: "allowsExpansion")
         }
     }
+    @Published private(set) var marketAssets:[MarketAsset]
+    func setMarketAsset(_ asset:MarketAsset,included:Bool) {
+        var next=marketAssets
+        if included { if !next.contains(asset) { next.append(asset) } }
+        else { next.removeAll { $0 == asset } }
+        guard !next.isEmpty else { return }
+        marketAssets=next;defaults.set(next.map(\.rawValue),forKey:"marketAssets")
+        if !next.contains(marketAsset) { marketAsset=next[0] }
+    }
+    @Published var marketAsset:MarketAsset {
+        didSet { defaults.set(marketAsset.rawValue,forKey:"marketAsset") }
+    }
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled") } }
     @Published var showsMusic: Bool { didSet { defaults.set(showsMusic, forKey: "music") } }
     @Published var showsMarket: Bool { didSet { defaults.set(showsMarket, forKey: "market") } }
@@ -18,6 +30,12 @@ final class NotchPreferences: ObservableObject {
     var displaysMarket: Bool { allowsExpansion || showsMarket }
     init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.Notch")!) {
         self.defaults = defaults
+        let saved=(defaults.stringArray(forKey:"marketAssets") ?? ["BTC"]).compactMap(MarketAsset.init(rawValue:))
+        let filtered=MarketAsset.allCases.filter { saved.contains($0) }
+        let initialAssets:[MarketAsset]=filtered.isEmpty ? [.btc] : filtered
+        marketAssets=initialAssets
+        let preferred=MarketAsset(rawValue:defaults.string(forKey:"marketAsset") ?? "") ?? .btc
+        marketAsset=preferred
         allowsExpansion = defaults.bool(forKey: "allowsExpansion")
         enabled = defaults.bool(forKey: "enabled")
         showsMusic = defaults.object(forKey: "music") as? Bool ?? true
