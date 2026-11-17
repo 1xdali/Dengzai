@@ -383,9 +383,8 @@ private struct CompanionTimeSettings:View {
     @ObservedObject var model:ClockModel
     let palette:ThemePalette
     var body:some View {
-        SettingsSection(title:"时间显示",footer:"与桌面时钟共用这两项设置。",divided:false,palette:palette) {
+        SettingsSection(title:"时间显示",footer:"时间制式与桌面时钟共用，仅显示小时和分钟。",divided:false,palette:palette) {
             SettingsToggleRow(title:"24 小时制",value:$model.use24Hour)
-            SettingsToggleRow(title:"显示秒数",value:Binding(get:{model.numberVisibility == .full},set:{model.numberVisibilityRaw=($0 ? NumberVisibility.full : .hideSeconds).rawValue}))
         }.toggleStyle(.switch)
     }
 }

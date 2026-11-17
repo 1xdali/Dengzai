@@ -2,6 +2,13 @@ import AppKit
 import SwiftUI
 import QuartzCore
 
+typealias ClockHostingView<Content: View> = ClockPointerHostingView<Content>
+
+struct ClockSurfaceLayout: Equatable {
+    let flight: Bool
+    let market: Bool
+}
+
 @MainActor extension AppDelegate {
     func prepareSurfaceTransition() {
         // The clock does not observe the mode/settings route. Keep its existing
@@ -23,7 +30,10 @@ import QuartzCore
             ThumbnailCache.shared.removeAll()
         }
         FlightWindowController.shared.setClockVisible(PluginManager.shared.installed.contains("flight") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
-        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen)
+        // The clock's left screen carries the snake itself, so the floating edge
+        // dock would only repeat it. The records panel still opens from there.
+        let screenShowsSnake = glint.model.showsFlightDisplay && glint.model.screenContent.panels.contains(.snake)
+        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen,docked:!screenShowsSnake)
         let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         let notch = NotchPreferences.shared.enabled
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
@@ -70,8 +80,16 @@ import QuartzCore
     }
     func refreshWindowPalette() {
         guard let window, !modeTransitioning, preparedSnapshot == nil else { return }
-        window.backgroundColor = .clear
+        window.backgroundColor = clockWindowBacking
+        clockHost?.needsDisplay = true
         window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)
+    }
+    /// A nonzero native window backing prevents transparent-window mouse
+    /// pass-through before AppKit's hitTest can run. The opaque native cabinet
+    /// covers this; only its tiny outer margin carries the 1% neutral backing.
+    private var clockWindowBacking: NSColor {
+        modes.mode == .clock && !NotchPreferences.shared.enabled
+            ? NSColor(calibratedWhite: 0.8, alpha: 0.01) : .clear
     }
     func makeNotebookHost(surface: NotebookSurface) -> NSView {
         let host = NSHostingView(rootView: NotebookView(surface: surface, store: store, modes: modes, clock: glint.model, market: market, foreignExchange: foreignExchange).ignoresSafeArea())
@@ -80,12 +98,13 @@ import QuartzCore
         return host
     }
     func currentNotchGeometry() -> NotchGeometry {
-        NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, showsMusic: NotchPreferences.shared.displaysMusic, showsMarket: NotchPreferences.shared.displaysMarket, showsSeconds: glint.model.numberVisibility == .full, expandable: NotchPreferences.shared.allowsExpansion)
+        NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, showsMusic: NotchPreferences.shared.displaysMusic, showsMarket: NotchPreferences.shared.displaysMarket, showsSeconds: false, expandable: NotchPreferences.shared.allowsExpansion)
             .expanded(NotchPreferences.shared.allowsExpansion && notchExpansion.expanded)
     }
     func makeClockHost(showsBorder: Bool = true) -> NSView {
         renderedNotch = NotchPreferences.shared.enabled
         if renderedNotch {
+            renderedClockLayout = nil
             let geometry = currentNotchGeometry()
             renderedNotchGeometry = geometry
             let host = NotchHostingView(rootView: NotchPresentationView(model: glint.model, preferences: .shared, music: .shared, market: market, geometry: geometry, expansion: notchExpansion, write: { [weak self] in
@@ -97,11 +116,14 @@ import QuartzCore
             if #available(macOS 13.3, *) { host.safeAreaRegions = [] }
             return host
         }
-        return NSHostingView(rootView: ClockModeView(model: glint.model, showsBorder: showsBorder, market: market, write: { [weak self] in
+        let layout = ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)
+        renderedClockLayout = layout
+        return ClockHostingView(rootView: ClockModeView(model: glint.model, showsBorder: showsBorder, market: market,
+            flightDisplayOverride: layout.flight, marketDisplayOverride: layout.market, hissory: hissory.tracker, write: { [weak self] in
             guard let self else { return }; self.modes.showText(self.store)
         }, settings: { [weak self] in
             guard let self else { return }; self.modes.openSettings(self.store, tab: .clock)
-        }))
+        }), cabinetColor: { [model = glint.model] in model.theme.instrument.shell[0] })
     }
     func applyMode() {
         if onboarding != nil { window?.orderOut(nil); return }
@@ -111,7 +133,9 @@ import QuartzCore
         if modeChanged || preparedSnapshot != nil { feedbackToast.hide() }
         let notch = modes.mode == .clock && NotchPreferences.shared.enabled
         let wasNotch = renderedNotch
-        let animate = !notch && !wasNotch && (modeChanged || preparedSnapshot != nil) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let desiredLayout = ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)
+        let layoutChanged = modes.mode == .clock && !notch && renderedClockLayout != desiredLayout
+        let animate = !notch && !wasNotch && (modeChanged || layoutChanged || preparedSnapshot != nil) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let outgoing = animate ? window.contentView : nil
         let snapshot: NSView?
         if let preparedSnapshot { snapshot = preparedSnapshot }
@@ -120,7 +144,7 @@ import QuartzCore
         preparedSnapshot = nil
         let clock = modes.mode == .clock
         (window as? DengzaiPanel)?.filtersClockClicks = clock && !notch
-        window.hasShadow = !notch
+        window.hasShadow = !clock
         if appliedMode == .clock && !wasNotch { classicClockFrame = window.frame }
         let expectedNotchGeometry = currentNotchGeometry()
         if clock && (wasNotch != notch || (notch && renderedNotchGeometry != expectedNotchGeometry)) { clockHost = makeClockHost() }
@@ -129,15 +153,10 @@ import QuartzCore
             store.flush()
             noteSize = window.frame.size
         }
-        if clock && modeChanged {
-            // Never bring a previous border layer back into a differently sized window.
-            // The transition surface has no border; the final clock is mounted fresh.
-            clockHost = makeClockHost(showsBorder: !animate || snapshot == nil)
+        if clock && layoutChanged {
+            clockHost = makeClockHost()
         }
         let old = window.frame
-        #if WINDOW_TRANSITION_TEST
-        var preparationStart = ProcessInfo.processInfo.systemUptime
-        #endif
         window.minSize = .zero
         let sharedStyle: NSWindow.StyleMask = [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel]
         if window.styleMask != sharedStyle { window.styleMask = sharedStyle }
@@ -145,16 +164,12 @@ import QuartzCore
         // fails on some Macs when SwiftUI hosts the entire face.
         window.isMovableByWindowBackground = !clock
         window.isOpaque = false
-        window.backgroundColor = .clear
+        window.backgroundColor = clockWindowBacking
         window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)
         window.level = notch ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : clock || store.pinned ? .floating : .normal
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
-        #if WINDOW_TRANSITION_TEST
-        transitionPreparation["window style"] = (ProcessInfo.processInfo.systemUptime - preparationStart) * 1000
-        preparationStart = ProcessInfo.processInfo.systemUptime
-        #endif
         let size: NSSize
         if clock { clockHost.layoutSubtreeIfNeeded(); size = notch ? currentNotchGeometry().size : clockHost.fittingSize }
         else {
@@ -198,15 +213,16 @@ import QuartzCore
             incoming.layer?.masksToBounds = true
         }
         if animate, let snapshot {
+            let resizingClock = layoutChanged && !modeChanged
             modeTransitioning = true
             window.isOpaque = false
-            window.backgroundColor = .clear
+            window.backgroundColor = clockWindowBacking
             // Both surfaces keep their own geometry while the window changes size.
             // In particular, the clock ring never sees the outgoing note's bounds.
             let stage = NSView(frame: NSRect(origin: .zero, size: old.size))
             stage.wantsLayer = true
             stage.layer?.masksToBounds = true
-            stage.layer?.cornerRadius = clock ? 20 : 10
+            stage.layer?.cornerRadius = clock ? 12 : 10
             stage.layer?.cornerCurve = .continuous
             stage.autoresizingMask = [.width, .height]
             window.setFrame(old, display: false)
@@ -219,32 +235,33 @@ import QuartzCore
             incoming.alphaValue = 1
             incoming.layoutSubtreeIfNeeded()
             let transitionContent = incoming
-            transitionContent.frame = NSRect(x: old.width - size.width, y: old.height - size.height, width: size.width, height: size.height)
-            transitionContent.autoresizingMask = [.minXMargin, .minYMargin]
-            transitionContent.alphaValue = 0
-            stage.addSubview(snapshot)
+            // Structural clock changes reveal/clip the new cabinet from the
+            // bottom-right. Keep the time fully opaque and stationary relative
+            // to the controls; never crossfade two copies of its bright digits.
+            transitionContent.frame = NSRect(x: old.width - size.width, y: resizingClock ? 0 : old.height - size.height, width: size.width, height: size.height)
+            transitionContent.autoresizingMask = resizingClock ? [.minXMargin, .maxYMargin] : [.minXMargin, .minYMargin]
+            transitionContent.alphaValue = resizingClock ? 1 : 0
+            if !resizingClock { stage.addSubview(snapshot) }
             stage.addSubview(transitionContent)
-            #if WINDOW_TRANSITION_TEST
-            transitionPreparation["live stage"] = (ProcessInfo.processInfo.systemUptime - preparationStart) * 1000
-            #endif
             // AppKit schedules window and opacity animation together. A 60Hz
             // main-run-loop Timer both capped high-refresh displays and competed
             // with window resize/layout work for each frame.
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.22
+                context.duration = resizingClock ? 0.26 : 0.24
                 context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
                 context.allowsImplicitAnimation = true
                 window.animator().setFrame(target, display: true)
-                transitionContent.animator().alphaValue = 1
+                if !resizingClock {
+                    transitionContent.animator().alphaValue = 1
+                    snapshot.animator().alphaValue = 0
+                }
             } completionHandler: { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.window.setFrame(target, display: true)
-                    let finalContent: NSView
-                    if clock {
-                        finalContent = self.makeClockHost()
-                        self.clockHost = finalContent
-                    } else { finalContent = incoming }
+                    // Reuse the already laid out surface. Reconstructing a
+                    // clock here caused a second layout/mount hitch at settle.
+                    let finalContent = incoming
                     finalContent.frame = NSRect(origin: .zero, size: target.size)
                     finalContent.alphaValue = 1
                     finalContent.autoresizingMask = [.width, .height]

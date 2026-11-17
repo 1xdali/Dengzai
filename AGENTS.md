@@ -9,6 +9,7 @@
 ## 按需上下文
 
 - 修改窗口、动画、计时或存储前，读 `docs/architecture.md` 对应模块；涉及布局取舍时核对 `docs/history/interaction-decisions.md` 相关关键词。
+- 遇到透明窗口无法点击、无法拖拽或鼠标穿透时，读 `docs/history/clock-pointer-pass-through.md`；先区分系统派发与视图命中，不能用视图截图 alpha 或注入事件成功代替真实鼠标验证。
 - 修改 Notion、行情、汇率或音乐时，读 `docs/integrations.md` 对应服务；构建、签名或发布时读 `docs/release.md`。
 - 新建或修改功能插件（`Plugins/Features/`、插件清单、`PluginManager`、`FeaturePluginSession`）时，读 `docs/plugin-development.md`。
 - 回复功能说明时以 `docs/usage.md` 为入口；历史决策和采样证据在 `docs/history/`，不将旧方案当作当前行为。

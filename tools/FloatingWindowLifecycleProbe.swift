@@ -73,7 +73,7 @@ import SwiftUI
         time.setClockVisible(true,screen:NSScreen.main)
         opening(0,1,"side toggle") { time.toggle() }
         state(false,false,true,"side summary")
-        let panel = NSApp.windows.first { $0.title == "时间浮窗 · 灯仔" }! as! ControlFloatingPanel
+        let panel = NSApp.windows.first { $0.title == "时间小蛇 · 灯仔" }! as! ControlFloatingPanel
         let timeID = ObjectIdentifier(panel)
         check(panel.frame.size == HissoryDockGeometry.summarySize,"real side summary geometry")
         opening(0,0,"side summary Esc responder entry") { panel.cancelOperation(nil) }

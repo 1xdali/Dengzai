@@ -4,8 +4,34 @@ import SwiftUI
 let titlebarHeight: CGFloat = 40
 let titlebarHit: CGFloat = 22
 
+private enum ThemePickerLayout {
+    static let width: CGFloat = 320
+    static let inset: CGFloat = 14
+    static let columnGap: CGFloat = 12
+    static let colorWidth = (width - inset * 2 - columnGap) / 2
+}
+
+enum ThemePresetGroup: String, CaseIterable {
+    case presets = "预设", custom = "定制"
+
+    var presets: [ThemePreset] {
+        switch self {
+        case .presets: return Array(ThemePresets.all.prefix(6))
+        case .custom: return [ThemePresets.white, ThemePresets.black, ThemePresets.terminal,
+                              ThemePresets.silicone, ThemePresets.blueprint, ThemePresets.pixel]
+        }
+    }
+
+    static func containing(_ id: String?) -> ThemePresetGroup {
+        guard let id else { return .presets }
+        if ThemePresetGroup.custom.presets.contains(where: { $0.id == id }) { return .custom }
+        return .presets
+    }
+}
+
 final class ThemeOrbModel: ObservableObject {
     @Published var open = false
+    @Published var group: ThemePresetGroup = .presets
     @Published var hovering = false
     @Published var dragging = false
     @Published var contentHeight: CGFloat = 600
@@ -23,6 +49,7 @@ struct ThemeOrbButton: View {
     var body: some View {
         Button {
             if !model.open {
+                model.group = .containing(theme.presetID)
                 let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
                 model.availableHeight = max(240, (screen?.visibleFrame.height ?? 800) - 96)
                 let measurement = NSHostingView(rootView: ThemePickerContent(theme: theme, model: model))
@@ -50,10 +77,10 @@ struct ThemeOrbButton: View {
             .frame(width: titlebarHit, height: titlebarHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SiliconeIconButtonStyle())
         .onHover { model.hovering = $0 }
 
-        .accessibilityLabel("文本主题")
+        .accessibilityLabel("创作主题")
         .popover(isPresented: $model.open, arrowEdge: .bottom) {
             ThemePickerPopover(theme: theme, model: model)
         }
@@ -81,7 +108,7 @@ struct ThemePickerPopover: View {
                 model.contentHeight = ceil(height)
             }
         }
-        .frame(width: 372, height: min(model.contentHeight, model.availableHeight))
+        .frame(width: ThemePickerLayout.width, height: min(model.contentHeight, model.availableHeight))
         .background(theme.palette.paper)
         .foregroundStyle(theme.palette.ink)
         .tint(theme.palette.accent)
@@ -94,48 +121,46 @@ private struct ThemePickerContent: View {
     @ObservedObject var theme: ThemeStore
     @ObservedObject var model: ThemeOrbModel
     private var palette: ThemePalette { theme.palette }
-    private static let width: CGFloat = 372
-    private static let inset: CGFloat = 16
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header("预设", trailing: ThemePresets.all.first { $0.id == theme.presetID }?.name ?? "自定义")
-            // 色样均分整行；-3 抵消选中描边留出的外圈，让首尾色样贴齐内容线
+            HStack(spacing: 12) {
+                ThemeGroupTabs(selection: $model.group, palette: palette)
+                Spacer(minLength: 0)
+                Text(ThemePresets.all.first { $0.id == theme.presetID }?.name ?? "自定义")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.muted)
+                    .lineLimit(1)
+            }
             HStack(spacing: 0) {
-                ForEach(ThemePresets.all.filter { $0.glintIndex == nil }) { preset in
-                    if preset.id == "white" {
-                        Rectangle().fill(palette.ink.opacity(0.18)).frame(width: 1, height: 24).padding(.horizontal, 5)
-                    }
+                ForEach(model.group.presets) { preset in
                     Button {
-                        withAnimation(.easeInOut(duration: 0.18)) { theme.applyPreset(preset) }
+                        theme.applyPreset(preset)
                     } label: {
                         ThemeSwatch(colors: preset.resultColors.map { Color(nsColor: $0) }, selected: theme.presetID == preset.id, ring: palette.ink)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("预设：\(preset.name)")
+                    .accessibilityLabel("主题：\(preset.name)")
+                    .accessibilityValue(theme.presetID == preset.id ? "已选中" : "未选中")
                 }
             }
             .padding(.horizontal, -3)
-            .padding(.top, 8)
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 8) {
-                ForEach(ThemePresets.glint.filter { $0.name != "Phosphor" }) { preset in
-                    Button { theme.applyPreset(preset) } label: {
-                        VStack(spacing: 3) {
-                            ThemeSwatch(colors: preset.resultColors.map { Color(nsColor: $0) }, selected: theme.presetID == preset.id, ring: palette.ink)
-                            Text(preset.name).font(.system(size: 10)).foregroundStyle(palette.muted).lineLimit(1)
-                        }
-                    }.buttonStyle(.plain).accessibilityLabel("主题：" + preset.name)
-                }
-            }.padding(.top, 6)
+            .padding(.top, 10)
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height), abs(value.translation.width) > 32,
+                      let index = ThemePresetGroup.allCases.firstIndex(of: model.group) else { return }
+                let next = min(ThemePresetGroup.allCases.count - 1, max(0, index + (value.translation.width < 0 ? 1 : -1)))
+                model.group = ThemePresetGroup.allCases[next]
+            })
 
             divider
-            HStack(alignment: .top, spacing: 16) {
+            HStack(alignment: .top, spacing: ThemePickerLayout.columnGap) {
                 VStack(alignment: .leading, spacing: 8) {
                     header("颜色", trailing: nil)
                     ArcPolarField(theme: theme, model: model)
-                        .frame(width: 164).frame(maxHeight: .infinity)
+                        .frame(width: ThemePickerLayout.colorWidth).frame(maxHeight: .infinity)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     header("纸面", trailing: theme.material.title)
@@ -175,16 +200,16 @@ private struct ThemePickerContent: View {
             .fixedSize(horizontal: false, vertical: true)
 
             divider
-            HStack(alignment: .top, spacing: 16) {
+            HStack(alignment: .top, spacing: ThemePickerLayout.columnGap) {
                 stackedOption("外观") {
                     PillPicker(
                         options: AppearanceMode.allCases.map { ($0, $0.title) },
                         selection: theme.appearance,
                         palette: palette,
-                        enabled: theme.mono == nil && !theme.isGlint,
+                        enabled: theme.mono == nil,
                         horizontalPadding: 10
                     ) { mode in
-                        withAnimation(.easeInOut(duration: 0.18)) { theme.setAppearance(mode) }
+                        theme.setAppearance(mode)
                     }
                 }
                 Spacer(minLength: 0)
@@ -196,11 +221,11 @@ private struct ThemePickerContent: View {
                 }
             }
         }
-        .padding(.horizontal, Self.inset)
+        .padding(.horizontal, ThemePickerLayout.inset)
         .padding(.top, 14)
         .padding(.bottom, 16)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(width: Self.width)
+        .frame(width: ThemePickerLayout.width)
     }
 
     private var divider: some View {
@@ -229,6 +254,22 @@ private struct ThemePickerContent: View {
     }
 }
 
+
+/// Fixed-width tabs share one sliding selection capsule. Browsing groups never applies a theme.
+private struct ThemeGroupTabs: View {
+    @Binding var selection: ThemePresetGroup
+    let palette: ThemePalette
+    var body: some View {
+        PillPicker(options: ThemePresetGroup.allCases.map { ($0, $0.rawValue) },
+                   selection: selection, palette: palette,
+                   itemWidth: 58, itemHeight: 26, fontSize: 12) { selection = $0 }
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                let index = min(ThemePresetGroup.allCases.count - 1, max(0, Int((value.location.x - 2) / 60)))
+                selection = ThemePresetGroup.allCases[index]
+            })
+    }
+}
 
 /// 让 popover 箭头也用纸色，不露出系统灰底。
 private struct PopoverPaper: ViewModifier {
@@ -269,6 +310,11 @@ struct PillPicker<Value: Hashable>: View {
     let palette: ThemePalette
     var enabled = true
     var horizontalPadding: CGFloat = 11
+    var itemWidth: CGFloat? = nil
+    var itemHeight: CGFloat = 22
+    var fontSize: CGFloat = 11
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var highlight
     let onSelect: (Value) -> Void
 
     var body: some View {
@@ -277,14 +323,15 @@ struct PillPicker<Value: Hashable>: View {
                 let selected = value == selection
                 Button { onSelect(value) } label: {
                     Text(title)
-                        .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                        .font(.system(size: fontSize, weight: .medium))
                         .foregroundStyle(selected ? palette.ink : palette.muted)
-                        .padding(.horizontal, horizontalPadding)
-                        .frame(height: 22)
+                        .padding(.horizontal, itemWidth == nil ? horizontalPadding : 0)
+                        .frame(width: itemWidth, height: itemHeight)
                         .background {
                             if selected {
                                 Capsule()
                                     .fill(palette.cardStrong)
+                                    .matchedGeometryEffect(id: "selection", in: highlight)
                                     .shadow(color: .black.opacity(palette.isDark ? 0.3 : 0.08), radius: 1.5, y: 0.5)
                             }
                         }
@@ -297,6 +344,7 @@ struct PillPicker<Value: Hashable>: View {
         }
         .padding(2)
         .background(palette.ink.opacity(0.07), in: Capsule())
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86), value: selection)
         .opacity(enabled ? 1 : 0.45)
         .disabled(!enabled)
     }
@@ -544,7 +592,7 @@ struct ThemeSlider: View {
 struct ClockThemeCatalog: View {
     @ObservedObject var model: ClockModel
     var body: some View {
-        LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:10) {
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:2),spacing:10) {
             ForEach(clockThemes.indices,id:\.self) { index in
                 let theme = clockThemes[index]
                 Button { model.themeIndex = index } label: {
@@ -552,7 +600,7 @@ struct ClockThemeCatalog: View {
                         .frame(height:54)
                         .overlay(RoundedRectangle(cornerRadius:theme.isPhosphor ? 0 : 8)
                             .stroke(Color(hex:theme.glow).opacity(model.themeIndex == index ? 1 : 0.2),lineWidth:model.themeIndex == index ? 2 : 0.5))
-                }.buttonStyle(.plain).accessibilityLabel("时钟主题：" + (theme.isPhosphor ? "终端 · Phosphor" : theme.name))
+                }.buttonStyle(.plain).accessibilityLabel("时钟主题：" + theme.name)
                     .accessibilityAddTraits(model.themeIndex == index ? .isSelected : [])
             }
         }
@@ -562,8 +610,8 @@ struct ClockThemePreview: View {
     let theme:ClockTheme
     let style:ClockFontStyle
     var body: some View {
-        ClockDigits(text:"12:30",size:20,style:style,terminal:theme.isPhosphor)
-            .foregroundStyle(theme.isPhosphor ? Color(hex:theme.glow) : .white)
+        Text("12:30").font(theme.instrument.font(size:20)).monospacedDigit()
+            .foregroundStyle(Color(hex:theme.instrument.screenInk))
             .shadow(color:Color(hex:theme.glow).opacity(theme.isPhosphor ? 0.3 : 0.7),radius:3)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(LinearGradient(colors:[Color(hex:theme.baseTop),Color(hex:theme.baseBottom)],startPoint:.topLeading,endPoint:.bottomTrailing))
@@ -572,23 +620,6 @@ struct ClockThemePreview: View {
     }
 }
 
-/// Clock-only theme entry. Uses the same arrowless, theme-colored panel as flights.
-struct ClockThemeOrbButton: View {
-    @ObservedObject var model: ClockModel
-    @State private var selection: ClockControlPanel?
-    @State private var hovering = false
-    var body: some View {
-        Button { selection = selection == nil ? .theme : nil } label: {
-            RoundedRectangle(cornerRadius:3).fill(AngularGradient(colors:[Color(hex:model.theme.baseTop),Color(hex:model.theme.glow),Color(hex:model.theme.baseBottom),Color(hex:model.theme.baseTop)],center:.center))
-                .overlay(RoundedRectangle(cornerRadius:3).stroke(Color.white.opacity(0.7),lineWidth:1))
-                .frame(width:18,height:12)
-                .shadow(color:Color(hex:model.theme.glow).opacity(0.35),radius:hovering ? 5 : 2)
-                .frame(width:22,height:28).contentShape(Rectangle())
-        }.buttonStyle(.plain).onHover { hovering = $0 }
-            .accessibilityLabel("时钟主题")
-            .background(ArrowlessControlPanel(selection:$selection,content:AnyView(ClockThemePanel(model:model))))
-    }
-}
 struct ClockThemePanel: View {
     @ObservedObject var model: ClockModel
     private var palette:ThemePalette { .glint(model.theme) }
@@ -597,7 +628,7 @@ struct ClockThemePanel: View {
                 HStack {
                     Text("时钟主题").font(.system(size:12,weight:.semibold))
                     Spacer()
-                    Text(model.theme.isPhosphor ? "终端 · Phosphor" : model.theme.name)
+                    Text(model.theme.name)
                         .font(.system(size:11)).foregroundStyle(palette.muted)
                 }
                 ClockThemeCatalog(model:model).padding(2)

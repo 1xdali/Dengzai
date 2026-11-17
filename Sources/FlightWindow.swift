@@ -11,6 +11,10 @@ import SwiftUI
     private let defaults: UserDefaults
     init(defaults: UserDefaults = .standard) { self.defaults = defaults; super.init(); NotificationCenter.default.addObserver(self,selector:#selector(hideForTimeFloat),name:Self.willShowTime,object:nil) }
     @objc private func hideForTimeFloat() { hide() }
+    func toggle(model: ClockModel) { toggle(model:model,flights:.shared) }
+    func toggle(model: ClockModel, flights: FlightStore, mapEnabled: Bool = true) {
+        if panel?.isVisible == true { hide() } else { show(model: model, flights: flights, mapEnabled: mapEnabled) }
+    }
     func show(model:ClockModel) {
         show(model:model,flights:FlightStore.shared)
     }
@@ -18,10 +22,10 @@ import SwiftUI
         guard allowed else { return }
         NotificationCenter.default.post(name:Self.willShowFlight,object:self)
         if panel == nil {
-            let p = ControlFloatingPanel(contentRect:NSRect(x:0,y:0,width:300,height:400),styleMask:[.borderless,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
-            p.minSize = NSSize(width:300,height:400)
+            let p = ControlFloatingPanel(contentRect:NSRect(x:0,y:0,width:300,height:460),styleMask:[.borderless,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
+            p.minSize = NSSize(width:300,height:460)
             p.maxSize = NSSize(width:900,height:1000)
-            p.title = "航程浮窗 · 灯仔"; p.isReleasedWhenClosed = false
+            p.title = "专注航程 · 灯仔"; p.isReleasedWhenClosed = false
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
             p.hidesOnDeactivate = false
             p.level = .statusBar; p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
@@ -33,7 +37,7 @@ import SwiftUI
             p.contentView = host
             let saved = defaults.string(forKey:"flight.window.frame").map(NSRectFromString)
             let area = NSScreen.screens.first { screen in saved.map { screen.visibleFrame.intersects($0) } ?? false }?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1000,height:800)
-            p.setFrame(Self.placed(size:NSSize(width:300,height:400),saved:saved,area:area),display:false)
+            p.setFrame(Self.placed(size:NSSize(width:300,height:460),saved:saved,area:area),display:false)
             panel = p
         }
         panel?.orderFrontRegardless()
@@ -41,7 +45,7 @@ import SwiftUI
     static func placed(size:NSSize,saved:NSRect?,area:NSRect) -> NSRect {
         let targetSize: NSSize
         if let saved, saved.width >= 300, saved.height >= 400 {
-            targetSize = NSSize(width: min(saved.width, area.width), height: min(saved.height, area.height))
+            targetSize = NSSize(width: min(saved.width, area.width), height: min(max(460,saved.height), area.height))
         } else {
             targetSize = size
         }

@@ -34,6 +34,9 @@ if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Content
 mkdir -p "$APP/Contents/Resources/AppIcons"
 cp Resources/AppIcons/*.png "$APP/Contents/Resources/AppIcons/"
 cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
+# Replace rather than merge: a removed font must not survive from a previous build.
+rm -rf "$APP/Contents/Resources/Fonts"
+ditto Resources/Fonts "$APP/Contents/Resources/Fonts"
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"

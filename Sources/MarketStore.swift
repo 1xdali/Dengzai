@@ -21,14 +21,14 @@ enum MarketConnection: Equatable {
     @Published var asset: MarketAsset {
         didSet {
             defaults.set(asset.rawValue, forKey: "asset")
-            quote = cache[asset]
+            quote = quotes[asset]
             lastReceived = received[asset]
             refreshFreshness()
         }
     }
     @Published private(set) var companionQuote:MarketQuote?
     var companionAsset:MarketAsset = .btc {
-        didSet { guard oldValue != companionAsset else { return };companionQuote=cache[companionAsset] }
+        didSet { guard oldValue != companionAsset else { return };companionQuote=quotes[companionAsset] }
     }
     @Published private(set) var btcQuote: MarketQuote?
     @Published private(set) var quote: MarketQuote?
@@ -43,7 +43,7 @@ enum MarketConnection: Equatable {
     private var task: Task<Void, Never>?
     private var freshnessTask: Task<Void, Never>?
     private var generation = UUID()
-    private var cache: [MarketAsset: MarketQuote] = [:]
+    @Published private(set) var quotes: [MarketAsset: MarketQuote] = [:]
     private var received: [MarketAsset: Date] = [:]
 
     init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.Markets")!, provider: any MarketDataProviding = BinanceMarketData()) {
@@ -130,8 +130,8 @@ enum MarketConnection: Equatable {
         if connection != state { connection = state }
     }
     private func receive(_ asset: MarketAsset, _ next: MarketQuote) {
-        guard cache[asset] == nil || next.time >= cache[asset]!.time else { return }
-        cache[asset] = next; received[asset] = Date()
+        guard quotes[asset] == nil || next.time >= quotes[asset]!.time else { return }
+        quotes[asset] = next; received[asset] = Date()
         if asset == .btc, btcQuote != next { btcQuote = next }
         if asset == companionAsset,companionQuote != next { companionQuote=next }
         guard asset == self.asset else { return }

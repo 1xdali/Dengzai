@@ -25,6 +25,10 @@ import SwiftUI
         let first = ObjectIdentifier(panel)
         controller.show(model:model,flights:store,mapEnabled:false)
         precondition(ObjectIdentifier(controller.panel!) == first && panel.isVisible)
+        controller.toggle(model:model,flights:store,mapEnabled:false)
+        precondition(!panel.isVisible, "Second small-screen click must collapse the itinerary")
+        controller.toggle(model:model,flights:store,mapEnabled:false)
+        precondition(panel.isVisible && ObjectIdentifier(controller.panel!) == first)
         precondition(!panel.hidesOnDeactivate)
         NotificationCenter.default.post(name:NSApplication.didResignActiveNotification,object:NSApp)
         precondition(panel.isVisible)
@@ -37,9 +41,9 @@ import SwiftUI
         controller.setClockVisible(true); controller.show(model:model,flights:store,mapEnabled:false)
         RunLoop.main.run(until:Date().addingTimeInterval(0.2))
         try capture(panel.contentView!,name:"travel-window")
-        click(panel,x:125,top:27)
+        click(panel,x:125,top:52)
         try capture(panel.contentView!,name:"travel-tickets")
-        click(panel,x:50,top:27)
+        click(panel,x:50,top:52)
         try capture(panel.contentView!,name:"travel-return")
         let historyFolder = folder.appendingPathComponent("history")
         try FileManager.default.createDirectory(at:historyFolder,withIntermediateDirectories:true)
@@ -56,11 +60,11 @@ import SwiftUI
         sidebar.expand()
         controller.show(model:model,flights:store,mapEnabled:false)
         precondition(panel.isVisible && !sidebar.expandedVisible && !sidebar.detail && !sidebar.summary)
-        let timePanel = NSApp.windows.first { $0.title == "时间浮窗 · 灯仔" }!
+        let timePanel = NSApp.windows.first { $0.title == "时间小蛇 · 灯仔" }!
         try capturePair(panel,timePanel,name:"mutual-flight")
         sidebar.expand()
         precondition(!panel.isVisible && sidebar.expandedVisible)
-        let time = NSApp.windows.first { $0.title == "时间浮窗 · 灯仔" }!
+        let time = NSApp.windows.first { $0.title == "时间小蛇 · 灯仔" }!
         try capturePair(panel,time,name:"mutual-time")
         pump()
         try capture(time.contentView!,name:"time-timeline")

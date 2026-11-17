@@ -2,6 +2,13 @@
 import AppKit
 import SwiftUI
 
+private struct TransitionMarket: MarketDataProviding {
+    func quote(asset: MarketAsset) async throws -> MarketQuote { throw CancellationError() }
+    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+        try await Task.sleep(nanoseconds: 60_000_000_000)
+    }
+}
+
 @main struct WindowTransitionTests {
     @MainActor static func main() throws {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -12,10 +19,9 @@ import SwiftUI
         NotchPreferences.shared.enabled = false
         defer { NotchPreferences.shared.enabled = previousNotch }
         let model = ClockModel(defaults: defaults)
-        model.showDepletion = true
-        model.depletionStyleRaw = DepletionStyle.ring.rawValue
-        model.timeTimerMode = false
-        let app = AppDelegate(clockModel: model)
+        defaults.set(false, forKey: "enabled")
+        let market = MarketStore(defaults: defaults, provider: TransitionMarket())
+        let app = AppDelegate(clockModel: model, market: market)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         app.store = NoteStore(directory: directory, targetDefaults: defaults, readToken: { "" })
@@ -28,31 +34,52 @@ import SwiftUI
         let note = NSHostingView(rootView: NotebookView(store: app.store, modes: app.modes, clock: app.glint.model).ignoresSafeArea())
         if #available(macOS 13.3, *) { note.safeAreaRegions = [] }
         app.noteHost = note
-        app.clockHost = NSHostingView(rootView: ClockModeView(model: app.glint.model, write: {}, settings: {}))
+        app.clockHost = app.makeClockHost()
         func hasEditor(_ view: NSView) -> Bool {
             view is PaperTextView || view.subviews.contains { hasEditor($0) }
         }
         func wait(_ seconds: Double = 0.4) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
         app.applyMode(); wait()
         let window = app.window!
-        for iteration in 0..<3 {
-            var lastSample = ProcessInfo.processInfo.systemUptime
-            var longestGap = 0.0
-            let sampler = Timer(timeInterval: 1.0 / 60, repeats: true) { _ in
-                let now = ProcessInfo.processInfo.systemUptime
-                longestGap = max(longestGap, now - lastSample)
-                lastSample = now
+        // Visibility changes use the same fixed-geometry staging path as modes.
+        // The old surface must not collapse before the window starts moving.
+        for change in [
+            { model.showsFlightDisplay = false },
+            { model.showsFlightDisplay = true },
+            { market.enabled = true },
+            { market.enabled = false }
+        ] {
+            let oldHost = app.clockHost!
+            let oldSize = oldHost.fittingSize
+            let anchor = window.frame
+            change()
+            wait(0.02)
+            precondition(oldHost.fittingSize == oldSize, "Outgoing geometry must remain frozen")
+            app.applyMode()
+            precondition(app.modeTransitioning, "Visibility changes must animate")
+            let incoming = app.clockHost!
+            precondition(incoming !== oldHost)
+            let expected = incoming.fittingSize
+            for _ in 0..<4 {
+                wait(0.025)
+                precondition(incoming.frame.size == expected, "Incoming content must not stretch")
+                precondition(incoming.alphaValue == 1, "Visibility changes must never fade the time")
+                precondition(window.contentView?.subviews.count == 1, "Only one clock may be visible during resizing")
+                precondition(abs(window.frame.maxX - anchor.maxX) < 1)
+                precondition(abs(window.frame.maxY - anchor.maxY) < 1)
             }
-            RunLoop.main.add(sampler, forMode: .common)
-            let expansionStart = ProcessInfo.processInfo.systemUptime
+            wait()
+            precondition(window.contentView === incoming && !app.modeTransitioning)
+            precondition(window.backgroundColor.alphaComponent > 0, "Retain the mouse-receiving window backing")
+        }
+        // A change during settling is coalesced and applied after this pass.
+        model.showsFlightDisplay = false; app.applyMode(); wait(0.04)
+        model.showsFlightDisplay = true; app.applyMode(); wait(0.7)
+        precondition(app.renderedClockLayout?.flight == true && !app.modeTransitioning)
+        for _ in 0..<3 {
             app.modes.showText(app.store); app.applyMode()
-            precondition(hasEditor(window.contentView!), "Expansion must display the live editor rather than a cached bitmap")
-            let setupMilliseconds = (ProcessInfo.processInfo.systemUptime - expansionStart) * 1000
-            wait(); sampler.invalidate()
-            if iteration == 0 {
-                print(String(format: "First expansion setup: %.1f ms; longest main-loop sample gap: %.1f ms", setupMilliseconds, longestGap * 1000))
-                print("Preparation detail (ms):", app.transitionPreparation)
-            }
+            precondition(hasEditor(window.contentView!), "Expansion must keep the live editor")
+            wait()
             for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 precondition(window.standardWindowButton(kind)?.isHidden != false)
             }
@@ -60,8 +87,7 @@ import SwiftUI
             let anchor = window.frame
             app.modes.showClock(app.store); app.applyMode()
             let transitionClock = app.clockHost!
-            precondition(transitionClock !== oldClock)
-            precondition((transitionClock as! NSHostingView<ClockModeView>).rootView.showsBorder == false)
+            precondition(transitionClock === oldClock, "Mode changes must reuse the prepared clock")
             let expected = transitionClock.fittingSize
             for _ in 0..<5 {
                 wait(0.02)
@@ -72,9 +98,8 @@ import SwiftUI
             }
             wait()
             precondition(!app.modeTransitioning)
-            precondition(app.clockHost !== transitionClock)
+            precondition(app.clockHost === transitionClock, "Settling must not rebuild the clock")
             precondition(window.contentView === app.clockHost)
-            precondition((app.clockHost as! NSHostingView<ClockModeView>).rootView.showsBorder)
             precondition(app.store.draft.body == "切换后应保留的草稿")
         }
         app.modes.showText(app.store); app.applyMode(); wait(0.04)
@@ -127,7 +152,7 @@ import SwiftUI
         precondition(app.modeTransitioning)
         precondition(window.backgroundColor.alphaComponent == 0)
         wait(0.04)
-        precondition(window.contentView?.subviews.first?.alphaValue == 1)
+        precondition(window.contentView?.subviews.first?.alphaValue ?? 1 < 1)
         wait()
         precondition(window.contentView === app.noteHost && app.modes.mode == .text)
         precondition(!app.modeTransitioning && !window.isOpaque)
@@ -178,7 +203,7 @@ import SwiftUI
         precondition(lazyApp.settingsHost == nil,"Returning to clock releases the settings surface")
         lazyApp.window.orderOut(nil)
         print("PASS: clock startup avoids editor/settings, first edit loads lazily and closed settings release")
-        print("PASS: border absent during contraction, freshly mounted at final size; fixed anchor, repeated switching, rapid reversal, draft and focus preserved")
+        print("PASS: flight/market visibility transitions, fixed anchor and geometry, cached surface reuse, rapid changes, draft and focus preserved")
     }
 }
 #endif

@@ -50,12 +50,12 @@ import SwiftUI
             fputs("Checking \(name)\n",stderr)
             state.side = side
             time.setClockVisible(true,screen:screen); pump()
-            let body = NSApp.windows.first { $0.title == "时间浮窗 · 灯仔" }!
+            let body = NSApp.windows.first { $0.title == "时间小蛇 · 灯仔" }!
             check(body.frame.size == HissoryDockGeometry.size,"collapsed geometry")
             try capture([body],name:name+"-collapsed")
             pointerClick(body)
             check(time.summary && !time.detail,"native snake click expands summary")
-            let entry = NSApp.windows.first { $0.title == "时间浮窗入口 · 灯仔" }!
+            let entry = NSApp.windows.first { $0.title == "时间小蛇入口 · 灯仔" }!
             check(entry.isVisible && body.isVisible,"separate visible windows")
             check(body.frame.size == HissoryDockGeometry.summarySize,"summary geometry")
             check(body.frame.minY + HissoryDockGeometry.shoulderDepth-entry.frame.maxY == HissoryDockGeometry.entryVisualGap,"visible contour gap stays compact")
@@ -103,8 +103,8 @@ import SwiftUI
             for y in [screen.visibleFrame.minY,screen.visibleFrame.maxY-1] {
                 time.drag(to:NSPoint(x:side == .left ? screen.frame.minX+10 : screen.frame.maxX-10,y:y),ended:true)
                 if !time.summary { time.toggle() }
-                let body = NSApp.windows.first { $0.title == "时间浮窗 · 灯仔" }!
-                let entry = NSApp.windows.first { $0.title == "时间浮窗入口 · 灯仔" }!
+                let body = NSApp.windows.first { $0.title == "时间小蛇 · 灯仔" }!
+                let entry = NSApp.windows.first { $0.title == "时间小蛇入口 · 灯仔" }!
                 check(screen.visibleFrame.contains(body.frame) && screen.visibleFrame.contains(entry.frame),"actual extreme frames fit visible screen")
                 time.toggle()
             }
@@ -116,7 +116,7 @@ import SwiftUI
         time.drag(to:NSPoint(x:screen.frame.midX,y:screen.frame.maxY-2),ended:false)
         check(state.side == .notch,"top menu return during drag")
         time.drag(to:NSPoint(x:screen.frame.midX,y:screen.frame.maxY-2),ended:true)
-        check(!NSApp.windows.contains { $0.isVisible && ($0.title == "时间浮窗 · 灯仔" || $0.title == "时间浮窗入口 · 灯仔") },"return hides both panels")
+        check(!NSApp.windows.contains { $0.isVisible && ($0.title == "时间小蛇 · 灯仔" || $0.title == "时间小蛇入口 · 灯仔") },"return hides both panels")
         print("PASS: \(checks) native side-entry assertions; synthetic history; maps/sampling disabled")
     }
     @MainActor static func transparentHits(body:NSWindow,entry:NSWindow) throws {

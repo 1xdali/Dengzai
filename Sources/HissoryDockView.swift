@@ -43,7 +43,7 @@ struct HissoryDockView: View {
             .mask { HissoryDockOutline().scale(x:right ? -1 : 1,y:1) }
             .contentShape(Rectangle())
             .overlay { if !summary { HissoryPointerSurface(embedded:false) } }
-            .accessibilityLabel(summary ? "Hissory App 摘要" : "Hissory 小蛇，点击撑开")
+            .accessibilityLabel(summary ? "时间小蛇的应用摘要" : "时间小蛇，点击展开应用摘要")
             .task(id:Set([previous?.bundle,current?.bundle].compactMap { $0 })) { await colors.load(Set([previous?.bundle,current?.bundle].compactMap { $0 })) }
     }
 }
@@ -203,7 +203,7 @@ struct HissoryDockEntry:View {
                 .background(.black,in:Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.14),lineWidth:0.5))
                 .contentShape(Circle())
-        }.buttonStyle(.plain).help("打开时间浮窗")
-            .accessibilityLabel("打开时间浮窗")
+        }.buttonStyle(.plain).help("查看使用记录")
+            .accessibilityLabel("查看使用记录")
     }
 }

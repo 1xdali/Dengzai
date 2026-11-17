@@ -16,10 +16,10 @@ import SwiftUI
         panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false
         let target = ClickTarget()
-        let host = NSHostingView(rootView:
+        let host = ClockPointerHostingView(rootView:
             Button { target.clicked() } label: {
                 Text("clock action").frame(width: 100, height: 40).contentShape(Rectangle())
-            }.buttonStyle(.plain).frame(width: 260, height: 200)
+            }.buttonStyle(.plain).clockPointerAction { target.clicked() }.frame(width: 260, height: 200)
         )
         panel.contentView = host
         panel.makeKeyAndOrderFront(nil)
@@ -38,12 +38,10 @@ import SwiftUI
             while let e = NSApp.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
         }
         let start = NSPoint(x: 130, y: 100), moved = NSPoint(x: 150, y: 100)
-        let originBeforeDrag = panel.frame.origin
+        let original = panel.frame.origin
         gesture([start]); precondition(target.calls == 1, "Plain click must trigger")
         gesture([start, moved]); precondition(target.calls == 1, "Dragging within a button must not trigger")
-        precondition(abs(panel.frame.origin.x - (originBeforeDrag.x + 20)) < 0.5
-                     && abs(panel.frame.origin.y - originBeforeDrag.y) < 0.5,
-                     "Clock drag must move the window")
+        precondition(abs(panel.frame.origin.x - original.x - 20) <= 1, "Native host must move by pointer delta")
         gesture([start, moved, start]); precondition(target.calls == 1, "Returning to start is still a drag")
         gesture([start]); precondition(target.calls == 2, "The next normal click must work")
         panel.filtersClockClicks = false

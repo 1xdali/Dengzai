@@ -70,94 +70,121 @@ struct ClockSettingsView: View {
     var market: MarketStore? = nil
     var paletteOverride:ThemePalette? = nil
     var showsFlight = true
+    @ObservedObject private var plugins = PluginManager.shared
     private var p: ThemePalette { paletteOverride ?? .glint(model.theme) }
+    /// The full preferences page; the compact settings window keeps its smaller type.
+    private var page: Bool { paletteOverride != nil }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
-                if paletteOverride == nil { NotchDisplaySettingsCard(palette: p) }
-                if paletteOverride != nil {
-                section("时钟外观") {
-                    HStack {
-                        Text("主题")
-                        Spacer()
-                        Picker("时钟主题",selection:$model.themeIndex) {
-                            ForEach(Array(clockThemes.enumerated()),id:\.offset) { index,theme in Text(theme.name).tag(index) }
-                        }.labelsHidden().pickerStyle(.menu).fixedSize().frame(width:SettingsMetrics.accessoryWidth,alignment:.trailing)
-                    }.frame(minHeight:SettingsMetrics.rowHeight)
-                    ClockAppearanceControls(model:model,paletteOverride:p)
-                } }
+                if !page { NotchDisplaySettingsCard(palette: p) }
+                themeSection
+                displaySection
+                screenSection
                 if showsFlight { section("专注航程", detail: "工作即出发，休息即抵达") {
                     FlightPreferences(palette: p)
                 } }
                 if let market {
-                    section("合约行情") { MarketSettingsView(store:market,palette:p,detail:paletteOverride == nil ? nil : "在桌面时钟中显示 Binance 永续合约价格") }
-                }
-                if !model.timeTimerMode {
-                    section("时间进度", detail: paletteOverride == nil ? "显示距下次提醒或整点的剩余时间；专注航程按实际投入正向记录。" : nil) {
-                        VStack(alignment: .leading, spacing: 4) {
-                        choiceRow("显示样式", options: [(0, "关闭"), (1, "环形"), (2, "圆盘")], selection: Binding(get: { model.showDepletion ? model.depletionStyle.rawValue + 1 : 0 }, set: { value in
-                            model.showDepletion = value != 0
-                            if value != 0 { model.depletionStyleRaw = value - 1 }
-                        }))
-                        Text(!model.showDepletion ? "显示距离下次提醒或整点还剩多少时间。" : model.depletionStyle == .ring ? "沿时钟窗口边缘显示剩余进度。" : "在时间右侧显示小圆盘，不占用下方空间。")
-                            .font(paletteOverride == nil ? .system(size: 10) : SettingsMetrics.caption).foregroundStyle(p.muted)
-                        }.padding(.vertical, paletteOverride == nil ? 0 : 6)
-                    }
-                }
-                section("提醒与声音", detail: paletteOverride == nil ? "设置窗口不会中断时钟声音；创作时保持安静" : nil, footer: paletteOverride == nil ? nil : "创作时时钟保持安静。"+reduceMotionNote) {
-                    HStack(spacing: 12) {
-                        Text("定时提醒").foregroundStyle(paletteOverride == nil ? p.ink.opacity(0.85) : p.ink)
-                        Spacer(minLength: 8)
-                        Picker("定时提醒", selection: $model.nudgeInterval) {
-                            Text("关闭").tag(0)
-                            ForEach([15, 25, 30, 60], id: \.self) { Text("每 \($0) 分钟").tag($0) }
-                        }.labelsHidden().pickerStyle(.menu).fixedSize()
-                    }.frame(maxWidth: .infinity)
-                    switchRow("平静模式", detail: paletteOverride == nil ? nil : "减弱闪光和提示音", isOn: $model.calmMode)
-                    if !model.calmMode {
-                        choiceRow("提醒强度", options: FlashIntensity.allCases.map { ($0, $0.label) }, selection: $model.intensity)
-                    }
-                    switchRow("静音", isOn: $model.muted)
-                    switchRow("通话时自动静音", detail: paletteOverride == nil ? nil : "麦克风使用中自动静音，不采集音频", isOn: $model.autoMuteInCalls)
-                    if paletteOverride == nil {
-                        Text(reduceMotionNote)
-                            .font(.system(size: 10)).foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
+                    section("合约行情", detail: "在桌面时钟顶部显示 Binance 永续合约价格") {
+                        MarketSettingsView(store:market,palette:p,detail:page ? "显示在时钟顶部，点击可跳转 TradingView" : nil)
                     }
                 }
             }.padding(SettingsMetrics.pageInset).frame(maxWidth:.infinity,alignment:.leading)
-        }.font(paletteOverride == nil ? .system(size: 12) : SettingsMetrics.body).tint(p.accent)
-            .toggleStyle(.switch).controlSize(paletteOverride == nil ? .small : .regular)
+        }.font(page ? SettingsMetrics.body : .system(size: 12)).tint(p.accent)
+            .toggleStyle(.switch).controlSize(page ? .regular : .small)
     }
-    private func switchRow(_ title: String, detail: String? = nil, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).foregroundStyle(paletteOverride == nil ? p.ink.opacity(0.85) : p.ink)
-                if let detail { Text(detail).font(SettingsMetrics.caption).foregroundStyle(p.muted) }
-            }.accessibilityHidden(true)
-            Spacer(minLength: 8)
-            Toggle(title, isOn: isOn).labelsHidden().fixedSize()
-                .accessibilityLabel(title)
-        }.frame(maxWidth: .infinity,minHeight:SettingsMetrics.rowHeight)
-    }
-    private func choiceRow<Value: Hashable>(_ title: String, options: [(Value, String)], selection: Binding<Value>) -> some View {
-        HStack(spacing: 8) {
-            Text(title).foregroundStyle(paletteOverride == nil ? p.ink.opacity(0.85) : p.ink)
-            Spacer(minLength: 4)
-            HStack(spacing: 2) {
-                ForEach(options, id: \.0) { value, label in
-                    Button { selection.wrappedValue = value } label: {
-                        Text(label).font(.system(size: paletteOverride == nil ? 11 : 13, weight: selection.wrappedValue == value ? .semibold : .regular))
-                            .foregroundStyle(selection.wrappedValue == value ? p.ink : p.muted)
-                            .padding(.horizontal, 8).frame(height: paletteOverride == nil ? 25 : 30)
-                            .background(selection.wrappedValue == value ? p.cardStrong : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    }.buttonStyle(.plain).accessibilityAddTraits(selection.wrappedValue == value ? .isSelected : [])
+
+    /// Themes are shown as the instruments themselves; a menu would hide the
+    /// one thing the choice is about.
+    private var themeSection: some View {
+        section("时钟主题", detail: "机身、屏幕、按键与读数一起更换") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 2), spacing: 10) {
+                ForEach(clockThemes.indices, id: \.self) { index in
+                    let theme = clockThemes[index]
+                    let selected = model.themeIndex == index
+                    Button { model.themeIndex = index } label: {
+                        VStack(spacing: 6) {
+                            ClockThemePreview(theme: theme, style: model.fontStyle)
+                                .frame(height: 54)
+                                .overlay(RoundedRectangle(cornerRadius: theme.isPhosphor ? 0 : 8)
+                                    .stroke(Color(hex: theme.glow).opacity(selected ? 1 : 0.2), lineWidth: selected ? 2 : 0.5))
+                            HStack(spacing: 5) {
+                                Text(theme.name).font(SettingsMetrics.caption)
+                                    .foregroundStyle(selected ? p.ink : p.muted)
+                                if selected { Image(systemName: "checkmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(p.accent) }
+                                Spacer(minLength: 0)
+                            }
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel("时钟主题：" + theme.name)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-            }.padding(2).background(p.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).fixedSize()
+            }
         }
     }
-    private var reduceMotionNote: String { "系统开启“减少动态效果”时，自动停用闪光。" }
+    private var displaySection: some View {
+        section("时间显示", detail: "时钟主屏的读数方式") {
+            SettingsToggleRow(title: "24 小时制", detail: model.use24Hour ? "例如 18:05" : "例如 6:05 PM", value: $model.use24Hour)
+        }
+    }
+    /// Everything about the square screen on the clock's left lives together.
+    private var screenSection: some View {
+        section("左侧小屏", detail: "时钟左边这块方形屏幕显示什么", footer: screenFooter) {
+            SettingsToggleRow(title: "显示小屏", detail: "关闭后时钟收窄；航程与使用记录仍在后台记录", value: $model.showsFlightDisplay)
+            ClockScreenContentChoice(model: model, palette: p)
+                .disabled(!model.showsFlightDisplay)
+                .opacity(model.showsFlightDisplay ? 1 : 0.45)
+        }
+    }
+    private var screenFooter: String? {
+        guard model.showsFlightDisplay else { return nil }
+        let carriesSnake = model.screenContent.panels.contains(.snake) && plugins.installed.contains("hissory")
+        if model.screenContent.rotates {
+            return carriesSnake
+                ? "每分钟向上轮换一次。小屏已经显示小蛇，屏幕边缘不再停靠一条；点击小屏打开使用记录。"
+                : "每分钟向上轮换一次；未安装的插件不参与轮换。"
+        }
+        if model.screenContent == .snake {
+            return carriesSnake ? "点击小屏打开使用记录，再点一次收起。" : "安装时间小蛇后才能显示。"
+        }
+        return "点击小屏打开航程面板。"
+    }
+
     private func section<Content: View>(_ title: String, detail: String? = nil, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
         SettingsSection(title: title, detail: detail, footer: footer, palette: p, content: content)
+    }
+}
+
+/// Three ways to fill the left screen. Each carries its own explanation, which a
+/// segmented control has no room for.
+struct ClockScreenContentChoice: View {
+    @ObservedObject var model: ClockModel
+    let palette: ThemePalette
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(ClockScreenContent.allCases) { item in
+                let selected = model.screenContent == item
+                Button { model.screenContentRaw = item.rawValue } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                            .font(.system(size: 13))
+                            .foregroundStyle(selected ? palette.accent : palette.muted.opacity(0.6))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.label).foregroundStyle(palette.ink)
+                            Text(item.detail).font(SettingsMetrics.caption).foregroundStyle(palette.muted)
+                        }
+                        Spacer(minLength: 8)
+                    }
+                    .padding(.vertical, 6).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityLabel(item.label)
+                    .accessibilityValue(item.detail)
+                if item != ClockScreenContent.allCases.last {
+                    Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
+                }
+            }
+        }
     }
 }
 
@@ -194,29 +221,13 @@ struct ClockAppearanceControls: View {
         else { VStack(alignment:.leading,spacing:10) { rows }.font(SettingsMetrics.body).toggleStyle(.switch).controlSize(.regular) }
     }
     @ViewBuilder private var rows: some View {
-                    choiceRow("显示方式", options: [(false, "数字时钟"), (true, "分钟表盘")], selection: $model.timeTimerMode)
-                    choiceRow("窗口大小", options: ClockSize.allCases.map { ($0, $0.label) }, selection: $model.size)
-                    if model.timeTimerMode {
-                        choiceRow("表盘配色", options: DialAppearance.allCases.map { ($0, $0.label) }, selection: $model.dialAppearance)
-                        HStack {
-                            Spacer()
-                            TimeTimerFace(fraction: model.dialFraction, size: 136, accent: Color(hex: model.theme.glow), appearance: model.dialAppearance)
-                            Spacer()
-                        }.padding(10).background(Color(hex: model.theme.baseBottom), in: RoundedRectangle(cornerRadius: 9))
-                        Text("色块表示还剩多少分钟，刻度始终是 0–60 分钟；下方同时显示剩余时间和当前时间。")
-                            .font(paletteOverride == nil ? .system(size: 10) : SettingsMetrics.caption).foregroundStyle(p.muted).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        choiceRow("数字字体", options: ClockFontStyle.allCases.map { ($0, $0.label) }, selection: $model.fontStyle)
-                            .disabled(model.theme.isPhosphor)
-                            .opacity(model.theme.isPhosphor ? 0.4 : 1)
-                        if model.theme.isPhosphor { Text("终端主题固定使用等宽字体").font(paletteOverride == nil ? .system(size: 10) : SettingsMetrics.caption).foregroundStyle(p.muted) }
-                        ClockDigits(text: "12:30", size: 28, style: model.fontStyle, terminal:model.theme.isPhosphor)
+                        SettingsRow(title: "数字字体") { Text(model.theme.isPhosphor ? "像素终端" : model.theme.id == "lamp" ? "手办感 · 站酷快乐体" : "DIN Alternate").foregroundStyle(p.ink) }
+                        Text("12:30").font(model.theme.instrument.timeFont(size: 28)).monospacedDigit()
                             .foregroundStyle(Color(hex: model.theme.glow))
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                             .background(Color(hex: model.theme.baseBottom), in: RoundedRectangle(cornerRadius: 8))
                         switchRow("24 小时制", isOn: $model.use24Hour)
-                        switchRow("显示秒数", isOn: Binding(get: { model.numberVisibility == .full }, set: { model.numberVisibilityRaw = ($0 ? NumberVisibility.full : .hideSeconds).rawValue }))
-                    }
+
     }
     private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
         HStack(spacing: 12) {

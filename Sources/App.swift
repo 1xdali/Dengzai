@@ -39,6 +39,7 @@ import Combine
     let notchExpansion = NotchExpansionState()
     var renderedNotch = false
     var renderedNotchGeometry: NotchGeometry?
+    var renderedClockLayout: ClockSurfaceLayout?
     var classicClockFrame: NSRect?
     var screenObserver: NSObjectProtocol?
     private var terminationPending = false
@@ -52,9 +53,6 @@ import Combine
     let feedbackToast = FeedbackToastPresenter()
     lazy var hissory = HissorySidebarController(model:glint.model)
     var preparedSnapshot: NSImageView?
-    #if WINDOW_TRANSITION_TEST
-    var transitionPreparation: [String: Double] = [:]
-    #endif
     var modeSubscriptions = Set<AnyCancellable>()
 
     override convenience init() { self.init(clockModel: ClockModel(), market: MarketStore(), foreignExchange: ForeignExchangeStore()) }
@@ -123,15 +121,11 @@ import Combine
             self?.scheduleModeUpdate()
         }.store(in: &modeSubscriptions)
         Publishers.MergeMany([
+            glint.model.$showsFlightDisplay.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$screenContentRaw.map { _ in () }.eraseToAnyPublisher(),
             glint.model.$fontStyle.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$size.map { _ in () }.eraseToAnyPublisher(),
             glint.model.$use24Hour.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$showElapsed.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$numberVisibilityRaw.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$depletionStyleRaw.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$showDepletion.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$elapsedText.map { $0.count }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$timeTimerMode.map { _ in () }.eraseToAnyPublisher()
+            glint.model.$numberVisibilityRaw.map { _ in () }.eraseToAnyPublisher()
         ]).sink { [weak self] in
             self?.scheduleModeUpdate(clockOnly: true)
         }.store(in: &modeSubscriptions)
@@ -296,8 +290,16 @@ import Combine
     }
     @objc func showHissoryFromMenu() {
         guard PluginManager.shared.installed.contains("hissory") else { makePreferences().show(page:.hissory); return }
-        hissory.setClockVisible(true,screen:window.screen)
+        // When the clock screen already carries the snake, only the records panel opens.
+        let screenCarriesSnake = glint.model.showsFlightDisplay && glint.model.screenContent.panels.contains(.snake)
+        hissory.setClockVisible(true,screen:window.screen,docked:!screenCarriesSnake)
         hissory.expand()
+    }
+    /// The clock screen's snake face: one click opens the records panel, the next closes it.
+    func toggleHissoryRecords() {
+        guard PluginManager.shared.installed.contains("hissory") else { makePreferences().show(page:.hissory); return }
+        hissory.setClockVisible(true,screen:window.screen,docked:false)
+        hissory.toggleRecords()
     }
     func showDispatchSettings() { makePreferences().show(page:.dispatch) }
     func buildMenu() {

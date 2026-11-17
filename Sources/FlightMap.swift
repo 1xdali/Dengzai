@@ -67,12 +67,13 @@ struct FlightMapSurface: View {
                 VStack(alignment:.leading,spacing:2) {
                     Text(time).font(.system(size:21,weight:.medium,design:.monospaced))
                     Text(timeLabel).font(.system(size:9,weight:.medium))
-                }.foregroundStyle(.white).padding(.horizontal,8).padding(.vertical,6)
-                    .background(FlightTimeGlass().clipShape(RoundedRectangle(cornerRadius:8)))
+                }.foregroundStyle(Color(hex:0x303530)).padding(.horizontal,8).padding(.vertical,6)
+                    .background(Color(hex:0xFCFCF9).opacity(0.94),in:RoundedRectangle(cornerRadius:2))
+                    .overlay(RoundedRectangle(cornerRadius:2).stroke(Color.black.opacity(0.25),lineWidth:0.5))
                     .padding(7).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).allowsHitTesting(false)
 
             }
-        }.frame(minHeight:172,maxHeight:.infinity).background(Color.black.opacity(0.12)).clipShape(RoundedRectangle(cornerRadius:10))
+        }.frame(minHeight:172,maxHeight:.infinity).background(Color(hex:0xF7F8F4)).clipShape(RoundedRectangle(cornerRadius:3)).overlay(RoundedRectangle(cornerRadius:3).stroke(Color.black.opacity(0.25),lineWidth:0.5))
     }
 }
 
@@ -96,7 +97,7 @@ struct NativeFlightMap: NSViewRepresentable {
         view.addSubview(route)
         context.coordinator.route = route
         view.delegate = context.coordinator
-        view.appearance = NSAppearance(named:.darkAqua)
+        view.appearance = NSAppearance(named:.aqua)
         let configuration = MKStandardMapConfiguration(elevationStyle:.flat,emphasisStyle:.muted)
         configuration.pointOfInterestFilter = .excludingAll
         configuration.showsTraffic = false
@@ -304,30 +305,6 @@ final class FlightRouteDrawing: NSView {
         aircraft.contents = image
         // MapKit may add internal views after initialization; retain this overlay on top.
         if map.subviews.last !== self { map.addSubview(self,positioned:.above,relativeTo:nil) }
-    }
-}
-
-/// Frost the map beneath the small label. Two stacked in-window effect views
-/// compound into a stronger blur than one material gives on its own, and the
-/// label stays see-through because neither layer adds an opaque tint.
-struct FlightTimeGlass: NSViewRepresentable {
-    func makeNSView(context:Context) -> StackedGlass {
-        let view = StackedGlass()
-        view.first.blendingMode = .withinWindow
-        view.first.material = .hudWindow
-        view.first.state = .active
-        view.first.isEmphasized = false
-        view.second.blendingMode = .withinWindow
-        view.second.material = .hudWindow
-        view.second.state = .active
-        view.second.isEmphasized = false
-        return view
-    }
-    func updateNSView(_ view:StackedGlass,context:Context) {
-        let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        view.first.alphaValue = solid ? 1 : 0.9
-        view.second.alphaValue = solid ? 0 : 0.9
-        view.usesSolidFallback = solid
     }
 }
 

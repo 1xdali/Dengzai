@@ -34,7 +34,7 @@ API 结构参考：[按名称搜索](https://developers.notion.com/reference/pos
 
 ## 合约行情
 
-BTC、ETH、HYPE、XAU 分别对应 `BINANCE:BTCUSDT.P`、`BINANCE:ETHUSDT.P`、`BINANCE:HYPEUSDT.P`、`BINANCE:XAUUSDT.P`。价格是 USDT 永续合约的最新成交价，不是标记价、指数价或黄金现货。经典时钟可轮换，Notch 固定 BTC。
+BTC、ETH、HYPE、XAU 分别对应 `BINANCE:BTCUSDT.P`、`BINANCE:ETHUSDT.P`、`BINANCE:HYPEUSDT.P`、`BINANCE:XAUUSDT.P`。价格是 USDT 永续合约的最新成交价，不是标记价、指数价或黄金现货。桌面时钟独立行情条自动横向播报四个品种，陪伴按其设置显示当前品种。
 
 ### 数据与 IP 请求控制
 
@@ -46,7 +46,7 @@ BTC、ETH、HYPE、XAU 分别对应 `BINANCE:BTCUSDT.P`、`BINANCE:ETHUSDT.P`、
 wss://fstream.binance.com/market/stream?streams=btcusdt@ticker/ethusdt@ticker/hypeusdt@ticker/xauusdt@ticker
 ```
 
-正常运行没有 REST 请求，没有 K 线订阅，没有账户密钥、订单接口或全市场扫描。切换合约只切本地选择，不重建连接或发订阅指令。仅选择的合约更新行情界面，其余三个进入容量固定的内存缓存。
+正常运行没有 REST 请求，没有 K 线订阅，没有账户密钥、订单接口或全市场扫描。切换合约只切本地选择，不重建连接或发订阅指令。四个品种进入固定容量的内存报价表，桌面滚动条直接读取；陪伴仍只显示当前品种。
 
 - 进入文本/设置页、窗口不可见或关闭行情开关时取消订阅。
 - 重新连接最少间隔 10 秒，普通失败后按 10 / 20 / 40 / 80 / 160 / 300 秒退避。
@@ -58,7 +58,7 @@ wss://fstream.binance.com/market/stream?streams=btcusdt@ticker/ethusdt@ticker/hy
 
 ### TradingView 桌面版
 
-点击行情主体打开 Mac 版 TradingView；若应用已运行，则复用现有进程并明确激活到前台，不传入图表链接、不切换标的、不修改剪贴板。“下一个”按钮只切换灯仔里的合约。若没有安装桌面版，则显示提示，不自动改用网页。
+点击行情主体打开 Mac 版 TradingView；若应用已运行，则复用现有进程并明确激活到前台，不传入图表链接、不切换标的、不修改剪贴板。桌面行情自动滚动，不再提供“下一个”按钮。若没有安装桌面版，则显示提示，不自动改用网页。
 
 币种图标在构建时打包：BTC、ETH、HYPE 使用本地 SVG，XAU 使用原生金条图形，行情切换不下载图标。图标来源列在 `Resources/MarketIcons/ATTRIBUTION.md`。
 

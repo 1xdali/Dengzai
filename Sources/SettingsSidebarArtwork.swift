@@ -1,11 +1,5 @@
 import SwiftUI
 
-struct SettingsSidebarRowStyle:ButtonStyle {
-    @State private var hovering=false
-    func makeBody(configuration:Configuration)->some View {
-        configuration.label.background(Color.black.opacity(configuration.isPressed ? 0.045 : hovering ? 0.018 : 0),in:RoundedRectangle(cornerRadius:12)).onHover { hovering=$0 }
-    }
-}
 struct SettingsSidebarArtwork:View {
     let page:PreferencesPage
     var body:some View {

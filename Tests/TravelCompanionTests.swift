@@ -51,5 +51,7 @@ func testSouvenirsFromCompletedTickets() throws {
     let rect = FlightWindowController.placed(size:size,saved:NSRect(x:-900,y:2000,width:1,height:1),area:area)
     precondition(area.contains(rect))
     let remembered = NSRect(x:250,y:120,width:324,height:440)
-    precondition(FlightWindowController.placed(size:size,saved:remembered,area:area) == remembered)
+    // A remembered size below the 460pt floor is lifted to it, not restored as-is.
+    precondition(FlightWindowController.placed(size:size,saved:NSRect(x:250,y:120,width:324,height:520),area:area) == NSRect(x:250,y:120,width:324,height:520))
+    precondition(FlightWindowController.placed(size:size,saved:remembered,area:area) == NSRect(x:250,y:120,width:324,height:460))
 }

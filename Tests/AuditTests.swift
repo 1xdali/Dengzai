@@ -68,7 +68,7 @@ final class AuditTests: XCTestCase {
         prefs.set(Int.max, forKey: "nudgeInterval")
         let model = ClockModel(defaults: prefs)
         XCTAssertEqual(model.nudgeInterval, 0)
-        XCTAssertEqual(model.progressDuration, 3600)
+        XCTAssertTrue(model.nextNudgeDate == nil)
     }
 
     func testMediaBoundaryAndSizeLimits() throws {

@@ -288,6 +288,7 @@ private final class DispatchPanel:NSPanel {
     }
     private func make()->DispatchPanel {
         let panel=DispatchPanel(contentRect:NSRect(x:0,y:0,width:Self.width,height:height),styleMask:[.borderless],backing:.buffered,defer:false)
+        panel.title="随手投递 · 灯仔"
         panel.isFloatingPanel=true;panel.level=NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue+2)
         panel.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary,.transient,.ignoresCycle]
         // The card draws its own shadow; a window shadow would outline the transparent margin.

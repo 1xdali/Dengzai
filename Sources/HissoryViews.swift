@@ -288,7 +288,7 @@ struct HissoryPetCalendar:View {
        }.padding(6).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.13) : Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:8))
         .overlay(RoundedRectangle(cornerRadius:8).stroke(HissoryChrome.secondary.opacity(calendar.isDate(day,inSameDayAs:selected) ? 0.6 : 0.10),lineWidth:0.7))
       }.buttonStyle(.plain).disabled(day > Date()).opacity(day > Date() ? 0.25 : 1)
-       .accessibilityLabel(day.formatted(date:.complete,time:.omitted)+" 数码宠物")
+       .accessibilityLabel(day.formatted(date:.complete,time:.omitted)+" 时间块")
      }
     }
    }

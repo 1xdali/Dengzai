@@ -13,21 +13,16 @@ extension Color {
     }
 }
 
-/// The floating clock face: big `H:MM` on top, smaller `SS` + `AM`/`PM` below.
+/// Fixed-size digital time display. Both desktop and companion show hours/minutes.
 ///
-/// High-contrast, high-saturation states so a time change grabs the eye:
-///  - Normal: deep indigo card, white digits with a cyan glow.
-///  - Seconds 50–59: a warm amber→red wash fades in and the glow reddens.
-///  - Minute change: a teal/cyan burst flash.
-///  - Hour change: a bigger, longer orange→magenta burst.
+/// Readout, final-ten-second anticipation and event flashes use the same instrument palette.
 final class ClockFlashState: ObservableObject {
     @Published var opacity: Double = 0
     @Published var gradient = LinearGradient(colors: [Color(hex: 0x2EC4B6), Color(hex: 0x00F5D4)], startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 struct ClockView: View {
-    var header = AnyView(EmptyView())
-    var footer = AnyView(EmptyView())
+    private var instrumentStyle: ClockInstrumentStyle { model.theme.instrument }
     var showsBorder = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var model: ClockModel
@@ -45,31 +40,14 @@ struct ClockView: View {
 
     @StateObject private var flashState = ClockFlashState()
 
-    // Palette
-    private static let minuteFlash = LinearGradient(
-        colors: [Color(hex: 0x2EC4B6), Color(hex: 0x00F5D4)],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-    private static let hourFlash = LinearGradient(
-        colors: [Color(hex: 0xFB5607), Color(hex: 0xFF006E)],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-    private static let nudgeFlash = LinearGradient(
-        colors: [Color(hex: 0x7B2FF7), Color(hex: 0x00F5D4)],
-        startPoint: .topLeading, endPoint: .bottomTrailing
-    )
-
-    // Theme-driven palette.
-    private var themeBase: LinearGradient {
-        LinearGradient(colors: [Color(hex: model.theme.baseTop), Color(hex: model.theme.baseBottom)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    private func wash(_ colors: [UInt]) -> LinearGradient {
+        LinearGradient(colors: instrumentStyle.colors(colors), startPoint: .topLeading, endPoint: .bottomTrailing)
     }
-    private var phosphorFlash: LinearGradient { LinearGradient(colors: [Color(hex: 0x46F08A), Color(hex: 0xA6FFBC)], startPoint: .topLeading, endPoint: .bottomTrailing) }
-    private var themeGlow: Color { Color(hex: model.theme.glow) }
+    private var themeBase: LinearGradient { wash(instrumentStyle.isPaper ? instrumentStyle.flightGlass : [model.theme.baseTop, model.theme.baseBottom]) }
+    private var themeGlow: Color { Color(hex: instrumentStyle.screenHighlight) }
 
     private static let hourMinute12 = makeFormatter("h:mm")
     private static let hourMinute24 = makeFormatter("H:mm")
-    private static let secondsFormatter = makeFormatter("ss")
     private static let periodFormatter = makeFormatter("a")
 
     private static func makeFormatter(_ format: String) -> DateFormatter {
@@ -79,9 +57,7 @@ struct ClockView: View {
         return f
     }
 
-    private var second: Int { Calendar.current.component(.second, from: model.date) }
-    private var scale: CGFloat { CGFloat(model.size.scale) }
-    private var sectionGap: CGFloat { 12 * scale }
+    private let scale: CGFloat = 1
 
     /// 0 until :50, then ramps 0.1 → 1.0 across the final ten seconds.
     private var anticipation: Double {
@@ -89,7 +65,7 @@ struct ClockView: View {
     }
 
     private var glowColor: Color {
-        anticipation > 0 ? (model.theme.isPhosphor ? Color(hex: 0x5DFF8A) : ClockAnticipation.glowRed) : themeGlow
+        anticipation > 0 ? Color(hex: instrumentStyle.countdownInk) : themeGlow
     }
 
     private var minute: Int { Calendar.current.component(.minute, from: model.date) }
@@ -97,36 +73,26 @@ struct ClockView: View {
     private var period: String { Self.periodFormatter.string(from: model.date) }
     private var formatSwitchHelp: String { model.use24Hour ? "点击切换为 12 小时制" : "点击切换为 24 小时制" }
 
-    private var depletionActive: Bool { model.showsTimeProgress }
-    private var depletionColor: Color { themeGlow }
-
     var body: some View { normalCard }
 
-    private var showsSeconds: Bool { model.numberVisibility == .full }
     private var periodFont: Font {
-        .system(size: 12 * scale, weight: .bold, design: model.fontStyle == .digital ? .monospaced : .rounded)
+        instrumentStyle.font(size: 9 * scale)
     }
     private var secondaryTimeReadout: some View {
-        VStack(alignment: .leading, spacing: 1 * scale) {
-            if showsSeconds {
-                ClockDigits(text: Self.secondsFormatter.string(from: model.date), size: 20 * scale, style: model.fontStyle, alignsVisibleLeading: true, terminal: model.theme.isPhosphor)
-            }
-            if !model.use24Hour { Text(period).font(periodFont) }
-        }
-        .foregroundStyle(anticipation > 0 ? (model.theme.isPhosphor ? Color(hex: 0xA6FFBC) : .white) : themeGlow)
+        Text(period).font(periodFont).foregroundStyle(themeGlow)
     }
     private var timeReadout: some View {
-        Button { ClockClick.perform { clickTime() } } label: {
+        Button(action: clickTime) {
             ZStack {
-                HStack(alignment:.center,spacing:8*scale) {
-                    ClockDigits(text:flightTime,size:48*scale,style:model.fontStyle,terminal:model.theme.isPhosphor)
-                        .foregroundStyle(model.theme.isPhosphor ? themeGlow : .white)
-                        .shadow(color:glowColor.opacity(0.9),radius:6*scale)
-                    if showsSeconds || !model.use24Hour { secondaryTimeReadout }
+                HStack(alignment:.center,spacing:4*scale) {
+                    Text(flightTime).font(instrumentStyle.timeFont(size: instrumentStyle.timeSize * scale)).monospacedDigit()
+                        .foregroundStyle(Color(hex: anticipation > 0 ? instrumentStyle.countdownInk : instrumentStyle.screenInk))
+                        .shadow(color:glowColor.opacity(instrumentStyle.glowOpacity),radius:instrumentStyle.glowRadius*scale)
+                    if !model.use24Hour { secondaryTimeReadout }
                 }.opacity(reminder == nil ? 1 : 0)
                 if let reminder {
-                    // Ink height tracks the 48pt digits' cap height at every clock size.
-                    PixelReminderText(text:reminder,pixel:PixelReminderText.pixel(forInkHeight:30*scale))
+                    // Reminder text shares the time readout's visual height.
+                    Text(reminder).font(instrumentStyle.font(size: 16 * scale)).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(themeGlow)
                 }
             }.contentShape(Rectangle())
@@ -138,106 +104,31 @@ struct ClockView: View {
         if flights.scheduled { return (flights.actionText != nil ? flights.clockHelp : formatSwitchHelp) + "；当前时间 " + hourMinute + "；剩余 " + flights.countdown }
         return reminder != nil ? "点击切换工作／活动状态" : formatSwitchHelp
     }
-    @ViewBuilder private var postureReminderOverlay: some View {
-        if let reminder {
-            Button(reminder) { clickTime() }.buttonStyle(.plain)
-                .font(.system(size: 26 * scale, weight: .bold, design: .rounded))
-                .foregroundStyle(themeGlow).lineLimit(1).minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-    private var dialCurrentTime: some View {
-        Button { ClockClick.perform { clickTime() } } label: {
-            Text(model.use24Hour ? hourMinute : hourMinute + " " + period)
-                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
-                .padding(.vertical, 3).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityLabel("当前时间，" + formatSwitchHelp)
-    }
-
-    private var flightDialFraction: Double {
-        guard flights.scheduled, let cycle = flights.ledger.cycle else { return model.dialFraction }
-        let goal = flights.resting ? cycle.restGoal : cycle.workGoal
-        let elapsed = flights.resting ? cycle.restSeconds : cycle.workSeconds
-        return max(0,min(1,1-elapsed/max(1,goal)))
-    }
     private var normalCard: some View {
-        let shape = RoundedRectangle(cornerRadius: model.theme.isPhosphor ? 0 : 20, style: .continuous)
+        let screenRadius: CGFloat = model.theme.isPhosphor ? 8 : 7 * scale
+        let shape = RoundedRectangle(cornerRadius: screenRadius, style: .continuous)
 
-        return VStack(spacing: 0) {
-            header
-            if model.timeTimerMode {
-                VStack(spacing: 6) {
-                    TimeTimerFace(fraction: flightDialFraction, size: 190 * scale, accent: themeGlow, appearance: model.dialAppearance)
-                        .opacity(reminder != nil ? 0 : 1)
-                        .overlay { postureReminderOverlay }
-                    HStack(spacing: 5) {
-                        Text(flights.scheduled ? flights.title : model.progressTitle)
-                        Text(flights.scheduled ? flights.countdown : model.progressText).monospacedDigit()
-                    }.font(.system(size: 12, weight: .medium)).foregroundStyle(themeGlow)
-                    HStack(spacing: 8) {
-                        dialCurrentTime.opacity(reminder != nil ? 0 : 1)
-                    }.frame(height: 20)
-                }.padding(.horizontal, 12).padding(.vertical, sectionGap)
-            } else {
-                HStack(alignment: .top, spacing: 12 * scale) {
-                    timeReadout
-                    if depletionActive && model.depletionStyle == .disk {
-                        TimerDisk(fraction: model.progressFraction, color: depletionColor, diameter: max(40, 44 * scale))
-                            .overlay {
-                                Text(model.progressText)
-                                    .font(.system(size: max(8.5, 9 * scale), weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(model.theme.isPhosphor ? (anticipation > 0 ? Color(hex: 0xA6FFBC) : themeGlow) : .white)
-                                    .padding(.horizontal, 4).padding(.vertical, 2)
-                                    .background(Color(hex: model.theme.baseBottom).opacity(0.95), in: Capsule())
-                                    .accessibilityHidden(true)
-                            }
-                            .padding(.top, max(0, (48 * scale * 1.2 - max(40, 44 * scale)) / 2))
-                            .accessibilityLabel(model.progressTitle + " " + model.progressText)
-
-                    }
-                }
-                .padding(.horizontal, 20 * scale)
-                .padding(.vertical, sectionGap)
-                .overlay(alignment: .bottom) {
-                    if model.showsTimeProgress {
-                        ClockActivityStrip(model: model)
-                            .padding(.horizontal, 20 * scale).offset(y: -1)
-                    }
-                }
-            }
-            footer
-                .foregroundStyle(anticipation > 0 ? (model.theme.isPhosphor ? Color(hex: 0xA6FFBC) : .white) : themeGlow)
-        }
-        .fixedSize()
+        return timeReadout
+        .frame(width: ClockInstrumentLayout.mainWidth - 4, height: ClockInstrumentLayout.screenSide - 4)
+        .clockPointerAction(clickTime)
         // Order matters: warm wash sits in front of the base, behind the text.
         .background {
-            shape.fill(model.theme.isPhosphor ? phosphorFlash : ClockAnticipation.gradient).opacity(anticipation * model.intensity.scale)
+            shape.fill(wash(instrumentStyle.countdownWash)).opacity(anticipation * model.intensity.scale)
                 .animation(.easeInOut(duration: 0.3), value: anticipation)
         }
-        .overlay { if model.theme.isPhosphor { PhosphorScreenTexture().allowsHitTesting(false) } }
         .background(themeBase, in: shape)                               // themed base
         .overlay(shape.fill(flashState.gradient).opacity(flashState.opacity).allowsHitTesting(false))       // burst flash
-        .overlay(
-            shape.strokeBorder(glowColor.opacity(0.4 + anticipation * 0.6),
-                               lineWidth: 1.5).opacity(showsBorder ? 1 : 0).allowsHitTesting(false)
-        )
-        .overlay {
-            if showsBorder && depletionActive && model.depletionStyle == .ring {
-                TimerRing(fraction: model.progressFraction, color: depletionColor,
-                          lineWidth: 3 * scale, cornerRadius: model.theme.isPhosphor ? 0 : 20)
-                    .allowsHitTesting(false)
-            }
+        .modifier(ClockRecessedScreen(radius: screenRadius, showsBorder: showsBorder))
+        .onChange(of: model.theme.id) { _ in
+            flashState.opacity = 0
+            flashState.gradient = wash(instrumentStyle.minuteFlash)
         }
-        // Clip the complete surface, including control hover glows, to the
-        // same silhouette as the base and border.
-        .clipShape(shape)
-        // Calm Mode suppresses the alarm bursts — depletion + wash carry the cue.
+        // Calm Mode suppresses alarm bursts while retaining the warm wash.
         .onChange(of: model.minuteTick) { _ in
-            if !model.calmMode && !reduceMotion { flash(model.theme.isPhosphor ? phosphorFlash : Self.minuteFlash, peak: 0.9 * model.intensity.scale, duration: 0.8) }
+            if !model.calmMode && !reduceMotion { flash(wash(instrumentStyle.minuteFlash), peak: 0.9 * model.intensity.scale, duration: 0.8) }
         }
         .onChange(of: model.hourTick) { _ in
-            if !model.calmMode && !reduceMotion { flash(model.theme.isPhosphor ? phosphorFlash : Self.hourFlash, peak: 0.95 * model.intensity.scale, duration: 1.4) }
+            if !model.calmMode && !reduceMotion { flash(wash(instrumentStyle.hourFlash), peak: 0.95 * model.intensity.scale, duration: 1.4) }
         }
         .onChange(of: model.nudgeTick) { _ in
             if !model.calmMode && !reduceMotion { nudge(peak: 0.95 * model.intensity.scale) }
@@ -249,7 +140,7 @@ struct ClockView: View {
     /// time-check is impossible to miss. Even repeat count settles back at 0.
     private func nudge(peak: Double) {
         guard !reduceMotion else { return }
-        flashState.gradient = model.theme.isPhosphor ? phosphorFlash : Self.nudgeFlash
+        flashState.gradient = wash(instrumentStyle.nudgeFlash)
         flashState.opacity = 0
         withAnimation(.easeInOut(duration: 0.22).repeatCount(6, autoreverses: true)) {
             flashState.opacity = peak

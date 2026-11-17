@@ -35,7 +35,7 @@ final class GlintController {
     func tick(at date: Date) {
         model.date = date
         model.updateElapsed(at: date)
-        let callActive = model.autoMuteInCalls && MicMonitor.isInputActive()
+        let callActive = MicMonitor.isInputActive()
         if model.callActive != callActive { model.callActive = callActive }
         let silent = model.soundSuppressed || !soundAllowed()
         if silent { silence() }

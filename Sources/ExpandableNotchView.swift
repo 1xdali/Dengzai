@@ -45,7 +45,7 @@ struct ExpandableNotchView: View {
                 Color.clear.frame(width: geometry.gap)
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    PixelClockText(text: NotchTimeDisplay.text(date: model.date, use24Hour: model.use24Hour, showsSeconds: model.numberVisibility == .full)).foregroundStyle(timeTint)
+                    PixelClockText(text: NotchTimeDisplay.text(date: model.date, use24Hour: model.use24Hour, showsSeconds: false)).foregroundStyle(timeTint)
                         .fixedSize().hidden()
                 }.padding(.horizontal, 24).frame(width: geometry.rightWing ?? geometry.wing)
 
@@ -109,8 +109,8 @@ struct NotchExpandedPanel: View {
             action(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
             FlightControl(showsBackground:false,open:activity)
             action("gear", "陪伴设置", action: settings)
-            Button { preferences.enabled = false; close() } label: { FloatingClockIcon(size: 17).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel("时钟")
-            action("pencil-simple", "打开创作", action: write)
+            Button { preferences.enabled = false; close() } label: { FloatingClockIcon(size: 17).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel("切换到时钟")
+            action("pencil-simple", "开始创作", action: write)
         }.padding(.horizontal, 24).frame(width: width, height: 26)
             .padding(.bottom, 6)
             .foregroundStyle(.white.opacity(0.65)).buttonStyle(.plain)

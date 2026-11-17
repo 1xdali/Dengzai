@@ -157,7 +157,9 @@ import AppKit
                 let palette = preset.palette(dark: dark)
                 XCTAssertTrue(ThemePalette.contrast(palette.nsAccent, NSColor(palette.onAccent)) >= 4.5)
                 XCTAssertTrue(ThemePalette.contrast(palette.nsInk, palette.nsPaper) >= 7)
-                if preset.mono == nil && preset.glintIndex == nil { XCTAssertEqual(palette.isDark, dark) }
+                // Blueprint and pixel keep one dark surface in both modes: they
+                // shift substrate brightness, not the system control appearance.
+                if preset.mono == nil { XCTAssertEqual(palette.isDark, dark || palette.isBlueprint || palette.isPixel) }
             }
         }
     }

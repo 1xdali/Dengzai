@@ -5,8 +5,10 @@ import QuartzCore
 struct EfficientFlightIcon:NSViewRepresentable {
     let active:Bool
     let tint:Color
+    var dotMatrix = false
+    var handDrawn = false
     func makeNSView(context:Context)->EfficientFlightIconView { EfficientFlightIconView() }
-    func updateNSView(_ view:EfficientFlightIconView,context:Context) { view.configure(active:active,tint:NSColor(tint)) }
+    func updateNSView(_ view:EfficientFlightIconView,context:Context) { view.configure(active:active,tint:NSColor(tint),dotMatrix:dotMatrix,handDrawn:handDrawn) }
     static func dismantleNSView(_ view:EfficientFlightIconView,coordinator:()) { view.stop() }
 }
 
@@ -17,6 +19,8 @@ final class EfficientFlightIconView:NSView {
     private let streaks = (0..<3).map { _ in CAShapeLayer() }
     private var renderedSize = CGSize.zero
     private var active = false
+    private var dotMatrix = false
+    private var handDrawn = false
     private var tint = NSColor.white
     override var isFlipped:Bool { true }
     override func hitTest(_ point:NSPoint)->NSView? { nil }
@@ -24,22 +28,94 @@ final class EfficientFlightIconView:NSView {
         super.init(frame:frame)
         wantsLayer = true; layer?.masksToBounds = true
         plane.mask = symbolMask
-        if let symbol = NSImage(systemSymbolName:"airplane",accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:13,weight:.medium)) {
-            var rect = NSRect(origin:.zero,size:symbol.size)
-            symbolMask.contents = symbol.cgImage(forProposedRect:&rect,context:nil,hints:nil)
-            symbolMask.contentsGravity = .resizeAspect
-        }
+        symbolMask.contents = Self.solidMask
+        symbolMask.contentsGravity = .resizeAspect
         for streak in streaks { layer?.addSublayer(streak); streak.fillColor = nil; streak.lineWidth = 1; streak.lineCap = .round }
         layer?.addSublayer(plane)
     }
     required init?(coder:NSCoder) { nil }
-    func configure(active:Bool,tint:NSColor) {
-        // Resolve SwiftUI's appearance-dependent color before passing it to Core Animation.
+    func configure(active:Bool,tint:NSColor,dotMatrix:Bool = false,handDrawn:Bool = false) {
         let color = tint.usingColorSpace(.sRGB) ?? tint
-        guard self.active != active || !self.tint.isEqual(color) || plane.backgroundColor == nil else { return }
-        self.active = active; self.tint = color
+        guard self.active != active || self.dotMatrix != dotMatrix || self.handDrawn != handDrawn || !self.tint.isEqual(color) || plane.backgroundColor == nil else { return }
+        self.active = active; self.tint = color; self.dotMatrix = dotMatrix; self.handDrawn = handDrawn
+        symbolMask.contents = handDrawn ? Self.sketchMask : dotMatrix ? Self.dotMask : Self.solidMask
+        symbolMask.magnificationFilter = handDrawn ? .linear : .nearest
+        symbolMask.minificationFilter = .linear
+        for streak in streaks { streak.lineDashPattern = dotMatrix ? [0.2, 3] : nil }
         refresh()
     }
+    private static let sketchMask: CGImage? = {
+        // Draw at 4× and let Core Animation filter it down. A one-pixel stroke
+        // rendered straight into a 16-pt layer aliases into a hard, digital edge.
+        let side = 288
+        let image = NSImage(size: NSSize(width:side,height:side))
+        image.lockFocus()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        NSColor.white.setStroke()
+        let p = NSBezierPath()
+        func pt(_ x:CGFloat,_ y:CGFloat)->NSPoint { NSPoint(x:x*2,y:y*2) }
+        p.move(to:pt(15,77)); p.line(to:pt(130,113))
+        p.line(to:pt(95,27)); p.line(to:pt(68,66)); p.close()
+        p.move(to:pt(68,66)); p.line(to:pt(130,113))
+        p.move(to:pt(68,66)); p.line(to:pt(67,40)); p.line(to:pt(81,49))
+        // Slightly soft graphite rather than a razor-sharp vector outline.
+        p.lineWidth = 4.6; p.lineJoinStyle = .round; p.lineCapStyle = .round
+        NSColor.white.withAlphaComponent(0.92).setStroke(); p.stroke()
+        image.unlockFocus()
+        var rect = NSRect(origin:.zero,size:image.size)
+        return image.cgImage(forProposedRect:&rect,context:nil,hints:nil)
+    }()
+    private static let solidMask: CGImage? = {
+        // Construct one half and reflect it about the fuselage centerline.
+        // This keeps wings, tail and nose exactly paired at every display scale.
+        let side = 144
+        guard let output = CGContext(data:nil,width:side,height:side,bitsPerComponent:8,bytesPerRow:side*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let half = CGMutablePath()
+        half.move(to:CGPoint(x:132,y:72))
+        half.addCurve(to:CGPoint(x:109,y:81),control1:CGPoint(x:130,y:78),control2:CGPoint(x:118,y:81))
+        half.addLine(to:CGPoint(x:88,y:81))
+        half.addLine(to:CGPoint(x:57,y:127))
+        half.addQuadCurve(to:CGPoint(x:53,y:129),control:CGPoint(x:55,y:129))
+        half.addLine(to:CGPoint(x:44,y:129))
+        half.addLine(to:CGPoint(x:58,y:81))
+        half.addLine(to:CGPoint(x:30,y:78))
+        half.addLine(to:CGPoint(x:18,y:97))
+        half.addLine(to:CGPoint(x:10,y:97))
+        half.addLine(to:CGPoint(x:16,y:72))
+        half.closeSubpath()
+        output.setFillColor(NSColor.white.cgColor)
+        output.addPath(half); output.fillPath()
+        var reflection = CGAffineTransform(translationX:0,y:144).scaledBy(x:1,y:-1)
+        if let mirrored = half.copy(using:&reflection) { output.addPath(mirrored); output.fillPath() }
+        // Match antialiased edge coverage too, avoiding a one-pixel imbalance.
+        if let pixels = output.data {
+            for row in 0..<(side/2) {
+                memcpy(pixels.advanced(by:(side-1-row)*side*4),pixels.advanced(by:row*side*4),side*4)
+            }
+        }
+        return output.makeImage()
+    }()
+    private static let originalSymbolMask: CGImage? = {
+        guard let image = NSImage(systemSymbolName: "airplane", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 128, weight: .medium)) else { return nil }
+        var rect = NSRect(origin: .zero, size: image.size)
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    }()
+    private static let dotMask: CGImage? = {
+        // Preserve the original dotted silhouette for the future dot-matrix series.
+        guard let source = originalSymbolMask else { return nil }
+        let side = 144
+        guard let sample = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let output = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        sample.draw(source, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let data = sample.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        output.setFillColor(NSColor.white.cgColor)
+        for y in stride(from: 4, to: side, by: 8) {
+            for x in stride(from: 4, to: side, by: 8) where data[y * side * 4 + x * 4 + 3] > 110 {
+                output.fillEllipse(in: CGRect(x: Double(x) - 2.6, y: Double(y) - 2.6, width: 5.2, height: 5.2))
+            }
+        }
+        return output.makeImage()
+    }()
     override func layout() { super.layout(); if renderedSize != bounds.size { refresh() } }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); refresh() }
     func stop() {

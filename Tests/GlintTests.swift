@@ -184,14 +184,14 @@ final class GlintTests: XCTestCase {
         for clock in clockThemes {
             let clockSettings = SettingsTab.clock.palette(text: text, clock: clock)
             XCTAssertEqual(clockSettings, ThemePalette.glint(clock))
-            XCTAssertTrue(clockSettings.isDark)
+            XCTAssertEqual(clockSettings.isDark, clock.isPhosphor)
             XCTAssertEqual(SettingsTab.text.palette(text: text, clock: clock), text)
         }
         let darkText = ThemePalette.mono(.black)
         XCTAssertEqual(SettingsTab.text.palette(text: darkText, clock: clockThemes[0]), darkText)
     }
 
-    func testProgressSemanticsAndLegacyDisplayMigration() throws {
+    func testReminderScheduleAndLegacyCompanionDisplayMigration() throws {
         let name = "dengzai-progress-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
@@ -201,9 +201,6 @@ final class GlintTests: XCTestCase {
         model.nudgeInterval = 25
         let deadline = try XCTUnwrap(model.nextNudgeDate)
         model.date = deadline.addingTimeInterval(-900)
-        XCTAssertEqual(model.progressRemaining, 900)
-        XCTAssertEqual(model.progressFraction, 0.6)
-        XCTAssertEqual(model.dialFraction, 0.25)
         XCTAssertTrue(model.consumeNudge(at: deadline))
         XCTAssertFalse(model.consumeNudge(at: deadline))
         XCTAssertEqual(model.nextNudgeDate, deadline.addingTimeInterval(1500))
@@ -211,12 +208,6 @@ final class GlintTests: XCTestCase {
         XCTAssertTrue(model.consumeNudge(at: afterSleep))
         XCTAssertFalse(model.consumeNudge(at: afterSleep))
         model.calmMode = true
-        model.showDepletion = false
-        XCTAssertFalse(model.showsTimeProgress)
-        model.showDepletion = true
-        XCTAssertTrue(model.showsTimeProgress)
-        model.timeTimerMode = true
-        XCTAssertFalse(model.showsTimeProgress)
     }
 
     func testElectronicDigitsAreDistinctAndUseSevenSegments() {
@@ -232,31 +223,29 @@ final class GlintTests: XCTestCase {
         let name = "dengzai-text-themes-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
-        let theme = ThemeStore(defaults: defaults)
-        XCTAssertEqual(ThemePresets.glint.count, 6)
-        for preset in ThemePresets.glint {
+        XCTAssertEqual(clockThemes.map(\.id), ["metal", "terminal", "lamp"])
+        XCTAssertEqual(ThemePresetGroup.allCases.map(\.rawValue), ["预设", "定制"])
+        XCTAssertFalse(ThemePresets.all.contains { $0.id.hasPrefix("glint-") || $0.id == "metal" })
+        for preset in [ThemePresets.terminal] {
+            let theme = ThemeStore(defaults: defaults)
             theme.applyPreset(preset)
             let restored = ThemeStore(defaults: defaults)
-            XCTAssertTrue(restored.isGlint)
             XCTAssertEqual(restored.presetID, preset.id)
-            let clock = clockThemes[preset.glintIndex!]
-            for appearance in AppearanceMode.allCases {
-                restored.setAppearance(appearance)
-                XCTAssertTrue(restored.palette.isDark)
-                XCTAssertTrue(ThemePalette.contrast(restored.palette.nsPaper, ThemePalette.rgb(clock.baseTop)) == 1)
-                XCTAssertTrue(ThemePalette.contrast(restored.palette.nsAccent, ThemePalette.rgb(clock.glow)) == 1)
-                for background in [clock.baseTop, clock.baseBottom] {
-                    XCTAssertTrue(ThemePalette.contrast(restored.palette.nsInk, ThemePalette.rgb(background)) >= 7)
-                }
-                XCTAssertTrue(ThemePalette.contrast(restored.palette.nsAccent, NSColor(restored.palette.onAccent)) >= 4.5)
-            }
+            XCTAssertTrue(ThemePalette.contrast(restored.palette.nsInk, restored.palette.nsPaper) >= 7)
         }
-        theme.applyPreset(ThemePresets.all.first { $0.id == "lamp" }!)
-        XCTAssertFalse(theme.isGlint)
-        theme.applyPreset(ThemePresets.glint[0])
-        theme.setIntensity(0.7)
-        XCTAssertFalse(theme.isGlint)
-        theme.endLiveEdit()
+        for old in ["indigo", "midnight", "forest", "slate", "crimson", "phosphor"] {
+            defaults.set("glint-" + old, forKey: "LearningNotes.Theme.preset")
+            let restored = ThemeStore(defaults: defaults)
+            XCTAssertEqual(restored.presetID, old == "phosphor" ? "terminal" : "lamp")
+        }
+        for old in 0...5 {
+            defaults.removeObject(forKey: "instrumentTheme")
+            defaults.set(old, forKey: "themeIndex")
+            let clock = ClockModel(defaults: defaults)
+            XCTAssertEqual(clock.theme.id, old == 5 ? "terminal" : "metal")
+            clock.themeIndex = 1
+            XCTAssertEqual(ClockModel(defaults: defaults).theme.id, "terminal")
+        }
     }
 
     @MainActor func testModesPreserveDraftAndSettingsReturnPath() throws {
@@ -297,35 +286,77 @@ final class GlintTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: name) }
         let clock = ClockModel(defaults: defaults)
         XCTAssertTrue(clock.muted)
-        XCTAssertEqual(clock.dialAppearance, .themed)
-        clock.dialAppearance = .classicWhite
         XCTAssertEqual(clock.fontStyle, .rounded)
         clock.fontStyle = .digital
-        XCTAssertEqual(clockThemes.map(\.name), ["Indigo", "Midnight", "Forest", "Slate", "Crimson", "Phosphor"])
-        clock.themeIndex = 4
+        XCTAssertEqual(clockThemes.map(\.name), ["金属", "终端", "灯仔"])
+        clock.themeIndex = 1
         clock.calmMode = true
         clock.nudgeInterval = 25
         let restored = ClockModel(defaults: defaults)
-        XCTAssertEqual(restored.theme.name, "Crimson")
+        XCTAssertEqual(restored.theme.name, "终端")
         XCTAssertEqual(restored.fontStyle, .digital)
-        XCTAssertEqual(restored.dialAppearance, .classicWhite)
         XCTAssertTrue(restored.calmMode)
         XCTAssertEqual(restored.nudgeInterval, 25)
         // Corrupt persisted theme indices cannot crash the face.
         clock.themeIndex = 999
-        XCTAssertEqual(clock.theme.name, "Phosphor")
+        XCTAssertEqual(clock.theme.name, "灯仔")
         clock.themeIndex = -1
-        XCTAssertEqual(clock.theme.name, "Indigo")
+        XCTAssertEqual(clock.theme.name, "金属")
     }
 }
 
-@MainActor func testClockHoverCornerTransparency() throws {
+@MainActor func testClockScreenContentRotation() throws {
+    let domain = "dengzai-screen-content-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: domain)!
+    defer { defaults.removePersistentDomain(forName: domain) }
+    // Older preferences only knew the flight screen; the snake now lives here too.
+    let fresh = ClockModel(defaults: defaults)
+    XCTAssertEqual(fresh.screenContent, .alternate)
+    XCTAssertTrue(fresh.showsFlightDisplay)
+
+    // Each choice reduces to the faces it cycles through.
+    XCTAssertEqual(ClockScreenContent.flight.panels, [.flight])
+    XCTAssertEqual(ClockScreenContent.snake.panels, [.snake])
+    XCTAssertEqual(ClockScreenContent.alternate.panels, [.flight, .snake])
+    XCTAssertFalse(ClockScreenContent.flight.rotates)
+    XCTAssertTrue(ClockScreenContent.alternate.rotates)
+
+    // Rotation is a pure function of the minute, so it needs no timer of its own.
+    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 0), .flight)
+    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 1), .snake)
+    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 2), .flight)
+    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 59), .snake)
+    XCTAssertEqual(ClockScreenPanel.active(choice: .flight, minute: 59), .flight)
+    XCTAssertEqual(ClockScreenPanel.active(choice: .snake, minute: 0), .snake)
+
+    // A face whose plugin is missing never joins the rotation.
+    XCTAssertEqual(ClockScreenPanel.active(panels: [.snake], minute: 0), .snake)
+    XCTAssertEqual(ClockScreenPanel.active(panels: [.snake], minute: 7), .snake)
+    XCTAssertEqual(fresh.screenPanel(at: Date(), available: [.snake]), .snake)
+    XCTAssertEqual(fresh.screenPanel(at: Date(), available: [.flight]), .flight)
+    // Without any usable face the screen falls back instead of rotating to nothing.
+    XCTAssertEqual(ClockScreenPanel.active(panels: [], minute: 3), .flight)
+
+    fresh.screenContentRaw = ClockScreenContent.snake.rawValue
+    XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .snake)
+    fresh.screenContentRaw = ClockScreenContent.flight.rawValue
+    XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .flight)
+    // Unknown stored values fall back rather than leaving the screen blank.
+    defaults.set("nonsense", forKey: "screenContent")
+    XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .alternate)
+
+    // The readout keeps the same shape as the flight screen.
+    XCTAssertEqual(ClockSnakeReadout.text(total: 0), "0m")
+    XCTAssertEqual(ClockSnakeReadout.text(total: 47 * 60 + 59), "47m")
+    XCTAssertEqual(ClockSnakeReadout.text(total: 3600), "1h 0m")
+    XCTAssertEqual(ClockSnakeReadout.text(total: 5 * 3600 + 12 * 60), "5h 12m")
+}
+
+@MainActor func testClockScreenCornerTransparency() throws {
     let model = ClockModel(defaults:AuditTests().defaults())
     model.themeIndex = 0
-    for hovered in [false,true] {
-        let button = Button {} label: { Image(systemName:"pencil").frame(width:30,height:28) }
-            .buttonStyle(ClockWriteButtonStyle(accent:.cyan,ink:.black,hovered:hovered))
-        let view = ClockView(footer:AnyView(button.padding(8))).environmentObject(model)
+    do {
+        let view = ClockView().environmentObject(model)
         let renderer = ImageRenderer(content:view)
         renderer.scale = 1
         let image = try XCTUnwrap(renderer.cgImage)

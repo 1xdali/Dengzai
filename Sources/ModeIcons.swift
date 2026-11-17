@@ -29,6 +29,9 @@ struct FloatingClockIcon: View {
     }
 }
 struct ModeJumpControl: View {
+    @Environment(\.siliconePalette) private var silicone
+    @Environment(\.blueprintPalette) private var blueprint
+    @Environment(\.pixelPalette) private var pixel
     var ink: Color = .white
     let clock: () -> Void
     let notch: () -> Void
@@ -36,12 +39,20 @@ struct ModeJumpControl: View {
         HStack(spacing: 3) {
             Button { ClockClick.perform(clock) } label: {
                 FloatingClockIcon(size: 18).frame(width: 26, height: 26).contentShape(Rectangle())
-            }.accessibilityLabel("切换到经典时钟")
+            }.accessibilityLabel("切换到时钟")
             Rectangle().fill(ink.opacity(0.16)).frame(width: 1, height: 12)
             Button { ClockClick.perform(notch) } label: {
                 NotchModeIcon(size: 20).frame(width: 26, height: 26).contentShape(Rectangle())
-            }.accessibilityLabel("切换到 Notch 模式")
-        }.buttonStyle(.plain).padding(.horizontal, 5).foregroundStyle(ink)
-            .background(ink.opacity(0.055), in: Capsule())
+            }.accessibilityLabel("切换到陪伴")
+        }.buttonStyle(SiliconeIconButtonStyle(verticalInset: 2)).padding(.horizontal, 5).foregroundStyle(ink)
+            .background {
+                if let silicone {
+                    SiliconeKeySurface(palette: silicone, radius: 13)
+                } else if let pixel {
+                    PixelControlSurface(palette: pixel)
+                } else if let blueprint {
+                    BlueprintControlSurface(palette: blueprint)
+                } else { Capsule().fill(ink.opacity(0.055)) }
+            }
     }
 }

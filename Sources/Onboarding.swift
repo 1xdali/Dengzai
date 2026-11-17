@@ -261,7 +261,5 @@ private struct OnboardingView: View {
         NotificationCenter.default.post(name:.onboardingPresentationChosen,object:presentationChanged ? presentation : nil)
     }
 }
-private struct UnevenOnboardingNotch:Shape {
-    func path(in rect:CGRect)->Path { Path(roundedRect:rect,cornerRadius:12) }
-}
+
 extension Notification.Name { static let onboardingPresentationChosen = Notification.Name("Dengzai.Onboarding.PresentationChosen") }

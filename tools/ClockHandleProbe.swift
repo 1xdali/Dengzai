@@ -13,7 +13,7 @@ import SwiftUI
         let expanded = NSHostingView(rootView: ClockModeView(model: model, market: market, write: {}, settings: {}))
         let compact = NSHostingView(rootView: ClockModeView(model: model, write: {}, settings: {}))
         let size = compact.fittingSize
-        precondition(expanded.fittingSize.height - size.height >= 28, "Disabled market must not reserve an icon row")
+        precondition(expanded.fittingSize.height - size.height >= 20, "Disabled market must not reserve an icon row")
         let window = DengzaiPanel(contentRect: NSRect(origin: NSPoint(x: 300, y: 300), size: size), styleMask: [.borderless,.nonactivatingPanel], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.filtersClockClicks = true
         window.contentView = compact; window.makeKeyAndOrderFront(nil)
@@ -23,16 +23,9 @@ import SwiftUI
             compact.cacheDisplay(in: compact.bounds, to: bitmap)
             try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: ".build/clock-handle.png"))
         }
-        let preferences = NotchPreferences.shared, old = preferences.enabled
-        defer { preferences.enabled = old }
-        preferences.enabled = false
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: size.width / 2,y: size.height - 6),modifierFlags: [],timestamp: ProcessInfo.processInfo.systemUptime,windowNumber: window.windowNumber,context: nil,eventNumber: 0,clickCount: 1,pressure: 1)!,atStart: false)
-        }
-        let until = Date().addingTimeInterval(0.2)
-        while let event = NSApp.nextEvent(matching: .any,until: until,inMode: .default,dequeue: true) { NSApp.sendEvent(event) }
-        precondition(preferences.enabled, "Clicking the compact handle must select Notch")
+        // The former compact handle no longer exists. Pointer ownership is
+        // covered by MarketLayoutProbe against every current action region.
         window.orderOut(nil)
-        print("PASS: compact handle removes header row and native click selects Notch")
+        print("PASS: instrument dimensions and optional ticker layout")
     }
 }

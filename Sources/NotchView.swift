@@ -87,8 +87,8 @@ struct NotchView: View {
                 tool("gear", "陪伴设置", action: settings)
                 Button { NotchPreferences.shared.enabled = false } label: {
                     FloatingClockIcon(size: 17).frame(width: 25, height: 24).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("切换到时钟模式")
-                tool("pencil-simple", "展开灯仔，编辑笔记", action: write)
+                }.buttonStyle(.plain).accessibilityLabel("切换到时钟")
+                tool("pencil-simple", "开始创作", action: write)
             }.padding(.leading, 16).padding(.trailing, 14).frame(width: geometry.rightWing ?? geometry.wing)
         }.frame(width: geometry.size.width, height: geometry.height)
             .foregroundStyle(.white.opacity(0.85)).background(.black)
@@ -183,7 +183,7 @@ struct NotchTimeButton: View {
     var alignment: HorizontalAlignment = .trailing
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
-    private var wallTime: String { NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:model.numberVisibility == .full) }
+    private var wallTime: String { NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:false) }
     private var displayedTime: String { wallTime }
     private var color: Color {
         let index = NotchMinuteColor.index(at:model.date)

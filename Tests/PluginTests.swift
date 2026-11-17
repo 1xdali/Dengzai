@@ -45,10 +45,13 @@ final class PluginTests:XCTestCase {
     @MainActor func testPreferencesNavigationDoesNotMutateWorkingMode() {
         let navigation=PreferencesNavigation()
         navigation.select(.creation);navigation.select(.plugins)
-        navigation.previous();XCTAssertEqual(navigation.page,.creation)
+        navigation.previous();XCTAssertEqual(navigation.page,.dispatch)
         navigation.next();XCTAssertEqual(navigation.page,.plugins)
         navigation.previous();navigation.select(.companion)
-        XCTAssertTrue(navigation.forward.isEmpty)
+        // Arrows step through sidebar order; a direct selection leaves no history to replay.
+        XCTAssertEqual(navigation.page,.companion)
+        XCTAssertTrue(navigation.canGoBack)
+        navigation.next();XCTAssertEqual(navigation.page,.clock)
         let modes=ModeState()
         let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }

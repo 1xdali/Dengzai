@@ -64,9 +64,3 @@ struct NotchPixelAssetIcon: View {
         }.frame(width:size,height:size).accessibilityHidden(true)
     }
 }
-
-/// Kept for existing call sites that show only Bitcoin.
-struct NotchBitcoinIcon: View {
-    var size: CGFloat = 17
-    var body: some View { NotchPixelAssetIcon(asset: .btc, size: size) }
-}

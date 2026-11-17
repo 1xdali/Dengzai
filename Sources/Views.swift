@@ -22,16 +22,11 @@ struct TitlebarIcon: View {
     }
 }
 
-struct ReturnClockButtonStyle: ButtonStyle {
-    let accent: Color
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(accent.opacity(configuration.isPressed ? 1 : 0.85))
-    }
-}
-
 /// 主按钮：底色取主题 accent，字色取按对比度算好的 onAccent，深浅主题都清晰。
 struct PressedButton: ButtonStyle {
+    @Environment(\.pixelPalette) private var pixel
+    @Environment(\.blueprintPalette) private var blueprint
+    @Environment(\.siliconePalette) private var silicone
     var accent: Color
     var onAccent: Color
     /// ButtonStyle 读不到 disabled，由调用方传入，用来把按钮压暗
@@ -46,16 +41,24 @@ struct PressedButton: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, 14)
             .frame(minHeight: 30)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(accent.opacity(configuration.isPressed ? 0.86 : 1))
-            )
+            .background {
+                if let silicone {
+                    SiliconeSaveSurface(palette: silicone, pressed: configuration.isPressed)
+                } else if let pixel {
+                    PixelSaveSurface(palette: pixel, pressed: configuration.isPressed)
+                } else if let blueprint {
+                    BlueprintSaveSurface(palette: blueprint, pressed: configuration.isPressed)
+                } else {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(accent.opacity(configuration.isPressed ? 0.86 : 1))
+                }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(onAccent.opacity(0.16), lineWidth: 1)
+                    .stroke(onAccent.opacity(silicone == nil && blueprint == nil && pixel == nil ? 0.16 : 0), lineWidth: 1)
                     .padding(0.5)
             )
-            .shadow(color: accent.opacity(enabled && !configuration.isPressed ? 0.22 : 0.06), radius: configuration.isPressed ? 1 : 4, y: 1)
+            .shadow(color: accent.opacity(silicone == nil && blueprint == nil && pixel == nil ? (enabled && !configuration.isPressed ? 0.22 : 0.06) : 0), radius: configuration.isPressed ? 1 : 4, y: 1)
             .offset(y: configuration.isPressed ? 1 : 0)
             .opacity(enabled ? 1 : 0.4)
             .contentShape(Rectangle())
@@ -64,6 +67,7 @@ struct PressedButton: ButtonStyle {
 
 /// 次按钮：浅底描边，字色用正文墨色，和主按钮同高。
 struct GhostButton: ButtonStyle {
+    @Environment(\.siliconePalette) private var silicone
     var ink: Color
     var accent: Color
     var enabled = true
@@ -85,6 +89,7 @@ struct GhostButton: ButtonStyle {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(ink.opacity(0.14), lineWidth: 0.8)
             )
+            .modifier(SiliconeRelief(palette: silicone, pressed: configuration.isPressed))
             .offset(y: configuration.isPressed ? 1 : 0)
             .opacity(enabled ? 1 : 0.4)
             .contentShape(Rectangle())
@@ -128,7 +133,13 @@ struct NotebookView: View {
         ZStack {
             palette.paper
             // 纯白/纯黑是平整纸面：不叠渐变与纸纹
-            if clockSettings || theme.isGlint {
+            if palette.isPixel {
+                PixelBackdrop(palette: palette)
+            } else if palette.isBlueprint {
+                BlueprintBackdrop(palette: palette)
+            } else if palette.isSilicone {
+                SiliconeBackdrop(palette: palette)
+            } else if clockSettings {
                 LinearGradient(colors: palette.stops, startPoint: .topLeading, endPoint: .bottomTrailing)
             } else if !palette.isFlat {
                 LinearGradient(
@@ -156,13 +167,14 @@ struct NotebookView: View {
                             .padding(.leading, 4)
                     }
                     Spacer(minLength: 4)
+                    HStack(spacing: 2) {
                     Button {
                         store.pinned.toggle()
                         NotificationCenter.default.post(name: .pinNote, object: store.pinned)
                     } label: {
                         TitlebarIcon(systemName: store.pinned ? "pin.fill" : "pin", active: store.pinned, ink: palette.ink, accent: palette.accent)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SiliconeIconButtonStyle())
 
                     .accessibilityLabel("置顶")
                     .accessibilityValue(store.pinned ? "已置顶" : "未置顶")
@@ -175,10 +187,23 @@ struct NotebookView: View {
                     } label: {
                         TitlebarIcon(systemName: "gearshape", active: store.showSettings, ink: palette.ink, accent: palette.accent)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SiliconeIconButtonStyle())
 
-                    .accessibilityLabel("设置")
+                    .accessibilityLabel("创作设置")
                     .keyboardShortcut(",", modifiers: .command)
+                    }
+                    .background {
+                        if palette.isSilicone {
+                            SiliconeKeySurface(palette: palette, radius: 13)
+                                .padding(.vertical, 7).padding(.horizontal, -4)
+                        } else if palette.isPixel {
+                            PixelControlSurface(palette: palette)
+                                .padding(.vertical, 7).padding(.horizontal, -4)
+                        } else if palette.isBlueprint {
+                            BlueprintControlSurface(palette: palette)
+                                .padding(.vertical, 7).padding(.horizontal, -4)
+                        }
+                    }
                 }
                 .padding(.leading, contentSideInset)
                 .padding(.trailing, titlebarSideInset)
@@ -195,6 +220,9 @@ struct NotebookView: View {
         .overlay {
             if theme.mono == .terminal && !clockSettings { PhosphorScreenTexture().allowsHitTesting(false) }
         }
+        .environment(\.siliconePalette, surface == .editor && palette.isSilicone ? palette : nil)
+        .environment(\.blueprintPalette, surface == .editor && palette.isBlueprint ? palette : nil)
+        .environment(\.pixelPalette, surface == .editor && palette.isPixel ? palette : nil)
         .overlay(EditorResizeEdges())
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
@@ -293,7 +321,13 @@ struct NoteLinkInput: View {
         .frame(height: 32)
         .fixedSize(horizontal: false, vertical: true)
         .background(palette.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.accent.opacity(0.16), lineWidth: 0.7))
+        .overlay {
+            if palette.isPixel {
+                PixelOutline().strokeBorder(palette.accent.opacity(0.32), lineWidth: 1)
+            } else {
+                RoundedRectangle(cornerRadius: 8).stroke(palette.accent.opacity(0.16), lineWidth: 0.7)
+            }
+        }
     }
 }
 

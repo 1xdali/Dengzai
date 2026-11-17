@@ -20,8 +20,13 @@ struct ForeignExchangeCapsule: View {
             .font(.system(size: 10, weight: .medium, design: .rounded)).monospacedDigit()
             .foregroundStyle(palette.accent.opacity(oldQuote || store.status == .offline || store.status == .limited ? 0.6 : 0.9))
             .padding(.horizontal, 8).frame(height: 22)
-            .background(palette.accent.opacity(0.075), in: Capsule())
-            .overlay(Capsule().strokeBorder(palette.accent.opacity(0.12), lineWidth: 0.5))
+            .background {
+                if palette.isSilicone { SiliconeKeySurface(palette: palette, radius: 11) }
+                else if palette.isPixel { PixelControlSurface(palette: palette) }
+                else if palette.isBlueprint { BlueprintControlSurface(palette: palette, radius: 11) }
+                else { Capsule().fill(palette.accent.opacity(0.075)) }
+            }
+            .overlay(Capsule().strokeBorder(palette.accent.opacity(palette.isPixel ? 0 : 0.12), lineWidth: 0.5))
             .lineLimit(1).minimumScaleFactor(0.85)
     }
 }

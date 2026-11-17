@@ -2,13 +2,7 @@ import AppKit
 import SwiftUI
 
 extension Notification.Name { static let toggleHissory = Notification.Name("Dengzai.ToggleHissory") }
-struct HissoryControl: View {
-    var body: some View {
-        Button { NotificationCenter.default.post(name:.toggleHissory,object:nil) } label: {
-            Image(systemName:"clock.arrow.circlepath").font(.system(size:15)).frame(width:24,height:28)
-        }.buttonStyle(ClockToolButtonStyle()).accessibilityLabel("撑开 Hissory 小蛇")
-    }
-}
+
 enum HissoryDockGeometry {
     static let size = NSSize(width:18,height:72)
     static let summarySize = NSSize(width:36,height:154)
@@ -48,6 +42,8 @@ enum HissoryDockGeometry {
     private var entryPanel:ControlFloatingPanel?
     private var host:NotchHostingView<AnyView>?
     private var visible = false
+    /// False while the clock screen carries the snake; only the records panel may open then.
+    private var docked = true
     private(set) var detail = false
     private(set) var summary = false
     private var dragging = false
@@ -66,8 +62,9 @@ enum HissoryDockGeometry {
         NotificationCenter.default.addObserver(self,selector:#selector(toggleForTimeFloat),name:FlightWindowController.willShowFlight,object:nil)
         self.tracker.isResting = { [weak store = self.flights] in store?.resting ?? false }
     }
-    func setClockVisible(_ value:Bool,screen:NSScreen?) {
+    func setClockVisible(_ value:Bool,screen:NSScreen?,docked:Bool = true) {
         visible = value
+        self.docked = docked
         if !dragging { self.screen = state.side == .notch ? screen : (panel?.screen ?? screen) }
         guard value else { panel?.orderOut(nil); entryPanel?.orderOut(nil); return }
         refresh()
@@ -89,6 +86,13 @@ enum HissoryDockGeometry {
     }
     func expand() {
         guard visible else { return }
+        NotificationCenter.default.post(name:FlightWindowController.willShowTime,object:self)
+        detail = true; summary = false; refresh()
+    }
+    /// Records panel from the clock screen: one click opens it, the next closes it.
+    func toggleRecords() {
+        if detail { detail = false; summary = false; refresh(); return }
+        visible = true
         NotificationCenter.default.post(name:FlightWindowController.willShowTime,object:self)
         detail = true; summary = false; refresh()
     }
@@ -144,7 +148,7 @@ enum HissoryDockGeometry {
     private func ensurePanel() {
         guard panel == nil else { return }
         let panel = ControlFloatingPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        panel.title = "时间浮窗 · 灯仔"; panel.isOpaque = false; panel.backgroundColor = .clear
+        panel.title = "时间小蛇 · 灯仔"; panel.isOpaque = false; panel.backgroundColor = .clear
         panel.isReleasedWhenClosed = false; panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
         panel.cancel = { [weak self] in self?.summary = false; self?.detail = false; self?.refresh() }
@@ -155,7 +159,7 @@ enum HissoryDockGeometry {
     private func showEntry(frame:NSRect) {
         if entryPanel == nil {
             let entry = ControlFloatingPanel(contentRect:frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-            entry.title = "时间浮窗入口 · 灯仔"
+            entry.title = "时间小蛇入口 · 灯仔"
             entry.isOpaque = false; entry.backgroundColor = .clear
             entry.isReleasedWhenClosed = false; entry.level = .statusBar
             entry.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
@@ -173,6 +177,9 @@ enum HissoryDockGeometry {
         guard visible,!dragging else { return }
         entryPanel?.orderOut(nil)
         if state.side == .notch && !NotchPreferences.shared.enabled { state.side = .left }
+        // Without the edge dock the clock screen carries the snake, so only the
+        // records panel may appear; the dock returns if the screen shows flight alone.
+        if !docked && !detail { summary = false; panel?.orderOut(nil); return }
         if state.side == .notch && !summary && !detail { panel?.orderOut(nil); return }
         ensurePanel()
         guard let panel,let screen = screen ?? NSScreen.main else { return }
