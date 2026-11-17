@@ -11,7 +11,8 @@ struct ClockCabinet: ViewModifier {
             .padding(.horizontal, ClockInstrumentLayout.horizontalInset * scale)
             .padding(.top, ClockInstrumentLayout.topInset * scale).padding(.bottom, ClockInstrumentLayout.bottomInset * scale)
             .background {
-                if style.isPaper { ClockPaperCabinet() } else if style.isCRT { ClockCRTCabinet() } else {
+                if style.isPaper { ClockPaperCabinet() } else if style.isCRT { ClockCRTCabinet() }
+                else if style.isSilicone { ClockSiliconeCabinet() } else if style.isPixel { ClockPixelCabinet() } else {
                 let shell = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius * scale, style: .continuous)
                 shell.fill(LinearGradient(stops: zip(style.colors(style.shell), [0.0, 0.18, 0.48, 1.0]).map { .init(color: $0.0, location: $0.1) }, startPoint: .top, endPoint: .bottom))
                     .overlay(Image(nsImage: ClockMetalGrain.image).resizable().blendMode(.softLight).opacity(style.grainOpacity).clipShape(shell))
@@ -126,14 +127,17 @@ struct ClockCapsuleKeyStyle: ButtonStyle {
         return configuration.label
             .foregroundStyle(Color(hex: style.ink))
             .background {
-                if style.isPaper { ClockPaperKey(pressed: pressed, primary: primary) } else if style.isCRT { ClockCRTModeKey(pressed: pressed, primary: primary) } else {
+                if style.isPaper { ClockPaperKey(pressed: pressed, primary: primary) } else if style.isCRT { ClockCRTModeKey(pressed: pressed, primary: primary) }
+                else if style.isSilicone { ClockSiliconeKey(shape: Capsule(), pressed: pressed, primary: primary) }
+                else if style.isPixel { ClockPixelKey(pressed: pressed, primary: primary) } else {
                 Capsule().fill(Color(hex: style.keySide)).offset(y: pressed ? 0 : 1)
                 Capsule().fill(LinearGradient(colors: style.colors(primary ? style.primaryKeyFace : style.keyFace), startPoint: .top, endPoint: .bottom))
                     .overlay(Capsule().strokeBorder(.white.opacity(style.rimLight), lineWidth: 0.6))
                 }
             }
             .contentShape(Capsule())
-            .offset(y: !style.isCRT && pressed ? 1 : 0)
+            // Moulded and block keys move their own face; the others travel whole.
+            .offset(y: (style.isMetal || style.isPaper) && pressed ? 1 : 0)
     }
 }
 
@@ -176,6 +180,10 @@ struct ClockRecessedScreen: ViewModifier {
                 }
         } else if style.isCRT {
             content.modifier(ClockCRTScreen(radius: radius, showsBorder: showsBorder))
+        } else if style.isSilicone {
+            content.modifier(ClockSiliconeScreen(radius: radius, showsBorder: showsBorder))
+        } else if style.isPixel {
+            content.modifier(ClockPixelScreen(showsBorder: showsBorder))
         } else {
         let glass = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content

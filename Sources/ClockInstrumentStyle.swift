@@ -8,11 +8,16 @@ struct ClockInstrumentStyle {
     var name = "金属"
     var isCRT: Bool { id == "terminal" }
     var isPaper: Bool { id == "lamp" }
+    var isSilicone: Bool { id == "silicone" }
+    var isPixel: Bool { id == "pixel" }
+    /// Only brushed metal engraves its marks; every other material prints them flat.
+    var isMetal: Bool { id == "metal" }
     var fontName = "DINAlternate-Bold"
     var dotMatrix = false
     var timeSize: CGFloat = 48
     func font(size: CGFloat) -> Font {
-        if isCRT {
+        if isSilicone { return .system(size: size, weight: .semibold, design: .rounded) }
+        if isCRT || isPixel {
             _ = ClockTypeface.register
             return .custom(ClockTypeface.crtPostScriptName, fixedSize: size)
         }
@@ -25,7 +30,8 @@ struct ClockInstrumentStyle {
     /// The large readout uses the same family as the rest of the instrument; only
     /// size and weight differ, so a theme never mixes unrelated scripts.
     func timeFont(size: CGFloat) -> Font {
-        if isCRT {
+        if isSilicone { return .system(size: size, weight: .bold, design: .rounded) }
+        if isCRT || isPixel {
             _ = ClockTypeface.register
             // The readout is large enough to sit on whole font-grid steps, so its
             // strokes stay square rather than being resampled into soft edges.
@@ -67,6 +73,8 @@ struct ClockInstrumentStyle {
     var flightGlass: [UInt] = [0x202B2D, 0x10191B]
     var soundSlot: [UInt] = [0x3D3D3D, 0x7A7A7A]
     var soundMetal: [CGFloat] = [0.48, 0.69, 0.52]
+    /// Printed icon colour on non-metal materials.
+    var iconInk: UInt = 0x384B53
     static let metal = Self()
     static let paper: Self = {
         var s = Self()
@@ -86,7 +94,7 @@ struct ClockInstrumentStyle {
         let p = ClockPaperMaterial.palette
         let paper = ClockPaperMaterial.hex(p.paper), ink = ClockPaperMaterial.hex(p.ink)
         s.shell = [paper,paper,paper,paper]
-        s.screenInk = ink; s.ink = ink; s.engraving = ink
+        s.screenInk = ink; s.ink = ink; s.engraving = ink; s.iconInk = ink
         s.flightGlass = [paper,paper]; s.flightInk = ink; s.marketGlass = paper; s.marketInk = ink
         return s
     }()
@@ -108,10 +116,113 @@ struct ClockInstrumentStyle {
         s.flightInk = 0xA6FFBC; s.flightGlass = [0x0A1B10, 0x030A06]
         s.soundSlot = [0x060F09, 0x3D5243]; s.soundMetal = [0.18, 0.37, 0.23]; s.muteMarker = 0xDCA25D
         s.rimLight = 0.14; s.engravedLight = 0.12
+        s.iconInk = s.screenHighlight
+        return s
+    }()
+    /// Creation-mode silicone: matte moulded rubber, a pale sunken screen and
+    /// rounded system lettering. Colours come from the same palette.
+    static let silicone: Self = {
+        var s = Self()
+        s.id = "silicone"; s.name = "软胶"; s.fontName = "SF Pro Rounded"; s.timeSize = 44
+        s.shell = [0xF5EDE1, 0xEDE3D7, 0xE7DCCF, 0xDAD0C1]
+        s.grainOpacity = 0; s.ink = 0x5C4F45; s.engraving = 0x443A33; s.iconInk = 0x5C4F45
+        s.keySide = 0xC9BBA9; s.keyFace = [0xF6EFE6, 0xE4D8CA]; s.primaryKeyFace = [0xEDB49C, 0xD9907A]
+        s.screenInk = 0x443A33; s.screenHighlight = 0xA44730
+        s.flightGlass = [0xF2EAE0, 0xE9DED1]; s.flightInk = 0x5C4F45
+        s.marketGlass = 0xEDE4D8; s.marketInk = 0x443A33
+        s.gainInk = 0x4C7558; s.lossInk = 0xA44730
+        s.countdownInk = 0xA44730; s.countdownWash = [0xF0CDBB, 0xE8BCA6]
+        s.minuteFlash = [0xF4DCCB, 0xFBEDE2]; s.hourFlash = [0xEFC7B2, 0xF8E3D4]; s.nudgeFlash = s.minuteFlash
+        s.glowOpacity = 0; s.glowRadius = 0
+        s.muteMarker = 0xA44730; s.rimLight = 0.6
+        return s
+    }()
+    /// Creation-mode pixel: night-blue body, lamplight yellow, square steps and
+    /// the original 5×7 dot glyphs and dot-matrix aircraft.
+    static let pixel: Self = {
+        var s = Self()
+        s.id = "pixel"; s.name = "像素"; s.fontName = "Ark-Pixel-12px-Mono-zh-Hans-Regular"; s.timeSize = 44
+        s.dotMatrix = true
+        s.shell = [0x273356, 0x1F2A4D, 0x192344, 0x141C38]
+        s.grainOpacity = 0; s.ink = 0xB9C3CC; s.engraving = 0xFFF2C9; s.iconInk = 0xFFF2C9
+        s.keySide = 0x0C1128; s.keyFace = [0x3A4670, 0x3A4670]; s.primaryKeyFace = [0xFFD565, 0xFFD565]
+        s.screenInk = 0xFFF2C9; s.screenHighlight = 0xFFD565
+        s.flightGlass = [0x0E1430, 0x0E1430]; s.flightInk = 0xFFF2C9
+        s.marketGlass = 0x0E1430; s.marketInk = 0xFFF2C9
+        s.gainInk = 0x7FE0A0; s.lossInk = 0xFF8F7A
+        s.countdownInk = 0xFFB25C; s.countdownWash = [0x3A2A22, 0x2A1E1C]
+        s.minuteFlash = [0x2A3768, 0x3E4C86]; s.hourFlash = [0x5A4A2A, 0x7A6534]; s.nudgeFlash = s.minuteFlash
+        s.glowOpacity = 0; s.glowRadius = 0
+        s.muteMarker = 0xFF8F7A; s.rimLight = 0
         return s
     }()
     func colors(_ values: [UInt]) -> [Color] { values.map { Color(hex: $0) } }
 }
+/// The large time readout. Pixel draws the original 5×7 dot glyphs on whole
+/// points; every other material sets the text in its own typeface.
+struct ClockTimeText: View {
+    let text: String
+    let style: ClockInstrumentStyle
+    let size: CGFloat
+    var body: some View {
+        if style.isPixel {
+            PixelClockText(text: text, pixel: max(1, (size * 0.75 / 7).rounded()))
+        } else if style.isPaper {
+            ClockSegmentDigits(text: text, size: size)
+        } else {
+            Text(text).font(style.timeFont(size: size)).monospacedDigit()
+        }
+    }
+}
+/// The electronic face: vector seven-segment digits over faint unlit "8"s,
+/// like a printed LCD. Vector paths stay crisp at every size.
+struct ClockSegmentDigits: View {
+    let text: String
+    let size: CGFloat
+    var body: some View {
+        HStack(spacing: size * 0.09) {
+            ForEach(Array(text.enumerated()), id: \.offset) { _, character in
+                if character == ":" {
+                    VStack(spacing: size * 0.28) { dot; dot }.frame(width: size * 0.14)
+                } else {
+                    ZStack {
+                        SevenSegmentGlyph(character: "8").fill(.foreground.opacity(0.07))
+                        SevenSegmentGlyph(character: character).fill(.foreground)
+                    }.frame(width: size * 0.5, height: size * 0.9)
+                }
+            }
+        }
+        .frame(height: size * 1.2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+    private var dot: some View {
+        RoundedRectangle(cornerRadius: size * 0.015).frame(width: size * 0.075, height: size * 0.075)
+    }
+}
+
+struct SevenSegmentGlyph: Shape {
+    let character: Character
+    func path(in rect: CGRect) -> Path {
+        let mask = SevenSegmentEncoding.mask(for: character)
+        var path = Path()
+        func polygon(_ points: [(CGFloat, CGFloat)]) {
+            path.addLines(points.map { CGPoint(x: rect.minX + $0.0 / 100 * rect.width, y: rect.minY + $0.1 / 180 * rect.height) })
+            path.closeSubpath()
+        }
+        func horizontal(_ y: CGFloat) { polygon([(12,y),(88,y),(98,y+8),(88,y+16),(12,y+16),(2,y+8)]) }
+        func vertical(_ x: CGFloat, _ y: CGFloat) { polygon([(x+8,y),(x+16,y+8),(x+16,y+54),(x+8,y+62),(x,y+54),(x,y+8)]) }
+        if mask & 1 != 0 { horizontal(0) }
+        if mask & 2 != 0 { vertical(84,18) }
+        if mask & 4 != 0 { vertical(84,100) }
+        if mask & 8 != 0 { horizontal(164) }
+        if mask & 16 != 0 { vertical(0,100) }
+        if mask & 32 != 0 { vertical(0,18) }
+        if mask & 64 != 0 { horizontal(82) }
+        return path
+    }
+}
+
 private struct ClockInstrumentStyleKey: EnvironmentKey {
     static let defaultValue = ClockInstrumentStyle.metal
 }
@@ -157,7 +268,7 @@ private enum ClockTypeface {
     }()
     /// Bundled fonts ship inside the app; the repository copy keeps the preview
     /// harness and probes working when they run from the working directory.
-    private static func registerFont(named name: String, extension ext: String) {
+    fileprivate static func registerFont(named name: String, extension ext: String) {
         let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Fonts")
             ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Fonts/\(name).\(ext)")
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)

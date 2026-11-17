@@ -9,13 +9,24 @@ struct ClockTheme {
     let baseBottom: UInt
     let glow: UInt
     var isPhosphor: Bool { id == "terminal" }
-    var instrument: ClockInstrumentStyle { id == "lamp" ? .paper : isPhosphor ? .terminal : .metal }
+    var instrument: ClockInstrumentStyle {
+        switch id {
+        case "lamp": return .paper
+        case "terminal": return .terminal
+        case "silicone": return .silicone
+        case "pixel": return .pixel
+        default: return .metal
+        }
+    }
 }
 
 let clockThemes: [ClockTheme] = [
     .init(id: "metal", name: "金属", baseTop: 0x20292C, baseBottom: 0x11181C, glow: 0xB8D5DC),
     .init(id: "terminal", name: "终端", baseTop: 0x08120C, baseBottom: 0x030906, glow: 0x74DC8F),
     .init(id: "lamp", name: "灯仔", baseTop: 0xF7F0DF, baseBottom: 0xEEE2CA, glow: 0x9B693D),
+    // Appended so stored indices of the earlier themes keep their meaning.
+    .init(id: "silicone", name: "软胶", baseTop: 0xF2EAE0, baseBottom: 0xE9DED1, glow: 0xA44730),
+    .init(id: "pixel", name: "像素", baseTop: 0x0E1430, baseBottom: 0x0E1430, glow: 0xFFD565),
 ]
 
 /// How strong the change flashes are.

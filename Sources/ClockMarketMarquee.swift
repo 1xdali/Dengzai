@@ -102,10 +102,17 @@ final class ClockMarketStripView: NSView {
                         Color(hex: style.marketInk).frame(width: 12, height: 12)
                             .mask(MarketAssetIcon(asset: asset, size: 12)
                                 .saturation(0).brightness(-0.25).contrast(8).luminanceToAlpha())
-                    } else { MarketAssetIcon(asset: asset, size: 12) }
+                    } else if style.isPixel { NotchPixelAssetIcon(asset: asset, size: 12) }
+                    else { MarketAssetIcon(asset: asset, size: 12) }
+                    if style.isPixel {
+                        // The original pixel ticker: 5×7 dot glyphs on whole device pixels.
+                        PixelClockText(text: price, pixel: 1.5).foregroundStyle(Color(hex: style.marketInk))
+                        PixelClockText(text: change, pixel: 1.5).foregroundStyle(color)
+                    } else {
                     Text(price).font(style.font(size: 10)).monospacedDigit()
                         .foregroundStyle(Color(hex: style.marketInk))
                     Text(change).font(style.font(size: 10)).monospacedDigit().foregroundStyle(color)
+                    }
                 }.opacity(stale ? 0.65 : 1).fixedSize().frame(height: 16)
                 let renderer = ImageRenderer(content: content)
                 renderer.scale = NSScreen.main?.backingScaleFactor ?? 2

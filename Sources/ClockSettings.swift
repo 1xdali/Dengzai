@@ -221,8 +221,8 @@ struct ClockAppearanceControls: View {
         else { VStack(alignment:.leading,spacing:10) { rows }.font(SettingsMetrics.body).toggleStyle(.switch).controlSize(.regular) }
     }
     @ViewBuilder private var rows: some View {
-                        SettingsRow(title: "数字字体") { Text(model.theme.isPhosphor ? "像素终端" : model.theme.id == "lamp" ? "手办感 · 站酷快乐体" : "DIN Alternate").foregroundStyle(p.ink) }
-                        Text("12:30").font(model.theme.instrument.timeFont(size: 28)).monospacedDigit()
+                        SettingsRow(title: "数字字体") { Text(["terminal": "像素终端", "lamp": "电子数码", "silicone": "圆润 · SF Rounded", "pixel": "5×7 点阵"][model.theme.id] ?? "DIN Alternate").foregroundStyle(p.ink) }
+                        ClockTimeText(text: "12:30", style: model.theme.instrument, size: 28)
                             .foregroundStyle(Color(hex: model.theme.glow))
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                             .background(Color(hex: model.theme.baseBottom), in: RoundedRectangle(cornerRadius: 8))

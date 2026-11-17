@@ -78,14 +78,15 @@ struct ClockView: View {
     private var periodFont: Font {
         instrumentStyle.font(size: 9 * scale)
     }
-    private var secondaryTimeReadout: some View {
-        Text(period).font(periodFont).foregroundStyle(themeGlow)
+    @ViewBuilder private var secondaryTimeReadout: some View {
+        if instrumentStyle.isPixel { PixelClockText(text: period, pixel: 1.5).foregroundStyle(themeGlow) }
+        else { Text(period).font(periodFont).foregroundStyle(themeGlow) }
     }
     private var timeReadout: some View {
         Button(action: clickTime) {
             ZStack {
                 HStack(alignment:.center,spacing:4*scale) {
-                    Text(flightTime).font(instrumentStyle.timeFont(size: instrumentStyle.timeSize * scale)).monospacedDigit()
+                    ClockTimeText(text: flightTime, style: instrumentStyle, size: instrumentStyle.timeSize * scale)
                         .foregroundStyle(Color(hex: anticipation > 0 ? instrumentStyle.countdownInk : instrumentStyle.screenInk))
                         .shadow(color:glowColor.opacity(instrumentStyle.glowOpacity),radius:instrumentStyle.glowRadius*scale)
                     if !model.use24Hour { secondaryTimeReadout }
@@ -105,7 +106,7 @@ struct ClockView: View {
         return reminder != nil ? "点击切换工作／活动状态" : formatSwitchHelp
     }
     private var normalCard: some View {
-        let screenRadius: CGFloat = model.theme.isPhosphor ? 8 : 7 * scale
+        let screenRadius: CGFloat = model.theme.isPhosphor ? 8 : instrumentStyle.isSilicone ? 9 * scale : 7 * scale
         let shape = RoundedRectangle(cornerRadius: screenRadius, style: .continuous)
 
         return timeReadout

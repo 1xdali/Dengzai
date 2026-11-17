@@ -610,7 +610,7 @@ struct ClockThemePreview: View {
     let theme:ClockTheme
     let style:ClockFontStyle
     var body: some View {
-        Text("12:30").font(theme.instrument.font(size:20)).monospacedDigit()
+        ClockTimeText(text:"12:30",style:theme.instrument,size:20)
             .foregroundStyle(Color(hex:theme.instrument.screenInk))
             .shadow(color:Color(hex:theme.glow).opacity(theme.isPhosphor ? 0.3 : 0.7),radius:3)
             .frame(maxWidth:.infinity,maxHeight:.infinity)

@@ -99,6 +99,8 @@ struct ThemePalette: Equatable {
     static func glint(_ theme: ClockTheme) -> ThemePalette {
         if theme.isPhosphor { return .mono(.terminal) }
         if theme.id == "lamp" { return ClockPaperMaterial.palette }
+        if theme.id == "silicone" { return .silicone(dark: false) }
+        if theme.id == "pixel" { return .pixel(dark: false) }
         return .metal
     }
     static var metal: ThemePalette {
