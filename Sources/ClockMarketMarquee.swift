@@ -98,7 +98,7 @@ final class ClockMarketStripView: NSView {
             if rendered[asset]?.0 != signature {
                 let color = quote.map { $0.changePercent < 0 ? Color(hex: style.lossInk) : Color(hex: style.gainInk) } ?? Color(hex: style.marketInk)
                 let content = HStack(spacing: 4) {
-                    if style.isCRT {
+                    if style.isCRT || style.isBlueprint {
                         Color(hex: style.marketInk).frame(width: 12, height: 12)
                             .mask(MarketAssetIcon(asset: asset, size: 12)
                                 .saturation(0).brightness(-0.25).contrast(8).luminanceToAlpha())

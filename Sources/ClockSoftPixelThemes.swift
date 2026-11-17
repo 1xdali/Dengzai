@@ -185,3 +185,163 @@ enum ClockSoftPixelSwitch {
         NSBezierPath(rect: NSRect(x: block.minX + 1, y: block.maxY - 1, width: block.width - 2, height: 1)).fill()
     }
 }
+
+// MARK: Blueprint
+
+private enum BlueprintInk {
+    static let line = Color(hex: 0xA5E8FF)
+    static let paper = Color(hex: 0x06418B)
+    static let onLine = Color(hex: 0x082C58)
+}
+
+/// The enclosure is the drawing sheet: fine grid, a ruled border and
+/// registration crosses where the metal case keeps its screws.
+struct ClockBlueprintCabinet: View {
+    var body: some View {
+        let style = ClockInstrumentStyle.blueprint
+        let shape = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius, style: .continuous)
+        shape.fill(LinearGradient(colors: style.colors(style.shell), startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                Canvas { context, size in
+                    for major in [false, true] {
+                        var grid = Path()
+                        let step: CGFloat = major ? 40 : 8
+                        for x in stride(from: CGFloat(0), through: size.width, by: step) {
+                            grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height))
+                        }
+                        for y in stride(from: CGFloat(0), through: size.height, by: step) {
+                            grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
+                        }
+                        context.stroke(grid, with: .color(BlueprintInk.line.opacity(major ? 0.10 : 0.045)), lineWidth: 0.5)
+                    }
+                    var marks = Path()
+                    for x in [CGFloat(7), size.width - 7] {
+                        for y in [CGFloat(7), size.height - 7] {
+                            marks.move(to: CGPoint(x: x - 3, y: y)); marks.addLine(to: CGPoint(x: x + 3, y: y))
+                            marks.move(to: CGPoint(x: x, y: y - 3)); marks.addLine(to: CGPoint(x: x, y: y + 3))
+                            marks.addEllipse(in: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2))
+                        }
+                    }
+                    context.stroke(marks, with: .color(BlueprintInk.line.opacity(0.55)), lineWidth: 0.5)
+                }
+                .clipShape(shape)
+            }
+            .overlay(shape.inset(by: 2).stroke(BlueprintInk.line.opacity(0.38), lineWidth: 0.6))
+            .overlay(shape.inset(by: 0.3).stroke(BlueprintInk.line.opacity(0.22), lineWidth: 0.6))
+            .allowsHitTesting(false)
+    }
+}
+
+/// A screen drawn, not built: double ruled frame with extension lines running
+/// past each corner, and a faint grid on the glass.
+struct ClockBlueprintScreen: ViewModifier {
+    var radius: CGFloat
+    var showsBorder: Bool
+    func body(content: Content) -> some View {
+        let r = min(radius, 3)
+        let inner = RoundedRectangle(cornerRadius: r, style: .continuous)
+        content
+            .overlay {
+                Canvas { context, size in
+                    var grid = Path()
+                    for x in stride(from: CGFloat(8), to: size.width, by: 8) {
+                        grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height))
+                    }
+                    for y in stride(from: CGFloat(8), to: size.height, by: 8) {
+                        grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
+                    }
+                    context.stroke(grid, with: .color(BlueprintInk.line.opacity(0.05)), lineWidth: 0.5)
+                }.allowsHitTesting(false)
+            }
+            .clipShape(inner)
+            .overlay(inner.strokeBorder(BlueprintInk.line.opacity(0.85), lineWidth: 0.8).allowsHitTesting(false))
+            .padding(2)
+            .background {
+                RoundedRectangle(cornerRadius: r + 2, style: .continuous)
+                    .strokeBorder(BlueprintInk.line.opacity(0.32), lineWidth: 0.5)
+                    .opacity(showsBorder ? 1 : 0)
+            }
+            .overlay {
+                // Extension lines: each frame edge overshoots its corner slightly.
+                GeometryReader { proxy in
+                    let w = proxy.size.width, h = proxy.size.height, o: CGFloat = 3.5
+                    Path { p in
+                        for y in [CGFloat(2), h - 2] {
+                            p.move(to: CGPoint(x: -o, y: y)); p.addLine(to: CGPoint(x: 0, y: y))
+                            p.move(to: CGPoint(x: w, y: y)); p.addLine(to: CGPoint(x: w + o, y: y))
+                        }
+                        for x in [CGFloat(2), w - 2] {
+                            p.move(to: CGPoint(x: x, y: -o)); p.addLine(to: CGPoint(x: x, y: 0))
+                            p.move(to: CGPoint(x: x, y: h)); p.addLine(to: CGPoint(x: x, y: h + o))
+                        }
+                    }.stroke(BlueprintInk.line.opacity(showsBorder ? 0.55 : 0), lineWidth: 0.5)
+                }.allowsHitTesting(false)
+            }
+    }
+}
+
+/// Line-drawn keys. The primary key is the one filled shape on the sheet;
+/// pressing hatches the secondary outline instead of moving the case.
+struct ClockBlueprintKey<S: InsettableShape>: View {
+    let shape: S
+    var pressed: Bool
+    var primary = false
+    var centerMarks = false
+    var body: some View {
+        ZStack {
+            if primary {
+                shape.fill(BlueprintInk.line.opacity(pressed ? 0.7 : 1))
+                    .overlay(shape.inset(by: 1.6).strokeBorder(BlueprintInk.onLine.opacity(0.35), lineWidth: 0.5))
+            } else {
+                shape.fill(BlueprintInk.paper.opacity(0.6))
+                    .overlay {
+                        if pressed {
+                            Canvas { context, size in
+                                var hatch = Path()
+                                for x in stride(from: -size.height, to: size.width, by: 3) {
+                                    hatch.move(to: CGPoint(x: x, y: size.height)); hatch.addLine(to: CGPoint(x: x + size.height, y: 0))
+                                }
+                                context.stroke(hatch, with: .color(BlueprintInk.line.opacity(0.4)), lineWidth: 0.5)
+                            }.clipShape(shape)
+                        }
+                    }
+                    .overlay(shape.strokeBorder(BlueprintInk.line.opacity(0.85), lineWidth: 0.8))
+            }
+            if centerMarks {
+                // Centre lines past the circle, as a drafted hole would carry.
+                GeometryReader { proxy in
+                    let w = proxy.size.width, h = proxy.size.height, o: CGFloat = 3
+                    Path { p in
+                        p.move(to: CGPoint(x: w / 2, y: -o)); p.addLine(to: CGPoint(x: w / 2, y: 1.5))
+                        p.move(to: CGPoint(x: w / 2, y: h - 1.5)); p.addLine(to: CGPoint(x: w / 2, y: h + o))
+                        p.move(to: CGPoint(x: -o, y: h / 2)); p.addLine(to: CGPoint(x: 1.5, y: h / 2))
+                        p.move(to: CGPoint(x: w - 1.5, y: h / 2)); p.addLine(to: CGPoint(x: w + o, y: h / 2))
+                    }.stroke(BlueprintInk.line.opacity(0.55), lineWidth: 0.5)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+enum ClockBlueprintSwitch {
+    static let line = ThemePalette.rgb(0xA5E8FF)
+    static func drawBar(_ slot: NSRect) {
+        let outline = NSBezierPath(roundedRect: slot.insetBy(dx: 0.4, dy: 0.4), xRadius: slot.height / 2, yRadius: slot.height / 2)
+        line.withAlphaComponent(0.85).setStroke()
+        outline.lineWidth = 0.8; outline.stroke()
+        // Travel stops, dimensioned below the slot.
+        let ticks = NSBezierPath()
+        for x in [slot.minX + 5, slot.minX + 5 + ClockSoundGeometry.travel] {
+            ticks.move(to: NSPoint(x: x, y: slot.minY - 1)); ticks.line(to: NSPoint(x: x, y: slot.minY - 3))
+        }
+        ticks.move(to: NSPoint(x: slot.minX + 5, y: slot.minY - 2)); ticks.line(to: NSPoint(x: slot.minX + 5 + ClockSoundGeometry.travel, y: slot.minY - 2))
+        line.withAlphaComponent(0.5).setStroke()
+        ticks.lineWidth = 0.5; ticks.stroke()
+    }
+    static func drawKnob(_ face: NSRect, on: Bool) {
+        let dot = NSBezierPath(ovalIn: face.insetBy(dx: 1.4, dy: 1.4))
+        if on { line.setFill(); dot.fill() }
+        else { ThemePalette.rgb(0x06418B).setFill(); dot.fill(); line.setStroke(); dot.lineWidth = 0.8; dot.stroke() }
+    }
+}

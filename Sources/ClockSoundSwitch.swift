@@ -76,6 +76,7 @@ private final class ClockSoundSliderCell: NSSliderCell {
         guard let bounds = controlView?.bounds else { return }
         let slotRect = ClockSoundGeometry.slot(in: bounds)
         if style.isSilicone { ClockSoftPixelSwitch.drawSiliconeBar(slotRect, muted: doubleValue < 0.5, marker: style.muteMarker); return }
+        if style.isBlueprint { ClockBlueprintSwitch.drawBar(slotRect); return }
         if style.isPixel { ClockSoftPixelSwitch.drawPixelBar(slotRect, muted: doubleValue < 0.5, marker: style.muteMarker); return }
         if style.isPaper {
             // A slide cut through cardstock: the well is punched, so it holds a
@@ -140,6 +141,7 @@ private final class ClockSoundSliderCell: NSSliderCell {
         let slot = ClockSoundGeometry.slot(in: bounds)
         let face = NSRect(x: slot.minX + 1 + CGFloat(doubleValue) * ClockSoundGeometry.travel, y: bounds.midY - 4, width: 8, height: 8)
         if style.isSilicone { ClockSoftPixelSwitch.drawSiliconeKnob(face, on: doubleValue >= 0.5); return }
+        if style.isBlueprint { ClockBlueprintSwitch.drawKnob(face, on: doubleValue >= 0.5); return }
         if style.isPixel { ClockSoftPixelSwitch.drawPixelKnob(face, on: doubleValue >= 0.5); return }
         if style.isPaper {
             // A moulded plastic bead, matching the lamp's collectible body rather
@@ -224,6 +226,8 @@ struct ClockRecessedKeyStyle: ButtonStyle {
                     ClockSiliconeKey(shape: Circle(), pressed: configuration.isPressed || pointerPressed)
                 } else if style.isPixel {
                     ClockPixelKey(pressed: configuration.isPressed || pointerPressed)
+                } else if style.isBlueprint {
+                    ClockBlueprintKey(shape: Circle(), pressed: configuration.isPressed || pointerPressed, centerMarks: true)
                 } else if style.isCRT {
                     // Same moulded family as the mode keys: a round cap in a cut socket.
                     let cap = Circle()

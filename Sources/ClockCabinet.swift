@@ -12,7 +12,8 @@ struct ClockCabinet: ViewModifier {
             .padding(.top, ClockInstrumentLayout.topInset * scale).padding(.bottom, ClockInstrumentLayout.bottomInset * scale)
             .background {
                 if style.isPaper { ClockPaperCabinet() } else if style.isCRT { ClockCRTCabinet() }
-                else if style.isSilicone { ClockSiliconeCabinet() } else if style.isPixel { ClockPixelCabinet() } else {
+                else if style.isSilicone { ClockSiliconeCabinet() } else if style.isPixel { ClockPixelCabinet() }
+                else if style.isBlueprint { ClockBlueprintCabinet() } else {
                 let shell = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius * scale, style: .continuous)
                 shell.fill(LinearGradient(stops: zip(style.colors(style.shell), [0.0, 0.18, 0.48, 1.0]).map { .init(color: $0.0, location: $0.1) }, startPoint: .top, endPoint: .bottom))
                     .overlay(Image(nsImage: ClockMetalGrain.image).resizable().blendMode(.softLight).opacity(style.grainOpacity).clipShape(shell))
@@ -109,7 +110,7 @@ private struct ClockFlightPlane: View {
     @StateObject private var visibility = WindowVisibilityState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        EfficientFlightIcon(active: active && visibility.visible && !reduceMotion, tint: tint, dotMatrix: dotMatrix, handDrawn: style.isPaper)
+        EfficientFlightIcon(active: active && visibility.visible && !reduceMotion, tint: tint, dotMatrix: dotMatrix, handDrawn: style.isPaper, drafted: style.isBlueprint)
             .frame(width: 22, height: 22).scaleEffect(2)
             .frame(width: 60, height: 28)
             .background(WindowVisibilityReader(state: visibility))
@@ -129,7 +130,8 @@ struct ClockCapsuleKeyStyle: ButtonStyle {
             .background {
                 if style.isPaper { ClockPaperKey(pressed: pressed, primary: primary) } else if style.isCRT { ClockCRTModeKey(pressed: pressed, primary: primary) }
                 else if style.isSilicone { ClockSiliconeKey(shape: Capsule(), pressed: pressed, primary: primary) }
-                else if style.isPixel { ClockPixelKey(pressed: pressed, primary: primary) } else {
+                else if style.isPixel { ClockPixelKey(pressed: pressed, primary: primary) }
+                else if style.isBlueprint { ClockBlueprintKey(shape: Capsule(), pressed: pressed, primary: primary) } else {
                 Capsule().fill(Color(hex: style.keySide)).offset(y: pressed ? 0 : 1)
                 Capsule().fill(LinearGradient(colors: style.colors(primary ? style.primaryKeyFace : style.keyFace), startPoint: .top, endPoint: .bottom))
                     .overlay(Capsule().strokeBorder(.white.opacity(style.rimLight), lineWidth: 0.6))
@@ -184,6 +186,8 @@ struct ClockRecessedScreen: ViewModifier {
             content.modifier(ClockSiliconeScreen(radius: radius, showsBorder: showsBorder))
         } else if style.isPixel {
             content.modifier(ClockPixelScreen(showsBorder: showsBorder))
+        } else if style.isBlueprint {
+            content.modifier(ClockBlueprintScreen(radius: radius, showsBorder: showsBorder))
         } else {
         let glass = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content

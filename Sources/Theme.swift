@@ -101,6 +101,7 @@ struct ThemePalette: Equatable {
         if theme.id == "lamp" { return ClockPaperMaterial.palette }
         if theme.id == "silicone" { return .silicone(dark: false) }
         if theme.id == "pixel" { return .pixel(dark: false) }
+        if theme.id == "blueprint" { return .blueprint(dark: false) }
         return .metal
     }
     static var metal: ThemePalette {

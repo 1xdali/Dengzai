@@ -10,12 +10,14 @@ struct ClockInstrumentStyle {
     var isPaper: Bool { id == "lamp" }
     var isSilicone: Bool { id == "silicone" }
     var isPixel: Bool { id == "pixel" }
+    var isBlueprint: Bool { id == "blueprint" }
     /// Only brushed metal engraves its marks; every other material prints them flat.
     var isMetal: Bool { id == "metal" }
     var fontName = "DINAlternate-Bold"
     var dotMatrix = false
     var timeSize: CGFloat = 48
     func font(size: CGFloat) -> Font {
+        if isBlueprint { return .system(size: size, weight: .medium, design: .monospaced) }
         if isSilicone { return .system(size: size, weight: .semibold, design: .rounded) }
         if isCRT || isPixel {
             _ = ClockTypeface.register
@@ -30,6 +32,8 @@ struct ClockInstrumentStyle {
     /// The large readout uses the same family as the rest of the instrument; only
     /// size and weight differ, so a theme never mixes unrelated scripts.
     func timeFont(size: CGFloat) -> Font {
+        // Light monospaced strokes read as plotter lettering on the drafting sheet.
+        if isBlueprint { return .system(size: size, weight: .light, design: .monospaced) }
         if isSilicone { return .system(size: size, weight: .bold, design: .rounded) }
         if isCRT || isPixel {
             _ = ClockTypeface.register
@@ -154,6 +158,24 @@ struct ClockInstrumentStyle {
         s.minuteFlash = [0x2A3768, 0x3E4C86]; s.hourFlash = [0x5A4A2A, 0x7A6534]; s.nudgeFlash = s.minuteFlash
         s.glowOpacity = 0; s.glowRadius = 0
         s.muteMarker = 0xFF8F7A; s.rimLight = 0
+        return s
+    }()
+    /// Creation-mode blueprint: a drafting sheet. Surfaces are line work on blue
+    /// paper; only the primary key and lit states are filled.
+    static let blueprint: Self = {
+        var s = Self()
+        s.id = "blueprint"; s.name = "蓝图"; s.fontName = "SF Mono"; s.timeSize = 44
+        s.shell = [0x1055A4, 0x0B4A97, 0x06418B, 0x063271]
+        s.grainOpacity = 0; s.ink = 0xA9CBE8; s.engraving = 0xE8F5FF; s.iconInk = 0xE8F5FF
+        s.keySide = 0x063271; s.keyFace = [0x06418B, 0x06418B]; s.primaryKeyFace = [0xA5E8FF, 0xA5E8FF]
+        s.screenInk = 0xE8F5FF; s.screenHighlight = 0xA5E8FF
+        s.flightGlass = [0x053878, 0x053170]; s.flightInk = 0xE8F5FF
+        s.marketGlass = 0x053570; s.marketInk = 0xE8F5FF
+        s.gainInk = 0x9FF0C4; s.lossInk = 0xFFC2A8
+        s.countdownInk = 0xFFE08A; s.countdownWash = [0x2C4C7A, 0x1E3D6E]
+        s.minuteFlash = [0x1A66B8, 0x2A7ACB]; s.hourFlash = [0x3A78B8, 0x5A90C8]; s.nudgeFlash = s.minuteFlash
+        s.glowOpacity = 0; s.glowRadius = 0
+        s.muteMarker = 0xFFC2A8; s.rimLight = 0
         return s
     }()
     func colors(_ values: [UInt]) -> [Color] { values.map { Color(hex: $0) } }

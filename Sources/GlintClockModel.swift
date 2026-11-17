@@ -15,6 +15,7 @@ struct ClockTheme {
         case "terminal": return .terminal
         case "silicone": return .silicone
         case "pixel": return .pixel
+        case "blueprint": return .blueprint
         default: return .metal
         }
     }
@@ -27,6 +28,7 @@ let clockThemes: [ClockTheme] = [
     // Appended so stored indices of the earlier themes keep their meaning.
     .init(id: "silicone", name: "软胶", baseTop: 0xF2EAE0, baseBottom: 0xE9DED1, glow: 0xA44730),
     .init(id: "pixel", name: "像素", baseTop: 0x0E1430, baseBottom: 0x0E1430, glow: 0xFFD565),
+    .init(id: "blueprint", name: "蓝图", baseTop: 0x053878, baseBottom: 0x053170, glow: 0xA5E8FF),
 ]
 
 /// How strong the change flashes are.

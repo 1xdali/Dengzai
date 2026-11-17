@@ -7,8 +7,9 @@ struct EfficientFlightIcon:NSViewRepresentable {
     let tint:Color
     var dotMatrix = false
     var handDrawn = false
+    var drafted = false
     func makeNSView(context:Context)->EfficientFlightIconView { EfficientFlightIconView() }
-    func updateNSView(_ view:EfficientFlightIconView,context:Context) { view.configure(active:active,tint:NSColor(tint),dotMatrix:dotMatrix,handDrawn:handDrawn) }
+    func updateNSView(_ view:EfficientFlightIconView,context:Context) { view.configure(active:active,tint:NSColor(tint),dotMatrix:dotMatrix,handDrawn:handDrawn,drafted:drafted) }
     static func dismantleNSView(_ view:EfficientFlightIconView,coordinator:()) { view.stop() }
 }
 
@@ -21,6 +22,7 @@ final class EfficientFlightIconView:NSView {
     private var active = false
     private var dotMatrix = false
     private var handDrawn = false
+    private var drafted = false
     private var tint = NSColor.white
     override var isFlipped:Bool { true }
     override func hitTest(_ point:NSPoint)->NSView? { nil }
@@ -34,11 +36,11 @@ final class EfficientFlightIconView:NSView {
         layer?.addSublayer(plane)
     }
     required init?(coder:NSCoder) { nil }
-    func configure(active:Bool,tint:NSColor,dotMatrix:Bool = false,handDrawn:Bool = false) {
+    func configure(active:Bool,tint:NSColor,dotMatrix:Bool = false,handDrawn:Bool = false,drafted:Bool = false) {
         let color = tint.usingColorSpace(.sRGB) ?? tint
-        guard self.active != active || self.dotMatrix != dotMatrix || self.handDrawn != handDrawn || !self.tint.isEqual(color) || plane.backgroundColor == nil else { return }
-        self.active = active; self.tint = color; self.dotMatrix = dotMatrix; self.handDrawn = handDrawn
-        symbolMask.contents = handDrawn ? Self.sketchMask : dotMatrix ? Self.dotMask : Self.solidMask
+        guard self.active != active || self.dotMatrix != dotMatrix || self.handDrawn != handDrawn || self.drafted != drafted || !self.tint.isEqual(color) || plane.backgroundColor == nil else { return }
+        self.active = active; self.tint = color; self.dotMatrix = dotMatrix; self.handDrawn = handDrawn; self.drafted = drafted
+        symbolMask.contents = handDrawn ? Self.sketchMask : drafted ? Self.draftMask : dotMatrix ? Self.dotMask : Self.solidMask
         symbolMask.magnificationFilter = handDrawn ? .linear : .nearest
         symbolMask.minificationFilter = .linear
         for streak in streaks { streak.lineDashPattern = dotMatrix ? [0.2, 3] : nil }
@@ -65,11 +67,8 @@ final class EfficientFlightIconView:NSView {
         var rect = NSRect(origin:.zero,size:image.size)
         return image.cgImage(forProposedRect:&rect,context:nil,hints:nil)
     }()
-    private static let solidMask: CGImage? = {
-        // Construct one half and reflect it about the fuselage centerline.
-        // This keeps wings, tail and nose exactly paired at every display scale.
-        let side = 144
-        guard let output = CGContext(data:nil,width:side,height:side,bitsPerComponent:8,bytesPerRow:side*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    /// Upper half of the aircraft; reflected about the fuselage centreline.
+    private static let halfPlane: CGPath = {
         let half = CGMutablePath()
         half.move(to:CGPoint(x:132,y:72))
         half.addCurve(to:CGPoint(x:109,y:81),control1:CGPoint(x:130,y:78),control2:CGPoint(x:118,y:81))
@@ -83,6 +82,30 @@ final class EfficientFlightIconView:NSView {
         half.addLine(to:CGPoint(x:10,y:97))
         half.addLine(to:CGPoint(x:16,y:72))
         half.closeSubpath()
+        return half
+    }()
+    /// Drafting outline: the same silhouette as a single stroked contour, with a
+    /// dash-dot centreline running past nose and tail.
+    private static let draftMask: CGImage? = {
+        let side = 144
+        guard let output = CGContext(data:nil,width:side,height:side,bitsPerComponent:8,bytesPerRow:side*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        var reflection = CGAffineTransform(translationX:0,y:144).scaledBy(x:1,y:-1)
+        guard let mirrored = halfPlane.copy(using:&reflection) else { return nil }
+        // Union the halves so the shared centre edge does not draw.
+        let contour = halfPlane.union(mirrored)
+        output.setStrokeColor(NSColor.white.cgColor)
+        output.setLineWidth(6); output.setLineJoin(.round)
+        output.addPath(contour); output.strokePath()
+        output.setLineWidth(3); output.setLineDash(phase:0,lengths:[14,5,3,5])
+        output.move(to:CGPoint(x:2,y:72)); output.addLine(to:CGPoint(x:142,y:72)); output.strokePath()
+        return output.makeImage()
+    }()
+    private static let solidMask: CGImage? = {
+        // Construct one half and reflect it about the fuselage centerline.
+        // This keeps wings, tail and nose exactly paired at every display scale.
+        let side = 144
+        guard let output = CGContext(data:nil,width:side,height:side,bitsPerComponent:8,bytesPerRow:side*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let half = halfPlane
         output.setFillColor(NSColor.white.cgColor)
         output.addPath(half); output.fillPath()
         var reflection = CGAffineTransform(translationX:0,y:144).scaledBy(x:1,y:-1)

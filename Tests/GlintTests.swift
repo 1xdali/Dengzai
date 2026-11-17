@@ -184,7 +184,7 @@ final class GlintTests: XCTestCase {
         for clock in clockThemes {
             let clockSettings = SettingsTab.clock.palette(text: text, clock: clock)
             XCTAssertEqual(clockSettings, ThemePalette.glint(clock))
-            XCTAssertEqual(clockSettings.isDark, clock.isPhosphor || clock.id == "pixel")
+            XCTAssertEqual(clockSettings.isDark, clock.isPhosphor || clock.id == "pixel" || clock.id == "blueprint")
             XCTAssertEqual(SettingsTab.text.palette(text: text, clock: clock), text)
         }
         let darkText = ThemePalette.mono(.black)
@@ -223,7 +223,7 @@ final class GlintTests: XCTestCase {
         let name = "dengzai-text-themes-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
-        XCTAssertEqual(clockThemes.map(\.id), ["metal", "terminal", "lamp", "silicone", "pixel"])
+        XCTAssertEqual(clockThemes.map(\.id), ["metal", "terminal", "lamp", "silicone", "pixel", "blueprint"])
         XCTAssertEqual(ThemePresetGroup.allCases.map(\.rawValue), ["预设", "定制"])
         XCTAssertFalse(ThemePresets.all.contains { $0.id.hasPrefix("glint-") || $0.id == "metal" })
         for preset in [ThemePresets.terminal] {
@@ -288,7 +288,7 @@ final class GlintTests: XCTestCase {
         XCTAssertTrue(clock.muted)
         XCTAssertEqual(clock.fontStyle, .rounded)
         clock.fontStyle = .digital
-        XCTAssertEqual(clockThemes.map(\.name), ["金属", "终端", "灯仔", "软胶", "像素"])
+        XCTAssertEqual(clockThemes.map(\.name), ["金属", "终端", "灯仔", "软胶", "像素", "蓝图"])
         clock.themeIndex = 1
         clock.calmMode = true
         clock.nudgeInterval = 25
@@ -299,7 +299,7 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(restored.nudgeInterval, 25)
         // Corrupt persisted theme indices cannot crash the face.
         clock.themeIndex = 999
-        XCTAssertEqual(clock.theme.name, "像素")
+        XCTAssertEqual(clock.theme.name, "蓝图")
         clock.themeIndex = -1
         XCTAssertEqual(clock.theme.name, "金属")
     }
