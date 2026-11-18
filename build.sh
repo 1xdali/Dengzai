@@ -8,9 +8,32 @@ case "$PACKAGE_MODE" in
     *) echo "用法：zsh build.sh [--with-plugins | --without-plugins]" >&2; exit 2 ;;
 esac
 mkdir -p .build/release
+VERSION="${DENGZAI_VERSION:-6.0.1}"
+BUILD_NUMBER="${DENGZAI_BUILD_NUMBER:-601}"
+[[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' && "$BUILD_NUMBER" =~ '^[1-9][0-9]*$' ]] || { echo 'Invalid app version or build number' >&2; exit 2; }
+FEED_URL="${DENGZAI_UPDATE_FEED_URL:-}"
+UPDATE_KEY="${DENGZAI_UPDATE_PUBLIC_KEY:-}"
+SPARKLE_SDK=""
+SWIFT_FLAGS=()
+if [[ "$PACKAGE_MODE" == --with-plugins && ( -n "$FEED_URL" || -n "$UPDATE_KEY" ) ]]; then
+    python3 - "$FEED_URL" "$UPDATE_KEY" <<'PY'
+import base64, binascii, sys
+from urllib.parse import urlsplit
+url = urlsplit(sys.argv[1])
+try:
+    valid_key = len(base64.b64decode(sys.argv[2], validate=True)) == 32
+except binascii.Error:
+    valid_key = False
+if not ((url.scheme == 'https' or (url.scheme == 'http' and url.hostname == '127.0.0.1'))
+        and url.hostname and not url.username and not url.password and not url.fragment and valid_key):
+    sys.exit('An HTTPS feed and a Sparkle Ed25519 public key are required')
+PY
+    SPARKLE_SDK="$(zsh tools/fetch-sparkle.sh)"
+    SWIFT_FLAGS=(-F "$SPARKLE_SDK" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
+fi
 APP_SOURCES=(Sources/**/*.swift)
 APP_SOURCES=("${(@)APP_SOURCES:#Sources/Integrations/Exchange/ForeignExchangeFallback.swift}")
-swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${APP_SOURCES[@]}" -o .build/release/LearningNotes
+swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o .build/release/LearningNotes
 # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
 xcrun strip -S -x .build/release/LearningNotes 2> .build/release/strip.log
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -34,6 +57,20 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+INFO="$APP/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$VERSION" "$INFO"
+plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$INFO"
+rm -rf "$APP/Contents/Frameworks/Sparkle.framework"
+if [[ -n "$SPARKLE_SDK" ]]; then
+    mkdir -p "$APP/Contents/Frameworks"
+    ditto "$SPARKLE_SDK/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+    plutil -insert SUFeedURL -string "$FEED_URL" "$INFO"
+    plutil -insert SUPublicEDKey -string "$UPDATE_KEY" "$INFO"
+    plutil -insert SUEnableAutomaticChecks -bool false "$INFO"
+    plutil -insert SUAllowsAutomaticUpdates -bool false "$INFO"
+    plutil -insert SUVerifyUpdateBeforeExtraction -bool true "$INFO"
+    plutil -insert SURequireSignedFeed -bool true "$INFO"
+fi
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
 mkdir -p "$APP/Contents/Resources/AppIcons"
 cp Resources/AppIcons/*.png "$APP/Contents/Resources/AppIcons/"
@@ -69,7 +106,19 @@ fi
 # 公证要求带安全时间戳；本地自用签名不需要
 TIMESTAMP=()
 [[ -n "$NOTARY_PROFILE" ]] && TIMESTAMP=(--timestamp)
-codesign --force --entitlements Resources/Automation.entitlements --options runtime "${TIMESTAMP[@]}" --sign "$SIGNING_IDENTITY" "$APP"
+RUNTIME=(--options runtime)
+if [[ -n "$SPARKLE_SDK" ]]; then
+    if [[ -n "$NOTARY_PROFILE" ]]; then
+        framework="$APP/Contents/Frameworks/Sparkle.framework/Versions/Current"
+        for component in "$framework"/XPCServices/*.xpc(N) "$framework"/Autoupdate "$framework"/Updater.app "$framework"; do
+            codesign --force --preserve-metadata=entitlements --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$component"
+        done
+    else
+        # A locally signed host has no Apple Team ID to satisfy library validation.
+        RUNTIME=()
+    fi
+fi
+codesign --force --entitlements Resources/Automation.entitlements "${RUNTIME[@]}" "${TIMESTAMP[@]}" --sign "$SIGNING_IDENTITY" "$APP"
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then
     echo "灯仔：当前无固定签名证书，使用临时签名。" >&2
 fi

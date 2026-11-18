@@ -101,6 +101,24 @@ import ApplicationServices
         precondition(text.contains(where: { $0.hasPrefix("卸载灯仔后，") }))
         precondition(text.contains("图标显示位置") && text.contains("登录时启动"), "Missing app behavior controls: \(text)")
         precondition(text.contains("应用图标") && !text.contains("图标风格") && !text.contains("启动"), "Unexpected General headings: \(text)")
+        if CommandLine.arguments.contains("--check-update") {
+            guard let update = nodes(window).first(where: { (values($0,"accessibilityLabel") as? String) == "检查更新" }) else {
+                fatalError("Missing check for updates button")
+            }
+            let check = unsafeBitCast(update.method(for:selector), to:Press.self)
+            precondition(check(update,selector))
+            for _ in 0..<60 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+                let updateText = NSApp.windows.flatMap { nodes($0) }.flatMap { node in
+                    ["accessibilityValue","accessibilityLabel","accessibilityTitle"].compactMap { values(node,$0) as? String }
+                }
+                if updateText.contains(where: { $0.contains("6.0.2") }) {
+                    print("PASS: Settings → Check for Updates discovered version 6.0.2 from the signed feed")
+                    return
+                }
+            }
+            fatalError("Sparkle did not display the available version")
+        }
         guard let reveal = nodes(window).first(where: { (values($0,"accessibilityLabel") as? String) == "在 Finder 中查看" }) else {
             fatalError("Missing Finder button")
         }

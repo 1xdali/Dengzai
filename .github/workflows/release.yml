@@ -1,0 +1,105 @@
+name: macOS app update
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (for example 6.0.2)'
+        required: true
+        type: string
+      build:
+        description: 'Increasing build number (for example 602)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish to the public releases repository; otherwise only upload to Actions'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      DENGZAI_VERSION: ${{ inputs.version }}
+      DENGZAI_BUILD_NUMBER: ${{ inputs.build }}
+      RELEASE_REPOSITORY: ${{ vars.DENGZAI_RELEASE_REPOSITORY }}
+      DENGZAI_UPDATE_PUBLIC_KEY: ${{ vars.DENGZAI_UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate release settings
+        shell: bash
+        run: |
+          [[ "$(uname -m)" == arm64 ]]
+          [[ "$DENGZAI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$DENGZAI_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          if [[ -z "$RELEASE_REPOSITORY" && "$PUBLISH" == false ]]; then
+            base="https://example.invalid/releases"
+          else
+            [[ "$RELEASE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+            base="https://github.com/$RELEASE_REPOSITORY/releases"
+          fi
+          echo "DENGZAI_UPDATE_FEED_URL=$base/latest/download/appcast.xml" >> "$GITHUB_ENV"
+          echo "DENGZAI_UPDATE_ASSET_BASE=$base/download/v$DENGZAI_VERSION" >> "$GITHUB_ENV"
+        env:
+          PUBLISH: ${{ inputs.publish }}
+      - name: Test
+        run: zsh test.sh
+      - name: Package and sign
+        env:
+          DENGZAI_SIGNING_IDENTITY: '-'
+          DENGZAI_SPARKLE_PRIVATE_KEY: ${{ secrets.DENGZAI_SPARKLE_PRIVATE_KEY }}
+          PUBLISH: ${{ inputs.publish }}
+        shell: bash
+        run: |
+          if [[ -z "$RELEASE_REPOSITORY" && "$PUBLISH" == false ]]; then
+            # An isolated key and an intentionally unreachable feed for build-only runs.
+            DENGZAI_SPARKLE_PRIVATE_KEY=$(openssl rand -base64 32)
+            echo "::add-mask::$DENGZAI_SPARKLE_PRIVATE_KEY"
+            export DENGZAI_SPARKLE_PRIVATE_KEY
+            export DENGZAI_UPDATE_PUBLIC_KEY=$(printf '%s\n' "$DENGZAI_SPARKLE_PRIVATE_KEY" | swift tools/update-public-key.swift)
+          fi
+          zsh tools/package-update.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dengzai-${{ inputs.version }}-full-arm64-${{ vars.DENGZAI_RELEASE_REPOSITORY == '' && 'smoke-only' || 'release' }}
+          path: dist/update/v${{ inputs.version }}/
+          if-no-files-found: error
+      - name: Publish the verified assets
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.DENGZAI_RELEASE_TOKEN }}
+        shell: bash
+        run: |
+          [[ "$RELEASE_REPOSITORY" != "$GITHUB_REPOSITORY" ]]
+          [[ "$(gh api "repos/$RELEASE_REPOSITORY" --jq .visibility)" == public ]]
+          previous=$(mktemp)
+          trap 'rm -f "$previous"' EXIT
+          count=$(gh api "repos/$RELEASE_REPOSITORY/releases?per_page=1" --jq 'length')
+          if [[ "$count" != 0 ]]; then
+            gh release download --repo "$RELEASE_REPOSITORY" --pattern appcast.xml --output "$previous" --clobber
+            python3 - "$previous" <<'PY'
+          import os, sys, xml.etree.ElementTree as ET
+          ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
+          latest = ET.parse(sys.argv[1]).getroot().find('./channel/item')
+          old = int(latest.findtext(ns + 'version'))
+          old_version = tuple(map(int, latest.findtext(ns + 'shortVersionString').split('.')))
+          version = tuple(map(int, os.environ['DENGZAI_VERSION'].split('.')))
+          if int(os.environ['DENGZAI_BUILD_NUMBER']) <= old or version <= old_version:
+              sys.exit('Version and build number must both increase')
+          PY
+          fi
+          tag="v$DENGZAI_VERSION"
+          gh release create "$tag" dist/update/"$tag"/* --repo "$RELEASE_REPOSITORY" --draft \
+            --title "灯仔 $DENGZAI_VERSION 全插件版" --notes "Apple Silicon · macOS 13+。源码构建：$GITHUB_SHA"
+          gh release edit "$tag" --repo "$RELEASE_REPOSITORY" --draft=false --latest

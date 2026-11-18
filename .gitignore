@@ -4,3 +4,11 @@ dist/
 .tmp-ref/
 *.xcodeproj/xcuserdata/
 .alma-snapshots
+.swiftpm/
+.env
+.env.*
+*.p12
+*.key
+*.dmg
+*.dzplugin
+*.dSYM/

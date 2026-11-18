@@ -44,3 +44,22 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 默认优先使用本机 `Sidebrain Local Signing`，否则临时签名；这不等于 Developer ID 公证。正式分发可在构建前设置 `DENGZAI_SIGNING_IDENTITY` 和 `DENGZAI_NOTARY_PROFILE`，由脚本签名、公证并装订票据。不要提交账户凭据。
 
 打包脚本生成相邻的 `.sha256` 文件。交付前校验并只读挂载 DMG，检查版本、构建号、严格签名及包内主程序与本机构建一致；基础版须没有插件清单和目录，全插件版须包含清单中的全部插件包。随后提交对应源码、资源、测试和文档到本地 Git，不纳入 `.build/` 和 `dist/`，未经要求不推送。旧版发布结果见 Git 历史，单项测量见[历史索引](history/README.md)。
+
+## GitHub Releases 和应用内更新
+
+源码保留在私有的 `1xdali/Dengzai`。另建一个公开的发布仓库（例如 `1xdali/Dengzai-releases`），只上传可安装的 DMG、Sparkle 更新 ZIP、`appcast.xml` 和 `SHA256SUMS.txt`。不要把源码仓库改成公开，也不要在 App 里放 GitHub token。基础版与本地预览默认不接入更新源，不能被全插件版更新替换。
+
+在源码仓库的 **Settings → Secrets and variables → Actions** 一次性配置：
+
+| 类型 | 名称 | 值 |
+| --- | --- | --- |
+| Variable | `DENGZAI_RELEASE_REPOSITORY` | 公开发布仓库的 `owner/repo` |
+| Variable | `DENGZAI_UPDATE_PUBLIC_KEY` | 对应 Sparkle 公钥 |
+| Secret | `DENGZAI_SPARKLE_PRIVATE_KEY` | 同一把 Sparkle Ed25519 私钥种子的 Base64，保留一份安全备份 |
+| Secret | `DENGZAI_RELEASE_TOKEN` | 只授权到公开发布仓库、具有 Contents 读写权限的 fine-grained token |
+
+在可信的 Mac 上用 `zsh tools/fetch-sparkle.sh` 找到 Sparkle SDK，再用 SDK 中的 `bin/generate_keys --account dengzai-release` 生成并保存密钥到钥匙串。`-p` 只打印公钥，`-x <私钥文件>` 导出私钥供录入 Actions Secret；私钥文件须放在仓库外，只用于配置和安全备份。不要把私钥放进提交、日志、聊天或发布附件。后续每个版本必须使用同一把密钥。
+
+在私有仓库打开 **Actions → macOS app update → Run workflow**，选择 `main`，填发行版本和递增构建号（例如 `6.0.2` / `602`）。不勾选 Publish 时只生成 Actions 构件；尚未配置发布仓库时，产物使用临时更新密钥与无效地址，只供构建验证。勾选后会先完成测试与打包，再将文件上传到公开仓库的草稿，最后设为最新发布。ZIP 和更新清单都用 Sparkle 签名；更新源是公开仓库的 `releases/latest/download/appcast.xml`。
+
+朋友需要手动安装一次启用了更新的全插件版，然后可从「设置 → 通用 → 检查更新」下载安装并重启。构建流程默认用临时 macOS 签名，Sparkle 的签名用于验证更新内容，不能替代 Apple 公证。正式给朋友使用前，在另一台 Mac 上从前一构建升级到后一构建，验证系统允许打开和替换 App、草稿与插件仍能使用。当前 Actions 配置不依赖 Apple 开发者账号，也不提供 Apple 公证。

@@ -207,6 +207,11 @@ private struct PreferencesView:View {
                 SettingsIdentityRow(title:"灯仔",subtitle:"版本 "+version) { appIcon } accessory: {
                     Button("查看新手引导") { NSApp.sendAction(#selector(AppDelegate.showOnboarding),to:NSApp.delegate,from:nil) }.buttonStyle(SettingsActionStyle())
                 }
+                if AppUpdates.available {
+                    SettingsRow(title:"软件更新",detail:"从 GitHub 检查新版。更新会保留本机草稿、设置和插件。") {
+                        Button("检查更新",action:AppUpdates.check).buttonStyle(SettingsActionStyle())
+                    }
+                }
             }
             AppBehaviorSettingsCard()
             SettingsCard { AppIconGallery() }
