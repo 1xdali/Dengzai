@@ -3196,16 +3196,3 @@ struct SouvenirScene {
     }
 }
 
-struct SouvenirSceneView: View {
-    let cityID: String
-    var body: some View {
-        GeometryReader { geometry in
-            if let image=SouvenirRasterCache.scene(cityID) {
-                let unit=max(1,floor(min(geometry.size.width/72,geometry.size.height/54)))
-                Image(decorative:image,scale:1).resizable().interpolation(.none)
-                    .frame(width:72*unit,height:54*unit)
-                    .frame(width:geometry.size.width,height:geometry.size.height)
-            }
-        }.accessibilityHidden(true)
-    }
-}

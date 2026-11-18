@@ -74,27 +74,107 @@ struct SouvenirFlipCard: View {
     private var front: some View { face(scene: false) }
     private var back: some View { face(scene: true) }
 
+    private var ink: Color { palette?.ink ?? Color.primary }
+    private var dark: Bool { palette?.isDark ?? false }
+    /// Emblem tones follow the sheet: graphite on paper by day, chalk on board at night.
+    private var tones: (UInt32, UInt32, UInt32) { dark ? (0xF0F4EF, 0xB5BDB6, 0x5E6761) : (0x303530, 0x6A716B, 0xC4C9C2) }
+
     private func face(scene: Bool) -> some View {
         VStack(spacing: 6) {
-            ZStack {
-                Color(hex: 0xb5c9a1)
-                if scene {
-                    SouvenirSceneView(cityID: souvenir.id)
-                } else {
-                    SouvenirEmblemView(cityID:souvenir.id).frame(width:182,height:130)
+            GeometryReader { geometry in
+                let size = geometry.size
+                // Whole-pixel scale; the drawing sits on the sheet, not on a tinted plate.
+                let unit = scene ? max(1, floor(min(size.width / 72, size.height / 54)))
+                                 : max(1, floor(min((size.width - 48) / 40, (size.height - 44) / 32)))
+                let art = CGSize(width: (scene ? 72 : 40) * unit, height: (scene ? 54 : 32) * unit)
+                let rect = CGRect(x: ((size.width - art.width) / 2).rounded(), y: scene ? ((size.height - art.height) / 2).rounded() : ((size.height - art.height) / 2 + 6).rounded(), width: art.width, height: art.height)
+                ZStack(alignment: .topLeading) {
+                    SouvenirDraftingGrid(ink: ink)
+                    Group {
+                        if scene, let image = SouvenirRasterCache.scene(souvenir.id) {
+                            Image(decorative: image, scale: 1).resizable().interpolation(.none)
+                        } else if !scene, let image = SouvenirRasterCache.emblem(souvenir.id, tones: tones) {
+                            Image(decorative: image, scale: 1).resizable().interpolation(.none)
+                        }
+                    }
+                    .frame(width: rect.width, height: rect.height)
+                    .overlay { if scene { Rectangle().stroke(ink.opacity(0.55), lineWidth: 0.5) } }
+                    .offset(x: rect.minX, y: rect.minY)
+                    SouvenirDimensions(rect: rect, scene: scene, ink: ink)
+                    Text(scene ? "VIEW · " + souvenir.id : "DETAIL · " + souvenir.id)
+                        .font(.system(size: 7.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(ink.opacity(0.55))
+                        .padding(.leading, 6).padding(.top, 5)
+                        .opacity(scene ? 0 : 1)
                 }
             }
             .frame(maxWidth: .infinity).frame(height: 162)
             .clipped()
+            .overlay(Rectangle().stroke(ink.opacity(0.22), lineWidth: 0.5))
             Text(souvenir.name)
                 .font(.system(size: 12, weight: .medium)).lineLimit(1)
-                .foregroundStyle(palette?.ink ?? Color.primary)
+                .foregroundStyle(ink)
                 .frame(height: 18)
         }
         .padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background((palette?.card ?? HissoryChrome.line.opacity(0.35)), in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke((palette?.ink ?? HissoryChrome.line).opacity(0.14), lineWidth: 0.5))
+        .background((palette?.paper ?? HissoryChrome.line.opacity(0.35)), in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(ink.opacity(0.28), lineWidth: 0.5))
         .multilineTextAlignment(.center)
+    }
+}
+
+/// Fine drawing-sheet grid behind both faces.
+private struct SouvenirDraftingGrid: View {
+    let ink: Color
+    var body: some View {
+        Canvas { context, size in
+            var grid = Path()
+            for x in stride(from: CGFloat(8), to: size.width, by: 8) { grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height)) }
+            for y in stride(from: CGFloat(8), to: size.height, by: 8) { grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y)) }
+            context.stroke(grid, with: .color(ink.opacity(0.05)), lineWidth: 0.5)
+        }.allowsHitTesting(false)
+    }
+}
+
+/// Dimension and extension lines that describe the drawing itself (its pixel
+/// size), never invented measurements of the object.
+private struct SouvenirDimensions: View {
+    let rect: CGRect
+    let scene: Bool
+    let ink: Color
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Path { p in
+                if scene {
+                    // Extension lines running out from each corner of the plate.
+                    for y in [rect.minY, rect.maxY] {
+                        p.move(to: CGPoint(x: rect.minX - 10, y: y)); p.addLine(to: CGPoint(x: rect.minX - 2, y: y))
+                        p.move(to: CGPoint(x: rect.maxX + 2, y: y)); p.addLine(to: CGPoint(x: rect.maxX + 10, y: y))
+                    }
+                } else {
+                    let top = rect.minY - 8, left = rect.minX - 10
+                    for x in [rect.minX, rect.maxX] { p.move(to: CGPoint(x: x, y: rect.minY - 2)); p.addLine(to: CGPoint(x: x, y: top - 3)) }
+                    p.move(to: CGPoint(x: rect.minX, y: top)); p.addLine(to: CGPoint(x: rect.maxX, y: top))
+                    for y in [rect.minY, rect.maxY] { p.move(to: CGPoint(x: rect.minX - 2, y: y)); p.addLine(to: CGPoint(x: left - 3, y: y)) }
+                    p.move(to: CGPoint(x: left, y: rect.minY)); p.addLine(to: CGPoint(x: left, y: rect.maxY))
+                    // Arrowheads.
+                    for (a, d) in [(CGPoint(x: rect.minX, y: top), CGFloat(1)), (CGPoint(x: rect.maxX, y: top), -1)] {
+                        p.move(to: CGPoint(x: a.x + 4 * d, y: a.y - 1.6)); p.addLine(to: a); p.addLine(to: CGPoint(x: a.x + 4 * d, y: a.y + 1.6))
+                    }
+                    for (a, d) in [(CGPoint(x: left, y: rect.minY), CGFloat(1)), (CGPoint(x: left, y: rect.maxY), -1)] {
+                        p.move(to: CGPoint(x: a.x - 1.6, y: a.y + 4 * d)); p.addLine(to: a); p.addLine(to: CGPoint(x: a.x + 1.6, y: a.y + 4 * d))
+                    }
+                }
+            }.stroke(ink.opacity(0.45), lineWidth: 0.5)
+            if !scene {
+                Text("40").font(.system(size: 7, design: .monospaced)).foregroundStyle(ink.opacity(0.6))
+                    .padding(.horizontal, 2).background(Color.clear)
+                    .position(x: rect.midX, y: rect.minY - 13)
+                Text("32").font(.system(size: 7, design: .monospaced)).foregroundStyle(ink.opacity(0.6))
+                    .rotationEffect(.degrees(-90))
+                    .position(x: rect.minX - 16, y: rect.midY)
+            }
+        }.allowsHitTesting(false)
     }
 }
 

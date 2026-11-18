@@ -44,6 +44,7 @@ struct ClockPaperKey: View {
 
 /// Independent expedition sheet. Marks describe the drawing, not invented measurements.
 struct FlightDraftingSheet: View {
+    var ink: Color = .black
     var body: some View {
         GeometryReader { proxy in
             let s=proxy.size
@@ -53,7 +54,7 @@ struct FlightDraftingSheet: View {
                     p.move(to:CGPoint(x:x,y:6)); p.addLine(to:CGPoint(x:x,y:9))
                     p.move(to:CGPoint(x:x,y:s.height-6)); p.addLine(to:CGPoint(x:x,y:s.height-9))
                 }
-            }.stroke(Color.black.opacity(0.28),lineWidth:0.5)
+            }.stroke(ink.opacity(0.28),lineWidth:0.5)
         }.allowsHitTesting(false)
     }
 }
@@ -63,15 +64,21 @@ extension ThemePalette {
         let paper = rgb(0xFCFCF9), ink = rgb(0x303530), accent = rgb(0x455E61)
         return ThemePalette(paper:Color(nsColor:paper),paperGlow:.white,gradientEnd:Color(hex:0xF1F1EB),stops:[.white],ink:Color(nsColor:ink),muted:Color(hex:0x70756F),accent:Color(nsColor:accent),onAccent:.white,nsPaper:paper,nsInk:ink,nsAccent:accent,isFlat:true)
     }
+    /// The same drawing under a desk lamp: graphite board, chalk-light ink.
+    static var flightDraftingNight: ThemePalette {
+        let paper = rgb(0x1E2221), ink = rgb(0xDDE3DD), accent = rgb(0x9CC3C6)
+        return ThemePalette(paper:Color(nsColor:paper),paperGlow:Color(hex:0x262B29),gradientEnd:Color(hex:0x181B1A),stops:[Color(nsColor:paper)],ink:Color(nsColor:ink),muted:Color(hex:0x98A29B),accent:Color(nsColor:accent),onAccent:Color(hex:0x13201F),nsPaper:paper,nsInk:ink,nsAccent:accent,isDark:true,isFlat:true)
+    }
 }
 
 struct FlightDraftingRouteDiagram: View {
     let origin: String
     let destination: String
+    var palette: ThemePalette = .flightDrafting
     var body: some View {
         GeometryReader { g in
             ZStack {
-                Color(hex:0xF7F8F4)
+                palette.paperGlow.opacity(palette.isDark ? 1 : 0.6)
                 Path { p in
                     for x in stride(from:CGFloat(0),to:g.size.width,by:20) {
                         p.move(to:CGPoint(x:x,y:0)); p.addLine(to:CGPoint(x:x,y:g.size.height))
@@ -79,14 +86,14 @@ struct FlightDraftingRouteDiagram: View {
                     for y in stride(from:CGFloat(0),to:g.size.height,by:20) {
                         p.move(to:CGPoint(x:0,y:y)); p.addLine(to:CGPoint(x:g.size.width,y:y))
                     }
-                }.stroke(Color.black.opacity(0.045),lineWidth:0.5)
+                }.stroke(palette.ink.opacity(0.045),lineWidth:0.5)
                 Path { p in
                     p.move(to:CGPoint(x:28,y:g.size.height*0.7))
                     p.addQuadCurve(to:CGPoint(x:g.size.width-28,y:g.size.height*0.3),control:CGPoint(x:g.size.width*0.5,y:g.size.height*0.2))
-                }.stroke(Color(hex:0x455E61),style:StrokeStyle(lineWidth:1,dash:[4,3]))
+                }.stroke(palette.accent,style:StrokeStyle(lineWidth:1,dash:[4,3]))
                 HStack { Text(origin); Spacer(); Text(destination) }.font(.system(size:10,design:.monospaced)).padding(20)
             }
-        }.overlay(Rectangle().stroke(Color.black.opacity(0.25),lineWidth:0.5))
+        }.foregroundStyle(palette.ink).overlay(Rectangle().stroke(palette.ink.opacity(0.25),lineWidth:0.5))
     }
 }
 

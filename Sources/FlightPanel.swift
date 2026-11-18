@@ -28,14 +28,15 @@ struct FlightPanel: View {
     @State private var tab: FlightPanelTab = .flight
     @State private var expandedTicketID: UUID?
     @State private var ticketLimit = 10
-    private var palette: ThemePalette { .flightDrafting }
+    @AppStorage("flightPanel.night") private var night = false
+    private var palette: ThemePalette { night ? .flightDraftingNight : .flightDrafting }
     private var earnedSouvenirsCount: Int { flights.earnedSouvenirs.count }
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
             HStack(alignment:.firstTextBaseline) {
                 Text("FLIGHT / 航程记录").font(.system(size:9,weight:.medium,design:.monospaced))
                 Spacer()
-                Text("DZ—01").font(.system(size:8,design:.monospaced)).foregroundStyle(palette.muted)
+                dayNightSwitch
             }.padding(.bottom,3)
             HStack {
                 HStack(spacing:2) {
@@ -74,7 +75,7 @@ struct FlightPanel: View {
                     .font(.system(size:9)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
             }.padding(7).overlay(Rectangle().stroke(palette.ink.opacity(0.28),lineWidth:0.5))
         }.padding(16).frame(minWidth:300,maxWidth:.infinity,minHeight:460,maxHeight:.infinity,alignment:.topLeading).foregroundStyle(palette.ink).background(palette.paper)
-            .overlay(FlightDraftingSheet())
+            .overlay(FlightDraftingSheet(ink:palette.ink))
             .overlay(EditorResizeEdges())
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.ink.opacity(0.1), lineWidth: 0.5).allowsHitTesting(false))
             .background(WindowVisibilityReader(state:visibility))
@@ -101,8 +102,8 @@ struct FlightPanel: View {
                 destination:flights.destination,
                 elapsed:flights.elapsed,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
                 moving:flights.flying && !flights.waiting, active:tab == .flight && visibility.visible, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
-                timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入")
-            } else { FlightDraftingRouteDiagram(origin:flights.departure.id,destination:flights.destination.id).frame(minHeight:172,maxHeight:.infinity) }
+                timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入",palette:palette)
+            } else { FlightDraftingRouteDiagram(origin:flights.departure.id,destination:flights.destination.id,palette:palette).frame(minHeight:172,maxHeight:.infinity) }
             HStack {
                 Text(flights.resting ? "休息阶段 · 下一步继续工作" : flights.waiting ? "等待下一步" : "已到访 \(flights.ledger.visitedCityIDs(origin:flights.departure).count) 城")
                 Spacer(minLength:0)
@@ -128,7 +129,8 @@ struct FlightPanel: View {
                         FlightTicketRows(tickets:Array(flights.ledger.tickets.reversed().prefix(ticketLimit)),expandedID:expandedTicketID,
                             hasMore:ticketLimit < flights.ledger.tickets.count,
                             select:{ expandedTicketID = $0 },loadMore:{ ticketLimit += 10 }).equatable()
-                            .padding(.bottom,6)
+                            // Room for the cast shadow; the scroll view clips at its bounds.
+                            .padding(.horizontal,6).padding(.top,4).padding(.bottom,10)
                     }.frame(maxWidth:.infinity,minHeight:290,maxHeight:.infinity)
                     .task(id:expandedTicketID) {
                         guard let id = expandedTicketID else { return }
@@ -153,6 +155,24 @@ struct FlightPanel: View {
             HStack { Text(from.name); Spacer(); Text(to.name) }.font(.system(size:11)).foregroundStyle(palette.muted)
             AnimatedFlightRoute(tint:palette.accent).frame(height:40)
         }
+    }
+    /// Two drawn states in one ruled box, like a title-block field.
+    private var dayNightSwitch: some View {
+        Button { withAnimation(.easeInOut(duration:0.2)) { night.toggle() } } label: {
+            HStack(spacing:0) {
+                ForEach([false,true],id:\.self) { isNight in
+                    Image(systemName:isNight ? "moon" : "sun.max")
+                        .font(.system(size:9,weight:.medium))
+                        .foregroundStyle(night == isNight ? palette.onAccent : palette.muted)
+                        .frame(width:22,height:16)
+                        .background(night == isNight ? palette.accent : .clear)
+                }
+            }
+            .overlay(Rectangle().stroke(palette.ink.opacity(0.35),lineWidth:0.5))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel("日间与夜间模式").accessibilityValue(night ? "夜间" : "日间")
+            .help(night ? "切换到日间模式" : "切换到夜间模式")
     }
     private func headerTab(_ title:String,icon:String,count:Int? = nil,selected:Bool,action:@escaping ()->Void) -> some View {
         Button(action:action) {
@@ -533,6 +553,11 @@ struct BoardingPassCard: View {
             .mask { PunchedTicketShape().fill() }
             .zIndex(1)
         }
+        // Paper lifted off the sheet: a tight contact edge plus a soft cast shadow,
+        // both following the punched outline rather than a rectangle.
+        .compositingGroup()
+        .shadow(color:.black.opacity(0.16),radius:0.6,y:0.5)
+        .shadow(color:.black.opacity(0.13),radius:5,y:3)
         // Only reserve visible paper; the lower leaf still rotates at its fixed
         // size, while the list closes the unused gap behind a folded ticket.
         .frame(height:expanded ? foldY+lowerHeight : foldY,alignment:.top)

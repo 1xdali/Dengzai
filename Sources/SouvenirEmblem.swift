@@ -20,6 +20,13 @@ enum SouvenirRasterCache {
     static func emblem(_ city:String)->CGImage? {
         cached("emblem-"+city) { raster(SouvenirEmblem.pixels(city:city),width:40,height:32,transparentZero:true) }
     }
+    /// The same emblem re-inked in three drawing tones (dark, mid, light) instead of LCD green.
+    static func emblem(_ city:String,tones:(UInt32,UInt32,UInt32))->CGImage? {
+        cached("emblem-\(city)-\(tones.0)-\(tones.1)-\(tones.2)") {
+            let map:[UInt32:UInt32]=[0x284735:tones.0,0x46664b:tones.1,0x8ba77d:tones.2]
+            return raster(SouvenirEmblem.pixels(city:city).map { map[$0] ?? ($0 == 0 ? 0 : tones.1) },width:40,height:32,transparentZero:true)
+        }
+    }
     private static func cached(_ key:String,make:()->CGImage?)->CGImage? {
         if let box=cache.object(forKey:key as NSString) { return box.image }
         guard let image=make() else { return nil }
@@ -158,17 +165,5 @@ enum SouvenirEmblem {
         let hash=city.utf8.reduce(UInt64(1469598103934665603)){($0 ^ UInt64($1)) &* 1099511628211}
         for i in 0..<8 {if hash & (1<<i) != 0 {box(2,4+i*3,1,2,light);box(37,4+i*3,1,2,light)}}
         return (0..<32).flatMap { y in Array(canvas.pixels[(y*72)..<(y*72+40)]) }
-    }
-}
-struct SouvenirEmblemView:View {
-    let cityID:String
-    var body:some View {
-        GeometryReader { geometry in
-            if let image=SouvenirRasterCache.emblem(cityID) {
-                let unit=max(1,floor(min(geometry.size.width/40,geometry.size.height/32)))
-                Image(decorative:image,scale:1).resizable().interpolation(.none)
-                    .frame(width:40*unit,height:32*unit).frame(width:geometry.size.width,height:geometry.size.height)
-            }
-        }.accessibilityHidden(true)
     }
 }

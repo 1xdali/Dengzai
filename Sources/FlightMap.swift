@@ -41,6 +41,7 @@ struct FlightMapSurface: View {
     let active: Bool
     let time: String
     let timeLabel: String
+    var palette: ThemePalette = .flightDrafting
     @State private var overview = false
     @State private var failed = false
     @State private var loaded = false
@@ -54,7 +55,7 @@ struct FlightMapSurface: View {
                     Button("重新加载") { failed = false; loaded = false; attempt += 1 }.buttonStyle(.plain).font(.system(size:10)).foregroundStyle(tint)
                 }.padding(16).frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
-                NativeFlightMap(origin:origin,destination:destination,elapsed:elapsed,duration:duration,overview:overview,tint:NSColor(tint),moving:moving,active:active,loaded:{ loaded = true },failed:{ failed = true })
+                NativeFlightMap(origin:origin,destination:destination,elapsed:elapsed,duration:duration,overview:overview,tint:NSColor(tint),moving:moving,active:active,night:palette.isDark,loaded:{ loaded = true },failed:{ failed = true })
                     .id(attempt)
                 if !loaded {
                     HStack(spacing:6) { ProgressView().controlSize(.mini); Text("正在加载地图").font(.system(size:10)) }
@@ -67,13 +68,13 @@ struct FlightMapSurface: View {
                 VStack(alignment:.leading,spacing:2) {
                     Text(time).font(.system(size:21,weight:.medium,design:.monospaced))
                     Text(timeLabel).font(.system(size:9,weight:.medium))
-                }.foregroundStyle(Color(hex:0x303530)).padding(.horizontal,8).padding(.vertical,6)
-                    .background(Color(hex:0xFCFCF9).opacity(0.94),in:RoundedRectangle(cornerRadius:2))
-                    .overlay(RoundedRectangle(cornerRadius:2).stroke(Color.black.opacity(0.25),lineWidth:0.5))
+                }.foregroundStyle(palette.ink).padding(.horizontal,8).padding(.vertical,6)
+                    .background(palette.paper.opacity(0.94),in:RoundedRectangle(cornerRadius:2))
+                    .overlay(RoundedRectangle(cornerRadius:2).stroke(palette.ink.opacity(0.25),lineWidth:0.5))
                     .padding(7).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).allowsHitTesting(false)
 
             }
-        }.frame(minHeight:172,maxHeight:.infinity).background(Color(hex:0xF7F8F4)).clipShape(RoundedRectangle(cornerRadius:3)).overlay(RoundedRectangle(cornerRadius:3).stroke(Color.black.opacity(0.25),lineWidth:0.5))
+        }.frame(minHeight:172,maxHeight:.infinity).background(palette.isDark ? palette.paperGlow : Color(hex:0xF7F8F4)).clipShape(RoundedRectangle(cornerRadius:3)).overlay(RoundedRectangle(cornerRadius:3).stroke(palette.ink.opacity(0.25),lineWidth:0.5))
     }
 }
 
@@ -86,6 +87,7 @@ struct NativeFlightMap: NSViewRepresentable {
     let tint: NSColor
     let moving: Bool
     let active: Bool
+    var night = false
     let loaded: ()->Void
     let failed: ()->Void
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -97,7 +99,7 @@ struct NativeFlightMap: NSViewRepresentable {
         view.addSubview(route)
         context.coordinator.route = route
         view.delegate = context.coordinator
-        view.appearance = NSAppearance(named:.aqua)
+        view.appearance = NSAppearance(named:night ? .darkAqua : .aqua)
         let configuration = MKStandardMapConfiguration(elevationStyle:.flat,emphasisStyle:.muted)
         configuration.pointOfInterestFilter = .excludingAll
         configuration.showsTraffic = false
@@ -116,6 +118,8 @@ struct NativeFlightMap: NSViewRepresentable {
     }
     func updateNSView(_ view:MKMapView,context:Context) {
         let c = context.coordinator
+        let appearance: NSAppearance.Name = night ? .darkAqua : .aqua
+        if view.appearance?.name != appearance { view.appearance = NSAppearance(named:appearance) }
         c.loaded = loaded; c.failed = failed; c.tint = tint
         c.origin = origin; c.destination = destination; c.duration = duration; c.overview = overview
         c.elapsed = elapsed; c.anchor = Date(); c.moving = moving; c.active = active
