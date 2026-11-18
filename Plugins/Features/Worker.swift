@@ -4,8 +4,12 @@ import Combine
 @MainActor final class FeatureWorker {
     private var pending=false
     private var tokens=Set<AnyCancellable>()
+    #if FLIGHT_ENGINE
+    private var sentTicketCount:Int?
+    #else
     private var sentHistory=false
     private var resting=false
+    #endif
     #if FLIGHT_ENGINE
     private let engine:FlightStore
     #else
@@ -30,18 +34,30 @@ import Combine
     }
     func publish() {
         #if FLIGHT_ENGINE
-        let state=FlightPluginState(ledger:engine.ledger,now:engine.now,loading:engine.isLoading,error:engine.storageError)
+        var ledger = engine.ledger
+        let count = ledger.tickets.count
+        let offset = sentTicketCount.flatMap { $0 <= count ? $0 : nil }
+        if let offset { ledger.tickets = Array(ledger.tickets.dropFirst(offset)) }
+        let state=FlightPluginState(ledger:ledger,now:engine.now,loading:engine.isLoading,error:engine.storageError,ticketOffset:offset)
         #else
         let date=Date()
-        let state=HissoryPluginState(history:!sentHistory && !engine.isLoading ? engine.sessions : nil,today:Array(engine.sessions(on:date).suffix(2)),date:date,current:engine.current,bundle:engine.currentBundle,idle:engine.idle,mood:SnakePresenceState.shared.mood,currentSession:engine.currentSession,previousSession:engine.previousSession,loading:engine.isLoading,error:engine.storageError)
-        if !engine.isLoading { sentHistory=true }
+        let state=HissoryPluginState(history:!sentHistory && !engine.isLoading ? engine.sessions : nil,today:engine.recentSessions(on:date,limit:2),date:date,current:engine.current,bundle:engine.currentBundle,idle:engine.idle,mood:SnakePresenceState.shared.mood,currentSession:engine.currentSession,previousSession:engine.previousSession,loading:engine.isLoading,error:engine.storageError)
         #endif
-        if let data=try? JSONEncoder().encode(state) { FileHandle.standardOutput.write(data+Data([10])) }
+        guard let data=try? JSONEncoder().encode(state) else { return }
+        FileHandle.standardOutput.write(data+Data([10]))
+        if !engine.isLoading {
+            #if FLIGHT_ENGINE
+            sentTicketCount = count
+            #else
+            sentHistory = true
+            #endif
+        }
     }
     func handle(_ command:FeatureCommand) {
         if command.action=="stop" { engine.stop();exit(0) }
         #if FLIGHT_ENGINE
         switch command.action {
+        case "ticket-history":sentTicketCount=nil
         case "advance":engine.advance()
         case "mode":if let raw=command.value,let mode=FocusFlightMode(rawValue:raw) { engine.setMode(mode) }
         case "focus":if let value=command.number { engine.setFocusMinutes(value) }

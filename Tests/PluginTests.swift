@@ -48,6 +48,65 @@ final class PluginTests:XCTestCase {
         XCTAssertFalse(missingMgr.installed.contains("flight"))
         XCTAssertEqual(missingMgr.messages["flight"],"未找到插件安装包。")
     }
+    @MainActor func testBundledUpgrade() async throws {
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let bundle=folder.appendingPathComponent("bundled"), root=folder.appendingPathComponent("installed")
+        try FileManager.default.createDirectory(at:bundle,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        func fixture(_ id:String,_ version:String) throws -> (Data,PluginListing) {
+            let file=bundle.appendingPathComponent("\(id)-\(version).dzplugin")
+            let package=PluginPackage(id:id,version:version,api:1,executable:Data("fixture \(id) \(version)".utf8))
+            let data=try JSONEncoder().encode(package)
+            try data.write(to:file)
+            return (data,PluginListing(id:id,name:id,summary:"",version:version,url:file,sha256:PluginFiles.digest(data)))
+        }
+        var catalog=[PluginListing]()
+        for id in ["flight","hissory","missing","corrupt"] {
+            let (data,old)=try fixture(id,"1.0.0")
+            var (_,next)=try fixture(id,"1.1.0")
+            next.replaces=[PluginRevision(version:old.version,sha256:old.sha256)]
+            catalog.append(next)
+            if id != "missing" { try PluginFiles.writePackage(data,listing:old,root:root) }
+            if id == "hissory" { try Data("edited worker".utf8).write(to:root.appendingPathComponent("hissory/worker")) }
+            if id == "corrupt" { try Data("untrusted new package".utf8).write(to:next.url) }
+        }
+        let history=folder.appendingPathComponent("flights.json")
+        try Data("keep".utf8).write(to:history)
+        let manager=PluginManager(root:root,catalog:catalog,bundledPackages:bundle)
+        let deadline=Date().addingTimeInterval(3)
+        while !manager.busy.isEmpty && Date()<deadline { try await Task.sleep(nanoseconds:1_000_000) }
+        XCTAssertTrue(manager.busy.isEmpty)
+        XCTAssertEqual(manager.installed,["flight"])
+        let worker=try PluginFiles.verifiedWorker(listing:catalog[0],root:root)
+        XCTAssertEqual(try String(contentsOf:worker,encoding:.utf8),"fixture flight 1.1.0")
+        XCTAssertEqual(try String(contentsOf:root.appendingPathComponent("corrupt/worker"),encoding:.utf8),"fixture corrupt 1.0.0")
+        XCTAssertEqual(try String(contentsOf:history,encoding:.utf8),"keep")
+        XCTAssertTrue(manager.messages["corrupt"]?.contains("插件更新失败") == true)
+    }
+    @MainActor func testDispatchPreflightFailureDoesNotLockDraft() async throws {
+        let id=UUID().uuidString, defaults=UserDefaults(suiteName:id)!
+        let directory=FileManager.default.temporaryDirectory.appendingPathComponent(id)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        defer { defaults.removePersistentDomain(forName:id);try? FileManager.default.removeItem(at:directory) }
+        let package=PluginPackage(id:"agent-dispatch",version:"0.2.0",api:1,executable:Data("#!/bin/sh\nexit 1\n".utf8))
+        let data=try JSONEncoder().encode(package), url=directory.appendingPathComponent("fixture.dzplugin")
+        try data.write(to:url)
+        let entry=PluginListing(id:package.id,name:"Fixture",summary:"",version:package.version,url:url,sha256:PluginFiles.digest(data))
+        let plugins=PluginManager(root:directory.appendingPathComponent("installed"),catalog:[entry])
+        await plugins.install(entry)
+        let store=AgentDispatchStore(defaults:defaults,plugins:plugins,discoversApps:false)
+        var target=AgentDispatchTarget(name:"Missing",bundleID:"local.dengzai.missing.\(id)")
+        target.windowTitle="Fixture"
+        store.draft="Local draft"
+        store.dispatch(target)
+        let end=Date().addingTimeInterval(3)
+        while store.busy && Date()<end { try await Task.sleep(nanoseconds:1_000_000) }
+        XCTAssertFalse(store.busy)
+        XCTAssertEqual(store.message,"未找到目标 App，请重新选择。")
+        XCTAssertEqual(store.draft,"Local draft")
+        XCTAssertEqual(store.pending,nil)
+        XCTAssertEqual(AgentDispatchStore(defaults:defaults,plugins:plugins,discoversApps:false).pending,nil)
+    }
     @MainActor func testPreferencesNavigationDoesNotMutateWorkingMode() {
         let navigation=PreferencesNavigation()
         navigation.select(.creation);navigation.select(.plugins)

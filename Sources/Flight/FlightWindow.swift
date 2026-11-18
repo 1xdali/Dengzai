@@ -7,6 +7,7 @@ import SwiftUI
     static let willShowTime = Notification.Name("Dengzai.WillShowTimeFloat")
     static let willShowFlight = Notification.Name("Dengzai.WillShowFlightFloat")
     private(set) var panel: ControlFloatingPanel?
+    let presentation = FlightPanelPresentation()
     private var allowed = true
     private let defaults: UserDefaults
     init(defaults: UserDefaults = .standard) { self.defaults = defaults; super.init(); NotificationCenter.default.addObserver(self,selector:#selector(hideForTimeFloat),name:Self.willShowTime,object:nil) }
@@ -30,7 +31,7 @@ import SwiftUI
             p.level = .statusBar; p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
             p.isMovableByWindowBackground = true; p.delegate = self
             p.cancel = { [weak self] in self?.hide() }
-            let host = NSHostingView(rootView:FlightPanel(flights:flights ?? .shared,mapEnabled:mapEnabled) { [weak self] in self?.hide() })
+            let host = NSHostingView(rootView:FlightPanel(flights:flights ?? .shared,presentation:presentation,mapEnabled:mapEnabled) { [weak self] in self?.hide() })
             host.autoresizingMask = [.width, .height]
             host.wantsLayer = true; host.layer?.cornerRadius = 14; host.layer?.masksToBounds = true
             p.contentView = host
@@ -40,6 +41,7 @@ import SwiftUI
             panel = p
         }
         panel?.orderFrontRegardless()
+        if !presentation.presented { presentation.presented = true }
     }
     static func placed(size:NSSize,saved:NSRect?,area:NSRect) -> NSRect {
         let targetSize: NSSize
@@ -51,7 +53,10 @@ import SwiftUI
         let origin = saved?.origin ?? NSPoint(x:area.midX-targetSize.width/2,y:area.midY-targetSize.height/2)
         return NSRect(x:max(area.minX,min(origin.x,area.maxX-targetSize.width)),y:max(area.minY,min(origin.y,area.maxY-targetSize.height)),width:targetSize.width,height:targetSize.height)
     }
-    func hide() { panel?.orderOut(nil) }
+    func hide() {
+        if presentation.presented { presentation.presented = false }
+        panel?.orderOut(nil)
+    }
     func setClockVisible(_ value:Bool) { allowed = value; if !value { hide() } }
     func windowDidMove(_ notification:Notification) {
         if let panel { defaults.set(NSStringFromRect(panel.frame),forKey:"flight.window.frame") }

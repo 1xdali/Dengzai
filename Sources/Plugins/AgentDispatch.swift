@@ -55,10 +55,12 @@ private enum AgentDiscovery {
 
 @MainActor final class AgentDispatchStore:ObservableObject {
     static let shared=AgentDispatchStore()
+    private let defaults: UserDefaults
+    private let plugins: PluginManager
     @Published var targets:[AgentDispatchTarget] {didSet {persist()}}
-    @Published var draft:String {didSet {UserDefaults.standard.set(draft,forKey:"Dengzai.Dispatch.Draft")}}
-    @Published var preferred:String {didSet {UserDefaults.standard.set(preferred,forKey:"Dengzai.Dispatch.Preferred")}}
-    @Published var theme:DispatchTheme {didSet {UserDefaults.standard.set(theme.rawValue,forKey:"Dengzai.Dispatch.Theme")}}
+    @Published var draft:String {didSet {defaults.set(draft,forKey:"Dengzai.Dispatch.Draft")}}
+    @Published var preferred:String {didSet {defaults.set(preferred,forKey:"Dengzai.Dispatch.Preferred")}}
+    @Published var theme:DispatchTheme {didSet {defaults.set(theme.rawValue,forKey:"Dengzai.Dispatch.Theme")}}
     /// Target expanded in settings; the panel sets it when an unconfigured icon is clicked.
     @Published var editing:String?
     @Published private(set) var busy=false
@@ -69,15 +71,16 @@ private enum AgentDiscovery {
     @Published private(set) var windows:[String]=[]
     @Published private(set) var controls:[String]=[]
     @Published private(set) var trusted:Bool?
-    @Published private(set) var pending:String? {didSet {UserDefaults.standard.set(pending,forKey:"Dengzai.Dispatch.Pending")}}
+    @Published private(set) var pending:String? {didSet {defaults.set(pending,forKey:"Dengzai.Dispatch.Pending")}}
     private var prompted=false
     private var icons:[String:NSImage]=[:]
     private var dismissed:Set<String> {
-        get {Set(UserDefaults.standard.stringArray(forKey:"Dengzai.Dispatch.Dismissed") ?? [])}
-        set {UserDefaults.standard.set(Array(newValue).sorted(),forKey:"Dengzai.Dispatch.Dismissed")}
+        get {Set(defaults.stringArray(forKey:"Dengzai.Dispatch.Dismissed") ?? [])}
+        set {defaults.set(Array(newValue).sorted(),forKey:"Dengzai.Dispatch.Dismissed")}
     }
-    private init() {
-        targets=AgentDiscovery.ordered((UserDefaults.standard.data(forKey:"Dengzai.Dispatch.Targets").flatMap {try? JSONDecoder().decode([AgentDispatchTarget].self,from:$0)} ?? []).map {
+    init(defaults: UserDefaults = .standard, plugins: PluginManager? = nil, discoversApps: Bool = true) {
+        self.defaults=defaults;self.plugins=plugins ?? .shared
+        targets=AgentDiscovery.ordered((defaults.data(forKey:"Dengzai.Dispatch.Targets").flatMap {try? JSONDecoder().decode([AgentDispatchTarget].self,from:$0)} ?? []).map {
             // Targets saved before conversation links: unconfigured ones start as new chats, and the old fixed "发送" label becomes automatic.
             var target=$0
             if target.sendTitle == "发送" {target.sendTitle=""}
@@ -85,15 +88,15 @@ private enum AgentDiscovery {
             if AgentDispatchRoute.supportsNewChat(target.bundleID) {target.conversation="new"}
             return target
         })
-        draft=UserDefaults.standard.string(forKey:"Dengzai.Dispatch.Draft") ?? ""
-        preferred=UserDefaults.standard.string(forKey:"Dengzai.Dispatch.Preferred") ?? ""
-        theme=UserDefaults.standard.string(forKey:"Dengzai.Dispatch.Theme").flatMap(DispatchTheme.init(rawValue:)) ?? .typewriter
-        pending=UserDefaults.standard.string(forKey:"Dengzai.Dispatch.Pending")
+        draft=defaults.string(forKey:"Dengzai.Dispatch.Draft") ?? ""
+        preferred=defaults.string(forKey:"Dengzai.Dispatch.Preferred") ?? ""
+        theme=defaults.string(forKey:"Dengzai.Dispatch.Theme").flatMap(DispatchTheme.init(rawValue:)) ?? .typewriter
+        pending=defaults.string(forKey:"Dengzai.Dispatch.Pending")
         // didSet does not run during init, so save the migrated targets explicitly.
         persist()
-        discover()
+        if discoversApps {discover()}
     }
-    private func persist() {if let data=try? JSONEncoder().encode(targets) {UserDefaults.standard.set(data,forKey:"Dengzai.Dispatch.Targets")}}
+    private func persist() {if let data=try? JSONEncoder().encode(targets) {defaults.set(data,forKey:"Dengzai.Dispatch.Targets")}}
     var enabled:[AgentDispatchTarget] {targets.filter(\.enabled)}
     func isReady(_ target:AgentDispatchTarget)->Bool {
         target.conversation.isEmpty ? !target.windowTitle.isEmpty : AgentDispatchRoute.link(bundleID:target.bundleID,conversation:target.conversation) != nil
@@ -138,13 +141,13 @@ private enum AgentDiscovery {
         perform("send",target:target)
     }
     private func worker() async throws->URL {
-        guard let listing=PluginManager.shared.catalog.first(where:{$0.id == "agent-dispatch"}) else {throw NoteError(message:"找不到插件，请重新安装。")}
-        let root=PluginManager.shared.root
+        guard let listing=plugins.catalog.first(where:{$0.id == "agent-dispatch"}) else {throw NoteError(message:"找不到插件，请重新安装。")}
+        let root=plugins.root
         return try await Task.detached {try PluginFiles.verifiedWorker(listing:listing,root:root)}.value
     }
     /// Accessibility trust belongs to the worker process, so only the worker can answer.
     func refreshTrust() async {
-        guard PluginManager.shared.installed.contains("agent-dispatch"),let worker=try? await worker(),
+        guard plugins.installed.contains("agent-dispatch"),let worker=try? await worker(),
               let reply=try? await AgentDispatchRunner.run(.init(action:"status",pid:0,target:.init(name:"",bundleID:"")),worker:worker) else {return}
         if trusted != reply.trusted {trusted=reply.trusted}
     }
@@ -162,10 +165,10 @@ private enum AgentDiscovery {
         }
     }
     func perform(_ action:String,target:AgentDispatchTarget) {
-        guard !busy,PluginManager.shared.installed.contains("agent-dispatch") else {return}
+        guard !busy,plugins.installed.contains("agent-dispatch") else {return}
         if action == "send" {
             guard pending == nil,!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return}
-            pending=target.name;sending=target.id;preferred=target.id
+            sending=target.id
         } else {inspected=target.id}
         busy=true;submitted=false;message=action == "send" ? "正在投递给 "+target.name+"…" : "正在识别…";windows=[];controls=[]
         let text=draft
@@ -184,7 +187,7 @@ private enum AgentDiscovery {
                         message="正在启动 "+target.name+"…"
                         let launched=try await NSWorkspace.shared.openApplication(at:url,configuration:configuration)
                         let ready=try await AgentDispatchRunner.run(.init(action:"wait",pid:launched.processIdentifier,target:target),worker:worker)
-                        guard ready.submitted else {pending=nil;throw NoteError(message:ready.message)}
+                        guard ready.submitted else {throw NoteError(message:ready.message)}
                         message="正在投递给 "+target.name+"…"
                     }
                     // Open with the target app explicitly; another app may also claim the scheme.
@@ -198,12 +201,14 @@ private enum AgentDiscovery {
                     let app=try await NSWorkspace.shared.openApplication(at:url,configuration:configuration)
                     pid=app.processIdentifier
                 }
+                // Only the send action can submit. Persist the guard immediately before handing it to the worker.
+                if action == "send" {pending=target.name}
                 let result=try await AgentDispatchRunner.run(.init(action:action,pid:pid,target:target,text:action == "send" ? text : "",focused:route != nil,prefilled:route?.prefilled == true),worker:worker)
                 message=result.message;windows=result.windows;controls=result.controls
                 if action == "send" {
                     if result.submitted {
                         if draft == text {draft=""}
-                        pending=nil;submitted=true;message="已投递给 "+target.name
+                        preferred=target.id;pending=nil;submitted=true;message="已投递给 "+target.name
                         AgentDispatchWindow.shared.submitted()
                     }
                     else if !result.uncertain {pending=nil}

@@ -9,6 +9,8 @@ import Combine
     @Published private(set) var storageError:String?
     @Published private(set) var earnedSouvenirs:[FlightSouvenir]=[]
     private let engine=FeaturePluginSession()
+    private var requestedTicketHistory=false
+    private var ticketVisits=Set<String>()
     var canRestart: Bool { storageError != nil && engine.canStart }
     init(directory:URL?=nil) {}
     var elapsed: TimeInterval { ledger.elapsed(at:now) }
@@ -35,7 +37,8 @@ import Combine
         return flying ? "飞行中" : "已落地"
     }
     var departure: FlightCity { ledger.cycle?.origin ?? ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
-    var destination: FlightCity { ledger.currentDestination(at:now) }
+    var destination: FlightCity { ledger.currentDestination(at:now,ticketVisits:ticketVisits) }
+    var visitedCityCount:Int { ledger.visitedCityIDs(origin:departure,ticketVisits:ticketVisits).count }
     var elapsedText: String { let m = Int(elapsed)/60; return m >= 60 ? "\(m/60)h \(m%60)m" : "\(m)m" }
     var countdown: String {
         guard let trip = ledger.cycle else { return "" }
@@ -47,14 +50,27 @@ import Combine
         guard engine.canStart,PluginManager.shared.installed.contains("flight") else { return }
         PluginManager.shared.runtime["flight"]="正在加载"
         isLoading=true;storageError=nil
+        requestedTicketHistory=false
         engine.onError={ [weak self] error in PluginManager.shared.runtime["flight"]=error;self?.storageError=error;self?.isLoading=false }
         engine.start(id:"flight",as:FlightPluginState.self) { [weak self] state in
             guard let self else { return }
             let status=state.error ?? (state.loading ? "正在加载" : "运行中")
             if PluginManager.shared.runtime["flight"] != status { PluginManager.shared.runtime["flight"]=status }
-            let changed=self.ledger.tickets.count != state.ledger.tickets.count || (self.earnedSouvenirs.isEmpty && !state.ledger.tickets.isEmpty)
-            self.ledger=state.ledger;self.now=state.now;self.isLoading=state.loading;self.storageError=state.error
-            if changed { self.earnedSouvenirs=FlightSouvenir.earned(tickets:state.ledger.tickets) }
+            guard !state.loading else { return }
+            guard let ledger=state.applying(to:self.ledger) else {
+                if !self.requestedTicketHistory {
+                    self.requestedTicketHistory=true
+                    self.engine.send(FeatureCommand(action:"ticket-history"))
+                }
+                return
+            }
+            if state.ticketOffset == nil { self.requestedTicketHistory=false }
+            let ticketsChanged = state.ticketOffset == nil || !state.ledger.tickets.isEmpty
+            if ticketsChanged { self.ticketVisits=ledger.ticketVisitHistory() }
+            self.ledger=ledger;self.now=state.now
+            if self.isLoading { self.isLoading=false }
+            if self.storageError != state.error { self.storageError=state.error }
+            if ticketsChanged { self.earnedSouvenirs=FlightSouvenir.earned(tickets:ledger.tickets) }
         }
     }
     func finishHistoryLoad() {}
@@ -67,7 +83,7 @@ import Combine
     func stop() {}
     func stopPlugin() async throws {
         try await engine.stop()
-        ledger=FlightLedger();earnedSouvenirs=[];isLoading=false;storageError=nil
+        ticketVisits=[];ledger=FlightLedger();earnedSouvenirs=[];isLoading=false;storageError=nil
     }
 }
 #endif

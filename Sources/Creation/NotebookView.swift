@@ -215,12 +215,14 @@ struct NotebookView: View {
 
     private var noteBody: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField("笔记标题", text: binding(\.title), prompt: Text(""), axis: .vertical)
-                .font(.system(size: 18, weight: .medium, design: .rounded)).textFieldStyle(.plain)
-                .foregroundStyle(palette.ink)
-                .placeholder(store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : "起个标题（留空就用正文第一行）",
-                             shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading).lineLimit(1...2).disabled(store.locked).accessibilityLabel("笔记标题")
-                .padding(.bottom, 8)
+            if store.showsTitle {
+                TextField("笔记标题", text: binding(\.title), prompt: Text(""), axis: .vertical)
+                    .font(.system(size: 18, weight: .medium, design: .rounded)).textFieldStyle(.plain)
+                    .foregroundStyle(palette.ink)
+                    .placeholder(store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : "起个标题（留空就用正文第一行）",
+                                 shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading).lineLimit(1...2).disabled(store.locked).accessibilityLabel("笔记标题")
+                    .padding(.bottom, 8)
+            }
             ZStack(alignment: .topLeading) {
                 PaperEditor(
                     text: binding(\.body),
@@ -230,9 +232,10 @@ struct NotebookView: View {
                     maximumLength: ShortNotePolicy.limit,
                     onImagePasted: {
                         store.flush()
-                        store.message = store.service == .appleNotes ? "已插入图片，保存时会添加到 Apple 备忘录" : "已插入图片，保存时会上传到 Notion"
+                        store.message = "已插入图片，保存时会添加到 \(store.destinationName)"
                         store.isError = false
                     },
+                    acceptsLocalImages: store.acceptsLocalImages,
                     onImageError: { message in store.message = message; store.isError = true }
                 )
             }
@@ -248,7 +251,7 @@ struct NotebookView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(store.draft.textCount) / 1000 字")
                         if store.draft.textCount >= ShortNotePolicy.limit {
-                            Text(store.service == .appleNotes ? "长内容请到备忘录编辑" : "长内容请到 Notion 编辑").font(.system(size: 10))
+                            Text("长内容请到 \(store.destinationName) 编辑").font(.system(size: 10))
                         }
                     }
                     .font(.system(size: 11))
@@ -268,7 +271,7 @@ struct NotebookView: View {
                 }
                 .buttonStyle(PressedButton(accent: palette.accent, onAccent: palette.onAccent, enabled: canSave))
 
-                    .accessibilityLabel(store.draft.awaitingConfirmation ? "确认保存结果" : (store.service == .appleNotes ? "保存到 Apple 备忘录" : "保存到 Notion"))
+                    .accessibilityLabel(store.draft.awaitingConfirmation ? "确认保存结果" : "保存到 \(store.destinationName)")
                     .disabled(!canSave).keyboardShortcut("s", modifiers: .command)
             }.padding(.top, noteSectionGap)
             if store.isError || store.draft.awaitingConfirmation {

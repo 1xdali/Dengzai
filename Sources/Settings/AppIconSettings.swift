@@ -61,7 +61,7 @@ struct AppIconGallery:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Text("图标风格").font(SettingsMetrics.body)
+                Text("应用图标").font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
                 Spacer()
                 Text("\(focusedIndex+1) / \(styles.count)").font(SettingsMetrics.caption).monospacedDigit()
                     .foregroundStyle(SettingsMetrics.muted)
@@ -83,7 +83,7 @@ struct AppIconGallery:View {
                     Button { if !inUse { icons.select(focused) } } label: {
                         HStack(spacing:4) {
                             if inUse { Image(systemName:"checkmark").font(.system(size:11,weight:.semibold)) }
-                            Text(inUse ? "正在使用" : "点击使用").font(.system(size:12,weight:.medium))
+                            Text(inUse ? "正在使用" : "使用此图标").font(.system(size:12,weight:.medium))
                         }.foregroundStyle(inUse ? Color(hex:0xBA6847) : SettingsMetrics.muted)
                             .frame(minWidth:100,minHeight:22).contentShape(Rectangle())
                     }.buttonStyle(.plain)
@@ -99,7 +99,7 @@ struct AppIconGallery:View {
                     }.buttonStyle(.plain).accessibilityLabel("预览"+icon.title)
                 }
             }.padding(.top,10)
-            Text("更换 Dock 与应用切换器中的图标，下次启动仍会保留。")
+            Text("应用到 Dock 和应用切换器。")
                 .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                 .frame(maxWidth:.infinity,alignment:.leading).padding(.top,12)
         }

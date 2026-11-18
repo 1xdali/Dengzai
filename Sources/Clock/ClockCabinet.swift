@@ -95,7 +95,7 @@ struct ClockScreenChrome: ViewModifier {
 }
 
 /// One small cached raster gives the enclosure fine horizontal brushing without per-tick noise generation.
-private enum ClockMetalGrain {
+enum ClockMetalGrain {
     static let image: NSImage = {
         let width = 512, height = 256
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,

@@ -13,5 +13,9 @@ swiftc -O -parse-as-library -D WINDOW_TRANSITION_TEST \
 
 - `WINDOW_TRANSITION_TEST` 保留正式宿主与插件代理，只排除 App 入口。需要注入本地航程或使用记录引擎的探针用 `UNIT_TEST`，例如 `HistoryAsyncProbe`。
 - 同样编译 `SettingsPreviewProbe.swift` 后运行 `--check-sidebar`，可从时钟设置切到通用，检查版本、本机数据和侧栏入口，并截图核对图标。
+- `FeedbackToastProbe.swift` 验证桌面时钟的计时提示与机身等宽，不计摇杆；覆盖两种机身宽度、移动和摇杆显隐。
+- `FlightMapMotionProbe.swift` 使用合成航班和原生 MapKit 底图，采样地图位移、航迹与飞机接点，并检查刷新与暂停。用 `UNIT_TEST` 编译还会操纵航程浮窗的页签绑定和 Esc 路由，检查切页复用、收起卸载和重开，并各采样 3 秒进程 CPU 和物理内存。需要底图能加载；读数不含 WindowServer、GPU 和瓦片服务进程。
+- `HistoryAsyncProbe.swift` 用 `UNIT_TEST` 检查历史加载时合并新片段、退出落盘和损坏保护，并打印 0／1 万／10 万条旧历史时的 200 次前台采样耗时。不写实际记录目录。
+- `HissoryDockProbe.swift` 用 `UNIT_TEST` 编译，使用临时数据和 AppKit 鼠标事件检查陪伴条小蛇点击、左右贴边、摘要、离开陪伴模式时隐藏与回到顶部。
 - 优先使用合成数据和临时存储。`*LiveProbe.swift` 会访问外部服务，只在明确需要时单次运行。
 - 判断真实鼠标穿透时，不把注入事件测试当作人工鼠标验证。历史命令可能使用重构前的路径，当前源码从本目录查找。

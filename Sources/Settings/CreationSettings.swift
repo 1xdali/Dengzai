@@ -15,6 +15,10 @@ final class ConnectionForm: ObservableObject {
     @Published var status = ""
     @Published var succeeded = false
     @Published var confirmReset = false
+    @Published var flomoURL = ""
+    @Published var flomoStatus = ""
+    @Published var flomoSucceeded = false
+    @Published var confirmFlomoCompleted = false
     /// 已连接时点「更换密钥」才展开输入区
     @Published var editingKey = false
 
@@ -42,28 +46,37 @@ struct CreationSettingsView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
                 sectionHeader("保存目标")
-                // 保存目标服务切换
                 group {
                     row {
                         Text("保存到")
                             .font(settingsRowFont)
                             .foregroundStyle(palette.ink.opacity(0.9))
-                        Spacer(minLength: 0)
-                        HStack(spacing:2) {
-                            ForEach([NoteService.notion,.appleNotes],id:\.self) { service in
-                                Button { try? store.setService(service) } label:{ Text(service == .notion ? "Notion" : "Apple 备忘录") }
-                                    .buttonStyle(SettingsSegmentStyle(selected:store.service == service))
+                        Spacer(minLength: 12)
+                        HStack(spacing: 2) {
+                            ForEach(NoteService.allCases, id: \.self) { service in
+                                Button { try? store.setService(service) } label: {
+                                    Text(service.displayName)
+                                        .lineLimit(1)
+                                        .fixedSize()
+                                        .padding(.horizontal, 12)
+                                        .frame(minWidth: 62)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(SettingsSegmentStyle(selected: store.service == service))
+                                .accessibilityAddTraits(store.service == service ? .isSelected : [])
                             }
-                        }.padding(3).frame(width:SettingsMetrics.accessoryWidth).background(Color.black.opacity(0.055),in:RoundedRectangle(cornerRadius:8)).disabled(!store.canChangeTarget)
-
-
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(3)
+                        .background(Color.black.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+                        .disabled(!store.canChangeTarget)
                     }
                 }
 
-                if store.service == .notion {
-                    notionSettings
-                } else {
-                    appleNotesSettings
+                switch store.service {
+                case .notion: notionSettings
+                case .appleNotes: appleNotesSettings
+                case .flomo: flomoSettings
                 }
 
                 sectionHeader("编辑与草稿").padding(.top,10)
@@ -143,8 +156,12 @@ struct CreationSettingsView: View {
                             Button("已核对完整保存，完成收好") { form.confirmAppleCompleted=true }
                                 .disabled(store.busy)
                         }
+                        if store.service == .flomo {
+                            Button("已在 flomo 核对，完成收好") { form.confirmFlomoCompleted = true }
+                                .disabled(store.busy)
+                        }
                         row {
-                            label("保存结果待确认", detail: store.service == .appleNotes ? "先核对备忘录正文与所有图片" : "核对 Notion 里确实没有这篇后再解除", color: palette.danger)
+                            label("保存结果待确认", detail: store.service == .appleNotes ? "先核对备忘录正文与所有图片" : "核对 \(store.destinationName) 里确实没有这篇后再解除", color: palette.danger)
                             Spacer(minLength: 0)
                             Button("解除等待") { form.confirmReset = true }
                                 .buttonStyle(GhostButton(ink: palette.danger, accent: palette.danger, enabled: !store.busy))
@@ -183,7 +200,46 @@ struct CreationSettingsView: View {
             Button("取消",role:.cancel) {}
             Button("确认，清理本地草稿与图片") { store.confirmAppleNotesSaved() }
         } message: { Text("请核对正文和每张附件均已存在；确认后将清理本地副本。") }
+        .alert("确认 flomo 已保存这篇笔记？",isPresented:$form.confirmFlomoCompleted) {
+            Button("取消",role:.cancel) {}
+            Button("确认，清理本地草稿") { store.confirmFlomoSaved() }
+        } message: { Text("确认后将清理本地副本，不会重新提交。") }
 
+    }
+
+    private var flomoSettings: some View {
+        group {
+            row {
+                label("flomo", detail: "记录 API 需要 PRO 权益；只发送文本，不上传本地图片。")
+                Spacer(minLength: 12)
+                Link("获取 API 地址", destination: FlomoClient.setup)
+                if store.connected { Text("已配置").font(SettingsMetrics.caption).foregroundStyle(palette.success) }
+            }
+            separator
+            row {
+                SecureField("粘贴 flomo 记录 API 地址", text: $form.flomoURL)
+                    .accessibilityLabel("flomo 记录 API 地址")
+                    .disabled(!store.canChangeTarget)
+                Button("使用") {
+                    do {
+                        try store.setFlomoURL(form.flomoURL)
+                        form.flomoURL = ""
+                        form.flomoStatus = "地址已保存到钥匙串，首次收好时验证。"
+                        form.flomoSucceeded = true
+                    } catch {
+                        form.flomoStatus = error.localizedDescription
+                        form.flomoSucceeded = false
+                    }
+                }
+                .buttonStyle(SettingsActionStyle())
+                .disabled(!store.canChangeTarget || form.flomoURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if !form.flomoStatus.isEmpty {
+                Text(form.flomoStatus).font(SettingsMetrics.caption)
+                    .foregroundStyle(form.flomoSucceeded ? palette.muted : palette.danger)
+            }
+        }
+        .onDisappear { form.flomoURL = ""; form.flomoStatus = "" }
     }
 
     // MARK: Notion 设置

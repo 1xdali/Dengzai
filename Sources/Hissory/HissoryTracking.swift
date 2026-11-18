@@ -100,7 +100,7 @@ struct HissoryLedger {
 
 #if UNIT_TEST || (FEATURE_WORKER && !FLIGHT_ENGINE)
 @MainActor final class HissoryTracker: ObservableObject {
-    @Published private(set) var sessions: [HissorySession] = []
+    private(set) var sessions: [HissorySession] = []
     @Published private(set) var current = "等待应用"
     @Published private(set) var currentBundle:String?
     @Published private(set) var idle = false
@@ -158,13 +158,13 @@ struct HissoryLedger {
         switch loader.completed() {
         case .success(let history):
             let recent=ledger.sessions
-            ledger.sessions=history.sessions+recent
             days=history.days;dayTotals=history.totals;appTotals=history.apps
             for session in recent { index(session) }
-            sessions=ledger.sessions.filter(HissoryAppPolicy.includes)
+            sessions=history.sessions+sessions
         case .failure:
             storageError="使用记录读取失败，原文件已保留"
         }
+        ledger.sessions=Array(ledger.sessions.suffix(1))
         isLoading=false;self.loader=nil
     }
 
@@ -231,13 +231,18 @@ struct HissoryLedger {
         let previousCount=ledger.sessions.count
         let previousLast=ledger.sessions.last
         ledger.sample(at:now,app:app,bundle:bundle,available:reasons.isEmpty,idleSeconds:idleSeconds,executablePath:executablePath)
-        if previousCount != ledger.sessions.count || previousLast?.id != ledger.sessions.last?.id || previousLast?.end != ledger.sessions.last?.end {
-            if let previousLast, let replacement=ledger.sessions.dropFirst(max(0,previousCount-1)).first,
-               replacement.id == previousLast.id, replacement.end != previousLast.end {
+        if previousCount != ledger.sessions.count || previousLast?.end != ledger.sessions.last?.end {
+            objectWillChange.send()
+            if let previousLast, let replacement=ledger.sessions.dropFirst(previousCount-1).first,
+               replacement.end != previousLast.end {
                 index(replacement,replacing:previousLast)
+                if let last=sessions.indices.last,sessions[last].id == replacement.id { sessions[last]=replacement }
             }
-            for session in ledger.sessions.dropFirst(previousCount) { index(session) }
-            sessions = ledger.sessions.filter(HissoryAppPolicy.includes)
+            for session in ledger.sessions.dropFirst(previousCount) {
+                index(session)
+                if HissoryAppPolicy.includes(session) { sessions.append(session) }
+            }
+            if !isLoading && ledger.sessions.count > 1 { ledger.sessions=Array(ledger.sessions.suffix(1)) }
         }
         if now.timeIntervalSince(lastSave) >= 30 { save() }
     }
@@ -292,6 +297,10 @@ struct HissoryLedger {
     func sessions(on date:Date) -> [HissorySession] {
         (days[Calendar.current.startOfDay(for:date)] ?? []).filter(HissoryAppPolicy.includes)
     }
+    func recentSessions(on date:Date,limit:Int) -> [HissorySession] {
+        let records=days[Calendar.current.startOfDay(for:date)] ?? []
+        return Array(records.reversed().lazy.filter(HissoryAppPolicy.includes).prefix(limit)).reversed()
+    }
     func recordedDays(in range:Range<Date>) -> [Date] {
         dayTotals.keys.filter { range.contains($0) && dayTotals[$0,default:0] > 0 }
     }
@@ -303,7 +312,7 @@ struct HissoryLedger {
         return foregroundSession
     }
     var previousSession:HissorySession? {
-        if let currentSession { return sessions.last { $0.id != currentSession.id } }
+        if let currentSession, sessions.last?.id == currentSession.id { return sessions.dropLast().last }
         return sessions.last
     }
 
@@ -322,7 +331,7 @@ private struct HissoryHistory {
     var totals:[Date:TimeInterval]=[:]
     var apps:[Date:[String:TimeInterval]]=[:]
     init(_ sessions:[HissorySession]) {
-        self.sessions=sessions
+        self.sessions=sessions.filter(HissoryAppPolicy.includes)
         days=Dictionary(grouping:sessions) { Calendar.current.startOfDay(for:$0.start) }
         for (day,records) in days {
             for session in records where HissoryAppPolicy.includes(session) {

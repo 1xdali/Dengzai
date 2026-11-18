@@ -114,7 +114,7 @@ struct HissoryNotchMascot: View {
 /// - peeking (just switched app): head pops up and the tongue flicks toward the new icon.
 /// - roaming (normal use): head glances at the icon now and then, with an occasional blink.
 /// - settled (10+ min in one app): head rests on the corner, tail tip wags slowly, slow blinks.
-/// - sleeping (idle, locked, resting): head tucked down, eye closed, pixel "z" drifts up.
+/// - sleeping (idle or unavailable session): head tucked down, eye closed, pixel "z" drifts up.
 struct HissoryMascotFrame: View {
     let color: Color
     let icon: NSImage?

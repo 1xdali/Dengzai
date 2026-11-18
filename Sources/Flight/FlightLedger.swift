@@ -214,30 +214,34 @@ struct FlightLedger: Codable {
     /// Replay issued tickets in archive order, including repeats from older versions.
     /// A completed round rolls over at the next departure; that origin starts the new round.
     /// Previews and unfinished work never add their prospective destination.
-    func visitedCityIDs(origin:FlightCity) -> Set<String> {
-        let cities = Set(FlightCity.all.map(\.id))
+    private static let cityIDs = Set(FlightCity.all.map(\.id))
+    private static func depart(_ id:String,visits:inout Set<String>) {
+        if visits == cityIDs { visits.removeAll(keepingCapacity:true) }
+        if cityIDs.contains(id) { visits.insert(id) }
+        // A manually chosen origin can itself be the final unvisited city.
+        if visits == cityIDs { visits = [id] }
+    }
+    func ticketVisitHistory() -> Set<String> {
         var visited = Set<String>()
-        func depart(_ id:String) {
-            if visited == cities { visited.removeAll(keepingCapacity:true) }
-            if cities.contains(id) { visited.insert(id) }
-            // A manually chosen origin can itself be the final unvisited city.
-            if visited == cities { visited = [id] }
-        }
         for ticket in tickets {
-            depart(ticket.origin.id)
-            if cities.contains(ticket.destination.id) { visited.insert(ticket.destination.id) }
+            Self.depart(ticket.origin.id,visits:&visited)
+            if Self.cityIDs.contains(ticket.destination.id) { visited.insert(ticket.destination.id) }
         }
-        depart(origin.id)
         return visited
     }
-    func routeDestination(origin:FlightCity,seconds:TimeInterval,startedAt:Date) -> FlightCity {
-        return origin.destination(seconds:seconds,seed:startedAt.timeIntervalSince1970.bitPattern,avoiding:visitedCityIDs(origin:origin))
+    func visitedCityIDs(origin:FlightCity,ticketVisits:Set<String>? = nil) -> Set<String> {
+        var visited = ticketVisits ?? ticketVisitHistory()
+        Self.depart(origin.id,visits:&visited)
+        return visited
     }
-    func currentDestination(at now:Date) -> FlightCity {
-        if let trip = cycle { return routeDestination(origin:trip.origin,seconds:max(trip.workGoal,trip.workSeconds),startedAt:trip.startedAt) }
-        if let trip = active { return routeDestination(origin:trip.origin,seconds:elapsed(at:now),startedAt:trip.startedAt) }
+    func routeDestination(origin:FlightCity,seconds:TimeInterval,startedAt:Date,ticketVisits:Set<String>? = nil) -> FlightCity {
+        return origin.destination(seconds:seconds,seed:startedAt.timeIntervalSince1970.bitPattern,avoiding:visitedCityIDs(origin:origin,ticketVisits:ticketVisits))
+    }
+    func currentDestination(at now:Date,ticketVisits:Set<String>? = nil) -> FlightCity {
+        if let trip = cycle { return routeDestination(origin:trip.origin,seconds:max(trip.workGoal,trip.workSeconds),startedAt:trip.startedAt,ticketVisits:ticketVisits) }
+        if let trip = active { return routeDestination(origin:trip.origin,seconds:elapsed(at:now),startedAt:trip.startedAt,ticketVisits:ticketVisits) }
         let origin = FlightCity.city(nextOriginID ?? tickets.last?.destination.id ?? startingCityID)
-        return origin.destination(seconds:0,avoiding:visitedCityIDs(origin:origin))
+        return origin.destination(seconds:0,avoiding:visitedCityIDs(origin:origin,ticketVisits:ticketVisits))
     }
     mutating func recover() {
         if settingsVersion == nil {

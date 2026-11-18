@@ -1,18 +1,32 @@
 #if WINDOW_TRANSITION_TEST
 import AppKit
+import ApplicationServices
 import Combine
+import QuartzCore
 import SwiftUI
 
 private struct TransitionMarket: MarketDataProviding {
     func quote(asset: MarketAsset) async throws -> MarketQuote { throw CancellationError() }
     func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+        for (index, asset) in MarketAsset.allCases.enumerated() {
+            receive(asset, MarketQuote(price: [98_233.1, 3_811.4, 47.23, 4_010.2][index], changePercent: Double(index) - 1.35, time: Date()))
+        }
         try await Task.sleep(nanoseconds: 60_000_000_000)
+    }
+}
+
+private struct TransitionAppleNotes: AppleNotesSaving {
+    func availableFolders() async throws -> [AppleNotesFolder] { [] }
+    func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String {
+        preconditionFailure("The settings test must not send a note")
     }
 }
 
 @main struct WindowTransitionTests {
     @MainActor static func main() throws {
         NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.finishLaunching()
+        _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
         checkHissoryUpdates()
         let domain = "dengzai-window-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
@@ -26,7 +40,8 @@ private struct TransitionMarket: MarketDataProviding {
         let app = AppDelegate(clockModel: model, market: market, preferencesFrameName: nil)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        app.store = NoteStore(directory: directory, targetDefaults: defaults, readToken: { "" })
+        app.store = NoteStore(directory: directory, targetDefaults: defaults, readToken: { "" },
+                              makeAppleNotesClient: { TransitionAppleNotes() }, readFlomoURL: { "" })
         app.store.connected = false
         try app.store.setTarget(NotionTarget(dataSource: Notebook.dataSource, name: "测试笔记", titleProperty: "title", linkProperty: "any-url-id"))
         app.store.edit(\.body, "切换后应保留的草稿")
@@ -42,6 +57,18 @@ private struct TransitionMarket: MarketDataProviding {
         func wait(_ seconds: Double = 0.4) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
         app.applyMode(); wait()
         let window = app.window!
+        func containsLever(_ view: NSView) -> Bool {
+            view is ClockThemeLeverView || view.subviews.contains(where: containsLever)
+        }
+        precondition(containsLever(app.clockHost), "Desktop clock must contain the theme lever")
+        let desktopFrame = window.frame
+        NotchPreferences.shared.enabled = true
+        app.applyMode(); wait(0.08)
+        precondition(!containsLever(app.clockHost), "Companion must not contain a theme lever")
+        NotchPreferences.shared.enabled = false
+        app.applyMode(); wait(0.08)
+        precondition(containsLever(app.clockHost) && abs(window.frame.maxX - desktopFrame.maxX) < 1,
+                     "Returning to the desktop clock must restore its lever and right anchor")
         func containsPlane(_ view: NSView) -> Bool {
             view is EfficientFlightIconView || view.subviews.contains(where: containsPlane)
         }
@@ -132,6 +159,19 @@ private struct TransitionMarket: MarketDataProviding {
         let restored = NoteStore(directory: directory, readToken: { "" })
         precondition(restored.draft.body == app.store.draft.body)
         print("PASS: native editor close returns to the clock and persists the draft")
+        if let area = NSScreen.main?.visibleFrame {
+            window.setFrameOrigin(NSPoint(x: area.maxX - window.frame.width - 28, y: area.minY + 28))
+        }
+        market.enabled = true; app.applyMode(); wait()
+        market.setVisible(true)
+        let quoteDeadline = Date().addingTimeInterval(MarketRetryPolicy.minimumSpacing + 2)
+        while market.quotes.count < MarketAsset.allCases.count && Date() < quoteDeadline { wait(0.02) }
+        precondition(market.quotes.count == MarketAsset.allCases.count, "Synthetic ticker quotes did not arrive")
+        func findTicker(in view: NSView) -> ClockMarketStripView? {
+            (view as? ClockMarketStripView) ?? view.subviews.lazy.compactMap { findTicker(in: $0) }.first
+        }
+        let tickerHost = app.clockHost!
+        guard let ticker = findTicker(in: tickerHost) else { fatalError("Missing live contract ticker") }
         let clockFrame = window.frame
         app.settings(); wait(0.08)
         guard let preferences = app.preferences,
@@ -141,6 +181,35 @@ private struct TransitionMarket: MarketDataProviding {
         precondition(settingsWindow !== window && preferences.selectedPage == .clock)
         precondition(window.contentView === app.clockHost && window.frame == clockFrame && app.modes.mode == .clock)
         precondition(!hasEditor(settingsWindow.contentView!))
+        let tickerFrame = window.convertToScreen(ticker.convert(ticker.bounds, to: nil))
+        let tickerTrack = ticker.layer?.sublayers?.first(where: { $0.animation(forKey: "ticker") != nil })
+        let tickerStart = tickerTrack?.animation(forKey: "ticker")?.beginTime
+        if WindowVisibility.isActive(ticker) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            precondition(tickerStart != nil, "The visible ticker must be scrolling before toggling the lever")
+        }
+        for showsLever in [false, true] {
+            guard let toggle = nodes(settingsWindow).first(where: {
+                named("显示摇杆", in: $0) && ["AXCheckBox", "AXSwitch"].contains(attribute($0, "accessibilityRole") as? String ?? "")
+            }) else { fatalError("Missing 显示摇杆 switch in clock settings") }
+            press(toggle)
+            wait(0.08)
+            precondition(model.showsThemeLever == showsLever && ClockModel(defaults: defaults).showsThemeLever == showsLever)
+            app.applyMode()
+            precondition(!app.modeTransitioning && window.contentView === tickerHost,
+                         "The lever preference must not transition or replace the clock host")
+            wait(0.08)
+            let expectedWidth = clockFrame.width - (showsLever ? 0 : ClockThemeLeverView.leadingInset)
+            precondition(containsLever(window.contentView!) == showsLever && abs(window.frame.width - expectedWidth) < 1)
+            precondition(abs(window.frame.maxX - clockFrame.maxX) < 1 && abs(window.frame.maxY - clockFrame.maxY) < 1)
+            precondition(findTicker(in: tickerHost) === ticker && ticker.window === window)
+            precondition(window.convertToScreen(ticker.convert(ticker.bounds, to: nil)) == tickerFrame,
+                         "The ticker must stay in the same screen position")
+            precondition(tickerTrack?.animation(forKey: "ticker")?.beginTime == tickerStart,
+                         "The ticker scroll animation must not restart")
+        }
+        print("PASS: settings switch preserves the ticker view and screen position across both lever states")
+        if tickerStart != nil { print("PASS: ticker animation keeps the same start time") }
+        else { print("SKIP: ticker animation is paused by window visibility or reduced motion") }
         let settingsFrame=settingsWindow.frame
         settingsWindow.performClose(nil); wait(0.08)
         precondition(!preferences.isVisible && window.isVisible && window.contentView === app.clockHost)
@@ -153,6 +222,7 @@ private struct TransitionMarket: MarketDataProviding {
         precondition(NSApp.windows.first(where: { $0.title == "灯仔设置" && $0.isVisible }) === settingsWindow)
         precondition(settingsWindow.contentViewController != nil && settingsWindow.frame == settingsFrame,
                      "Reopening settings must preserve \(settingsFrame); got \(settingsWindow.frame)")
+        checkFlomoSettings(in: settingsWindow, editorWindow: window, store: app.store)
         app.modes.openPreferences(.companion); wait(0.08)
         precondition(preferences.selectedPage == .companion)
         settingsWindow.performClose(nil); wait(0.08)
@@ -197,9 +267,67 @@ private struct TransitionMarket: MarketDataProviding {
         lazyApp.preferences?.dismiss()
         lazyApp.modes.showText(); lazyApp.applyMode(); wait()
         precondition(lazyApp.noteHost != nil && hasEditor(lazyApp.noteHost),"First edit opens the lazy editor")
+        precondition(!containsLever(lazyApp.noteHost), "The editor must not contain a theme lever")
         lazyApp.window.orderOut(nil)
         print("PASS: mounting the clock and opening settings do not allocate the editor until first edit")
         print("PASS: flight/market visibility transitions, fixed anchor and geometry, cached surface reuse, rapid changes, draft and focus preserved")
+    }
+
+    @MainActor private static func attribute(_ element: NSObject, _ key: String) -> Any? {
+        element.responds(to: NSSelectorFromString(key)) ? element.value(forKey: key) : nil
+    }
+
+    @MainActor private static func nodes(_ element: NSObject) -> [NSObject] {
+        [element] + ((attribute(element, "accessibilityChildren") as? [NSObject]) ?? []).flatMap(nodes)
+    }
+
+    @MainActor private static func named(_ name: String, in element: NSObject) -> Bool {
+        (attribute(element, "accessibilityLabel") as? String) == name || (attribute(element, "accessibilityTitle") as? String) == name
+    }
+
+    @MainActor private static func press(_ element: NSObject) {
+        let selector = NSSelectorFromString("accessibilityPerformPress")
+        typealias Press = @convention(c) (AnyObject, Selector) -> Bool
+        precondition(element.responds(to: selector) && unsafeBitCast(element.method(for: selector), to: Press.self)(element, selector))
+    }
+
+    @MainActor private static func checkFlomoSettings(in window: NSWindow, editorWindow: NSWindow, store: NoteStore) {
+        func targetButton(_ name: String) -> NSObject {
+            let elements=nodes(window)
+            guard let button = elements.first(where:{ named(name,in:$0) && (attribute($0,"accessibilityRole") as? String) == "AXButton" }) else {
+                let summary=elements.map { "\(attribute($0,"accessibilityRole") ?? "–"):\(attribute($0,"accessibilityLabel") ?? attribute($0,"accessibilityTitle") ?? "–")" }
+                fatalError("Missing save target \(name): \(summary)")
+            }
+            return button
+        }
+        func select(_ name: String) {
+            press(targetButton(name))
+            RunLoop.main.run(until:Date().addingTimeInterval(0.15))
+        }
+        let frame=window.frame
+        window.setFrame(NSRect(origin:frame.origin,size:NSSize(width:740,height:560)),display:true)
+        defer { window.setFrame(frame,display:true) }
+        RunLoop.main.run(until:Date().addingTimeInterval(0.2))
+        store.edit(\.title, "切换保存目标后保留的标题")
+        let original = store.draft
+        func editorHasTitle() -> Bool { nodes(editorWindow).contains { named("笔记标题", in: $0) } }
+        precondition(editorHasTitle(), "The Notion editor must show the title")
+        select("flomo")
+        precondition(store.service == .flomo && store.draft == original && !store.showsTitle && !store.showsLink && !store.acceptsLocalImages)
+        precondition(!editorHasTitle(), "The flomo editor must hide the title")
+        precondition(nodes(window).contains { named("flomo 记录 API 地址",in:$0) && (attribute($0,"accessibilitySubrole") as? String) == "AXSecureTextField" })
+        for service in NoteService.allCases {
+            guard let rect = (attribute(targetButton(service.displayName),"accessibilityFrame") as? NSValue)?.rectValue else {
+                fatalError("Missing save target geometry for \(service.displayName)")
+            }
+            let titleWidth=(service.displayName as NSString).size(withAttributes:[.font:NSFont.systemFont(ofSize:13)]).width
+            precondition(rect.width >= titleWidth && window.frame.contains(rect), "Save target label should fit in a 740pt window: \(service.displayName) \(rect), window \(window.frame)")
+        }
+        select("Apple 备忘录")
+        precondition(store.service == .appleNotes && store.draft == original && editorHasTitle())
+        select("Notion")
+        precondition(store.service == .notion && store.draft == original && editorHasTitle())
+        print("PASS: flomo hides the editor title, uses a secure field, and switching back restores the draft title")
     }
 
     @MainActor private static func checkHissoryUpdates() {
@@ -216,8 +344,8 @@ private struct TransitionMarket: MarketDataProviding {
         extended.end=today.addingTimeInterval(4)
         let next=HissorySession(app:"Browser",bundle:"example.browser",start:extended.end,end:extended.end.addingTimeInterval(3))
         let tracker=HissoryTracker()
-        func state(history:[HissorySession]?=nil,records:[HissorySession],date:Date)->HissoryPluginState {
-            HissoryPluginState(history:history,today:records,date:date,current:"Editor",bundle:first.bundle,idle:false,mood:.roaming,currentSession:records.last,previousSession:nil,loading:false,error:nil)
+        func state(history:[HissorySession]?=nil,records:[HissorySession],date:Date,previous:HissorySession?=nil)->HissoryPluginState {
+            HissoryPluginState(history:history,today:records,date:date,current:"Editor",bundle:first.bundle,idle:false,mood:.roaming,currentSession:records.last,previousSession:previous,loading:false,error:nil)
         }
         tracker.apply(state(history:older+[first],records:[first],date:first.end))
         var updates=0
@@ -230,13 +358,21 @@ private struct TransitionMarket: MarketDataProviding {
         updates=0
         tracker.apply(live)
         precondition(updates==0,"Unchanged worker state must not invalidate the UI")
-        tracker.apply(state(records:[],date:tomorrow))
-        precondition(tracker.day==tomorrow && tracker.visible.isEmpty && tracker.sessions(on:today)==[extended,next])
+        var beforeMidnight=HissorySession(app:"Editor",bundle:first.bundle,start:tomorrow.addingTimeInterval(-5),end:tomorrow.addingTimeInterval(-1))
+        tracker.apply(state(records:[beforeMidnight],date:beforeMidnight.end))
+        beforeMidnight.end=tomorrow
+        let afterMidnight=HissorySession(app:"Editor",bundle:first.bundle,start:tomorrow,end:tomorrow.addingTimeInterval(1))
+        let rollover=state(records:[afterMidnight],date:afterMidnight.end,previous:beforeMidnight)
+        tracker.apply(rollover)
+        precondition(tracker.day==tomorrow && tracker.visible==[afterMidnight] && tracker.sessions(on:today)==[extended,next,beforeMidnight])
+        updates=0
+        tracker.apply(rollover)
+        precondition(updates==0,"A repeated midnight snapshot must not duplicate the previous day's record")
         tracker.day=yesterday
         tracker.apply(state(records:[],date:calendar.date(byAdding:.day,value:1,to:tomorrow)!))
         precondition(tracker.day==yesterday && tracker.visible==older)
         withExtendedLifetime(observation) {}
-        print("PASS: Hissory updates one day, keeps history, skips duplicate notifications and follows midnight only on today")
+        print("PASS: Hissory preserves the midnight split, keeps historical selection and ignores duplicate snapshots")
     }
 }
 #endif

@@ -4,7 +4,7 @@ import Combine
 enum AppPresence:String,CaseIterable,Identifiable {
     case both,dock,menuBar
     var id:String { rawValue }
-    var title:String { switch self {case .both:return "Dock and Menu Bar";case .dock:return "Dock Only";case .menuBar:return "Menu Bar Only"} }
+    var title:String { switch self {case .both:return "Dock 和菜单栏";case .dock:return "仅 Dock";case .menuBar:return "仅菜单栏"} }
 }
 @MainActor final class AppPresenceStore:ObservableObject {
     static let shared=AppPresenceStore()

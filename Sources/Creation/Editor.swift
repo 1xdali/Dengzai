@@ -601,6 +601,7 @@ struct PaperEditor: NSViewRepresentable {
     var inkColor: NSColor
     var maximumLength: Int? = nil
     var onImagePasted: () -> Void
+    var acceptsLocalImages = true
     var onImageError: (String) -> Void = { _ in NSSound.beep() }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView {
@@ -661,6 +662,10 @@ struct PaperEditor: NSViewRepresentable {
         }
         func pasteImage(_ data: Data, type: UTType) {
             guard let editor else { return }
+            guard parent.acceptsLocalImages else {
+                parent.onImageError("flomo 不支持粘贴图片。可切换到 Notion 或 Apple 备忘录。")
+                return
+            }
             do {
                 let disk = DraftDisk(directory: parent.mediaDirectory.deletingLastPathComponent())
                 let relative = try disk.saveImage(data, type: type)
@@ -678,7 +683,7 @@ struct PaperEditor: NSViewRepresentable {
                     // This unique file was just created and never referenced.
                     let unused = try MediaFiles.imageURL(relative, directory: disk.directory)
                     try? FileManager.default.removeItem(at: unused)
-                    parent.onImageError("正文剩余空间不足以插入图片，请删减后再粘贴，或在 Notion 编辑。")
+                    parent.onImageError("正文剩余空间不足以插入图片，请删减后再粘贴，或在保存目标中编辑。")
                 }
             } catch {
                 parent.onImageError(error.localizedDescription)

@@ -17,13 +17,11 @@ extension SnakePresenceState {
     @Published var day=Calendar.current.startOfDay(for:Date())
     @Published private(set) var storageError:String?
     @Published private(set) var isLoading=false
-    var isResting:()->Bool={false}
     @Published private(set) var currentSession:HissorySession?
     @Published private(set) var previousSession:HissorySession?
     private let engine=FeaturePluginSession()
     private var started=false
     @Published private var days:[Date:[HissorySession]]=[:]
-    private var lastRest:Bool?
     private var observedToday=Calendar.current.startOfDay(for:Date())
     init(directory:URL?=nil,legacyFile:URL?=nil) {}
     func start() {
@@ -37,8 +35,6 @@ extension SnakePresenceState {
             let status=state.error ?? (state.loading ? "正在加载" : "运行中")
             if PluginManager.shared.runtime["hissory"] != status { PluginManager.shared.runtime["hissory"]=status }
             self.apply(state)
-            let resting=self.isResting()
-            if self.lastRest != resting { self.lastRest=resting;self.engine.send(FeatureCommand(action:"resting",flag:resting)) }
         }
     }
     func apply(_ state:HissoryPluginState) {
@@ -49,19 +45,13 @@ extension SnakePresenceState {
             if calendar.isDate(day,inSameDayAs:observedToday) { day=today }
             observedToday=today
         }
-        var updated:[HissorySession]?
-        let existing=days[today] ?? []
-        for record in state.today {
-            if let index=(updated ?? existing).lastIndex(where:{$0.id==record.id}) {
-                guard (updated ?? existing)[index] != record else { continue }
-                if updated == nil { updated=existing }
-                updated?[index]=record
-            } else {
-                if updated == nil { updated=existing }
-                updated?.append(record)
-            }
+        // The first sample after midnight can extend or create yesterday's last record.
+        // The worker includes that record as previousSession, outside its today array.
+        if let previous=state.previousSession,previous.duration>0,previous != previousSession {
+            let previousDay=calendar.startOfDay(for:previous.start)
+            if previousDay != today { merge([previous],on:previousDay) }
         }
-        if let updated { days[today]=updated }
+        merge(state.today,on:today)
         if current != state.current { current=state.current }
         if currentBundle != state.bundle { currentBundle=state.bundle }
         if idle != state.idle { idle=state.idle }
@@ -71,7 +61,22 @@ extension SnakePresenceState {
         if storageError != state.error { storageError=state.error }
         let snake=SnakePresenceState.shared
         if snake.mood != state.mood { snake.mood=state.mood }
-        snake.updatePace(today:updated ?? existing,now:state.date)
+        snake.updatePace(today:days[today] ?? [],now:state.date)
+    }
+    private func merge(_ records:[HissorySession],on day:Date) {
+        var updated:[HissorySession]?
+        let existing=days[day] ?? []
+        for record in records {
+            if let index=(updated ?? existing).lastIndex(where:{$0.id==record.id}) {
+                guard (updated ?? existing)[index] != record else { continue }
+                if updated == nil { updated=existing }
+                updated?[index]=record
+            } else {
+                if updated == nil { updated=existing }
+                updated?.append(record)
+            }
+        }
+        if let updated { days[day]=updated }
     }
     func finishHistoryLoad() {}
     func stop() {}
@@ -87,7 +92,7 @@ extension SnakePresenceState {
     func stopPlugin() async throws {
         try await engine.stop()
         started=false
-        days=[:];currentBundle=nil;currentSession=nil;previousSession=nil;isLoading=false;lastRest=nil
+        days=[:];currentBundle=nil;currentSession=nil;previousSession=nil;isLoading=false
     }
 }
 #endif

@@ -1,39 +1,64 @@
 import AppKit
 import SwiftUI
 
-/// Lets the notch snake reach the records panel without owning it.
-@MainActor final class HissoryDockState {
+enum HissoryDockSide { case notch, left, right }
+
+@MainActor final class HissoryDockState: ObservableObject {
     static let shared = HissoryDockState()
+    @Published var side:HissoryDockSide = .notch
     weak var controller:HissorySidebarController?
 }
-/// Native click target: accepts the first click even while the notch window is inactive.
+/// Keep the source window alive through a drag, even when the representation changes.
 struct HissoryPointerSurface: NSViewRepresentable {
-    func makeNSView(context:Context) -> HissoryPointerView { HissoryPointerView() }
-    func updateNSView(_ view:HissoryPointerView,context:Context) {}
+    let embedded:Bool
+    func makeNSView(context:Context) -> HissoryPointerView { let view = HissoryPointerView(); view.embedded = embedded; return view }
+    func updateNSView(_ view:HissoryPointerView,context:Context) { view.embedded = embedded }
 }
 final class HissoryPointerView:NSView {
-    private var clickStart:NSPoint?
+    var embedded = false
     override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
-    override func mouseDown(with event:NSEvent) { clickStart = event.locationInWindow }
-    override func mouseDragged(with event:NSEvent) {
-        if let start = clickStart, hypot(event.locationInWindow.x-start.x,event.locationInWindow.y-start.y)>4 { clickStart = nil }
-    }
-    override func mouseUp(with event:NSEvent) {
-        defer { clickStart = nil }
-        guard clickStart != nil, bounds.contains(convert(event.locationInWindow,from:nil)) else { return }
-        HissoryDockState.shared.controller?.toggle()
+    override func mouseDown(with event:NSEvent) {
+        guard let source = window, let controller = HissoryDockState.shared.controller else { return }
+        let embedded = self.embedded
+        let start = source.convertPoint(toScreen:event.locationInWindow)
+        var dragged = false
+        defer { if dragged { controller.cancelDrag() } }
+        while let next = source.nextEvent(matching:[.leftMouseDragged,.leftMouseUp],until:.distantFuture,inMode:.eventTracking,dequeue:true) {
+            let point = next.window?.convertPoint(toScreen:next.locationInWindow) ?? next.locationInWindow
+            let ended = next.type == .leftMouseUp
+            if hypot(point.x-start.x,point.y-start.y)>4 { dragged = true }
+            if dragged {
+                controller.drag(to:point,fromNotch:embedded,ended:ended)
+            } else if ended && bounds.contains(convert(source.convertPoint(fromScreen:point),from:nil)) {
+                controller.tapSnake(embedded:embedded)
+            }
+            if ended { return }
+        }
     }
 }
 struct HissoryNotchSnake:View {
     let color:Color
+    @ObservedObject private var dock=HissoryDockState.shared
     @ObservedObject private var plugins=PluginManager.shared
+    @ObservedObject private var presence=SnakePresenceState.shared
+    private var moodLabel:String {
+        switch presence.mood {
+        case .peeking: return "探头"
+        case .roaming: return "巡游"
+        case .settled: return "安静陪伴"
+        case .sleeping: return "打盹"
+        }
+    }
     var body:some View {
-        if plugins.installed.contains("hissory") {
+        if plugins.installed.contains("hissory") && dock.side == .notch {
             let mascot = HissoryNotchMascot(color:color)
             mascot
-                .overlay(HissoryPointerSurface())
+                .overlay(HissoryPointerSurface(embedded:true))
                 .accessibilityElement(children:.ignore)
                 .accessibilityLabel(mascot.accessibilityText)
+                .accessibilityValue(moodLabel)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { dock.controller?.tapSnake(embedded:true) }
         }
     }
 }

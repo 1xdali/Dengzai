@@ -190,9 +190,9 @@ private struct PreferencesView:View {
                 .accessibilityAddTraits(navigation.page == page ? .isSelected : [])
         }
     }
-    private func page<Content:View>(@ViewBuilder _ content:()->Content)->some View {
+    private func page<Content:View>(spacing:CGFloat = SettingsMetrics.sectionGap,@ViewBuilder _ content:()->Content)->some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:SettingsMetrics.sectionGap,content:content)
+            VStack(alignment:.leading,spacing:spacing,content:content)
                 .padding(.horizontal,SettingsMetrics.pageInset).padding(.top,8).padding(.bottom,SettingsMetrics.pageInset)
                 .frame(maxWidth:.infinity,alignment:.leading)
         }
@@ -202,18 +202,33 @@ private struct PreferencesView:View {
     }
     private var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "开发预览" }
     private var general:some View {
-        page {
+        page(spacing:14) {
             SettingsCard {
-                SettingsIdentityRow(title:"灯仔",subtitle:"版本 "+version+"\n专注时陪着你，该休息时提醒你。") { appIcon } accessory: {
+                SettingsIdentityRow(title:"灯仔",subtitle:"版本 "+version) { appIcon } accessory: {
                     Button("查看新手引导") { NSApp.sendAction(#selector(AppDelegate.showOnboarding),to:NSApp.delegate,from:nil) }.buttonStyle(SettingsActionStyle())
                 }
             }
-            LoginSettingsCard()
-            AppPresenceSettings()
-            SettingsSection(title:"本机数据",palette:palette) {
-                SettingsRow(title:"保存在这台 Mac",detail:"本机草稿、机票和使用记录不会随插件卸载而删除。") { EmptyView() }
+            AppBehaviorSettingsCard()
+            SettingsCard { AppIconGallery() }
+            SettingsCard {
+                VStack(alignment:.leading,spacing:8) {
+                    SettingsRow(title:"本机数据",detail:"卸载灯仔后，草稿、机票、使用记录和插件文件仍会保留。") {
+                        Button("在 Finder 中查看",action:revealLocalData).buttonStyle(SettingsActionStyle())
+                    }
+                    Text("清理前请退出灯仔，再将这些文件夹移到废纸篓。已保存到目标服务的笔记不受影响。")
+                        .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true)
+                }
             }
         }
+    }
+    private func revealLocalData() {
+        let files = FileManager.default
+        guard let support = files.urls(for:.applicationSupportDirectory,in:.userDomainMask).first else { return }
+        let folders = ["LearningNotes","DengzaiFlights","DengzaiHissory","DengzaiPlugins"]
+            .map { support.appendingPathComponent($0,isDirectory:true) }
+            .filter { (try? $0.resourceValues(forKeys:[.isDirectoryKey]).isDirectory) == true }
+        if folders.isEmpty { NSWorkspace.shared.open(support) }
+        else { NSWorkspace.shared.activateFileViewerSelecting(folders) }
     }
     private var companionPage:some View {
         page {
@@ -283,11 +298,17 @@ private struct FlightSettingsSection:View {
         }
     }
 }
-private struct LoginSettingsCard:View {
+private struct AppBehaviorSettingsCard:View {
     @ObservedObject private var startup=LaunchAtLoginStore.shared
+    @ObservedObject private var presence=AppPresenceStore.shared
     var body:some View {
-        SettingsSection(title:"启动",palette:SettingsAppearance.palette) {
-            SettingsToggleRow(title:"登录时启动",detail:"登录 Mac 后自动在后台运行灯仔",value:Binding(get:{startup.state.requested},set:{value in Task { await startup.setEnabled(value) }}))
+        SettingsCard {
+            SettingsRow(title:"图标显示位置") {
+                Picker("图标显示位置",selection:$presence.mode) {
+                    ForEach(AppPresence.allCases) { mode in Text(mode.title).tag(mode) }
+                }.labelsHidden().pickerStyle(.menu).fixedSize()
+            }
+            SettingsToggleRow(title:"登录时启动",value:Binding(get:{startup.state.requested},set:{value in Task { await startup.setEnabled(value) }}))
                 .disabled(startup.busy)
             if let message=startup.message { Text(message).font(SettingsMetrics.caption).foregroundStyle(.red) }
             if startup.state == .requiresApproval {
@@ -306,6 +327,8 @@ struct PluginCenterView:View {
                 Text("按需安装功能。卸载只移除功能和入口，已有数据会保留。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,SettingsMetrics.cardInset)
                 ForEach(plugins.catalog) { item in
                     let installed=plugins.installed.contains(item.id)
+                    let bundled=item.url.scheme == "dengzai-bundled"
+                    let local=bundled || item.url.isFileURL
                     SettingsCard {
                         HStack(alignment:.center,spacing:12) {
                             PluginArtwork(id:item.id,size:44).frame(width:44,height:44)
@@ -315,13 +338,13 @@ struct PluginCenterView:View {
                                     if installed { Text("已安装").font(.system(size:11,weight:.medium)).foregroundStyle(Color(hex:0x248A3D)).padding(.horizontal,6).padding(.vertical,1.5).background(Color(hex:0x34C759).opacity(0.14),in:Capsule()) }
                                 }
                                 Text(item.summary).font(.system(size:13)).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true)
-                                Text("版本 "+item.version+(item.url.isFileURL ? " · 本机插件包" : " · 在线下载")).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted.opacity(0.8))
+                                Text("版本 "+item.version+(bundled ? " · 内置离线包" : local ? " · 本机插件包" : " · 在线下载")).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted.opacity(0.8))
                             }
                             Spacer(minLength:16)
                             Group {
                                 if plugins.busy.contains(item.id) { ProgressView().controlSize(.small) }
                                 else if installed { Button("卸载") { removing=item.id }.buttonStyle(SettingsActionStyle(role:.destructive)) }
-                                else { Button(item.url.isFileURL ? "安装" : "下载并安装") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent)) }
+                                else { Button(local ? "安装" : "下载并安装") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent)) }
                             }.frame(minWidth:72,alignment:.trailing)
                         }.padding(.vertical,4)
                         if let message=plugins.messages[item.id] { Text(message).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).textSelection(.enabled) }
@@ -358,27 +381,6 @@ struct CompanionMarketSettings:View {
         }
     }
 }
-private struct AppPresenceSettings:View {
-    @ObservedObject private var presence=AppPresenceStore.shared
-    private var presenceDetail:String {
-        switch presence.mode {
-        case .both:return "Dock 和菜单栏都显示灯仔图标"
-        case .dock:return "只在 Dock 显示，点击图标打开创作"
-        case .menuBar:return "只在菜单栏显示，点击小灯打开灯仔"
-        }
-    }
-    var body:some View {
-        SettingsSection(title:"应用图标",palette:SettingsAppearance.palette) {
-            AppIconGallery()
-            SettingsRow(title:"图标显示位置",detail:presenceDetail) {
-                Picker("显示 App 图标",selection:$presence.mode) {
-                    ForEach(AppPresence.allCases) { mode in Text(mode.title).tag(mode) }
-                }.labelsHidden().pickerStyle(.menu).fixedSize()
-            }
-        }
-    }
-}
-
 private struct CompanionTimeSettings:View {
     @ObservedObject var model:ClockModel
     let palette:ThemePalette

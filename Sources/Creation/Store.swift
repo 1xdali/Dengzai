@@ -7,14 +7,22 @@ enum Secret {
     static let service = "com.dali.learning-notes.notion"
     static func read() -> String {
         if let cached { return cached }
+        let value = readCredential(service: service)
+        if !value.isEmpty { cached = value }
+        return value
+    }
+    static func readCredential(service: String) -> String {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "integration", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return "" }
-        let value = String(data: data, encoding: .utf8) ?? ""
-        cached = value
-        return value
+        return String(data: data, encoding: .utf8) ?? ""
     }
     static func write(_ value: String) throws {
+        try writeCredential(value, service: service)
+        cached = value
+        UserDefaults.standard.set(true, forKey: "NotionConfigured")
+    }
+    static func writeCredential(_ value: String, service: String) throws {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "integration"]
         let update = [kSecValueData as String: Data(value.utf8)]
         let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
@@ -24,15 +32,13 @@ enum Secret {
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw NoteError(message: "无法将密钥保存到 Mac 钥匙串。") }
         } else if status != errSecSuccess { throw NoteError(message: "无法更新 Mac 钥匙串中的密钥。") }
-        cached = value
-        UserDefaults.standard.set(true, forKey: "NotionConfigured")
     }
 }
 
 @MainActor final class NoteStore: ObservableObject {
     @Published var draft: Draft
     @Published var busy = false
-    @Published var message = "草稿留在这台 Mac，点击保存才写入 Notion"
+    @Published var message = "草稿留在这台 Mac，点击保存才写入目标服务"
     @Published var isError = false
     @Published var connected = false
     @Published private(set) var target: NotionTarget
@@ -41,8 +47,10 @@ enum Secret {
     @Published private(set) var titleDateFormat = Draft.titleDateFormat
     private(set) var currentTitleDatePrefix: String = ""
     private let targetDefaults: UserDefaults
-    var showsLink: Bool { service == .appleNotes || target.linkProperty != nil }
-    var destinationName: String { service == .appleNotes ? "Apple 备忘录" : "Notion" }
+    var showsTitle: Bool { service != .flomo }
+    var showsLink: Bool { service == .appleNotes || (service == .notion && target.linkProperty != nil) }
+    var destinationName: String { service.displayName }
+    var acceptsLocalImages: Bool { service != .flomo }
     var canChangeTarget: Bool { !busy && !draft.awaitingConfirmation && draft.savedURL == nil }
     func setTarget(_ value: NotionTarget) throws {
         guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换目标库。") }
@@ -52,8 +60,18 @@ enum Secret {
         guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换保存服务。") }
         service = value
         value.persist(defaults: targetDefaults)
-        connected = value == .appleNotes ? true : !readToken().isEmpty
+        switch value {
+        case .notion: connected = !readToken().isEmpty
+        case .appleNotes: connected = true
+        case .flomo: connected = FlomoClient.endpoint(readFlomoURL()) != nil
+        }
         updateSaveStatusMessage()
+    }
+    func setFlomoURL(_ input: String) throws {
+        guard service == .flomo, canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换地址。") }
+        guard let endpoint = FlomoClient.endpoint(input) else { throw NoteError(message: "请粘贴 flomo 网页版提供的完整记录 API 地址。") }
+        try writeFlomoURL(endpoint.absoluteString)
+        connected = true
     }
     func setAppleNotesTarget(_ value: AppleNotesTarget) throws {
         guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换目标文件夹。") }
@@ -113,13 +131,18 @@ enum Secret {
     let readToken: () -> String
     let makeClient: (String) -> any NotionSaving
     let makeAppleNotesClient: () -> any AppleNotesSaving
+    private let readFlomoURL: () -> String
+    private let writeFlomoURL: (String) throws -> Void
+    private let flomoClient: FlomoClient
     var lastSavedURL: String?
     /// 正文落盘合并间隔；0 = 每次编辑同步写（测试用）。退出、关窗、保存前都会 flush。
     let saveDelay: TimeInterval
     private var pendingWrite: DispatchWorkItem?
     var locked: Bool { busy || draft.awaitingConfirmation || draft.savedURL != nil || loadFailed }
 
-    init(directory: URL? = nil, targetDefaults: UserDefaults = .standard, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }, makeAppleNotesClient: @escaping () -> any AppleNotesSaving = { AppleNotesClient() }) {
+    init(directory: URL? = nil, targetDefaults: UserDefaults = .standard, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }, makeAppleNotesClient: @escaping () -> any AppleNotesSaving = { AppleNotesClient() },
+         readFlomoURL: @escaping () -> String = { Secret.readCredential(service: "com.dali.learning-notes.flomo") },
+         writeFlomoURL: @escaping (String) throws -> Void = { try Secret.writeCredential($0, service: "com.dali.learning-notes.flomo") }, flomoClient: FlomoClient = FlomoClient()) {
         self.targetDefaults = targetDefaults
         self.target = NotionTarget.load(defaults: targetDefaults)
         self.service = NoteService.load(defaults: targetDefaults)
@@ -128,6 +151,9 @@ enum Secret {
         self.saveDelay = saveDelay
         self.makeClient = makeClient
         self.makeAppleNotesClient = makeAppleNotesClient
+        self.readFlomoURL = readFlomoURL
+        self.writeFlomoURL = writeFlomoURL
+        self.flomoClient = flomoClient
         disk = DraftDisk(directory: directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LearningNotes"))
         do { draft = try disk.load() }
         catch { draft = Draft(); loadFailed = true; message = "无法读取本地草稿，为保护原文已暂停编辑。请打开草稿文件夹检查。"; isError = true }
@@ -135,7 +161,11 @@ enum Secret {
         if draft.awaitingConfirmation { message = "上次保存结果尚未确认，原文仍保留。请点击确认保存结果。" }
         let expectedPrefix = Draft.datePrefix(draft.created, pattern: titleDateFormat)
         currentTitleDatePrefix = Draft.extractTitlePrefix(from: draft.title, expected: expectedPrefix) ?? expectedPrefix
-        connected = service == .appleNotes ? true : UserDefaults.standard.bool(forKey: "NotionConfigured")
+        switch service {
+        case .notion: connected = UserDefaults.standard.bool(forKey: "NotionConfigured")
+        case .appleNotes: connected = true
+        case .flomo: connected = FlomoClient.endpoint(readFlomoURL()) != nil
+        }
         if draft.savedURL != nil { finishSavedDraft() }
         updateSaveStatusMessage()
         refreshDefaultDate()
@@ -248,6 +278,10 @@ enum Secret {
         if draft.savedURL != nil { finishSavedDraft(); return }
         if service == .appleNotes {
             await saveToAppleNotes()
+            return
+        }
+        if service == .flomo {
+            await saveToFlomo()
             return
         }
         let token = readToken()
@@ -389,8 +423,46 @@ enum Secret {
         draft.savedURL=draft.appleNoteID.map { "notes://note/"+$0 } ?? "notes://"
         do { try disk.save(draft);finishSavedDraft(destinationName:"Apple 备忘录") } catch { fail(error) }
     }
+    private func saveToFlomo() async {
+        guard !draft.awaitingConfirmation else {
+            fail(NoteError(message: "请先在 flomo 核对，再到「设置 → 创作」确认已保存或解除等待。原稿仍在，未重发。"))
+            onMissingCredentials?()
+            return
+        }
+        guard let endpoint = FlomoClient.endpoint(readFlomoURL()) else { onMissingCredentials?(); return }
+        busy = true; isError = false
+        defer { busy = false }
+        do {
+            let content = try FlomoClient.content(for: draft)
+            var pending = draft
+            pending.pendingService = .flomo
+            pending.awaitingConfirmation = true
+            try disk.save(pending)
+            draft = pending
+            message = "正在保存到 flomo…"
+            do { try await flomoClient.create(endpoint: endpoint, content: content) }
+            catch FlomoError.rejected {
+                resetPendingDraft()
+                if !draft.awaitingConfirmation { fail(FlomoError.rejected) }
+                return
+            }
+            completeFlomoSave()
+        } catch { fail(error) }
+    }
+    func confirmFlomoSaved() {
+        guard !busy, service == .flomo, draft.awaitingConfirmation else { return }
+        completeFlomoSave()
+    }
+    private func completeFlomoSave() {
+        draft.savedURL = FlomoClient.home.absoluteString
+        do { try disk.save(draft); finishSavedDraft() }
+        catch { fail(NoteError(message: "flomo 已保存，但本地草稿未能清空。请再次点击完成保存；不会重发。")) }
+    }
     func clearPendingAfterVerification() {
         guard !busy else { return }
+        resetPendingDraft()
+    }
+    private func resetPendingDraft() {
         var next = draft
         next.awaitingConfirmation = false
         next.pendingService=nil

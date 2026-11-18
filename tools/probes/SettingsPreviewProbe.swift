@@ -98,6 +98,17 @@ import ApplicationServices
             ["accessibilityValue","accessibilityLabel","accessibilityTitle"].compactMap { values(node,$0) as? String }
         }
         precondition(text.contains("本机数据") && text.contains(where: { $0.hasPrefix("版本 ") }), "Missing merged About content: \(text)")
-        print("PASS: clicked General, found version and local data, no standalone About button")
+        precondition(text.contains(where: { $0.hasPrefix("卸载灯仔后，") }))
+        precondition(text.contains("图标显示位置") && text.contains("登录时启动"), "Missing app behavior controls: \(text)")
+        precondition(text.contains("应用图标") && !text.contains("图标风格") && !text.contains("启动"), "Unexpected General headings: \(text)")
+        guard let reveal = nodes(window).first(where: { (values($0,"accessibilityLabel") as? String) == "在 Finder 中查看" }) else {
+            fatalError("Missing Finder button")
+        }
+        if CommandLine.arguments.contains("--reveal-local-data") {
+            let revealPress = unsafeBitCast(reveal.method(for:selector), to:Press.self)
+            precondition(revealPress(reveal,selector))
+            RunLoop.main.run(until:Date().addingTimeInterval(0.5))
+        }
+        print("PASS: clicked General, found version, app behavior controls, icon gallery and Finder cleanup; no redundant headings")
     }
 }

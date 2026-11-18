@@ -46,6 +46,32 @@ import AppKit
   precondition(failed.storageError != nil)
   precondition(tryData(bad.appendingPathComponent("flights.json"))==corrupt)
   print("PASS: async main-loop completion, migration/indexing, concurrent sampling merge, early termination, queued flight edits and corrupt-source preservation")
+  for count in [0,10_000,100_000] { try measureUsageUpdates(historyCount:count,in:folder) }
  }
  static func tryData(_ url:URL)->Data { try! Data(contentsOf:url) }
+
+ @MainActor static func measureUsageUpdates(historyCount:Int,in folder:URL) throws {
+  let destination=folder.appendingPathComponent("usage-\(historyCount)")
+  let archive=folder.appendingPathComponent("archive-\(historyCount).json")
+  let now=Date()
+  let history=(0..<historyCount).map { index in
+   let start=now.addingTimeInterval(-Double(historyCount-index)*200-86_400)
+   return HissorySession(app:"Synthetic",bundle:"local.synthetic",start:start,end:start.addingTimeInterval(10))
+  }
+  try JSONEncoder().encode(history).write(to:archive)
+  let tracker=HissoryTracker(directory:destination,legacyFile:archive)
+  tracker.finishHistoryLoad()
+  precondition(tracker.storageError == nil && tracker.sessions.count==historyCount)
+  tracker.recordForeground(at:now,app:"Synthetic",bundle:"local.synthetic",idleSeconds:0)
+  var durations=[Double]()
+  for index in 1...200 {
+   let start=ProcessInfo.processInfo.systemUptime
+   tracker.recordForeground(at:now.addingTimeInterval(Double(index)*0.02),app:"Synthetic",bundle:"local.synthetic",idleSeconds:0)
+   durations.append((ProcessInfo.processInfo.systemUptime-start)*1000)
+  }
+  durations.sort()
+  precondition(tracker.sessions.count==historyCount+1 && tracker.sessions.last?.duration==4)
+  print(String(format:"%d records: steady foreground update p50 %.3f ms, p95 %.3f ms",historyCount,durations[100],durations[190]))
+  tracker.stop()
+ }
 }

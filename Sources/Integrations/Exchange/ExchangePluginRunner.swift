@@ -19,6 +19,9 @@ private final class ExchangeRunControl:@unchecked Sendable {
     }
 }
 enum ExchangePluginRunner {
+    // Four sources can make five sequential requests when currency-api uses its mirror.
+    // Each may consume its full eight-second timeout before the next one starts.
+    private static let workerDeadline: TimeInterval = 45
     private static let lock=NSLock()
     private static var active:ExchangeRunControl?
     static func stop() { lock.lock();let control=active;lock.unlock();control?.stop() }
@@ -35,7 +38,7 @@ enum ExchangePluginRunner {
                     do {
                         try control.start(process)
                         let deadline=DispatchWorkItem { control.stop() }
-                        DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+22,execute:deadline)
+                        DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+workerDeadline,execute:deadline)
                         defer { deadline.cancel() }
                         let data=output.fileHandleForReading.readDataToEndOfFile()
                         process.waitUntilExit()

@@ -53,7 +53,7 @@ import Combine
     var pendingModeUpdate = false
     private var modeUpdateScheduled = false
     let feedbackToast = FeedbackToastPresenter()
-    lazy var hissory = HissorySidebarController()
+    lazy var hissory = HissorySidebarController(model:glint.model)
     var modeSubscriptions = Set<AnyCancellable>()
 
     override convenience init() { self.init(clockModel: ClockModel(), market: MarketStore(), foreignExchange: ForeignExchangeStore()) }
@@ -125,6 +125,7 @@ import Combine
         }.store(in: &modeSubscriptions)
         Publishers.MergeMany([
             glint.model.$showsFlightDisplay.map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$showsThemeLever.map { _ in () }.eraseToAnyPublisher(),
             glint.model.$fontStyle.map { _ in () }.eraseToAnyPublisher(),
             glint.model.$use24Hour.map { _ in () }.eraseToAnyPublisher(),
             glint.model.$numberVisibilityRaw.map { _ in () }.eraseToAnyPublisher()
@@ -161,7 +162,7 @@ import Combine
         glint.model.$celebrationText.dropFirst().sink { [weak self] text in
             DispatchQueue.main.async {
                 guard let self, let window = self.window else { return }
-                self.feedbackToast.show(text, below: window, accent: Color(hex: self.glint.model.theme.glow))
+                self.feedbackToast.show(text, below: window, accent: Color(hex: self.glint.model.theme.glow), matchesClockCabinet: true)
             }
         }.store(in: &modeSubscriptions)
         hissory.tracker.start()
@@ -271,7 +272,7 @@ import Combine
     }
     @objc func showHissoryFromMenu() {
         guard PluginManager.shared.installed.contains("hissory") else { makePreferences().show(page:.hissory); return }
-        hissory.setClockVisible(true,screen:window.screen)
+        hissory.setClockVisible(true,screen:window.screen,companion:modes.mode == .clock && NotchPreferences.shared.enabled)
         hissory.expand()
     }
     /// The clock screen's snake face: one click opens the records panel, the next closes it.
@@ -342,10 +343,10 @@ import Combine
     }
     @objc func settings() { if let onboarding { onboarding.show(); return }; showPreferences(modes.mode == .clock ? (NotchPreferences.shared.enabled ? .companion : .clock) : .creation) }
     @objc func openDatabase() {
-        if store.service == .appleNotes {
-            AppleNotesClient.openNotesApp()
-        } else {
-            NSWorkspace.shared.open(URL(string: Notebook.databaseURL)!)
+        switch store.service {
+        case .appleNotes: AppleNotesClient.openNotesApp()
+        case .notion: NSWorkspace.shared.open(URL(string: Notebook.databaseURL)!)
+        case .flomo: NSWorkspace.shared.open(FlomoClient.home)
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { applyMode(); return true }

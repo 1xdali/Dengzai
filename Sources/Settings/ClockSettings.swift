@@ -24,6 +24,7 @@ struct ClockSettingsView: View {
     private var themeSection: some View {
         section("时钟主题", detail: "机身、屏幕、按键与读数一起更换") {
             ClockThemeCatalog(selection: $model.themeIndex, palette: palette).padding(.vertical, 6)
+            SettingsToggleRow(title: "显示摇杆", detail: "在桌面时钟左侧显示换肤摇杆", value: $model.showsThemeLever)
         }
     }
     private var displaySection: some View {

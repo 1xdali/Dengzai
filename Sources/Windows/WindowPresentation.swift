@@ -15,10 +15,9 @@ struct ClockSurfaceLayout: Equatable {
             ThumbnailCache.shared.removeAll()
         }
         FlightWindowController.shared.setClockVisible(PluginManager.shared.installed.contains("flight") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
-        // No floating edge snake: this only gates the records panel.
-        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen)
-        let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         let notch = NotchPreferences.shared.enabled
+        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen,companion:notch)
+        let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
         AppleMusicStore.shared.setVisible(modes.mode == .clock && notch && NotchPreferences.shared.displaysMusic && visible)
         foreignExchange?.setVisible(PluginManager.shared.installed.contains("exchange") && modes.mode == .text && visible)
@@ -33,7 +32,7 @@ struct ClockSurfaceLayout: Equatable {
             window.saveFrame(usingName: "LearningNotes.EditorWindow")
             window.saveFrame(usingName: "LearningNotes.CompactWindow")
         }
-        if let window { feedbackToast.reposition(below: window) }
+        if let window, !modeTransitioning { feedbackToast.reposition(below: window) }
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard sender === window else { return true }
@@ -54,7 +53,7 @@ struct ClockSurfaceLayout: Equatable {
     func windowDidResize(_ notification: Notification) {
         if !modeTransitioning && modes.mode == .text && appliedMode == .text { noteSize = window.frame.size; if window.contentView === noteHost { noteFrame = window.frame; window.saveFrame(usingName: "LearningNotes.EditorWindow") }; window.saveFrame(usingName: "LearningNotes.CompactWindow") }
         hideWindowControls(window)
-        if let window { feedbackToast.reposition(below: window) }
+        if let window, !modeTransitioning { feedbackToast.reposition(below: window) }
     }
     private var currentPalette: ThemePalette {
         if modes.mode == .clock { return .glint(glint.model.theme) }
@@ -85,6 +84,9 @@ struct ClockSurfaceLayout: Equatable {
         NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, showsMusic: NotchPreferences.shared.displaysMusic, showsMarket: NotchPreferences.shared.displaysMarket, showsSeconds: false, expandable: NotchPreferences.shared.allowsExpansion)
             .expanded(NotchPreferences.shared.allowsExpansion && notchExpansion.expanded)
     }
+    private var desktopClockLayout: ClockSurfaceLayout {
+        ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)
+    }
     func makeClockHost(showsBorder: Bool = true) -> NSView {
         renderedNotch = NotchPreferences.shared.enabled
         if renderedNotch {
@@ -100,14 +102,14 @@ struct ClockSurfaceLayout: Equatable {
             if #available(macOS 13.3, *) { host.safeAreaRegions = [] }
             return host
         }
-        let layout = ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)
+        let layout = desktopClockLayout
         renderedClockLayout = layout
         return ClockHostingView(rootView: ClockModeView(model: glint.model, showsBorder: showsBorder, market: market,
             flightDisplayOverride: layout.flight, marketDisplayOverride: layout.market, hissory: hissory.tracker, write: { [weak self] in
             self?.modes.showText()
         }, settings: { [weak self] in
             self?.modes.openPreferences(.clock)
-        }), cabinetColor: { [model = glint.model] in model.theme.instrument.shell[0] })
+        }), leverModel: glint.model.showsThemeLever ? glint.model : nil, cabinetColor: { [model = glint.model] in model.theme.instrument.shell[0] })
     }
     func applyMode() {
         if onboarding != nil { window?.orderOut(nil); return }
@@ -117,8 +119,7 @@ struct ClockSurfaceLayout: Equatable {
         if modeChanged { feedbackToast.hide() }
         let notch = modes.mode == .clock && NotchPreferences.shared.enabled
         let wasNotch = renderedNotch
-        let desiredLayout = ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)
-        let layoutChanged = modes.mode == .clock && !notch && renderedClockLayout != desiredLayout
+        let layoutChanged = modes.mode == .clock && !notch && renderedClockLayout != desktopClockLayout
         let animate = !notch && !wasNotch && (modeChanged || layoutChanged) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let outgoing = animate ? window.contentView : nil
         let clock = modes.mode == .clock
@@ -150,8 +151,13 @@ struct ClockSurfaceLayout: Equatable {
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
         let size: NSSize
-        if clock { clockHost.layoutSubtreeIfNeeded(); size = notch ? currentNotchGeometry().size : clockHost.fittingSize }
-        else {
+        if clock {
+            clockHost.layoutSubtreeIfNeeded()
+            if let desktopHost = clockHost as? ClockHostingView<ClockModeView> {
+                desktopHost.updateThemeLever(model: glint.model.showsThemeLever ? glint.model : nil)
+            }
+            size = notch ? expectedNotchGeometry.size : clockHost.fittingSize
+        } else {
             let preferred = noteFrame?.size ?? noteSize
             size = NSSize(width: max(280, preferred.width), height: max(380, preferred.height))
         }
@@ -240,6 +246,7 @@ struct ClockSurfaceLayout: Equatable {
                     finalContent.alphaValue = 1
                     finalContent.autoresizingMask = [.width, .height]
                     self.window.contentView = finalContent
+                    self.feedbackToast.reposition(below: self.window)
                     self.window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: 380)
                     self.modeTransitioning = false
                     self.updateDataVisibility()
@@ -276,6 +283,7 @@ struct ClockSurfaceLayout: Equatable {
             }
             window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: 380)
         }
+        if !modeTransitioning { feedbackToast.reposition(below: window) }
         window.deminiaturize(nil)
         if clock { window.orderFrontRegardless() }
         else {

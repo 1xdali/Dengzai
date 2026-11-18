@@ -48,6 +48,7 @@ Plugins/Features/
 | `version` | 包名 `<id>-<version>.dzplugin`；宿主校验包内版本与清单一致。 |
 | `api` | 目前只能是 `1`。 |
 | `order` | 可选，决定目录排序（默认 1000，同值按 id）。 |
+| `replaces` | 可选，列出受信任的旧 `version` 和原包 `sha256`。仅当本机已有匹配的完整安装时，用随 App 签名的内置包离线更新。 |
 | `defines` | 可选，编译条件，逐个以 `-D` 传给 swiftc。 |
 | `sources` | 相对仓库根目录的 Swift 源文件。可以复用 `Sources/` 中的模型文件，但不要引入依赖 SwiftUI 窗口或 `@main` 的文件。 |
 
@@ -66,6 +67,7 @@ Plugins/Features/
 - 每次可见状态变化后输出一份完整快照；合并同一轮事件循环内的多次变化（参考 `FeatureWorker.schedule()`）。
 - 包含 `loading` 与 `error` 字段，便于宿主显示「正在加载」「运行中」或错误。
 - 大数据只在首次发送（参考小蛇 `history` 字段），之后发送增量。
+- 航程在读取完成后发一次全量机票；后续 `ticketOffset` 是宿主已有的机票数，`ledger.tickets` 仅包含其后的新增机票。无新增时为空数组。偏移不符时宿主请求 `ticket-history` 补一份全量。磁盘格式不变。
 - 新增状态类型放在 `FeaturePluginProtocol.swift` 或新文件中，并同时加入插件 `sources` 和主 App 编译，保证两端 Codable 结构一致。
 
 ## 5. 宿主侧接入
@@ -77,7 +79,7 @@ Plugins/Features/
 1. 代理对象：仿照 `Sources/Flight/FlightPluginProxy.swift`，检查插件是否已安装，用 `FeaturePluginSession` 启动、发送命令和停止。
 2. 生命周期：在 `App.swift` 的 `PluginManager.shared.beforeUninstall` 中停止该插件；在安装状态变化（`syncFeaturePlugins`）时启动或停止代理。
 3. 界面：设置页条目（`PreferencesPage` 与 `pluginHeader`）、`PluginArtwork` 图标、需要显示时的入口（参考 `WindowPresentation.swift` 中按 `installed.contains` 控制可见性）。
-4. 与专注航程联动：航程状态目前只在主 App 的 `FlightStore` 代理中可见（`phase`、`resting`、`countdown` 等）。新插件若需要按航程节奏提醒，优先由宿主读取 `FlightStore.shared` 后把相关事件以命令转发给新插件，不要让两个 worker 直接互相通信或读写对方的数据文件。
+4. 与专注航程联动：航程状态目前只在主 App 的 `FlightStore` 代理中可见（`phase`、`resting`、`countdown` 等）。新插件若需要按航程节奏提醒，优先由宿主读取 `FlightStore.shared` 后把相关事件以命令转发给新插件，不要让两个 worker 直接互相通信或读写对方的数据文件。时间小蛇独立根据本机活动决定陪伴状态，宿主不会转发航程休息指令。
 
 ## 6. 构建与安装
 
@@ -85,11 +87,11 @@ Plugins/Features/
 zsh tools/build-plugins.sh        # 扫描 Plugins/Features/*/plugin.json
 ```
 
-产物：`.build/plugins/<id>`（已签名可执行文件）、`dist/plugins/<id>-<version>.dzplugin`、`.build/plugins/PluginCatalog.json`。`build.sh` 会调用该脚本并把目录清单复制进 App。签名身份沿用 `DENGZAI_SIGNING_IDENTITY`，线上地址使用 `DENGZAI_PLUGIN_BASE_URL`（见 `docs/release.md`）。
+产物：`.build/plugins/<id>`（已签名可执行文件）、`dist/plugins/<id>-<version>.dzplugin`、`.build/plugins/PluginCatalog.json`。成功构建后，`dist/plugins/` 只保留当前清单列出的插件包。`build.sh` 会调用该脚本并把目录清单复制进 App。签名身份沿用 `DENGZAI_SIGNING_IDENTITY`，线上地址使用 `DENGZAI_PLUGIN_BASE_URL`（见 `docs/release.md`）。
 
 安装：构建 App 后在设置 → 插件中点击安装。宿主优先从 App 的 `Contents/Resources/Plugins/` 读取包，校验 SHA-256、id、版本和 API 后安装到 `~/Library/Application Support/DengzaiPlugins/<id>/`（`package.dzplugin` 与 `worker`）。默认清单使用 `dengzai-bundled` 标记内置包，不记录构建机路径。每次启动前会再次比对 worker 与包内容。
 
-插件代码变化后必须重新构建插件和 App：目录中的 SHA-256 固定了包内容，旧 App 不会接受新包；已安装的旧包需要在设置中重新安装。
+插件代码变化后必须重新构建插件和 App：目录中的 SHA-256 固定了包内容，旧 App 不会接受新包。新版 App 仅对 `replaces` 明确列出且包和工作进程均匹配的已安装版本自动更新；其他旧构建可从设置手动重装，插件数据留在原目录。
 
 ## 7. 调试
 
@@ -117,7 +119,7 @@ zsh tools/build-plugins.sh        # 扫描 Plugins/Features/*/plugin.json
 
 请求含 action（inspect / permission / send）、pid、target、text。target 含 bundleID、精确 windowTitle、可选 inputHint、精确 sendTitle。worker 通过辅助功能访问指定进程，先核对 bundleID。inspect 仅输出窗口标题与控件标签，不读取聊天正文；send 只接受唯一窗口、唯一可写的空输入框和唯一发送按钮，写入后再次校验内容和窗口才执行 AXPress。无剪贴板、键盘、坐标或前台激活回退，不自动新建会话／搜索聊天；目标 App 自身可能显示窗口。后台兼容性需按具体 App 实测。
 
-宿主有 18 秒进程期限，控件遍历上限 1800 节点，每次辅助功能调用超时 0.35 秒。输入清空仅作为提交到 App 的证据，不代表服务器接收；点击失败／超时等结果不明确时不自动重发。发送前持久化 pending，异常退出重启后仍要求手动核对并解除保护。未完成／不明确时保留灯仔原文；不会覆盖目标已有草稿。目标配置、输入草稿与待核对标记存在本机 UserDefaults；worker 不保存消息或日志、不调用网络。卸载保留配置与草稿，投递进行中拒绝卸载。
+宿主有 50 秒进程期限，控件遍历上限 1800 节点，每次辅助功能调用超时 0.35 秒。输入清空仅作为提交到 App 的证据，不代表服务器接收；点击失败／超时等结果不明确时不自动重发。确认目标可用并即将启动发送动作时才持久化 pending，插件校验或目标启动失败不锁定草稿；发送中异常退出重启后仍要求手动核对并解除保护。未完成／不明确时保留灯仔原文；不会覆盖目标已有草稿。目标配置、输入草稿与待核对标记存在本机 UserDefaults；worker 不保存消息或日志、不调用网络。卸载保留配置与草稿，投递进行中拒绝卸载。
 
 首次在插件目录安装，设置 → 随手投递（常见 AI App 自动列出），打开辅助功能授权开关；worker 的 `status` 动作只返回 `trusted`、不弹窗，`permission` 动作才请求授权；识别窗口，选择精确窗口标题，再次识别并配置输入框／发送按钮标签。只在用户点击目标图标时投递。权限应授予系统识别出的插件进程或负责启动它的灯仔，具体以系统提示为准；更新 worker 后可能需要重新授权。
 

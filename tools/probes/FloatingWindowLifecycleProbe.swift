@@ -32,7 +32,7 @@ import SwiftUI
         tracker.finishHistoryLoad()
         let model = ClockModel(defaults:defaults)
         let flight = FlightWindowController(defaults:defaults)
-        let time = HissorySidebarController(tracker:tracker,flights:flights,defaults:defaults)
+        let time = HissorySidebarController(tracker:tracker,defaults:defaults)
         // stop() calls tracker.tick() even when start() was never called. Avoid it:
         // no timer/activation observers exist, so order out and unregister directly.
         defer {

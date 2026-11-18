@@ -103,10 +103,25 @@ final class ClockModel: ObservableObject {
     @Published var themeIndex: Int            { didSet { if themeIndex != oldValue { saveTheme() } } }
     @Published var numberVisibilityRaw: Int   { didSet { save() } }
     @Published var showsFlightDisplay: Bool   { didSet { save() } }
+    @Published var showsThemeLever: Bool      { didSet { save() } }
     @Published var screenContentRaw: String   { didSet { save() } }
     @Published var calmMode: Bool             { didSet { save() } }
 
     var theme: ClockTheme { clockThemes[min(max(0, themeIndex), clockThemes.count - 1)] }
+    private var leverThemeRound: [Int] = []
+    private var lastLeverThemeIndex: Int?
+
+    func advanceLeverTheme() {
+        if leverThemeRound.isEmpty || lastLeverThemeIndex != themeIndex {
+            leverThemeRound = clockThemes.indices.shuffled()
+        }
+        let currentID = theme.id
+        guard let position = leverThemeRound.firstIndex(where: { clockThemes[$0].id != currentID }) else { return }
+        let next = leverThemeRound.remove(at: position)
+        lastLeverThemeIndex = next
+        themeIndex = next
+    }
+
     var numberVisibility: NumberVisibility { numberVisibilityRaw == NumberVisibility.hideAll.rawValue ? .hideSeconds : NumberVisibility(rawValue: numberVisibilityRaw) ?? .full }
     var screenContent: ClockScreenContent { ClockScreenContent(rawValue: screenContentRaw) ?? .alternate }
     /// The panel the left screen shows right now. Rotation is tied to the clock's
@@ -278,6 +293,7 @@ final class ClockModel: ObservableObject {
         let savedVisibility = d.integer(forKey: "numberVisibility")
         numberVisibilityRaw = savedVisibility == NumberVisibility.hideAll.rawValue ? NumberVisibility.hideSeconds.rawValue : savedVisibility
         showsFlightDisplay = d.object(forKey: "showsFlightDisplay") as? Bool ?? true
+        showsThemeLever = d.object(forKey: "showsThemeLever") as? Bool ?? true
         // The snake now lives on the clock screen, so rotation is the default;
         // older preferences only knew the flight screen.
         screenContentRaw = ClockScreenContent(rawValue: d.string(forKey: "screenContent") ?? "")?.rawValue ?? ClockScreenContent.alternate.rawValue
@@ -321,6 +337,7 @@ final class ClockModel: ObservableObject {
         defaults.set(intensity.rawValue, forKey: "intensity")
         defaults.set(numberVisibilityRaw, forKey: "numberVisibility")
         defaults.set(showsFlightDisplay, forKey: "showsFlightDisplay")
+        defaults.set(showsThemeLever, forKey: "showsThemeLever")
         defaults.set(screenContentRaw, forKey: "screenContent")
         defaults.set(calmMode, forKey: "calmMode")
     }

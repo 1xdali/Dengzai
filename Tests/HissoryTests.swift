@@ -306,6 +306,33 @@ func testHissoryMinorityAppCells() {
  XCTAssertEqual(hissoryDominantCellOwners(sessions:records,capacity:40,boardCount:4).compactMap { $0?.session.id },original.compactMap { $0?.session.id })
 }
 
+@MainActor func testHissoryRecentAcrossMidnight() throws {
+ let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+ defer { try? FileManager.default.removeItem(at:root) }
+ let tracker=HissoryTracker(directory:root,legacyFile:root.appendingPathComponent("missing.json"))
+ let midnight=Calendar.current.startOfDay(for:Date())
+ func record(_ offset:Double,_ bundle:String) {
+  tracker.recordForeground(at:midnight.addingTimeInterval(offset),app:bundle,bundle:bundle,idleSeconds:0)
+ }
+ record(-4,"before");record(-2,"before")
+ tracker.finishHistoryLoad()
+ let original=try XCTUnwrap(tracker.sessions.last)
+ record(2,"after");record(4,"after");record(6,"after")
+ let before=tracker.recentSessions(on:midnight.addingTimeInterval(-1),limit:2)
+ let after=tracker.recentSessions(on:midnight,limit:2)
+ XCTAssertEqual(before.map(\.id),[original.id])
+ XCTAssertEqual(before.map(\.duration),[4])
+ XCTAssertEqual(after.map(\.bundle),["before","after"])
+ XCTAssertEqual(after.map(\.duration),[2,4])
+ XCTAssertEqual(tracker.previousSession?.id,after.first?.id)
+ XCTAssertEqual(tracker.currentSession?.id,after.last?.id)
+ XCTAssertEqual(tracker.sessions,before+after)
+ tracker.stop()
+ let restored=HissoryTracker(directory:root,legacyFile:root.appendingPathComponent("missing.json"))
+ restored.finishHistoryLoad()
+ XCTAssertEqual(restored.sessions,before+after)
+}
+
 @MainActor func testHissorySystemAssistants() throws {
  let base = Date()
  for bundle in HissoryAppPolicy.excludedBundles {

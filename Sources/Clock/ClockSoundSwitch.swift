@@ -213,11 +213,27 @@ struct ClockRecessedKeyStyle: ButtonStyle {
     }
 }
 
+/// The engraved mark follows the face, while the socket stays in the cabinet.
+enum ClockKeyTravel {
+    static let paper: CGFloat = 0.8
+    static let silicone: CGFloat = 1.1
+    static let pixel: CGFloat = 1.5
+}
+
 struct ClockRecessedKeyFace: ViewModifier {
     @Environment(\.clockInstrumentStyle) private var style
     var pressed = false
     func body(content: Content) -> some View {
-        content
+        let offset: CGFloat = {
+            if style.isCRT { return pressed ? 1 : -0.8 }
+            guard pressed else { return 0 }
+            if style.isPaper { return ClockKeyTravel.paper }
+            if style.isSilicone { return ClockKeyTravel.silicone }
+            if style.isPixel { return ClockKeyTravel.pixel }
+            // A schematic key indicates a press with hatching rather than travel.
+            return style.isBlueprint ? 0 : 1
+        }()
+        content.offset(y: offset)
             .background {
                 if style.isPaper {
                     ClockPaperKey(pressed: pressed).clipShape(Circle())
@@ -241,13 +257,14 @@ struct ClockRecessedKeyFace: ViewModifier {
                                                              startPoint: .top, endPoint: .center)))
                             .overlay(cap.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.45))
                             .padding(1)
-                            .offset(y: pressed ? 1 : -0.8)
+                            .offset(y: offset)
                     }
                 } else {
                 Circle().fill(LinearGradient(stops: zip(style.colors(style.settingsFace), [0.0, 0.28, 0.65, 1.0]).map { .init(color: $0.0, location: $0.1) }, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay(Circle().strokeBorder(Color(hex: style.settingsRim).opacity(0.65), lineWidth: 0.7))
                     .overlay(Circle().inset(by: 1).stroke(.white.opacity(style.rimLight), lineWidth: 0.5))
                     .overlay(Circle().fill(.black.opacity(pressed ? 0.13 : 0)))
+                    .offset(y: offset)
                 }
             }
     }

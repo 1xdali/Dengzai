@@ -6,35 +6,64 @@ import SwiftUI
 /// cabinet's mouse region. Native controls retain their own responder path.
 final class ClockPointerHostingView<Content: View>: NSView {
     private let host: NSHostingView<Content>
+    private var lever: ClockThemeLeverView?
+    private var leadingInset: CGFloat { lever == nil ? 0 : ClockThemeLeverView.leadingInset }
+    var cabinetBounds: NSRect {
+        let side = ClockCabinet.outerWidth / 2
+        return NSRect(x: leadingInset + side, y: 4, width: max(0, bounds.width - leadingInset - ClockCabinet.outerWidth), height: max(0, bounds.height - ClockCabinet.outerHeight))
+    }
     private var forwardingPointerEvent = false
     private let cabinetColor: () -> UInt
-    init(rootView: Content, cabinetColor: @escaping () -> UInt = { ClockInstrumentStyle.metal.shell[0] }) {
+    init(rootView: Content, leverModel: ClockModel? = nil, cabinetColor: @escaping () -> UInt = { ClockInstrumentStyle.metal.shell[0] }) {
         self.cabinetColor = cabinetColor
         host = NSHostingView(rootView: rootView)
         super.init(frame: .zero)
-        host.autoresizingMask = [.width, .height]
         addSubview(host)
+        updateThemeLever(model: leverModel)
     }
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-    override var fittingSize: NSSize { host.fittingSize }
+    func updateThemeLever(model: ClockModel?) {
+        guard (lever != nil) != (model != nil) else { return }
+        lever?.removeFromSuperview()
+        lever = model.map(ClockThemeLeverView.init(model:))
+        if let lever { addSubview(lever, positioned: .below, relativeTo: host) }
+        needsLayout = true
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+    }
+    override var fittingSize: NSSize {
+        let size = host.fittingSize
+        return NSSize(width: size.width + leadingInset, height: size.height)
+    }
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         // Draw the cabinet into the native backing store as well as SwiftUI's
         // composited decoration. WindowServer must see a mouse-receiving body,
         // even where the hosted layout contains only a Spacer.
-        let body = NSRect(x: 4, y: 4, width: max(0, bounds.width - 8), height: max(0, bounds.height - 7))
         let rgb = cabinetColor()
         NSColor(calibratedRed: CGFloat((rgb >> 16) & 255) / 255,
                 green: CGFloat((rgb >> 8) & 255) / 255,
                 blue: CGFloat(rgb & 255) / 255, alpha: 1).setFill()
-        NSBezierPath(roundedRect: body, xRadius: ClockInstrumentLayout.shellRadius,
+        NSBezierPath(roundedRect: cabinetBounds, xRadius: ClockInstrumentLayout.shellRadius,
                      yRadius: ClockInstrumentLayout.shellRadius).fill()
     }
     override func layout() {
         super.layout()
-        host.frame = bounds
+        host.frame = NSRect(x: leadingInset, y: 0, width: max(0, bounds.width - leadingInset), height: bounds.height)
+        let leverHeight = ClockThemeLeverView.height
+        let leverFrame = NSRect(x: 0, y: floor(bounds.midY - ClockThemeLeverView.centerOffset), width: ClockThemeLeverView.width, height: leverHeight)
+        if let lever, lever.frame != leverFrame {
+            lever.frame = leverFrame
+            window?.invalidateCursorRects(for: self)
+        }
         needsDisplay = true
+    }
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let lever else { return }
+        addCursorRect(lever.convert(ClockThemeLeverView.gripHitRect, to: self), cursor: .openHand)
+        addCursorRect(lever.convert(ClockThemeLeverView.shaftHitRect, to: self), cursor: .openHand)
     }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -50,7 +79,8 @@ final class ClockPointerHostingView<Content: View>: NSView {
     }
     override func mouseDown(with event: NSEvent) {
         guard let panel = window as? DengzaiPanel else { return }
-        _ = panel.clockPointer.handle(event, in: panel)
+        let grip = lever.flatMap { $0.containsControl(windowPoint: event.locationInWindow) ? $0 : nil }
+        _ = panel.clockPointer.handle(event, in: panel, lever: grip)
     }
     override func rightMouseDown(with event: NSEvent) {
         guard !forwardingPointerEvent else { super.rightMouseDown(with: event); return }
@@ -151,7 +181,7 @@ extension View {
     }
 
     /// Returns false only for a native control that owns its gesture itself.
-    func handle(_ down: NSEvent, in window: NSWindow) -> Bool {
+    func handle(_ down: NSEvent, in window: NSWindow, lever: ClockThemeLeverView? = nil) -> Bool {
         guard let content = window.contentView else { return false }
         let target = region(at: down.locationInWindow, in: content)
         if target?.role == .nativeControl { gate.reset(); cancelled = false; return false }
@@ -160,13 +190,29 @@ extension View {
         gate.begin(at: start, windowOrigin: origin)
         active = true; cancelled = false
         target?.pressed(target?.enabled == true)
-        defer { active = false; target?.pressed(false) }
+        if lever != nil { NSCursor.closedHand.push() }
+        defer {
+            active = false
+            target?.pressed(false)
+            if let lever { NSCursor.pop(); lever.returnToRest() }
+        }
         var activate = false
+        var detentReached = false
         // This loop starts inside a real NSView.mouseDown responder. Keep the
         // entire sequence here, including events outside the original window;
         // never forward an unmatched release to the window behind the clock.
         while let next = NSApp.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture, inMode: .eventTracking, dequeue: true) {
             let point = next.window?.convertPoint(toScreen: next.locationInWindow) ?? NSEvent.mouseLocation
+            if let lever {
+                if next.type == .leftMouseUp { break }
+                guard !cancelled, window.isVisible, lever.window === window else { continue }
+                let atDetent = lever.pull(leftBy: start.x - point.x)
+                if atDetent && !detentReached {
+                    detentReached = true
+                    lever.shuffleTheme()
+                }
+                continue
+            }
             gate.moved(to: point)
             if !cancelled && window.isVisible && gate.dragged && next.type == .leftMouseDragged {
                 target?.pressed(false)

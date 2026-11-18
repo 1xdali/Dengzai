@@ -45,10 +45,10 @@ struct AppleNotesTarget: Codable, Equatable {
     }
 }
 
-/// 笔记保存服务类型：Notion 或 Apple 备忘录
 enum NoteService: String, Codable, CaseIterable {
     case notion = "notion"
     case appleNotes = "appleNotes"
+    case flomo
 
     static let preferenceKey = "LearningNotes.NoteService"
 
@@ -56,6 +56,7 @@ enum NoteService: String, Codable, CaseIterable {
         switch self {
         case .notion: return "Notion"
         case .appleNotes: return "Apple 备忘录"
+        case .flomo: return "flomo"
         }
     }
 

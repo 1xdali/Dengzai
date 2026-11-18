@@ -19,12 +19,22 @@ struct FlightControl: View {
 }
 enum FlightPanelTab { case flight, tickets, souvenirs }
 
+@MainActor final class FlightPanelPresentation:ObservableObject {
+    @Published var tab:FlightPanelTab = .flight {
+        didSet { if presented && tab == .flight { keepsMap = true } }
+    }
+    @Published var presented = false {
+        didSet { keepsMap = presented && tab == .flight }
+    }
+    private(set) var keepsMap = false
+}
+
 struct FlightPanel: View {
     @ObservedObject var flights: FlightStore = .shared
+    @ObservedObject var presentation:FlightPanelPresentation
     var mapEnabled = true
     let close: () -> Void
-    @StateObject private var visibility = WindowVisibilityState()
-    @State private var tab: FlightPanelTab = .flight
+    private var tab:FlightPanelTab { presentation.tab }
     @State private var expandedTicketID: UUID?
     @State private var ticketLimit = 10
     @AppStorage("flightPanel.night") private var night = false
@@ -39,9 +49,9 @@ struct FlightPanel: View {
             }.padding(.bottom,3)
             HStack {
                 HStack(spacing:2) {
-                    headerTab("航程",icon:"airplane",selected:tab == .flight) { tab = .flight }
-                    headerTab("机票",icon:"ticket",count:flights.ledger.tickets.count,selected:tab == .tickets) { tab = .tickets }
-                    headerTab("纪念品",icon:"star",count:earnedSouvenirsCount,selected:tab == .souvenirs) { tab = .souvenirs }
+                    headerTab("航程",icon:"airplane",selected:tab == .flight) { presentation.tab = .flight }
+                    headerTab("机票",icon:"ticket",count:flights.ledger.tickets.count,selected:tab == .tickets) { presentation.tab = .tickets }
+                    headerTab("纪念品",icon:"star",count:earnedSouvenirsCount,selected:tab == .souvenirs) { presentation.tab = .souvenirs }
                 }.padding(3).background(palette.ink.opacity(0.025),in:RoundedRectangle(cornerRadius:3))
                     .overlay(RoundedRectangle(cornerRadius:3).stroke(palette.ink.opacity(0.3),lineWidth:0.5))
                 Spacer(minLength:4)
@@ -77,7 +87,6 @@ struct FlightPanel: View {
             .overlay(FlightDraftingSheet(ink:palette.ink))
             .overlay(EditorResizeEdges())
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(palette.ink.opacity(0.1), lineWidth: 0.5).allowsHitTesting(false))
-            .background(WindowVisibilityReader(state:visibility))
             .preferredColorScheme(palette.isDark ? .dark : .light)
             .onExitCommand(perform:close)
     }
@@ -96,15 +105,15 @@ struct FlightPanel: View {
                     .font(.system(size:11)).foregroundStyle(palette.muted)
             }
             Rectangle().fill(palette.ink.opacity(0.25)).frame(height:0.5)
-            if mapEnabled {
+            if mapEnabled && presentation.keepsMap {
             FlightMapSurface(origin:flights.departure,
                 destination:flights.destination,
-                elapsed:flights.elapsed,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
-                moving:flights.flying && !flights.waiting, active:tab == .flight && visibility.visible, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
+                elapsed:flights.elapsed,sampledAt:flights.now,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
+                moving:flights.flying && !flights.waiting && flights.phase != .awaitingActivity, active:tab == .flight && presentation.presented, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
                 timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入",palette:palette)
             } else { FlightDraftingRouteDiagram(origin:flights.departure.id,destination:flights.destination.id,palette:palette).frame(minHeight:172,maxHeight:.infinity) }
             HStack {
-                Text(flights.resting ? "休息阶段 · 下一步继续工作" : flights.waiting ? "等待下一步" : "已到访 \(flights.ledger.visitedCityIDs(origin:flights.departure).count) 城")
+                Text(flights.resting ? "休息阶段 · 下一步继续工作" : flights.waiting ? "等待下一步" : "已到访 \(flights.visitedCityCount) 城")
                 Spacer(minLength:0)
                 if let action = flights.actionText { Button(action) { flights.advance() }.buttonStyle(.plain).foregroundStyle(palette.accent) }
             }.font(.system(size:10,design:.monospaced)).foregroundStyle(palette.muted)
@@ -438,9 +447,10 @@ struct TicketBarcode: View {
 
 struct AnimatedFlightRoute: View {
     let tint: Color
+    var active = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        TimelineView(.animation(minimumInterval:1/12,paused:reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval:1/12,paused:!active || reduceMotion)) { timeline in
             GeometryReader { geometry in
                 let progress = reduceMotion ? 0.5 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:8)/8
                 let width = max(1,geometry.size.width-16)

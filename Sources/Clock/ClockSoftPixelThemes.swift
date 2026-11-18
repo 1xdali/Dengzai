@@ -58,7 +58,7 @@ struct ClockSiliconeKey<S: InsettableShape>: View {
                 .overlay(shape.fill(LinearGradient(colors: [.white.opacity(pressed ? 0.12 : 0.45), .clear], startPoint: .top, endPoint: .center)))
                 .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), Color(hex: 0x443A33).opacity(0.12)],
                     startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
-                .offset(y: pressed ? 1.1 : 0)
+                .offset(y: pressed ? ClockKeyTravel.silicone : 0)
         }
         .allowsHitTesting(false)
     }
@@ -121,7 +121,7 @@ struct ClockPixelKey: View {
                 .overlay(alignment: .top) {
                     Rectangle().fill(.white.opacity(primary ? 0.45 : 0.18)).frame(height: 1).padding(.horizontal, 3).padding(.top, 1)
                 }
-                .offset(y: pressed ? 1.5 : 0)
+                .offset(y: pressed ? ClockKeyTravel.pixel : 0)
         }
         .allowsHitTesting(false)
     }

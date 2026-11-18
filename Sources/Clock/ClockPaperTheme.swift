@@ -36,7 +36,7 @@ struct ClockPaperKey: View {
                         startPoint: .top, endPoint: .center))
                 }
                 .overlay(shape.strokeBorder(Color(hex: 0x8A7350).opacity(0.34), lineWidth: 0.6))
-                .offset(y: pressed ? 0.8 : 0)
+                .offset(y: pressed ? ClockKeyTravel.paper : 0)
         }
         .padding(.horizontal, 0.5)
     }

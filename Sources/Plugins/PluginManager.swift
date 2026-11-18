@@ -9,6 +9,11 @@ struct PluginListing:Codable,Identifiable,Sendable {
     let version:String
     let url:URL
     let sha256:String
+    var replaces:[PluginRevision]? = nil
+}
+struct PluginRevision:Codable,Sendable {
+    let version:String
+    let sha256:String
 }
 struct PluginPackage:Codable,Sendable {
     let id:String
@@ -30,15 +35,42 @@ enum PluginFiles {
         return package
     }
     static func verifiedWorker(listing:PluginListing,root:URL)throws->URL {
+        try verifiedWorker(id:listing.id,revision:PluginRevision(version:listing.version,sha256:listing.sha256),root:root)
+    }
+    private static func verifiedWorker(id:String,revision:PluginRevision,root:URL)throws->URL {
+        let listing=PluginListing(id:id,name:"",summary:"",version:revision.version,url:root,sha256:revision.sha256)
         let directory=root.appendingPathComponent(listing.id,isDirectory:true)
         let archive=directory.appendingPathComponent("package.dzplugin")
-        guard (try archive.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max)<=limit else { throw NoteError(message:"插件包过大。") }
-        let package=try validate(Data(contentsOf:archive),listing:listing)
+        let package=try validate(readPackage(archive),listing:listing)
         let worker=directory.appendingPathComponent("worker")
         let attributes=try worker.resourceValues(forKeys:[.isSymbolicLinkKey,.fileSizeKey])
         guard attributes.isSymbolicLink != true,attributes.fileSize==package.executable.count,
               try Data(contentsOf:worker)==package.executable else { throw NoteError(message:"插件文件已改变，请重新安装。") }
         return worker
+    }
+    static func readPackage(_ file:URL)throws->Data {
+        guard (try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max)<=limit else { throw NoteError(message:"插件包过大。") }
+        return try Data(contentsOf:file)
+    }
+    static func writePackage(_ data:Data,listing:PluginListing,root:URL)throws {
+        let package=try validate(data,listing:listing)
+        let staging=root.appendingPathComponent("stage-"+UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:staging,withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at:staging) }
+        try data.write(to:staging.appendingPathComponent("package.dzplugin"),options:.atomic)
+        let worker=staging.appendingPathComponent("worker")
+        try package.executable.write(to:worker,options:.atomic)
+        try FileManager.default.setAttributes([.posixPermissions:0o755],ofItemAtPath:worker.path)
+        let target=root.appendingPathComponent(listing.id,isDirectory:true)
+        if FileManager.default.fileExists(atPath:target.path) { _=try FileManager.default.replaceItemAt(target,withItemAt:staging) }
+        else { try FileManager.default.moveItem(at:staging,to:target) }
+    }
+    static func upgradeInstalled(_ listing:PluginListing,root:URL,bundledPackages:URL?)throws->Bool {
+        guard let bundledPackages,let revisions=listing.replaces, !revisions.isEmpty,
+              revisions.contains(where:{ (try? verifiedWorker(id:listing.id,revision:$0,root:root)) != nil }) else { return false }
+        let file=bundledPackages.appendingPathComponent("\(listing.id)-\(listing.version).dzplugin")
+        try writePackage(readPackage(file),listing:listing,root:root)
+        return true
     }
 }
 @MainActor final class PluginManager:ObservableObject {
@@ -51,15 +83,30 @@ enum PluginFiles {
     var beforeUninstall:((String) async throws->Void)?
     let catalog:[PluginListing]
     let root:URL
-    init(root:URL?=nil,catalog:[PluginListing]?=nil) {
+    init(root:URL?=nil,catalog:[PluginListing]?=nil,bundledPackages:URL?=Bundle.main.resourceURL?.appendingPathComponent("Plugins")) {
         self.root=root ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("DengzaiPlugins",isDirectory:true)
         self.catalog=(catalog ?? Bundle.main.url(forResource:"PluginCatalog",withExtension:"json").flatMap { try? Data(contentsOf:$0) }.flatMap { try? JSONDecoder().decode([PluginListing].self,from:$0) } ?? [])
             .filter { PluginFiles.isValidID($0.id) && $0.sha256.count==64 }
         let listings=self.catalog,directory=self.root
+        let reserved=Set(listings.filter { $0.replaces?.isEmpty == false }.map(\.id))
+        busy=reserved
         Task { [weak self] in
-            let valid=await Task.detached(priority:.utility) { Set(listings.filter { (try? PluginFiles.verifiedWorker(listing:$0,root:directory)) != nil }.map(\.id)) }.value
+            let (valid,failures)=await Task.detached(priority:.utility) {
+                var valid=Set<String>(), failures=[String:String]()
+                for entry in listings {
+                    if (try? PluginFiles.verifiedWorker(listing:entry,root:directory)) != nil {
+                        valid.insert(entry.id)
+                    } else {
+                        do { if try PluginFiles.upgradeInstalled(entry,root:directory,bundledPackages:bundledPackages) { valid.insert(entry.id) } }
+                        catch { failures[entry.id]="插件更新失败，原安装保留：\(error.localizedDescription)" }
+                    }
+                }
+                return (valid,failures)
+            }.value
             guard let self else { return }
+            for (id,message) in failures { self.messages[id]=message }
             self.installed.formUnion(valid.subtracting(self.changedDuringScan))
+            self.busy.subtract(reserved)
             self.changedDuringScan.removeAll()
         }
     }
@@ -96,17 +143,7 @@ enum PluginFiles {
                           (try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max)<=PluginFiles.limit else { throw NoteError(message:"下载失败或插件包过大。") }
                     data=try Data(contentsOf:file)
                 }
-                let package=try PluginFiles.validate(data,listing:listing)
-                let staging=root.appendingPathComponent("stage-"+UUID().uuidString,isDirectory:true)
-                try FileManager.default.createDirectory(at:staging,withIntermediateDirectories:true)
-                defer { try? FileManager.default.removeItem(at:staging) }
-                try data.write(to:staging.appendingPathComponent("package.dzplugin"),options:.atomic)
-                let worker=staging.appendingPathComponent("worker")
-                try package.executable.write(to:worker,options:.atomic)
-                try FileManager.default.setAttributes([.posixPermissions:0o755],ofItemAtPath:worker.path)
-                let target=root.appendingPathComponent(listing.id,isDirectory:true)
-                if FileManager.default.fileExists(atPath:target.path) { _=try FileManager.default.replaceItemAt(target,withItemAt:staging) }
-                else { try FileManager.default.moveItem(at:staging,to:target) }
+                try PluginFiles.writePackage(data,listing:listing,root:root)
             }.value
             changedDuringScan.insert(listing.id)
             installed.insert(listing.id);messages[listing.id]="已安装，功能已回到原位置。"

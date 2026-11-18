@@ -53,7 +53,110 @@ final class StubProtocol: URLProtocol {
     override func stopLoading() {}
 }
 
+private final class FlomoStubProtocol: URLProtocol {
+    nonisolated(unsafe) static var reply = (200, #"{"code":0,"message":"success"}"#)
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var snapshot = request
+        if let stream = request.httpBodyStream {
+            var data = Data()
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            stream.open()
+            defer { stream.close() }
+            while case let length = stream.read(&buffer, maxLength: buffer.count), length > 0 {
+                data.append(contentsOf: buffer.prefix(length))
+            }
+            snapshot.httpBody = data
+        }
+        Self.requests.append(snapshot)
+        let (status, body) = Self.reply
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 final class NoteTests: XCTestCase {
+    @MainActor func testFlomoSaveAndRecovery() async throws {
+        let directory = try folder()
+        let suite = "dengzai-flomo-tests-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite); FlomoStubProtocol.requests = [] }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FlomoStubProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let endpoint = "https://flomoapp.com/iwh/Mg/test-secret/"
+        var formatted = Draft(datedTitle: false)
+        formatted.title = "不发送这个标题"
+        formatted.body = "**粗体** *斜体*\n- 无序\n1. 有序"
+        XCTAssertEqual(try FlomoClient.content(for: formatted), formatted.body)
+        var credential = ""
+        func makeStore() -> NoteStore {
+            NoteStore(directory: directory, targetDefaults: defaults, readToken: { fatalError("flomo must not read Notion credentials") },
+                      readFlomoURL: { credential }, writeFlomoURL: { credential = $0 }, flomoClient: FlomoClient(session: session))
+        }
+        let store = makeStore()
+        try store.setService(.flomo)
+        XCTAssertTrue(!store.showsTitle && !store.showsLink && !store.connected)
+        store.edit(\.title, "今日想法")
+        store.edit(\.body, "Hello, #flomo\n再写一行")
+        store.edit(\.link, "https://example.com/")
+        var openedSettings = false
+        store.onMissingCredentials = { openedSettings = true }
+        await store.save()
+        XCTAssertTrue(openedSettings && FlomoStubProtocol.requests.isEmpty)
+        XCTAssertThrowsError(try store.setFlomoURL("https://flomoapp.com.evil.test/iwh/Mg/token/"))
+        XCTAssertThrowsError(try store.setFlomoURL("http://flomoapp.com/iwh/Mg/token/"))
+        try store.setFlomoURL(" \(endpoint)\n")
+        XCTAssertEqual(credential, endpoint)
+        XCTAssertEqual(NoteService.load(defaults: defaults), .flomo)
+        XCTAssertTrue(FlomoStubProtocol.requests.isEmpty)
+
+        store.edit(\.body, "![](media/example.png)")
+        await store.save()
+        XCTAssertTrue(store.isError && !store.locked && FlomoStubProtocol.requests.isEmpty)
+        XCTAssertEqual(store.draft.body, "![](media/example.png)")
+        store.edit(\.body, "Hello, #flomo\n再写一行")
+        FlomoStubProtocol.reply = (200, #"{"code":1}"#)
+        await store.save()
+        XCTAssertTrue(store.isError && !store.locked && !store.draft.body.isEmpty)
+        XCTAssertFalse(try store.disk.load().awaitingConfirmation)
+        let request = try XCTUnwrap(FlomoStubProtocol.requests.last)
+        XCTAssertEqual(request.url?.absoluteString, endpoint)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        let body = try XCTUnwrap(request.httpBody)
+        XCTAssertEqual(try JSONDecoder().decode([String:String].self, from: body), ["content":"Hello, #flomo\n再写一行"])
+        XCTAssertEqual(store.draft.title, "今日想法")
+        XCTAssertEqual(store.draft.link, "https://example.com/")
+
+        FlomoStubProtocol.reply = (502, "")
+        await store.save()
+        let persisted = try store.disk.load()
+        XCTAssertTrue(persisted.awaitingConfirmation)
+        XCTAssertEqual(persisted.pendingService, .flomo)
+        NoteService.appleNotes.persist(defaults: defaults)
+        let restored = makeStore()
+        XCTAssertEqual(restored.service, .flomo)
+        await restored.save()
+        XCTAssertEqual(FlomoStubProtocol.requests.count, 2)
+        XCTAssertThrowsError(try restored.setService(.appleNotes))
+        restored.confirmFlomoSaved()
+        XCTAssertTrue(restored.draft.body.isEmpty)
+        XCTAssertEqual(FlomoStubProtocol.requests.count, 2)
+
+        restored.edit(\.body, "第二条")
+        FlomoStubProtocol.reply = (200, #"{"code":0}"#)
+        await restored.save()
+        XCTAssertEqual(FlomoStubProtocol.requests.count, 3)
+        XCTAssertTrue(try restored.disk.load().body.isEmpty)
+    }
     func folder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("LearningNotesTests-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

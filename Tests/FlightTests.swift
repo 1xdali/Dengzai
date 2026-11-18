@@ -314,6 +314,27 @@ private func roundTickets(_ cities:[FlightCity]) -> [FocusFlight] {
     }
 }
 
+func testFlightTicketDelta() throws {
+    let cities=Array(FlightCity.all.prefix(4)), tickets=roundTickets(cities), time=Date()
+    var previous=FlightLedger()
+    previous.tickets=Array(tickets.prefix(2))
+    var delta=FlightLedger()
+    delta.flightMode = .scheduled
+    delta.tickets=Array(tickets.suffix(1))
+    let message=FlightPluginState(ledger:delta,now:time,loading:false,error:nil,ticketOffset:2)
+    let decoded=try JSONDecoder().decode(FlightPluginState.self,from:JSONEncoder().encode(message))
+    let merged=try XCTUnwrap(decoded.applying(to:previous))
+    XCTAssertEqual(merged.tickets,tickets)
+    XCTAssertEqual(merged.mode,.scheduled)
+    XCTAssertTrue(decoded.applying(to:merged) == nil)
+    XCTAssertTrue(decoded.applying(to:FlightLedger()) == nil)
+    delta.tickets=[]
+    let heartbeat=FlightPluginState(ledger:delta,now:time,loading:false,error:nil,ticketOffset:3)
+    XCTAssertEqual(heartbeat.applying(to:merged)?.tickets,tickets)
+    XCTAssertEqual(FlightPluginState(ledger:previous,now:time,loading:false,error:nil).applying(to:merged)?.tickets,previous.tickets)
+    XCTAssertEqual(merged.currentDestination(at:time,ticketVisits:merged.ticketVisitHistory()),merged.currentDestination(at:time))
+}
+
 func testFlightRoundAvoidanceAndTailPool() {
     let cities = FlightCity.all
     let allIDs = Set(cities.map(\.id))

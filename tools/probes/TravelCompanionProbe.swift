@@ -51,7 +51,7 @@ import SwiftUI
         try JSONEncoder().encode([session]).write(to:historyFolder.appendingPathComponent("sessions.json"))
         let tracker = HissoryTracker(directory:historyFolder,legacyFile:folder.appendingPathComponent("absent.json"))
         tracker.finishHistoryLoad(); tracker.day = day
-        let sidebar = HissorySidebarController(tracker:tracker,flights:store,defaults:defaults)
+        let sidebar = HissorySidebarController(tracker:tracker,defaults:defaults)
         sidebar.setClockVisible(true,screen:NSScreen.main)
         sidebar.toggle()
         precondition(!panel.isVisible && sidebar.expandedVisible)
@@ -87,8 +87,7 @@ import SwiftUI
         let beforeCollection = try Data(contentsOf:URL(fileURLWithPath:".build/time-filtered.png"))
         let afterCollection = try Data(contentsOf:URL(fileURLWithPath:".build/time-return.png"))
         precondition(beforeCollection == afterCollection)
-        let emptyStore = FlightStore(directory:folder.appendingPathComponent("empty")); emptyStore.finishHistoryLoad()
-        let empty = NSHostingView(rootView:HissoryContentView(tracker:tracker,flights:emptyStore).defaultAppStorage(defaults).frame(width:260,height:450))
+        let empty = NSHostingView(rootView:HissoryContentView(tracker:tracker).defaultAppStorage(defaults).frame(width:260,height:450))
         let emptyPanel = NSPanel(contentRect:NSRect(x:0,y:0,width:260,height:450),styleMask:.borderless,backing:.buffered,defer:false)
         emptyPanel.contentView = empty; emptyPanel.orderFrontRegardless(); pump()
         click(emptyPanel,x:128,top:22)
@@ -98,7 +97,7 @@ import SwiftUI
         // A fresh native host gives a complete unfiltered time-block reference,
         // separate from the retained host used for the filter restoration check.
         defaults.set("数码宠物",forKey:"hissory-view")
-        let blocks = NSHostingView(rootView:HissoryContentView(tracker:tracker,flights:store).defaultAppStorage(defaults).frame(width:260,height:450))
+        let blocks = NSHostingView(rootView:HissoryContentView(tracker:tracker).defaultAppStorage(defaults).frame(width:260,height:450))
         let blocksPanel = NSPanel(contentRect:NSRect(x:0,y:0,width:260,height:450),styleMask:.borderless,backing:.buffered,defer:false)
         blocksPanel.contentView = blocks; blocksPanel.orderFrontRegardless(); pump()
         try capture(blocks,name:"time-blocks")

@@ -120,7 +120,7 @@ private struct OnboardingView: View {
     }
     private var welcome:some View {
         HStack(spacing:14) {
-            feature("pencil.line","留住一个想法","短笔记、Markdown 和图片，收进 Notion 或 Apple 备忘录")
+            feature("pencil.line","留住一个想法","短笔记可收进 Notion、Apple 备忘录或 flomo")
             feature("clock","桌上的小陪伴","六种整机时钟主题，或把时间和音乐留在屏幕顶部")
             feature("airplane","看见时间的足迹","用专注航程收集机票与纪念品，用时间小蛇回看一天")
         }.padding(.horizontal,64)
@@ -265,7 +265,7 @@ private struct OnboardingView: View {
                 Label("⌘ , 打开设置",systemImage:"gearshape")
                 Label("⌘ S 收好笔记",systemImage:"square.and.arrow.down")
             }.font(.system(size:12)).foregroundStyle(ink.opacity(0.75)).padding(.top,4)
-            Text("保存位置与创作快捷键，在「设置 → 创作」中配置。\nNotion、Apple 备忘录与 Apple Music，用到时再连接或授权。")
+            Text("保存位置与创作快捷键，在「设置 → 创作」中配置。\n保存服务与 Apple Music，用到时再连接或授权。")
                 .font(.system(size:12)).lineSpacing(4).multilineTextAlignment(.center).foregroundStyle(ink.opacity(0.58))
         }.frame(width:560)
     }

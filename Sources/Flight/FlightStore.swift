@@ -80,6 +80,7 @@ import CoreGraphics
     }
     var departure: FlightCity { ledger.cycle?.origin ?? ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
     var destination: FlightCity { ledger.currentDestination(at:now) }
+    var visitedCityCount:Int { ledger.visitedCityIDs(origin:departure).count }
     var elapsedText: String { let m = Int(elapsed)/60; return m >= 60 ? "\(m/60)h \(m%60)m" : "\(m)m" }
     var countdown: String {
         guard let trip = ledger.cycle else { return "" }

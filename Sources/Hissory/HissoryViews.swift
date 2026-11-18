@@ -10,7 +10,6 @@ struct HissoryButtonStyle: ButtonStyle {
 }
 struct HissoryContentView: View {
  @ObservedObject var tracker: HissoryTracker
- @ObservedObject var flights:FlightStore = .shared
  @StateObject private var colors = HissoryAppColors()
  var collapse: () -> Void = {}
  @AppStorage("hissory-view") private var mode = "时间轴"

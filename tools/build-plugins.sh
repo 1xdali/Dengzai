@@ -21,6 +21,9 @@ for folder in sorted(Path('Plugins/Features').iterdir()):
     if manifest['id']!=folder.name or not re.fullmatch(r'[a-z][a-z0-9-]{1,31}',manifest['id']):
         raise SystemExit(f'{path}: id must equal the directory name and use lowercase letters, digits or "-"')
     if manifest['api']!=1:raise SystemExit(f'{path}: unsupported api {manifest["api"]}')
+    for previous in manifest.get('replaces',[]):
+        if previous['version']==manifest['version'] or not re.fullmatch(r'[0-9a-f]{64}',previous['sha256']):
+            raise SystemExit(f'{path}: invalid previous package for offline upgrade')
     for source in manifest['sources']:
         if not Path(source).is_file():raise SystemExit(f'{path}: source not found: {source}')
     manifests.append(manifest)
@@ -36,14 +39,22 @@ for m in manifests:
     subprocess.run(['codesign','--force','--options','runtime','--sign',identity,'.build/plugins/'+m['id']],check=True)
 
 catalog=[]
+package_dir=Path('dist/plugins')
+current_packages=set()
 base=os.environ.get('DENGZAI_PLUGIN_BASE_URL','').rstrip('/')
 for m in manifests:
     identifier,version=m['id'],m['version']
     payload={'id':identifier,'version':version,'api':m['api'],'executable':base64.b64encode(Path('.build/plugins/'+identifier).read_bytes()).decode()}
-    package=Path(f'dist/plugins/{identifier}-{version}.dzplugin')
+    package=package_dir/f'{identifier}-{version}.dzplugin'
     package.write_text(json.dumps(payload,separators=(',',':')))
+    current_packages.add(package.name)
     url=base+'/'+package.name if base else 'dengzai-bundled:/'+package.name
     catalog.append({'id':identifier,'name':m['name'],'summary':m['summary'],'version':version,'url':url,'sha256':hashlib.sha256(package.read_bytes()).hexdigest()})
+    if m.get('replaces'):catalog[-1]['replaces']=m['replaces']
 Path('.build/plugins/PluginCatalog.json').write_text(json.dumps(catalog,ensure_ascii=False))
+# Prune previous build artifacts only after every current package and the catalog are written.
+for package in package_dir.glob('*.dzplugin'):
+    if package.name not in current_packages and package.is_file():
+        package.unlink()
 print('Built plugins: '+', '.join(m['id'] for m in manifests))
 PY
