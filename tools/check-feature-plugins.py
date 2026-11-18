@@ -33,6 +33,8 @@ with tempfile.TemporaryDirectory(prefix='dengzai-worker-check-') as folder:
         assert pathlib.Path(folder,'flights.json').exists()
         p,q=start('flight',folder)
         until(q,lambda s:not s['loading'] and s['ledger'].get('focusMinutes')==31 and s['ledger'].get('flightMode')=='scheduled')
+        send(p,action='mode',value='automatic')
+        until(q,lambda s:s['ledger'].get('flightMode')=='automatic')
         stop(p);p=None
         print('PASS: flight independent command handling, graceful save and restart')
     finally:

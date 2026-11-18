@@ -7,12 +7,12 @@
   "order": 20,
   "defines": ["FEATURE_WORKER", "FLIGHT_ENGINE"],
   "sources": [
-    "Sources/FlightLedger.swift",
-    "Sources/FlightStore.swift",
-    "Sources/HissoryTracking.swift",
-    "Sources/TravelModels.swift",
-    "Sources/HistoryLoader.swift",
-    "Sources/FeaturePluginProtocol.swift",
+    "Sources/Flight/FlightLedger.swift",
+    "Sources/Flight/FlightStore.swift",
+    "Sources/Hissory/HissoryTracking.swift",
+    "Sources/Flight/TravelModels.swift",
+    "Sources/Shared/HistoryLoader.swift",
+    "Sources/Plugins/FeaturePluginProtocol.swift",
     "Plugins/Features/Worker.swift"
   ]
 }

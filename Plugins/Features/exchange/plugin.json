@@ -6,9 +6,9 @@
   "api": 1,
   "order": 10,
   "sources": [
-    "Sources/ForeignExchangeTypes.swift",
-    "Sources/ForeignExchangeFallback.swift",
-    "Sources/HTTPRetryAfter.swift",
-    "Plugins/Exchange/Worker.swift"
+    "Sources/Integrations/Exchange/ForeignExchangeTypes.swift",
+    "Sources/Integrations/Exchange/ForeignExchangeFallback.swift",
+    "Sources/Shared/HTTPRetryAfter.swift",
+    "Plugins/Features/exchange/Worker.swift"
   ]
 }

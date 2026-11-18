@@ -2,8 +2,8 @@
 set -eu
 cd "${0:A:h}"
 mkdir -p .build/release
-APP_SOURCES=(Sources/*.swift)
-APP_SOURCES=("${(@)APP_SOURCES:#Sources/ForeignExchangeFallback.swift}")
+APP_SOURCES=(Sources/**/*.swift)
+APP_SOURCES=("${(@)APP_SOURCES:#Sources/Integrations/Exchange/ForeignExchangeFallback.swift}")
 swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${APP_SOURCES[@]}" -o .build/release/LearningNotes
 zsh tools/build-plugins.sh
 # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
@@ -34,6 +34,17 @@ if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Content
 mkdir -p "$APP/Contents/Resources/AppIcons"
 cp Resources/AppIcons/*.png "$APP/Contents/Resources/AppIcons/"
 cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
+rm -rf "$APP/Contents/Resources/Plugins"
+mkdir -p "$APP/Contents/Resources/Plugins"
+python3 - "$APP/Contents/Resources/Plugins" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+
+destination = Path(sys.argv[1])
+for entry in json.loads(Path('.build/plugins/PluginCatalog.json').read_text()):
+    name = f"{entry['id']}-{entry['version']}.dzplugin"
+    shutil.copyfile(Path('dist/plugins') / name, destination / name)
+PY
 # Replace rather than merge: a removed font must not survive from a previous build.
 rm -rf "$APP/Contents/Resources/Fonts"
 ditto Resources/Fonts "$APP/Contents/Resources/Fonts"

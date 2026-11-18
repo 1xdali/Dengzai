@@ -161,9 +161,11 @@ final class NoteTests: XCTestCase {
     @MainActor func testNoTokenOpensSettingsWithoutUploading() async throws {
         let api = FakeNotion()
         let store = NoteStore(directory: try folder(), readToken: { "" }, makeClient: { _ in api })
+        var requestedCredentials = false
+        store.onMissingCredentials = { requestedCredentials = true }
         store.edit(\.body, "仅本地")
         await store.save()
-        XCTAssertTrue(store.showSettings)
+        XCTAssertTrue(requestedCredentials)
         XCTAssertEqual(api.calls, 0)
         XCTAssertEqual(store.draft.body, "仅本地")
     }

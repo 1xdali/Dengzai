@@ -79,6 +79,20 @@ final class MarketTests: XCTestCase {
         XCTAssertEqual(store.connection, .live)
         store.refreshFreshness(at: Date().addingTimeInterval(21))
         XCTAssertEqual(store.connection, .delayed)
+        XCTAssertEqual(store.staleAssets, Set(MarketAsset.allCases))
+        await provider.emit(.btc, price: 79000, time: 1002)
+        for _ in 0..<100 {
+            if store.connection == .live { break }
+            await Task.yield()
+        }
+        XCTAssertEqual(store.connection, .live)
+        XCTAssertEqual(store.staleAssets, [.eth, .hype, .xau])
+        await provider.emit(.xau, price: 2001, time: 1002)
+        for _ in 0..<100 {
+            if store.quotes[.xau]?.price == 2001 { break }
+            await Task.yield()
+        }
+        XCTAssertEqual(store.staleAssets, [.eth, .hype])
         store.asset = .btc
         XCTAssertEqual(store.connection, .live)
         await provider.emit(.btc, price: 1, time: 999)
@@ -103,6 +117,7 @@ final class MarketTests: XCTestCase {
         for _ in 0..<20 { await Task.yield() }
         XCTAssertEqual(store.quote, previous)
         XCTAssertEqual(store.connection, .paused)
+        XCTAssertEqual(store.staleAssets, Set(MarketAsset.allCases))
         let count = await provider.requestCount()
         store.enabled = false
         store.setVisible(true)

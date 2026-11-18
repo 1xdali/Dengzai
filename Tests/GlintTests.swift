@@ -58,31 +58,22 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(player.suspensions, 2)
     }
 
-    func testClockTicksDoNotInvalidateTextPaletteOrPublishUnchangedState() {
+    func testClockTicksDoNotPublishUnchangedState() {
         let domain = "clock-refresh-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
         let model = ClockModel(defaults: defaults)
-        let palette = ClockPaletteState(model: model)
         let engine = GlintController(model: model)
         let base = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 9, minute: 1, second: 0))!
         model.sessionStart = base
-        var updates = 0, paletteUpdates = 0
+        var updates = 0
         let realtime = model.objectWillChange.sink { updates += 1 }
-        let colors = palette.objectWillChange.sink { paletteUpdates += 1 }
         for second in 0..<60 { engine.tick(at: base.addingTimeInterval(Double(second))) }
         XCTAssertEqual(updates, 60) // Date changes; elapsed/call state do not.
-        XCTAssertEqual(paletteUpdates, 0)
         engine.tick(at: base.addingTimeInterval(60))
         XCTAssertEqual(model.elapsedText, "1m")
         XCTAssertEqual(model.minuteTick, 1)
-        XCTAssertEqual(paletteUpdates, 0)
-        model.themeIndex = 2
-        XCTAssertEqual(palette.themeIndex, 2)
-        XCTAssertEqual(paletteUpdates, 1)
-        model.themeIndex = 2
-        XCTAssertEqual(paletteUpdates, 1)
-        withExtendedLifetime((realtime, colors)) {}
+        withExtendedLifetime(realtime) {}
     }
 
     @MainActor func testLaunchAtLoginOnlyChangesAfterUserActionAndHandlesApproval() async {
@@ -120,22 +111,6 @@ final class GlintTests: XCTestCase {
         await startup.setEnabled(false)
     }
 
-    @MainActor func testSettingsTabThumbMovesAndReversesWithoutJumping() {
-        let thumb = SettingsTabIndicator()
-        thumb.move(to: .clock, animated: true)
-        thumb.advance(by: 0.06)
-        XCTAssertTrue(thumb.position > 0 && thumb.position < 1)
-        let middle = thumb.position
-        thumb.move(to: .text, animated: true)
-        XCTAssertEqual(thumb.position, middle)
-        for _ in 0..<60 { thumb.advance(by: 1.0 / 60) }
-        XCTAssertEqual(thumb.position, 0)
-        thumb.move(to: .clock, animated: false)
-        XCTAssertEqual(thumb.position, 1)
-        XCTAssertEqual(thumb.velocity, 0)
-        thumb.snap(to: .text)
-    }
-
     @MainActor func testOriginalMinuteHourNudgeAndFocusTriggersRemainWired() throws {
         let name = "dengzai-events-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -162,33 +137,10 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(model.nudgeTick, 1)
     }
 
-    @MainActor func testClosingSettingsFreezesSourceBeforeChangingState() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let store = NoteStore(directory: directory, readToken: { "" })
-        let modes = ModeState()
-        modes.openSettings(store, tab: .clock)
-        var sawOriginalSettings = false
-        modes.beforeSurfaceChange = {
-            sawOriginalSettings = store.showSettings && modes.settingsTab == .clock && modes.mode == .text
-        }
-        modes.closeSettings(store)
-        modes.beforeSurfaceChange = nil
-        XCTAssertTrue(sawOriginalSettings)
-        XCTAssertFalse(store.showSettings)
-        XCTAssertEqual(modes.mode, .clock)
-    }
-
-    func testSettingsPaletteFollowsTabAndDoesNotChangeTextTheme() {
-        let text = ThemePalette.mono(.white)
+    func testClockPaletteMatchesInstrument() {
         for clock in clockThemes {
-            let clockSettings = SettingsTab.clock.palette(text: text, clock: clock)
-            XCTAssertEqual(clockSettings, ThemePalette.glint(clock))
-            XCTAssertEqual(clockSettings.isDark, clock.isPhosphor || clock.id == "pixel" || clock.id == "blueprint")
-            XCTAssertEqual(SettingsTab.text.palette(text: text, clock: clock), text)
+            XCTAssertEqual(ThemePalette.glint(clock).isDark, clock.isPhosphor || clock.id == "pixel" || clock.id == "blueprint")
         }
-        let darkText = ThemePalette.mono(.black)
-        XCTAssertEqual(SettingsTab.text.palette(text: darkText, clock: clockThemes[0]), darkText)
     }
 
     func testReminderScheduleAndLegacyCompanionDisplayMigration() throws {
@@ -226,11 +178,20 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(clockThemes.map(\.id), ["metal", "terminal", "lamp", "silicone", "pixel", "blueprint"])
         XCTAssertEqual(ThemePresetGroup.allCases.map(\.rawValue), ["预设", "定制"])
         XCTAssertFalse(ThemePresets.all.contains { $0.id.hasPrefix("glint-") || $0.id == "metal" })
-        for preset in [ThemePresets.terminal] {
+        for preset in [ThemePresets.terminal, ThemePresets.all.first { $0.id == "lamp" }!] {
             let theme = ThemeStore(defaults: defaults)
             theme.applyPreset(preset)
             let restored = ThemeStore(defaults: defaults)
             XCTAssertEqual(restored.presetID, preset.id)
+            XCTAssertEqual(restored.palette, theme.palette)
+            XCTAssertTrue(ThemePalette.contrast(restored.palette.nsInk, restored.palette.nsPaper) >= 7)
+        }
+        let lamp = ThemeStore(defaults: defaults)
+        lamp.applyPreset(ThemePresets.all.first { $0.id == "lamp" }!)
+        for appearance in [AppearanceMode.light, .dark] {
+            lamp.setAppearance(appearance)
+            let restored = ThemeStore(defaults: defaults)
+            XCTAssertEqual(restored.palette, lamp.palette)
             XCTAssertTrue(ThemePalette.contrast(restored.palette.nsInk, restored.palette.nsPaper) >= 7)
         }
         for old in ["indigo", "midnight", "forest", "slate", "crimson", "phosphor"] {
@@ -248,35 +209,18 @@ final class GlintTests: XCTestCase {
         }
     }
 
-    @MainActor func testModesPreserveDraftAndSettingsReturnPath() throws {
+    @MainActor func testModesPreserveDraft() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = NoteStore(directory: directory, readToken: { "" })
         let modes = ModeState()
         XCTAssertEqual(modes.mode, .clock)
-        modes.showText(store)
+        modes.showText()
         store.edit(\.body, "原来的草稿，不应因切换丢失")
         modes.showClock(store)
         let restored = NoteStore(directory: directory, readToken: { "" })
         XCTAssertEqual(restored.draft.body, store.draft.body)
-        // The selected tab controls Done, regardless of the entry mode or tab.
-        for entryMode in [WindowMode.clock, .text] {
-            for entryTab in SettingsTab.allCases {
-                for selectedTab in SettingsTab.allCases {
-                    if entryMode == .clock { modes.showClock(store) }
-                    else { modes.showText(store) }
-                    modes.openSettings(store, tab: entryTab)
-                    XCTAssertTrue(store.showSettings)
-                    XCTAssertEqual(modes.mode, .text)
-                    modes.settingsTab = selectedTab
-                    modes.closeSettings(store)
-                    XCTAssertEqual(modes.mode, selectedTab == .text ? .text : .clock)
-                    XCTAssertFalse(store.showSettings)
-                    modes.closeSettings(store) // Already closed: preserve the result.
-                    XCTAssertEqual(modes.mode, selectedTab == .text ? .text : .clock)
-                }
-            }
-        }
+        modes.showText()
         XCTAssertEqual(store.draft.body, "原来的草稿，不应因切换丢失")
     }
 
@@ -350,6 +294,23 @@ final class GlintTests: XCTestCase {
     XCTAssertEqual(ClockSnakeReadout.text(total: 47 * 60 + 59), "47m")
     XCTAssertEqual(ClockSnakeReadout.text(total: 3600), "1h 0m")
     XCTAssertEqual(ClockSnakeReadout.text(total: 5 * 3600 + 12 * 60), "5h 12m")
+}
+
+@MainActor func testClockSnakeReadoutIgnoresHistorySelection() {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clock-snake-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let tracker = HissoryTracker(directory:folder,legacyFile:folder.appendingPathComponent("absent"))
+    tracker.finishHistoryLoad()
+    let today = Calendar.current.startOfDay(for: Date())
+    let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
+    for (day, duration) in [(yesterday, 2.0), (today, 4.0)] {
+        tracker.recordForeground(at:day,app:"Editor",bundle:"editor",idleSeconds:0)
+        tracker.recordForeground(at:day.addingTimeInterval(duration),app:"Editor",bundle:"editor",idleSeconds:0)
+    }
+    tracker.day = yesterday
+    XCTAssertEqual(tracker.total, 2)
+    XCTAssertEqual(ClockSnakeReadout.total(tracker, at: today), 4)
+    XCTAssertEqual(tracker.day, yesterday)
 }
 
 @MainActor func testClockScreenCornerTransparency() throws {

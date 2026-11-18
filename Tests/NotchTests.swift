@@ -20,10 +20,6 @@ final class NotchTests: XCTestCase {
         let frame = geometry.frame(on: NSRect(x: -1920, y: 200, width: 1920, height: 1080))
         XCTAssertEqual(frame.maxY, 1280); XCTAssertEqual(frame.midX, -960)
         XCTAssertEqual(frame.width, 840)
-        let indicator = SettingsTabIndicator(); indicator.snap(to: .clock)
-        XCTAssertEqual(indicator.position, 1)
-        indicator.move(to: .text, animated: true); indicator.advance(by: 1)
-        XCTAssertEqual(indicator.position, 0)
     }
     @MainActor func testMusicScriptsAndLifecycle() async throws {
         let id = "a\";danger()//中文"

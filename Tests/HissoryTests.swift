@@ -69,17 +69,15 @@ func testHissoryAttributionAndPauses() {
     XCTAssertEqual(restored.sessions.first?.id,session.id)
 }
 
-func testHissoryDockAndFreePanelGeometry() {
+func testHissoryFreePanelGeometry() {
     let screen = NSRect(x:1440,y:0,width:1920,height:1080)
-    let dock = HissoryDockGeometry.docked(in:screen,centerY:540)
-    XCTAssertEqual(dock.minX,screen.minX)
-    XCTAssertTrue(dock.width < 80)
-    XCTAssertTrue(dock.height > dock.width*2)
     let preferred = NSRect(x:2000,y:300,width:280,height:680)
     let free = HissoryDockGeometry.expanded(in:screen,preferred:preferred)
     XCTAssertEqual(free.minX,preferred.minX)
     XCTAssertEqual(free.minY,preferred.minY)
-    XCTAssertNotEqual(free.minX,dock.minX)
+    // Off-screen preferences are pulled back inside the visible area.
+    let clamped = HissoryDockGeometry.expanded(in:screen,preferred:NSRect(x:-500,y:5000,width:1,height:1))
+    XCTAssertTrue(screen.contains(clamped))
 }
 
 func testHissorySnakeLoopGeometry() {
@@ -106,22 +104,6 @@ func testHissorySnakeLoopGeometry() {
         let point = HissorySnakeTrack.point(at:Double(i)/100,points:points)
         XCTAssertTrue(point.x >= 0 && point.x <= size.width && point.y >= 0 && point.y <= size.height)
     }
-}
-
-func testHissoryNotchDockTargets() {
-    let screen = NSRect(x:0,y:0,width:1440,height:900)
-    let notch = NSRect(x:800,y:865,width:30,height:20)
-    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:810,y:880),screen:screen,notch:notch) == .notch)
-    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:100,y:100),screen:screen,notch:notch) == .left)
-    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:1300,y:100),screen:screen,notch:notch) == .right)
-    let edge = HissoryDockTarget.edgeFrame(screen:screen,visible:screen,side:.right,y:20)
-    XCTAssertEqual(edge.maxX,screen.maxX)
-    XCTAssertTrue(edge.minY < screen.midY)
-    XCTAssertTrue(edge.minY >= screen.minY)
-    for x in [1.0,500,1439] {
-        XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:x,y:890),screen:screen,notch:notch) == .notch)
-    }
-    XCTAssertTrue(HissoryDockTarget.side(point:NSPoint(x:1300,y:850),screen:screen,notch:notch) == .right)
 }
 
 func testDailyHissoryPaths() {

@@ -7,10 +7,10 @@ os.chdir(root)
 app=root/'.build/DispatchFixture.app'
 (app/'Contents/MacOS').mkdir(parents=True,exist_ok=True)
 (app/'Contents/Info.plist').write_text('''<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.dengzai.dispatch-fixture</string><key>CFBundleExecutable</key><string>Fixture</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>''')
-subprocess.run(['swiftc','-parse-as-library','tools/AgentDispatchFixture.swift','-o',str(app/'Contents/MacOS/Fixture')],check=True)
+subprocess.run(['swiftc','-parse-as-library','tools/probes/AgentDispatchFixture.swift','-o',str(app/'Contents/MacOS/Fixture')],check=True)
 labels=root/'.build/dispatch-submit-labels.swift'
 labels.write_text('import Foundation\n@main struct Check {\n static func main() {\n  let labels=AgentDispatchSubmitLabels.accepted(bundleID:"com.openai.codex")\n  precondition(labels.contains("引导") && labels.contains("排队") && labels.contains("Send"))\n  precondition(labels.isDisjoint(with:AgentDispatchSubmitLabels.stop))\n  precondition(!AgentDispatchSubmitLabels.accepted(bundleID:"other.app").contains("引导"))\n }\n}\n')
-subprocess.run(['swiftc','-parse-as-library','Sources/AgentDispatchProtocol.swift',str(labels),'-o',str(root/'.build/dispatch-submit-labels')],check=True)
+subprocess.run(['swiftc','-parse-as-library','Sources/Plugins/AgentDispatchProtocol.swift',str(labels),'-o',str(root/'.build/dispatch-submit-labels')],check=True)
 subprocess.run([str(root/'.build/dispatch-submit-labels')],check=True)
 result=Path('/tmp/dengzai-dispatch-fixture-result')
 def check(args):

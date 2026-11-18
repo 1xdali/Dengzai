@@ -41,6 +41,12 @@ final class PluginTests:XCTestCase {
         XCTAssertThrowsError(try PluginFiles.validate(corrupt,listing:listing))
         let wrong=PluginListing(id:"exchange",name:"",summary:"",version:"9",url:file,sha256:PluginFiles.digest(data))
         XCTAssertThrowsError(try PluginFiles.validate(data,listing:wrong))
+        let missingFile = directory.appendingPathComponent("nonexistent.dzplugin")
+        let missingListing = PluginListing(id:"flight",name:"航程",summary:"",version:"1.0.0",url:missingFile,sha256:"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        let missingMgr = PluginManager(root:root,catalog:[missingListing])
+        await missingMgr.install(missingListing)
+        XCTAssertFalse(missingMgr.installed.contains("flight"))
+        XCTAssertEqual(missingMgr.messages["flight"],"未找到插件安装包。")
     }
     @MainActor func testPreferencesNavigationDoesNotMutateWorkingMode() {
         let navigation=PreferencesNavigation()
@@ -53,14 +59,10 @@ final class PluginTests:XCTestCase {
         XCTAssertTrue(navigation.canGoBack)
         navigation.next();XCTAssertEqual(navigation.page,.clock)
         let modes=ModeState()
-        let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at:folder) }
-        let store=NoteStore(directory:folder,readToken:{""})
-        var chosen:SettingsTab?
-        modes.settingsHandler={chosen=$0}
-        modes.openSettings(store,tab:.text)
-        XCTAssertEqual(chosen,.text)
+        var chosen: PreferencesPage?
+        modes.preferencesHandler = { chosen = $0 }
+        modes.openPreferences(.creation)
+        XCTAssertEqual(chosen,.creation)
         XCTAssertEqual(modes.mode,.clock)
-        XCTAssertFalse(store.showSettings)
     }
 }

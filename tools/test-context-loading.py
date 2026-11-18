@@ -12,13 +12,13 @@ OUTPUT=ROOT/'.build/context-audit/loading-test'
 OUTPUT.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='dengzai-context-fixture-') as temporary:
     fixture=Path(temporary)
-    for name in ['tools','docs','Sources','.claude']:(fixture/name).mkdir()
+    for name in ['tools','docs/maintenance','Sources','.claude']:(fixture/name).mkdir(parents=True)
     shutil.copyfile(ROOT/'tools/context-router.py',fixture/'tools/context-router.py')
     (fixture/'tools/context-routes.json').write_text(json.dumps([{'id':'probe','paths':['Sources/Matched.swift'],'document':'docs/reference.md','section':None}]))
     (fixture/'Sources/Matched.swift').write_text('// Synthetic routing fixture. No product source.\n')
     (fixture/'README.md').write_text('# Synthetic nonmatching fixture\n')
     marker='ctx-'+secrets.token_hex(12)
-    (fixture/'docs/agent-context.md').write_text('Context probe marker: '+marker+'\n')
+    (fixture/'docs/maintenance/agent-context.md').write_text('Context probe marker: '+marker+'\n')
     (fixture/'docs/reference.md').write_text('Synthetic reference; no personal data.\n')
     settings={'hooks':{'PostToolUse':[{'matcher':'Read','hooks':[{'type':'command','command':'python3 '+str(fixture/'tools/context-router.py'),'timeout':5}]}]}}
     settings_file=fixture/'.claude/settings.json';settings_file.write_text(json.dumps(settings))

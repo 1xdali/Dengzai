@@ -49,7 +49,7 @@ def route(event,state_root=None):
     if not fragments:
         return {}
     state_file.write_text(json.dumps(sorted(seen)))
-    context=(ROOT/'docs/agent-context.md').read_text()+'\n\n'+'\n\n'.join(fragments)
+    context=(ROOT/'docs/maintenance/agent-context.md').read_text()+'\n\n'+'\n\n'.join(fragments)
     return {'hookSpecificOutput':{'hookEventName':'PostToolUse','additionalContext':context}}
 
 if __name__=='__main__':

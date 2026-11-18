@@ -42,7 +42,7 @@ for m in manifests:
     payload={'id':identifier,'version':version,'api':m['api'],'executable':base64.b64encode(Path('.build/plugins/'+identifier).read_bytes()).decode()}
     package=Path(f'dist/plugins/{identifier}-{version}.dzplugin')
     package.write_text(json.dumps(payload,separators=(',',':')))
-    url=base+'/'+package.name if base else package.resolve().as_uri()
+    url=base+'/'+package.name if base else 'dengzai-bundled:/'+package.name
     catalog.append({'id':identifier,'name':m['name'],'summary':m['summary'],'version':version,'url':url,'sha256':hashlib.sha256(package.read_bytes()).hexdigest()})
 Path('.build/plugins/PluginCatalog.json').write_text(json.dumps(catalog,ensure_ascii=False))
 print('Built plugins: '+', '.join(m['id'] for m in manifests))

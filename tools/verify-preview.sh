@@ -1,0 +1,62 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h:h}"
+
+if (( $# == 0 )); then
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|flight|onboarding] ...'
+    exit 2
+fi
+
+for scenario in "$@"; do
+    case "$scenario" in
+        logic|window|clock|flight|onboarding) ;;
+        *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
+    esac
+done
+
+for scenario in "$@"; do
+    print -- "验收：$scenario"
+    case "$scenario" in
+        logic) zsh test.sh ;;
+        window) zsh test-window.sh ;;
+        clock)
+            mkdir -p .build/clang
+            swiftc -O -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/ClockThemeSwitchProbe.swift \
+                -o .build/clock-theme-switch-probe
+            .build/clock-theme-switch-probe
+            .build/clock-theme-switch-probe --without-market
+            .build/clock-theme-switch-probe --pixel-start --settings
+            ;;
+        onboarding)
+            mkdir -p .build/clang
+            swiftc -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/OnboardingPreviewProbe.swift \
+                -o .build/onboarding-preview-probe
+            probe_app="$PWD/.build/OnboardingPreview.app"
+            mkdir -p "$probe_app/Contents/MacOS" "$probe_app/Contents/Resources"
+            cp .build/onboarding-preview-probe "$probe_app/Contents/MacOS/OnboardingPreview"
+            cp Resources/AppIcon.icns "$probe_app/Contents/Resources/"
+            ditto Resources/Fonts "$probe_app/Contents/Resources/Fonts"
+            cat > "$probe_app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>OnboardingPreview</string>
+<key>CFBundleIdentifier</key><string>local.dali.dengzai.onboarding-preview</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>
+PLIST
+            "$probe_app/Contents/MacOS/OnboardingPreview"
+            ;;
+        flight)
+            if [[ ! -x .build/plugins/flight || ! -x .build/plugins/hissory ]]; then
+                print -u2 '缺少插件程序，请先运行 zsh tools/restart-preview.sh。'
+                exit 1
+            fi
+            python3 tools/check-feature-plugins.py
+            ;;
+    esac
+done

@@ -8,8 +8,8 @@
 
 最终有效版本同时补上两层原生承接：
 
-- `Sources/ClockInteraction.swift`：原生容器在 `draw(_:)` 中直接绘制圆角实色机身底层，内部 NSHostingView 继续呈现原有金属材质和内容。
-- `Sources/WindowPresentation.swift`：桌面时钟窗口的 `backgroundColor` 从完全 clear 改为 1% 中性底色；模式切换和配色刷新使用同一规则。创作与 Notch 保持原规则。机身外极窄留白也因此承接鼠标。
+- `Sources/Clock/ClockInteraction.swift`：原生容器在 `draw(_:)` 中直接绘制圆角实色机身底层，内部 NSHostingView 继续呈现原有金属材质和内容。
+- `Sources/Windows/WindowPresentation.swift`：桌面时钟窗口的 `backgroundColor` 从完全 clear 改为 1% 中性底色；模式切换和配色刷新使用同一规则。创作与 Notch 保持原规则。机身外极窄留白也因此承接鼠标。
 
 原生容器继续统一处理动作与拖拽，声音拨片保持原生操作。最终修改没有改变窗口布局、按钮位置或机身尺寸。
 
@@ -35,6 +35,8 @@
 
 每轮先写出一个可证伪的假设，再选择能覆盖该层的最小验证。优先修改产生问题的层，避免为一个留白区域继续叠加局部手势或多套事件监视器。
 
+探针若读取全局 `NSEvent.mouseLocation`，局部注入事件的坐标不等于系统光标位置。固定等待不能保证光标到位；应等待实际全局位置，并分别比对 WindowServer 的 `windowNumber` 与视图 `hitTest`。这仍不能替代真实鼠标验收。
+
 ## 以后需要保留的约束
 
 - 保留原生机身底层与桌面时钟窗口底色规则；不要在清理透明度或统一主题时无意恢复成完全 clear。
@@ -47,8 +49,8 @@
 
 - 最终构建与正常重启：`.build/clock-backing/restart.log`。
 - 最终动作／拖拽与拨片检查：`.build/clock-backing/check-run.log`。
-- `tools/MarketLayoutProbe.swift`：事件进入窗口后的布局与交互检查。
-- `tools/ClockNativeDragProbe.swift`：完整机身与后方事件记录窗口。
+- `tools/probes/MarketLayoutProbe.swift`：事件进入窗口后的布局与交互检查。
+- 历史探针 `ClockNativeDragProbe.swift`：完整机身与后方事件记录窗口。
 - 最终验收：本次对话中的用户真实鼠标反馈。`.build/` 为临时证据，清理后可能不存在；本复盘保留其结论和限制。
 
 后续按用户要求清理：上述三组临时构建目录（clock-native、clock-gap、clock-backing）及专用 ClockNativeDragProbe 已删除；其路径仅作为历史记录。保留正式交互代码、复盘和可复用回归测试，不保留该次排查的鼠标日志或测试窗口。

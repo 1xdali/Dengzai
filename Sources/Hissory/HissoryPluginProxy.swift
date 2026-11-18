@@ -1,0 +1,93 @@
+import Foundation
+import Combine
+extension SnakePresenceState {
+    func updatePace(today sessions:[HissorySession],now:Date) {
+        let cutoff = now.addingTimeInterval(-600)
+        let switches = sessions.suffix(6).filter { $0.start > cutoff }.count
+        let lap = switches >= 6 ? 6.0 : switches <= 1 ? 9.5 : 8
+        if lapSeconds != lap { lapSeconds = lap }
+    }
+}
+
+#if !UNIT_TEST && !FEATURE_WORKER
+@MainActor final class HissoryTracker:ObservableObject {
+    @Published private(set) var current="等待应用"
+    @Published private(set) var currentBundle:String?
+    @Published private(set) var idle=false
+    @Published var day=Calendar.current.startOfDay(for:Date())
+    @Published private(set) var storageError:String?
+    @Published private(set) var isLoading=false
+    var isResting:()->Bool={false}
+    @Published private(set) var currentSession:HissorySession?
+    @Published private(set) var previousSession:HissorySession?
+    private let engine=FeaturePluginSession()
+    private var started=false
+    @Published private var days:[Date:[HissorySession]]=[:]
+    private var lastRest:Bool?
+    private var observedToday=Calendar.current.startOfDay(for:Date())
+    init(directory:URL?=nil,legacyFile:URL?=nil) {}
+    func start() {
+        guard !started,PluginManager.shared.installed.contains("hissory") else { return }
+        started=true
+        PluginManager.shared.runtime["hissory"]="正在加载"
+        isLoading=true
+        engine.onError={ [weak self] message in PluginManager.shared.runtime["hissory"]=message;self?.storageError=message;self?.isLoading=false;self?.started=false }
+        engine.start(id:"hissory",as:HissoryPluginState.self) { [weak self] state in
+            guard let self else { return }
+            let status=state.error ?? (state.loading ? "正在加载" : "运行中")
+            if PluginManager.shared.runtime["hissory"] != status { PluginManager.shared.runtime["hissory"]=status }
+            self.apply(state)
+            let resting=self.isResting()
+            if self.lastRest != resting { self.lastRest=resting;self.engine.send(FeatureCommand(action:"resting",flag:resting)) }
+        }
+    }
+    func apply(_ state:HissoryPluginState) {
+        let calendar=Calendar.current
+        if let history=state.history { days=Dictionary(grouping:history) { calendar.startOfDay(for:$0.start) } }
+        let today=calendar.startOfDay(for:state.date)
+        if today != observedToday {
+            if calendar.isDate(day,inSameDayAs:observedToday) { day=today }
+            observedToday=today
+        }
+        var updated:[HissorySession]?
+        let existing=days[today] ?? []
+        for record in state.today {
+            if let index=(updated ?? existing).lastIndex(where:{$0.id==record.id}) {
+                guard (updated ?? existing)[index] != record else { continue }
+                if updated == nil { updated=existing }
+                updated?[index]=record
+            } else {
+                if updated == nil { updated=existing }
+                updated?.append(record)
+            }
+        }
+        if let updated { days[today]=updated }
+        if current != state.current { current=state.current }
+        if currentBundle != state.bundle { currentBundle=state.bundle }
+        if idle != state.idle { idle=state.idle }
+        if currentSession != state.currentSession { currentSession=state.currentSession }
+        if previousSession != state.previousSession { previousSession=state.previousSession }
+        if isLoading != state.loading { isLoading=state.loading }
+        if storageError != state.error { storageError=state.error }
+        let snake=SnakePresenceState.shared
+        if snake.mood != state.mood { snake.mood=state.mood }
+        snake.updatePace(today:updated ?? existing,now:state.date)
+    }
+    func finishHistoryLoad() {}
+    func stop() {}
+    func save() {}
+    var visible:[HissorySession] { self.sessions(on:day) }
+    var total:TimeInterval { visible.reduce(0) { $0+$1.duration } }
+    var totals:[(String,TimeInterval)] { HissoryDayFilter(sessions:visible,bundle:nil).apps.map { ($0.name,$0.duration) } }
+    func shift(_ offset:Int) { if let value=Calendar.current.date(byAdding:.day,value:offset,to:day),value<=Date() { day=value } }
+    func sessions(on date:Date)->[HissorySession] { days[Calendar.current.startOfDay(for:date)] ?? [] }
+    func recordedDays(in range:Range<Date>) -> [Date] {
+        days.keys.filter { range.contains($0) && days[$0]?.contains(where: { $0.duration > 0 }) == true }
+    }
+    func stopPlugin() async throws {
+        try await engine.stop()
+        started=false
+        days=[:];currentBundle=nil;currentSession=nil;previousSession=nil;isLoading=false;lastRest=nil
+    }
+}
+#endif
