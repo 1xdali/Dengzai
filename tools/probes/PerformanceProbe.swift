@@ -41,6 +41,30 @@ import Combine
             timings.sort()
             print(String(format: "Editor %d chars: initial styling %.2f ms; insertion p50 %.2f ms, p95 %.2f ms", text.count, initial, timings[50], timings[95]))
         }
+        let sessions = (0..<2_000).map { index in
+            let start = base.addingTimeInterval(Double(index * 15))
+            let bundle = "test.app.\(index % 12)"
+            return HissorySession(app: bundle, bundle: bundle, start: start, end: start.addingTimeInterval(15))
+        }
+        let board = HissoryBoardCache()
+        let bundle = "test.app.0"
+        let count = 80
+        let capacity = max(28_800, sessions.reduce(0) { $0 + $1.duration } * 1.15)
+        var checksum = 0
+        let fresh = measure {
+            for _ in 0..<300 {
+                checksum += hissoryDominantCellOwners(sessions: sessions, capacity: capacity, boardCount: count).count
+                checksum += hissoryDominantCellOwners(sessions: sessions, capacity: capacity, boardCount: count, bundle: bundle).count
+            }
+        }
+        _ = board.projection(sessions: sessions, count: count, bundle: bundle)
+        let reused = measure {
+            for _ in 0..<300 {
+                let projection = board.projection(sessions: sessions, count: count, bundle: bundle)
+                checksum += projection.owners.count + projection.matches.count
+            }
+        }
+        print(String(format: "Hissory 2000 sessions, 300 reads: fresh %.2f ms, cached %.2f ms (checksum %d)", fresh, reused, checksum))
         // CPU-side native drawing only; not window compositing or displayed FPS.
         let bitmap = CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

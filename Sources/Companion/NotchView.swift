@@ -57,11 +57,11 @@ struct NotchView: View {
                         Button { music.openApplication() } label: {
                             HStack(spacing: 6) {
                                 MusicArtworkView(image: music.artwork)
-                                MarqueeSongTitle(title: music.snapshot.title.isEmpty ? "Apple Music" : music.snapshot.title, artist: music.snapshot.artist)
+                                MarqueeSongTitle(title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title, artist: music.snapshot.artist)
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("在 Apple Music 中打开当前音乐")
+                        }.buttonStyle(.plain).accessibilityLabel("在 \(music.provider.name) 中打开当前音乐")
                     } else {
-                        Button { music.connect() } label: { Label(music.busy ? "连接中" : "连接音乐", systemImage: "music.note") }
+                        Button { music.connect() } label: { Label(music.busy ? "连接中" : "连接 \(music.provider.name)", systemImage: "music.note") }
                             .buttonStyle(.plain).font(.system(size: 10)).disabled(music.busy)
                     }
                 }
@@ -78,7 +78,7 @@ struct NotchView: View {
                         musicTool(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
                         musicTool("skip-forward", "下一首") { music.perform(.next) }
                     }.disabled(!music.connected)
-                    MusicPlaylistButton(music: music).frame(width: 24, height: 24)
+                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music).frame(width: 24, height: 24) }
                     Rectangle().fill(Color.white.opacity(0.32)).frame(width:1,height:16).padding(.horizontal,3).accessibilityHidden(true)
                 }
                 tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }

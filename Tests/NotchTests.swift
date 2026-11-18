@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 final class NotchTests: XCTestCase {
     @MainActor func testPreferencesAndGeometry() {
@@ -78,6 +79,128 @@ final class NotchTests: XCTestCase {
         XCTAssertTrue(MusicCommand.shuffle(true).script.contains("m.shuffleEnabled=true"))
         XCTAssertTrue(MusicCommand.repeatMode(.one).script.contains("m.songRepeat='one'"))
         music.setVisible(false)
+    }
+
+    @MainActor func testSpotifyProvider() async throws {
+        let domain = ["dengzai", "spotify", "logic", UUID().uuidString].joined(separator: ".")
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let apple = FakeMusicExecutor(), spotify = FakeSpotifyExecutor()
+        var appleOpened = 0
+        var spotifyOpened: [Bool] = []
+        var spotifyInstalled = false
+        let music = AppleMusicStore(executor: apple, openMusic: { appleOpened += 1 }, defaults: defaults,
+                                    spotifyExecutor: spotify, openSpotify: { activate in
+            spotifyOpened.append(activate); return spotifyInstalled
+        })
+        func settle() async throws {
+            for _ in 0..<200 {
+                if !music.busy { return }
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            fatalError("Music command did not settle")
+        }
+        XCTAssertEqual(music.provider, .appleMusic)
+        music.setVisible(true)
+        music.connect(); try await settle()
+        XCTAssertEqual(music.playlists.count, 2)
+
+        music.selectProvider(.spotify)
+        XCTAssertFalse(music.connected)
+        XCTAssertTrue(music.playlists.isEmpty && music.snapshot.title.isEmpty && music.artwork == nil)
+        XCTAssertEqual(AppleMusicStore(defaults: defaults).provider, .spotify)
+        XCTAssertTrue(spotifyOpened.isEmpty)
+        XCTAssertEqual(await spotify.history(), [])
+
+        music.connect(); try await settle()
+        XCTAssertFalse(music.connected)
+        XCTAssertTrue(music.message?.contains("安装 Spotify") == true)
+        XCTAssertEqual(await spotify.history(), [])
+
+        spotifyInstalled = true
+        let clock = ClockModel(defaults: defaults)
+        clock.muted = false
+        music.bindClock(clock)
+        music.connect(); try await settle()
+        XCTAssertTrue(music.connected && music.snapshot.playing && clock.muted)
+        XCTAssertEqual(music.snapshot.title, "Spotify song")
+        XCTAssertEqual(music.snapshot.artist, "Spotify artist")
+        for _ in 0..<100 {
+            if music.artwork != nil { break }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let cover = try XCTUnwrap(music.artwork)
+        let originalArtworkRequests = await spotify.history().filter { $0 == .artwork }.count
+        var mutePublications = 0
+        let muteObserver = clock.$muted.dropFirst().sink { _ in mutePublications += 1 }
+        defer { muteObserver.cancel() }
+        music.receivePlaybackInfo(["Player State": "Playing"])
+        XCTAssertEqual(mutePublications, 0)
+        music.setVisible(false)
+        music.setVisible(true)
+        XCTAssertTrue(music.artwork === cover)
+        music.perform(.playlist("unsupported"))
+        music.perform(.shuffle(true))
+        music.refreshPlaylists()
+        for command in [MusicCommand.previous, .next, .playPause] {
+            music.perform(command); try await settle()
+        }
+        XCTAssertFalse(music.snapshot.playing)
+        XCTAssertEqual(await spotify.history().filter { $0 != .artwork }, [.status, .previous, .status, .next, .status, .playPause, .status])
+        XCTAssertEqual(await spotify.history().filter { $0 == .artwork }.count, originalArtworkRequests)
+        XCTAssertEqual(mutePublications, 0)
+        music.setVisible(false)
+        music.receivePlaybackInfo(["Player State": "PLAYING", "Name": "Another song"])
+        XCTAssertTrue(music.snapshot.playing)
+        XCTAssertEqual(music.snapshot.artist, "Spotify artist")
+        XCTAssertEqual(spotifyOpened, [false, false])
+        XCTAssertTrue(music.artwork == nil)
+        XCTAssertEqual(await spotify.history().filter { $0 == .artwork }.count, originalArtworkRequests)
+        music.setVisible(true)
+        for _ in 0..<100 {
+            if music.artwork != nil { break }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertTrue(music.artwork != nil && music.artwork !== cover)
+        XCTAssertEqual(await spotify.history().filter { $0 == .artwork }.count, originalArtworkRequests + 1)
+
+        await spotify.quit()
+        music.perform(.next); try await settle()
+        XCTAssertFalse(music.connected)
+        XCTAssertEqual(music.snapshot, MusicSnapshot())
+        music.selectProvider(.appleMusic)
+        music.connect(); try await settle()
+        XCTAssertEqual(appleOpened, 2)
+        XCTAssertEqual(music.snapshot.title, "Test song")
+        music.setVisible(false)
+
+        for command in [MusicCommand.status, .artwork, .playPause, .pause, .previous, .next] {
+            let script = try XCTUnwrap(SpotifyMusicExecutor.script(for: command))
+            XCTAssertTrue(script.contains("Application('com.spotify.client')"))
+            XCTAssertFalse(script.contains("com.apple.Music"))
+        }
+        XCTAssertTrue(SpotifyMusicExecutor.script(for: .playlists) == nil)
+        XCTAssertTrue(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co/image/cover")!))
+        XCTAssertFalse(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co.example.com/cover")!))
+    }
+}
+
+private actor FakeSpotifyExecutor: MusicExecuting {
+    private var commands: [MusicCommand] = []
+    private var playing = true
+    private var running = true
+    func history() -> [MusicCommand] { commands }
+    func quit() { running = false; playing = false }
+    func execute(_ command: MusicCommand) async throws -> Data {
+        commands.append(command)
+        if command == .status {
+            return try JSONEncoder().encode(MusicSnapshot(running: running, playing: playing, title: "Spotify song", artist: "Spotify artist"))
+        }
+        if command == .playPause { playing.toggle() }
+        if command == .artwork {
+            return Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4GlP9HwAGYgKsCcIPNAAAAABJRU5ErkJggg==")!
+        }
+        return Data()
     }
 }
 private actor FakeMusicExecutor: MusicExecuting {

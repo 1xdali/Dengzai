@@ -89,19 +89,19 @@ struct NotchExpandedPanel: View {
                 Button { music.openApplication() } label: {
                     HStack(spacing: 7) {
                         MusicArtworkView(image: music.artwork)
-                        MarqueeSongTitle(title: music.snapshot.title.isEmpty ? "Apple Music" : music.snapshot.title, artist: music.snapshot.artist)
+                        MarqueeSongTitle(title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title, artist: music.snapshot.artist)
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.frame(minWidth: 64, maxWidth: .infinity).clipped()
-                    .accessibilityLabel("在 Apple Music 中打开当前音乐")
+                    .accessibilityLabel("在 \(music.provider.name) 中打开当前音乐")
                 if music.connected {
                     HStack(spacing: 0) {
                         action("skip-back", "上一首") { music.perform(.previous) }
                         action(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
                         action("skip-forward", "下一首") { music.perform(.next) }
                     }.foregroundStyle(.white.opacity(0.95))
-                    MusicPlaylistButton(music: music, iconSize: 16).frame(width: 24, height: 26)
+                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: 16).frame(width: 24, height: 26) }
                 } else {
-                    Button(music.busy ? "连接中" : "连接音乐") { music.connect() }.font(.system(size: 11)).disabled(music.busy)
+                    Button(music.busy ? "连接中" : "连接 \(music.provider.name)") { music.connect() }.font(.system(size: 11)).disabled(music.busy)
                 }
                 Rectangle().fill(Color.white.opacity(0.32)).frame(width:1,height:14).padding(.horizontal,8).accessibilityHidden(true)
             }

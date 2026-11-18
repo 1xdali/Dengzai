@@ -115,6 +115,44 @@ import AppKit
         XCTAssertTrue((marker?.alphaComponent ?? 1) < 0.5)
     }
 
+    func testFlomoTagStylingPreservesMarkdownAndComposition() {
+        let text = "# 标题\n😀 #读书/笔记 #Apple_seed-2，正文 # `#代码` https://example.com/#section\n```\n#代码块\n```\n"
+        let view = editor(text)
+        func background(at location: Int) -> NSColor? {
+            view.textStorage?.attribute(.backgroundColor, at: location, effectiveRange: nil) as? NSColor
+        }
+        let ns = text as NSString
+        let tag = ns.range(of: "#读书/笔记")
+        XCTAssertEqual(background(at: tag.location), nil)
+        view.applyColors(ink: .black, highlightsFlomoTags: true)
+        XCTAssertTrue(background(at: tag.location) != nil)
+        XCTAssertEqual(background(at: NSMaxRange(tag) - 1), background(at: tag.location))
+        XCTAssertEqual(background(at: NSMaxRange(tag)), nil)
+        XCTAssertEqual(background(at: ns.range(of: "#Apple_seed-2").location), background(at: tag.location))
+        for plain in ["# 标题", "，正文", "# `", "#section", "#代码块"] {
+            XCTAssertEqual(background(at: ns.range(of: plain).location), nil)
+        }
+        XCTAssertNotEqual(background(at: ns.range(of: "#代码`").location), background(at: tag.location))
+        XCTAssertEqual(font(view, at: 2)?.pointSize, 22)
+        XCTAssertEqual(view.string, text)
+
+        view.insertText("#", replacementRange: view.selectedRange())
+        let insertion = NSRange(location: NSNotFound, length: 0)
+        view.setMarkedText("xiangfa", selectedRange: NSRange(location: 7, length: 0), replacementRange: insertion)
+        XCTAssertTrue(view.hasMarkedText())
+        view.insertText("想法", replacementRange: insertion)
+        XCTAssertFalse(view.hasMarkedText())
+        XCTAssertEqual(view.string, text + "#想法")
+        XCTAssertEqual(view.selectedRange().location, ns.length + 3)
+        XCTAssertEqual(background(at: ns.length), background(at: tag.location))
+        view.applyColors(ink: .white, highlightsFlomoTags: true)
+        XCTAssertTrue(background(at: tag.location) != nil)
+        view.applyColors(ink: .white, highlightsFlomoTags: false)
+        XCTAssertEqual(background(at: tag.location), nil)
+        XCTAssertEqual(background(at: ns.length), nil)
+        XCTAssertTrue(background(at: ns.range(of: "#代码`").location) != nil)
+    }
+
     func testCodeFenceRestylesFollowingLines() {
         let view = editor("```\nlet x = 1")
         XCTAssertTrue(font(view, at: 4)?.isFixedPitch == true)

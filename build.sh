@@ -1,14 +1,18 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
+PACKAGE_MODE="${1:---with-plugins}"
+case "$PACKAGE_MODE" in
+    --with-plugins) APP="$PWD/dist/灯仔.app" ;;
+    --without-plugins) APP="$PWD/dist/base/灯仔.app" ;;
+    *) echo "用法：zsh build.sh [--with-plugins | --without-plugins]" >&2; exit 2 ;;
+esac
 mkdir -p .build/release
 APP_SOURCES=(Sources/**/*.swift)
 APP_SOURCES=("${(@)APP_SOURCES:#Sources/Integrations/Exchange/ForeignExchangeFallback.swift}")
 swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${APP_SOURCES[@]}" -o .build/release/LearningNotes
-zsh tools/build-plugins.sh
 # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
 xcrun strip -S -x .build/release/LearningNotes 2> .build/release/strip.log
-APP="$PWD/dist/灯仔.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/LearningNotes "$APP/Contents/MacOS/LearningNotes"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -33,10 +37,14 @@ PLIST
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
 mkdir -p "$APP/Contents/Resources/AppIcons"
 cp Resources/AppIcons/*.png "$APP/Contents/Resources/AppIcons/"
-cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
+cp Resources/HissoryBlackHole.jpg "$APP/Contents/Resources/"
 rm -rf "$APP/Contents/Resources/Plugins"
-mkdir -p "$APP/Contents/Resources/Plugins"
-python3 - "$APP/Contents/Resources/Plugins" <<'PY'
+rm -f "$APP/Contents/Resources/PluginCatalog.json"
+if [[ "$PACKAGE_MODE" == "--with-plugins" ]]; then
+    zsh tools/build-plugins.sh
+    cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
+    mkdir -p "$APP/Contents/Resources/Plugins"
+    python3 - "$APP/Contents/Resources/Plugins" <<'PY'
 import json, shutil, sys
 from pathlib import Path
 
@@ -45,6 +53,7 @@ for entry in json.loads(Path('.build/plugins/PluginCatalog.json').read_text()):
     name = f"{entry['id']}-{entry['version']}.dzplugin"
     shutil.copyfile(Path('dist/plugins') / name, destination / name)
 PY
+fi
 # Replace rather than merge: a removed font must not survive from a previous build.
 rm -rf "$APP/Contents/Resources/Fonts"
 ditto Resources/Fonts "$APP/Contents/Resources/Fonts"
@@ -75,5 +84,5 @@ echo "$APP"
 
 # Optional styled DMG for distributing to another Mac.
 if [[ "${DENGZAI_MAKE_DMG:-}" == "1" ]]; then
-    zsh "$PWD/tools/make-dmg.sh" "$APP"
+    zsh "$PWD/tools/make-dmg.sh" "$APP" "$PACKAGE_MODE"
 fi

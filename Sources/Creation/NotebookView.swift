@@ -229,6 +229,7 @@ struct NotebookView: View {
                     editable: !store.locked,
                     mediaDirectory: store.disk.media,
                     inkColor: palette.nsInk,
+                    highlightsFlomoTags: store.service == .flomo,
                     maximumLength: ShortNotePolicy.limit,
                     onImagePasted: {
                         store.flush()

@@ -197,7 +197,7 @@ private struct OnboardingView: View {
     private var pluginChoices:some View {
         VStack(spacing:12) {
             if listings.isEmpty {
-                Text("暂时无法读取插件列表，之后可在「设置 → 插件」中安装。").font(.system(size:13)).foregroundStyle(ink.opacity(0.58)).frame(maxHeight:.infinity)
+                Text("此版本未提供可安装的插件，可直接继续。若需要插件，请使用全插件版。").font(.system(size:13)).foregroundStyle(ink.opacity(0.58)).frame(maxHeight:.infinity)
             } else {
                 ViewThatFits(in:.vertical) {
                     pluginList.fixedSize(horizontal:false,vertical:true)
@@ -206,7 +206,9 @@ private struct OnboardingView: View {
                         .modifier(OnboardingPluginCard())
                 }.frame(maxHeight:280)
             }
-            Text("点击安装即生效；跳过引导不会撤销安装。之后可在「设置 → 插件」中管理。").font(.system(size:12)).foregroundStyle(ink.opacity(0.5))
+            if !listings.isEmpty {
+                Text("点击安装即生效；跳过引导不会撤销安装。之后可在「设置 → 插件」中管理。").font(.system(size:12)).foregroundStyle(ink.opacity(0.5))
+            }
         }.frame(width:640)
     }
     private var pluginList:some View {

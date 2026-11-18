@@ -8,5 +8,5 @@
   {"id":"history", "paths":["Sources/Hissory/*.swift", "Sources/Shared/HistoryLoader.swift"], "document":"docs/architecture.md", "section":"## 使用记录按天存储"},
   {"id":"flight", "paths":["Sources/Flight/*.swift"], "document":"docs/architecture.md", "section":"## 当前航程地图与界面边界"},
   {"id":"plugins", "paths":["Plugins/**", "Sources/Plugins/*.swift", "tools/build-plugins.sh"], "document":"docs/reference/plugin-development.md", "section":null},
-  {"id":"release", "paths":["build.sh", "tools/make-dmg.sh", "tools/restart-preview.sh", "tools/verify-preview.sh"], "document":"docs/release.md", "section":null}
+  {"id":"release", "paths":["build.sh", "tools/make-dmg.sh", "tools/package-with-plugins.sh", "tools/package-without-plugins.sh", "tools/restart-preview.sh", "tools/verify-preview.sh"], "document":"docs/release.md", "section":null}
 ]

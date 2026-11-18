@@ -1,14 +1,34 @@
 #!/bin/zsh
 # Build a styled drag-to-Applications DMG for 灯仔.
-# Usage: zsh tools/make-dmg.sh [path/to/灯仔.app]
+# Internal step: wrap an existing signed App in a DMG.
 set -eu
 ROOT="${0:A:h:h}"
 cd "$ROOT"
 
-APP="${1:-$ROOT/dist/灯仔.app}"
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null || echo '3.0.0')"
-VOL="灯仔 ${VERSION}"
-DMG_NAME="灯仔-${VERSION}.dmg"
+if [[ $# -ne 2 ]]; then
+  echo "用法：zsh tools/make-dmg.sh path/to/灯仔.app --with-plugins | --without-plugins" >&2
+  exit 2
+fi
+APP="$1"
+RESOURCES="$APP/Contents/Resources"
+case "$2" in
+  --with-plugins)
+    LABEL="全插件版"
+    [[ -s "$RESOURCES/PluginCatalog.json" && -d "$RESOURCES/Plugins" ]] || {
+      echo "全插件版缺少插件清单或插件目录：$APP" >&2; exit 1
+    }
+    ;;
+  --without-plugins)
+    LABEL="基础版"
+    [[ ! -e "$RESOURCES/PluginCatalog.json" && ! -e "$RESOURCES/Plugins" ]] || {
+      echo "基础版仍包含插件资源：$APP" >&2; exit 1
+    }
+    ;;
+  *) echo "未知包型：$2" >&2; exit 2 ;;
+esac
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
+VOL="灯仔 ${VERSION} ${LABEL}"
+DMG_NAME="灯仔-${VERSION}-${LABEL}.dmg"
 OUT_DIR="${DENGZAI_DMG_OUTPUT_DIR:-$ROOT/dist/releases}"
 STAGE="$ROOT/.build/dmg-stage"
 RW_DMG="$ROOT/.build/灯仔-rw.dmg"
@@ -118,4 +138,5 @@ if [[ -n "${IDENTITY:-}" ]]; then
 fi
 
 echo "$FINAL_DMG"
+(cd "$OUT_DIR" && shasum -a 256 "$DMG_NAME" > "$DMG_NAME.sha256")
 ls -lh "$FINAL_DMG"

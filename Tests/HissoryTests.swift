@@ -278,6 +278,23 @@ func testHissoryBundleFilter() {
  XCTAssertEqual(HissoryDayFilter(sessions:records,bundle:nil).total,12)
 }
 
+@MainActor func testHissoryBoardCache() {
+    let start = Date(timeIntervalSince1970: 0)
+    let first = HissorySession(app: "A", bundle: "test.a", start: start, end: start.addingTimeInterval(180))
+    let second = HissorySession(app: "B", bundle: "test.b", start: first.end, end: first.end.addingTimeInterval(240))
+    let cache = HissoryBoardCache()
+    var records = [first, second]
+    let initial = cache.projection(sessions: records, count: 80, bundle: nil)
+    XCTAssertEqual(initial.owners.compactMap { $0?.session.bundle }, ["test.a", "test.b"])
+    let filtered = cache.projection(sessions: records, count: 80, bundle: "test.b")
+    XCTAssertEqual(filtered.owners, initial.owners)
+    XCTAssertEqual(filtered.matches.compactMap { $0?.duration }, [180, 60])
+    records[1].end = records[1].end.addingTimeInterval(400)
+    XCTAssertEqual(cache.projection(sessions: records, count: 80, bundle: "test.b").matches.compactMap { $0?.duration }, [180, 360, 100])
+    XCTAssertEqual(cache.projection(sessions: records, count: 40, bundle: nil).owners.count, 2)
+    XCTAssertTrue(cache.projection(sessions: [], count: 40, bundle: nil).owners.isEmpty)
+}
+
 func testHissoryMinorityAppCells() {
  let base = Date(timeIntervalSince1970:1800000000)
  func session(_ bundle:String,_ from:Double,_ to:Double) -> HissorySession {

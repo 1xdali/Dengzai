@@ -132,6 +132,19 @@ import ApplicationServices
         checkBottomSpacing(installedWindow,lastLabel:"已安装")
         try capture(installedWindow,"step2-installed")
         installedWindow.performClose(nil)
-        print("PASS: four-step navigation, four catalog entries, failed install, current-mode summary, back/forward, completion; no real plugins or login items changed")
+
+        let base = PluginManager(root:root,catalog:[])
+        var baseCompleted = false
+        let baseController = OnboardingController(plugins:base,startup:startup) { baseCompleted = true }
+        baseController.show(startingAt:2)
+        guard let baseWindow = app.windows.first(where: { $0.title == "欢迎使用灯仔" && $0.isVisible }) else { fatalError("no base preview") }
+        settle(baseWindow)
+        let baseCopy = elements(baseWindow).flatMap { [label($0), attribute($0,"accessibilityValue") as? String ?? ""] }
+        precondition(baseCopy.contains { $0.contains("此版本未提供可安装的插件") }, "Base edition must explain why plugins are unavailable")
+        precondition(!baseCopy.contains { $0.contains("点击安装") || $0.contains("暂时无法读取") })
+        press("下一步", in:baseWindow)
+        press("开启灯仔", in:baseWindow)
+        precondition(baseCompleted && !baseWindow.isVisible && service.state == .off)
+        print("PASS: four-step navigation, full catalog installation states, base edition copy and completion; no real plugins or login items changed")
     }
 }

@@ -242,10 +242,6 @@ private struct TransitionAppleNotes: AppleNotesSaving {
             }
         }
         print("PASS: link row stays 32pt across placeholder, long pasted URL, clearing and window widths")
-        func findEditor(_ view: NSView) -> PaperTextView? {
-            if let editor = view as? PaperTextView { return editor }
-            return view.subviews.lazy.compactMap { findEditor($0) }.first
-        }
         guard let editor = findEditor(note) else { fatalError("Missing retained editor") }
         precondition(window.makeFirstResponder(editor), "Borderless text panel must accept keyboard input")
         precondition(window.firstResponder === editor)
@@ -291,6 +287,11 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         precondition(element.responds(to: selector) && unsafeBitCast(element.method(for: selector), to: Press.self)(element, selector))
     }
 
+    @MainActor private static func findEditor(_ view: NSView) -> PaperTextView? {
+        if let editor = view as? PaperTextView { return editor }
+        return view.subviews.lazy.compactMap { findEditor($0) }.first
+    }
+
     @MainActor private static func checkFlomoSettings(in window: NSWindow, editorWindow: NSWindow, store: NoteStore) {
         func targetButton(_ name: String) -> NSObject {
             let elements=nodes(window)
@@ -315,6 +316,18 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         select("flomo")
         precondition(store.service == .flomo && store.draft == original && !store.showsTitle && !store.showsLink && !store.acceptsLocalImages)
         precondition(!editorHasTitle(), "The flomo editor must hide the title")
+        guard let editor = editorWindow.contentView.flatMap(findEditor) else { fatalError("Missing flomo editor") }
+        let end = NSRange(location: original.body.utf16.count, length: 0)
+        let tag = " #读书/摘录 "
+        editor.setSelectedRange(end)
+        editor.insertText(tag, replacementRange: end)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        let tagLocation = end.location + 1
+        func hasTagHighlight() -> Bool {
+            editor.textStorage?.attribute(.backgroundColor, at: tagLocation, effectiveRange: nil) != nil
+        }
+        precondition(store.draft.body == original.body + tag && editor.string == store.draft.body)
+        precondition(hasTagHighlight() && editor.selectedRange().location == end.location + tag.utf16.count)
         precondition(nodes(window).contains { named("flomo 记录 API 地址",in:$0) && (attribute($0,"accessibilitySubrole") as? String) == "AXSecureTextField" })
         for service in NoteService.allCases {
             guard let rect = (attribute(targetButton(service.displayName),"accessibilityFrame") as? NSValue)?.rectValue else {
@@ -324,10 +337,14 @@ private struct TransitionAppleNotes: AppleNotesSaving {
             precondition(rect.width >= titleWidth && window.frame.contains(rect), "Save target label should fit in a 740pt window: \(service.displayName) \(rect), window \(window.frame)")
         }
         select("Apple 备忘录")
-        precondition(store.service == .appleNotes && store.draft == original && editorHasTitle())
+        precondition(!hasTagHighlight() && editor.string == original.body + tag && store.draft.body == editor.string)
+        precondition(store.service == .appleNotes && editorHasTitle())
+        select("flomo")
+        precondition(hasTagHighlight() && editor.string == original.body + tag)
+        editor.insertText("", replacementRange: NSRange(location: end.location, length: tag.utf16.count))
         select("Notion")
-        precondition(store.service == .notion && store.draft == original && editorHasTitle())
-        print("PASS: flomo hides the editor title, uses a secure field, and switching back restores the draft title")
+        precondition(store.service == .notion && store.draft == original && editor.string == original.body && editorHasTitle())
+        print("PASS: flomo hides the title, uses a secure field, and highlights typed tags only while selected")
     }
 
     @MainActor private static func checkHissoryUpdates() {

@@ -66,6 +66,8 @@ enum PaperStyle {
     fileprivate static let heading = try! NSRegularExpression(pattern: #"^(#{1,3}) "#)
     fileprivate static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
     fileprivate static let listMarker = try! NSRegularExpression(pattern: #"^\s*([-*+]|[0-9]+[.)]) (\[[ xX]\] )?"#)
+    fileprivate static let flomoTag = try! NSRegularExpression(pattern: #"(?<!\S)#[\p{L}\p{M}\p{N}_-]+(?:/[\p{L}\p{M}\p{N}_-]+)*"#)
+    fileprivate static let flomoTagTint = NSColor(srgbRed: 0.29, green: 0.44, blue: 0.87, alpha: 1)
 }
 
 /// 每行按段落样式取行高，按该行字体把基线居中：系统默认把字形压在行底，上方空一截。
@@ -165,6 +167,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     }
     private let layoutDelegate = PaperLayoutDelegate()
     private(set) var ink: NSColor = .labelColor
+    private var highlightsFlomoTags = false
     /// 图片相对路径的根目录（草稿目录）
     var baseDirectory: URL?
     /// 文中 ``` 行数；变化时代码块范围会移动，需要从编辑处重排到文末
@@ -329,8 +332,15 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         let ns = storage.string as NSString
         let start = min(range.location, ns.length)
         let target = ns.paragraphRange(for: NSRange(location: start, length: min(range.length, ns.length - start)))
+        guard target.length > 0 else { return }
         let muted = ink.withAlphaComponent(0.38)
         var inCode = Self.insideCode(before: target.location, in: ns)
+        if colorsOnly {
+            storage.addAttribute(.foregroundColor, value: ink, range: target)
+            storage.removeAttribute(.backgroundColor, range: target)
+        } else {
+            storage.setAttributes([.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph], range: target)
+        }
 
         func apply(_ attrs: [NSAttributedString.Key: Any], _ range: NSRange) {
             guard range.length > 0 else { return }
@@ -347,13 +357,6 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
             let lineRange = ns.lineRange(for: NSRange(location: location, length: 0))
             let content = Self.contentRange(of: lineRange, in: ns)
             let text = ns.substring(with: content)
-            let base: [NSAttributedString.Key: Any] = [.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph]
-            if !colorsOnly {
-                storage.setAttributes(base, range: lineRange)
-            } else {
-                storage.addAttribute(.foregroundColor, value: ink, range: lineRange)
-                storage.removeAttribute(.backgroundColor, range: lineRange)
-            }
             let whole = NSRange(location: 0, length: (text as NSString).length)
             func local(_ r: NSRange) -> NSRange { NSRange(location: content.location + r.location, length: r.length) }
 
@@ -405,27 +408,46 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         guard range.length > 1 else { return }
         func shifted(_ r: NSRange) -> NSRange { NSRange(location: offset + r.location, length: r.length) }
         var code: [NSRange] = []
-        for m in PaperStyle.inlineCode.matches(in: text, range: range) {
-            code.append(m.range)
-            apply([.font: PaperStyle.mono, .backgroundColor: ink.withAlphaComponent(0.07)], shifted(m.range))
-            apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: 1)))
-            apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range) - 1, length: 1)))
+        let bytes = text.utf8
+        if bytes.contains(0x60) { // `
+            for m in PaperStyle.inlineCode.matches(in: text, range: range) {
+                code.append(m.range)
+                apply([.font: PaperStyle.mono, .backgroundColor: ink.withAlphaComponent(0.07)], shifted(m.range))
+                apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: 1)))
+                apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range) - 1, length: 1)))
+            }
         }
         func outsideCode(_ r: NSRange) -> Bool { !code.contains { NSIntersectionRange($0, r).length > 0 } }
-        func wrapped(_ regex: NSRegularExpression, marker: Int, inner: [NSAttributedString.Key: Any]) {
-            for m in regex.matches(in: text, range: range) where outsideCode(m.range) {
-                apply(inner, shifted(m.range(at: 1)))
+        func wrapped(_ regex: NSRegularExpression, marker: Int, inner: @autoclosure () -> [NSAttributedString.Key: Any]) {
+            let matches = regex.matches(in: text, range: range)
+            guard !matches.isEmpty else { return }
+            let attributes = inner()
+            for m in matches where outsideCode(m.range) {
+                apply(attributes, shifted(m.range(at: 1)))
                 apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: marker)))
                 apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range) - marker, length: marker)))
             }
         }
-        wrapped(PaperStyle.bold, marker: 2, inner: [.font: PaperStyle.font(font, adding: .boldFontMask)])
-        wrapped(PaperStyle.italic, marker: 1, inner: [.font: PaperStyle.font(font, adding: .italicFontMask)])
-        wrapped(PaperStyle.strike, marker: 2, inner: [.strikethroughStyle: NSUnderlineStyle.single.rawValue])
-        for m in PaperStyle.link.matches(in: text, range: range) where outsideCode(m.range) {
-            apply([.underlineStyle: NSUnderlineStyle.single.rawValue], shifted(m.range(at: 1)))
-            apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: 1)))
-            apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))))
+        if bytes.contains(0x2A) { // *
+            wrapped(PaperStyle.bold, marker: 2, inner: [.font: PaperStyle.font(font, adding: .boldFontMask)])
+            wrapped(PaperStyle.italic, marker: 1, inner: [.font: PaperStyle.font(font, adding: .italicFontMask)])
+        }
+        if bytes.contains(0x7E) { // ~
+            wrapped(PaperStyle.strike, marker: 2, inner: [.strikethroughStyle: NSUnderlineStyle.single.rawValue])
+        }
+        if bytes.contains(0x5B) { // [
+            for m in PaperStyle.link.matches(in: text, range: range) where outsideCode(m.range) {
+                apply([.underlineStyle: NSUnderlineStyle.single.rawValue], shifted(m.range(at: 1)))
+                apply([.foregroundColor: muted], shifted(NSRange(location: m.range.location, length: 1)))
+                apply([.foregroundColor: muted], shifted(NSRange(location: NSMaxRange(m.range(at: 1)), length: NSMaxRange(m.range) - NSMaxRange(m.range(at: 1)))))
+            }
+        }
+        if highlightsFlomoTags, bytes.contains(0x23) { // #
+            let tint = PaperStyle.flomoTagTint
+            let tagInk = ink.blended(withFraction: 0.28, of: tint) ?? ink
+            for match in PaperStyle.flomoTag.matches(in: text, range: range) where outsideCode(match.range) {
+                apply([.foregroundColor: tagInk, .backgroundColor: tint.withAlphaComponent(0.15)], shifted(match.range))
+            }
         }
     }
 
@@ -476,8 +498,10 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         typingAttributes = [.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph]
     }
 
-    func applyBodyTypography(ink: NSColor) {
+    func applyBodyTypography(ink: NSColor, highlightsFlomoTags: Bool = false) {
         self.ink = ink
+        self.highlightsFlomoTags = highlightsFlomoTags
+        pendingStyleRange = nil // The full pass supersedes any pending edit range.
         font = PaperStyle.body
         insertionPointColor = ink
         defaultParagraphStyle = PaperStyle.bodyParagraph
@@ -491,10 +515,10 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         needsDisplay = true
     }
 
-    /// 换主题只换字色，不动字体与行高，避免整篇重新排版。
-    func applyInk(_ ink: NSColor) {
-        guard !hasMarkedText(), ink != self.ink else { return }
+    func applyColors(ink: NSColor, highlightsFlomoTags: Bool) {
+        guard !hasMarkedText(), ink != self.ink || highlightsFlomoTags != self.highlightsFlomoTags else { return }
         self.ink = ink
+        self.highlightsFlomoTags = highlightsFlomoTags
         insertionPointColor = ink
         typingAttributes[.foregroundColor] = ink
         if let storage = textStorage, storage.length > 0 {
@@ -599,6 +623,7 @@ struct PaperEditor: NSViewRepresentable {
     var editable: Bool
     var mediaDirectory: URL
     var inkColor: NSColor
+    var highlightsFlomoTags = false
     var maximumLength: Int? = nil
     var onImagePasted: () -> Void
     var acceptsLocalImages = true
@@ -616,7 +641,7 @@ struct PaperEditor: NSViewRepresentable {
         editor.isVerticallyResizable = true
         editor.autoresizingMask = [.width]
         editor.textContainer?.widthTracksTextView = true
-        editor.applyBodyTypography(ink: inkColor)
+        editor.applyBodyTypography(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags)
         editor.delegate = context.coordinator
         editor.setAccessibilityLabel("笔记正文")
         context.coordinator.editor = editor
@@ -645,9 +670,9 @@ struct PaperEditor: NSViewRepresentable {
         if !editor.hasMarkedText(), (editor.string as NSString).length != (text as NSString).length || editor.string != text {
             editor.string = text
             editor.undoManager?.removeAllActions()
-            editor.applyBodyTypography(ink: inkColor)
+            editor.applyBodyTypography(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags)
         } else {
-            editor.applyInk(inkColor)
+            editor.applyColors(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags)
         }
         if editor.isEditable != editable { editor.isEditable = editable }
     }

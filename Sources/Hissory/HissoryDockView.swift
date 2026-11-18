@@ -1,6 +1,25 @@
 import AppKit
 import SwiftUI
 
+@MainActor enum HissoryAppIcons {
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 128
+        return cache
+    }()
+
+    static func image(for bundle: String) -> NSImage? {
+        guard !bundle.isEmpty else { return nil }
+        let key = bundle as NSString
+        if let image = cache.object(forKey: key) { return image }
+        let workspace = NSWorkspace.shared
+        let image = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.icon
+            ?? workspace.urlForApplication(withBundleIdentifier: bundle).map { workspace.icon(forFile: $0.path) }
+        if let image { cache.setObject(image, forKey: key) }
+        return image
+    }
+}
+
 struct HissoryDockAppIcon: View {
     let bundle:String
     @State private var image:NSImage?
@@ -9,7 +28,7 @@ struct HissoryDockAppIcon: View {
             if let image { Image(nsImage:image).resizable().interpolation(.high) }
             else { Image(systemName:"app").resizable().scaledToFit().foregroundStyle(.secondary) }
         }.accessibilityHidden(true).task(id:bundle) {
-            image = NSWorkspace.shared.runningApplications.first(where:{ $0.bundleIdentifier == bundle })?.icon ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier:bundle).map { NSWorkspace.shared.icon(forFile:$0.path) }
+            image = HissoryAppIcons.image(for: bundle)
         }
     }
 }

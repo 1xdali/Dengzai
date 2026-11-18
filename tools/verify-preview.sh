@@ -3,13 +3,13 @@ set -eu
 cd "${0:A:h:h}"
 
 if (( $# == 0 )); then
-    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|flight|onboarding] ...'
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|flight|hissory-theme|onboarding] ...'
     exit 2
 fi
 
 for scenario in "$@"; do
     case "$scenario" in
-        logic|window|clock|flight|onboarding) ;;
+        logic|window|clock|flight|hissory-theme|onboarding) ;;
         *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
     esac
 done
@@ -57,6 +57,14 @@ PLIST
                 exit 1
             fi
             python3 tools/check-feature-plugins.py
+            ;;
+        hissory-theme)
+            mkdir -p .build/clang
+            swiftc -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/HissoryRecordThemeProbe.swift \
+                -o .build/hissory-record-theme-probe
+            .build/hissory-record-theme-probe
             ;;
     esac
 done

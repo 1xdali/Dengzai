@@ -72,6 +72,18 @@ enum HissoryDominantColor {
         }
     }
     func color(bundle:String) -> Color { Color(hex:Self.override(bundle:bundle) ?? values[bundle] ?? 0x000000) }
+    func bookSpineColors(_ sessions:[HissorySession]) -> [String:UInt] {
+        var colors:[String:UInt] = [:]
+        for bundle in Set(sessions.map(\.bundle)) {
+            let ranked = rankedValues[bundle] ?? []
+            let chromatic = ranked.first { rgb in
+                let channels = [16,8,0].map { Int((rgb >> $0) & 255) }
+                return channels.reduce(0,max) - channels.reduce(255,min) >= 40
+            }
+            colors[bundle] = Self.override(bundle:bundle) ?? chromatic ?? ranked.first ?? 0x888888
+        }
+        return colors
+    }
     func resolved(_ sessions:[HissorySession]) -> [UUID:UInt] {
         var result:[UUID:UInt] = [:]
         var previous:UInt?
@@ -96,10 +108,7 @@ enum HissoryDominantColor {
     func load(_ bundles:Set<String>) async {
         for bundle in bundles where !attempted.contains(bundle) && !pending.contains(bundle) {
             pending.insert(bundle); attempted.insert(bundle)
-            let running = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundle }
-            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:bundle)
-            let icon = running?.icon ?? url.map { NSWorkspace.shared.icon(forFile:$0.path) }
-            if let icon, let pixels = HissoryDominantColor.pixels(image:icon) {
+            if let icon = HissoryAppIcons.image(for: bundle), let pixels = HissoryDominantColor.pixels(image:icon) {
                 let ranked = await Task.detached(priority:.utility) { HissoryDominantColor.ranked(pixels:pixels) }.value
                 rankedValues[bundle] = ranked
                 if let rgb = ranked.first { values[bundle] = rgb }
