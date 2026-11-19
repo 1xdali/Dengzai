@@ -40,7 +40,7 @@ jobs:
           source tools/release-defaults.env
           version="$DEFAULT_DENGZAI_VERSION"
           build="$DEFAULT_DENGZAI_BUILD_NUMBER"
-          publish=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'add' | python3 tools/app-release-decision.py "$version" "$build")
+          publish=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | python3 tools/app-release-decision.py "$version" "$build")
           if [[ "$publish" == true ]]; then
             if [[ ! "$UPDATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || "$(printf %s "$UPDATE_REPOSITORY" | tr A-Z a-z)" == "$(printf %s "$GITHUB_REPOSITORY" | tr A-Z a-z)" ]]; then
               echo 'Set the DENGZAI_UPDATE_REPOSITORY variable to the public downloads repository.' >&2

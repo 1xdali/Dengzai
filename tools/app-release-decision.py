@@ -15,7 +15,8 @@ candidate, build = sys.argv[1:]
 new_version = version(candidate)
 if not re.fullmatch(r'[1-9][0-9]*', build):
     sys.exit('Build number must be a positive integer')
-stable = (row for row in json.load(sys.stdin) if not row['draft'] and not row['prerelease'])
+pages = json.load(sys.stdin)
+stable = (row for page in pages for row in page if not row['draft'] and not row['prerelease'])
 latest = max(stable, key=lambda row: version(row['tag_name'].removeprefix('v')), default=None)
 if latest:
     old_tag = latest['tag_name']
