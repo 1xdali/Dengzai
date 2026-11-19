@@ -456,11 +456,12 @@ struct AnimatedFlightRoute: View {
                 let width = max(1,geometry.size.width-16)
                 let x = 8+width*progress
                 let y = 30-60*progress*(1-progress)
+                let slope: Double = (60 * progress - 30) / Double(width)
                 ZStack(alignment:.topLeading) {
                     Path { p in p.move(to:CGPoint(x:8,y:30)); p.addQuadCurve(to:CGPoint(x:width+8,y:30),control:CGPoint(x:width/2+8,y:0)) }
                         .stroke(tint.opacity(0.5),style:StrokeStyle(lineWidth:1,dash:[3,4],dashPhase:reduceMotion ? 0 : -progress*24))
                     Image(systemName:"airplane").font(.system(size:13)).foregroundStyle(tint)
-                        .rotationEffect(.radians(atan((60*progress-30)/width)))
+                        .rotationEffect(.radians(Darwin.atan(slope)))
                         .position(x:x,y:y)
                 }
             }
