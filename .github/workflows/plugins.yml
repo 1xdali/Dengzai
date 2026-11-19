@@ -1,27 +1,19 @@
-name: macOS plugin updates
+name: macOS plugin test packages
 
 on:
   workflow_dispatch:
     inputs:
       sequence:
-        description: 'Increasing plugin catalog sequence (start at 1)'
+        description: 'Test catalog sequence (start at 1)'
         required: true
         type: string
       minimum_build:
         description: 'Oldest compatible Dengzai build for new plugins without a manifest override'
         required: true
         type: string
-      publish:
-        description: 'Publish signed plugins to the public releases repository'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-
-concurrency:
-  group: macos-release
-  cancel-in-progress: false
 
 jobs:
   plugins:
@@ -30,94 +22,32 @@ jobs:
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      RELEASE_REPOSITORY: ${{ vars.DENGZAI_RELEASE_REPOSITORY }}
       SEQUENCE: ${{ inputs.sequence }}
       MINIMUM_BUILD: ${{ inputs.minimum_build }}
-      PUBLISH: ${{ inputs.publish }}
+      DENGZAI_SIGNING_IDENTITY: '-'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate settings
+      - name: Test, build and verify plugin packages
         shell: bash
         run: |
           [[ "$(uname -m)" == arm64 ]]
           swift --version
           [[ "$SEQUENCE" =~ ^[1-9][0-9]*$ && "$MINIMUM_BUILD" =~ ^[1-9][0-9]*$ ]]
-          if [[ -z "$RELEASE_REPOSITORY" && "$PUBLISH" == false ]]; then
-            RELEASE_REPOSITORY=example/invalid
-          fi
-          [[ "$RELEASE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$RELEASE_REPOSITORY" != "$GITHUB_REPOSITORY" ]]
-          tag="plugins-$SEQUENCE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          echo "PLUGIN_TAG=$tag" >> "$GITHUB_ENV"
-          echo "PLUGIN_BASE=https://github.com/$RELEASE_REPOSITORY/releases/download/$tag" >> "$GITHUB_ENV"
-      - name: Test and build plugin packages
-        env:
-          DENGZAI_SIGNING_IDENTITY: '-'
-        run: |
           zsh test.sh
           zsh tools/build-plugins.sh
-      - name: Prepare signed catalog and publish
-        env:
-          GH_TOKEN: ${{ secrets.DENGZAI_RELEASE_TOKEN }}
-          PUBLIC_KEY: ${{ vars.DENGZAI_UPDATE_PUBLIC_KEY }}
-          PRIVATE_KEY: ${{ secrets.DENGZAI_SPARKLE_PRIVATE_KEY }}
-        shell: bash
-        run: |
-          stage=$(mktemp -d)
-          trap 'rm -rf "$stage"' EXIT
-          prior=''
-          blob_sha=''
-          branch=plugin-catalog
-          if [[ "$PUBLISH" == true ]]; then
-            repo=$(gh api "repos/$RELEASE_REPOSITORY")
-            [[ $(jq -r .visibility <<< "$repo") == public ]]
-            [[ "$(printf '%s\n' "$PRIVATE_KEY" | swift tools/update-public-key.swift)" == "$PUBLIC_KEY" ]]
-            if ! gh api "repos/$RELEASE_REPOSITORY/git/ref/heads/$branch" > /dev/null 2> "$stage/ref-error"; then
-              [[ $(cat "$stage/ref-error") == *'HTTP 404'* ]] || { cat "$stage/ref-error" >&2; exit 1; }
-              default=$(jq -r .default_branch <<< "$repo")
-              head=$(gh api "repos/$RELEASE_REPOSITORY/git/ref/heads/$default" --jq .object.sha)
-              gh api --method POST "repos/$RELEASE_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$head" >/dev/null
-            fi
-            if gh api "repos/$RELEASE_REPOSITORY/contents/plugins.json?ref=$branch" > "$stage/content.json" 2> "$stage/content-error"; then
-              blob_sha=$(jq -er .sha "$stage/content.json")
-              gh api -H 'Accept: application/vnd.github.raw+json' "repos/$RELEASE_REPOSITORY/contents/plugins.json?ref=$branch" > "$stage/previous.json"
-              prior="$stage/previous-payload.json"
-              printf '%s\n' "$PUBLIC_KEY" | swift tools/sign-plugin-catalog.swift verify "$stage/previous.json" "$prior"
-            else
-              [[ $(cat "$stage/content-error") == *'HTTP 404'* ]] || { cat "$stage/content-error" >&2; exit 1; }
-            fi
-          else
-            # Dry runs produce test artifacts only. Never use the release key here.
-            PRIVATE_KEY=$(openssl rand -base64 32)
-            echo "::add-mask::$PRIVATE_KEY"
-            PUBLIC_KEY=$(printf '%s\n' "$PRIVATE_KEY" | swift tools/update-public-key.swift)
-          fi
           out=dist/plugin-release
-          python3 tools/prepare-plugin-release.py "$PLUGIN_BASE" "$SEQUENCE" "$MINIMUM_BUILD" "$prior" "$out"
-          printf '%s\n' "$PRIVATE_KEY" | swift tools/sign-plugin-catalog.swift sign "$out/payload.json" "$out/plugins.json"
-          printf '%s\n' "$PUBLIC_KEY" | swift tools/sign-plugin-catalog.swift verify "$out/plugins.json" "$stage/verified.json"
-          cmp "$out/payload.json" "$stage/verified.json"
-          if [[ "$PUBLISH" == true ]]; then
-            gh release create "$PLUGIN_TAG" "$out"/packages/*.dzplugin --repo "$RELEASE_REPOSITORY" --draft --prerelease --latest=false \
-              --title "灯仔在线插件（目录 $SEQUENCE）" --notes "仅供灯仔应用内下载。源码构建：$GITHUB_SHA"
-            gh release edit "$PLUGIN_TAG" --repo "$RELEASE_REPOSITORY" --draft=false --prerelease --latest=false
-            # The atomic catalog commit comes last. An interrupted publish leaves the old catalog usable.
-            python3 - "$out/plugins.json" "$branch" "$blob_sha" <<'PY' > "$stage/request.json"
-          import base64, json, os, sys
-          from pathlib import Path
-          file, branch, previous = sys.argv[1:]
-          request = dict(message=f"Publish plugin catalog {os.environ['SEQUENCE']}", branch=branch,
-                         content=base64.b64encode(Path(file).read_bytes()).decode())
-          if previous:
-              request['sha'] = previous
-          json.dump(request, sys.stdout)
-          PY
-            gh api --method PUT "repos/$RELEASE_REPOSITORY/contents/plugins.json" --input "$stage/request.json" >/dev/null
-          fi
+          python3 tools/prepare-plugin-release.py https://example.invalid/plugins "$SEQUENCE" "$MINIMUM_BUILD" '' "$out"
+          private_key=$(openssl rand -base64 32)
+          echo "::add-mask::$private_key"
+          public_key=$(printf '%s\n' "$private_key" | swift tools/update-public-key.swift)
+          printf '%s\n' "$private_key" | swift tools/sign-plugin-catalog.swift sign "$out/payload.json" "$out/plugins.json"
+          printf '%s\n' "$public_key" | swift tools/sign-plugin-catalog.swift verify "$out/plugins.json" "$out/verified.json"
+          cmp "$out/payload.json" "$out/verified.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: Dengzai-plugins-${{ inputs.sequence }}-${{ inputs.publish && 'release' || 'smoke-only' }}
+          name: Dengzai-plugins-${{ inputs.sequence }}-test
           path: |
             dist/plugin-release/plugins.json
             dist/plugin-release/packages/*.dzplugin

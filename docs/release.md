@@ -48,33 +48,16 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 
 打包脚本生成相邻的 `.sha256` 文件。交付前校验并只读挂载 DMG，检查版本、构建号、严格签名及包内主程序与本机构建一致；基础版须没有插件清单和目录，全插件版须包含清单中的全部插件包。随后提交对应源码、资源、测试和文档到本地 Git，不纳入 `.build/` 和 `dist/`，未经要求不推送。旧版发布结果见 Git 历史，单项测量见[历史索引](history/README.md)。
 
-## GitHub Releases 和应用内更新
+## 私有 GitHub Releases
 
-源码保留在私有的 `1xdali/Dengzai`。另建一个公开的发布仓库（例如 `1xdali/Dengzai-releases`），只发布可安装的 DMG、Sparkle 更新 ZIP、更新清单及独立插件包。创建时初始化一个 README（发布工作流需要默认分支）。不要把源码仓库改成公开，也不要在 App 里放 GitHub token。轻量版不使用全插件版的 Sparkle 更新源，两种 DMG 安装时会互相替换。
+源码和安装包都在私有仓库 `1xdali/Dengzai`。给朋友开通仓库读取权限后，朋友可登录 GitHub，从 [Releases](https://github.com/1xdali/Dengzai/releases) 下载安装包。没有仓库访问权限时，发链接不能代替发文件。
 
-在源码仓库的 **Settings → Secrets and variables → Actions** 一次性配置：
+- 推送到 `main` 会在 GitHub 的 macOS runner 上运行测试并打出两个 DMG，上传到 **Actions → macOS app packages → Artifacts**。版本和构建号取自 `tools/release-defaults.env`。自动构建不创建 Release。
+- 要正式发给朋友，在同一个工作流点 **Run workflow**，选 `main`，填发行版本和递增构建号（例如 `6.0.2` / `602`），勾选 **Publish**。Actions 校验两个 DMG 和 SHA-256，用本仓库内置的 `GITHUB_TOKEN` 发布到私有 Releases。全程不需要本地打包、手动上传或额外的 GitHub token。
+- `*-full-arm64.dmg` 内置所有插件，可离线安装；`*-lite-arm64.dmg` 不带插件。这两个包安装时会互相替换。云端默认用临时 macOS 签名，没有 Apple 开发者签名或公证。
 
-| 类型 | 名称 | 值 |
-| --- | --- | --- |
-| Variable | `DENGZAI_RELEASE_REPOSITORY` | 公开发布仓库的 `owner/repo` |
-| Variable | `DENGZAI_UPDATE_PUBLIC_KEY` | 对应 Sparkle 公钥 |
-| Secret | `DENGZAI_SPARKLE_PRIVATE_KEY` | 同一把 Sparkle Ed25519 私钥种子的 Base64，保留一份安全备份 |
-| Secret | `DENGZAI_RELEASE_TOKEN` | 只授权到公开发布仓库、具有 Contents 读写权限的 fine-grained token |
+## App 和插件如何更新
 
-在可信的 Mac 上用 `zsh tools/fetch-sparkle.sh` 找到 Sparkle SDK，再用 SDK 中的 `bin/generate_keys --account dengzai-release` 生成并保存密钥到钥匙串。`-p` 只打印公钥，`-x <私钥文件>` 导出私钥供录入 Actions Secret；私钥文件须放在仓库外，只用于配置和安全备份。不要把私钥放进提交、日志、聊天或发布附件。后续每个版本必须使用同一把密钥。
+私有 Releases 的下载需要 GitHub 登录。当前私有发布版没有客户端登录流程，因此不配置在线更新地址：主 App 通过下载新版 DMG 更新，内置插件随全插件版分发。不要把发布令牌打进 App。需要应用内更新时，先提供客户端可访问的更新服务（例如实现用户登录和授权），再配置签名更新源。
 
-推送到源码仓库的 `main` 会自动测试并打出全插件和轻量两个 DMG。产物在该次 **Actions → macOS app update** 的 Artifacts 中，版本和构建号取自 `tools/release-defaults.env`。自动构建使用临时密钥和无效更新地址，不会公开发布，也不会向现有用户推送更新。
-
-在私有仓库打开 **Actions → macOS app update → Run workflow**，选择 `main`，填发行版本和递增构建号（例如 `6.0.2` / `602`）。不勾选 Publish 时只生成测试构件，使用临时更新密钥与无效地址。勾选后会先完成测试与打包，再将文件上传到公开仓库的草稿，最后设为最新发布。全插件版的 ZIP 和更新清单都用 Sparkle 签名，更新源是公开仓库的 `releases/latest/download/appcast.xml`。
-
-同一次 Actions 打包提供两种 DMG：`*-full-arm64.dmg` 内置所有插件并支持主 App 更新；`*-lite-arm64.dmg` 不含插件，可在 App 内独立下载和更新插件。两个本地打包脚本仍按上表使用；本地默认不访问在线目录，配置 `DENGZAI_PLUGIN_CATALOG_URL` 和 `DENGZAI_UPDATE_PUBLIC_KEY` 后才启用。
-
-朋友需要手动安装一次启用了更新的全插件版，然后可在「设置 → 关于 → 软件更新」检查、下载并重启。进度显示在设置内，Sparkle 继续负责验签与安装。构建流程默认用临时 macOS 签名，Sparkle 的签名用于验证更新内容，不能替代 Apple 公证。正式给朋友使用前，在另一台 Mac 上从前一构建升级到后一构建，验证系统允许打开和替换 App、草稿与插件仍能使用。当前 Actions 配置不依赖 Apple 开发者账号，也不提供 Apple 公证。
-
-## 独立发布插件
-
-先配置上节同一套 Variables 和 Secrets。想让第一版轻量 DMG 装好就能看到插件，可先运行 **Actions → macOS plugin updates**。首发 `sequence` 填 `1`；`minimum_build` 填已支持在线插件且与该批插件兼容的最旧主 App 构建号，例如首个正式版为 `602` 时填 `602`。勾选 **Publish** 后才会公开发布；不勾选只上传临时签名测试构件。
-
-以后只改一个插件时，递增该插件 `plugin.json` 的 `version`，然后用更大的 `sequence` 运行同一个工作流。已有相同版本沿用原发布包；需要更高宿主版本的插件可单独填 `minimumHostBuild`。无需重新发布主 App。主 App 和插件的发布可以分别触发。
-
-插件包放在版本独立的 GitHub 预发行 Release，不抢占主 App 的最新版本。所有附件发布成功后，工作流才更新公开仓库 `plugin-catalog` 分支的签名 `plugins.json`。客户端通过 `https://raw.githubusercontent.com/<owner>/<repo>/plugin-catalog/plugins.json` 读取。保留目录仍引用的旧 Release；失败重试不影响旧目录和已安装插件。
+在线更新代码仍可独立验证：`zsh tools/check-app-update-settings.sh` 用签名本地源演练主 App 检测、下载、重启；`zsh tools/verify-preview.sh plugins` 验证签名目录和按插件更新。**macOS plugin test packages** 工作流可单独打插件并上传测试构件，不发布在线目录。`tools/package-update.sh` 仅用于已配置可访问的 Sparkle 和插件发布源的构建。
