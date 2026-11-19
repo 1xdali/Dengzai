@@ -96,7 +96,9 @@ struct ClockScreenChrome: ViewModifier {
 
 /// One small cached raster gives the enclosure fine horizontal brushing without per-tick noise generation.
 enum ClockMetalGrain {
-    static let image: NSImage = {
+    static let image: NSImage = makeImage()
+
+    private static func makeImage() -> NSImage {
         let width = 512, height = 256
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -105,14 +107,15 @@ enum ClockMetalGrain {
         for y in 0..<height {
             let band = (y * 73 + 19) % 113 + 72
             for x in 0..<width {
-                let value = UInt8(min(255, max(0, band + ((x * 17 + y * 31) % 11) - 5)))
+                let noise = (x * 17 + y * 31) % 11 - 5
+                let value = UInt8(clamping: band + noise)
                 let offset = y * rep.bytesPerRow + x * 4
                 data[offset] = value; data[offset + 1] = value; data[offset + 2] = value; data[offset + 3] = 255
             }
         }
         let result = NSImage(size: NSSize(width: width, height: height)); result.addRepresentation(rep)
         return result
-    }()
+    }
 }
 
 /// Material themes choose the artwork; the original compositor motion stays shared.
