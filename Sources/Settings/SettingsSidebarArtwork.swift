@@ -20,7 +20,7 @@ struct SettingsSidebarArtwork:View {
 
     @ViewBuilder private var artwork:some View {
         switch page {
-        case .general:
+        case .general, .about:
             VStack(spacing:3) {
                 slider(at:3,color:0x6082A1)
                 slider(at:-4,color:0x6A8DA8)
@@ -79,14 +79,12 @@ struct SettingsSidebarArtwork:View {
             }.shadow(color:Color(hex:0x49258F).opacity(0.5),radius:1,y:1)
         case .plugins:
             symbol("puzzlepiece.extension.fill",size:17,colors:[0xFFFFFF,0xFFDCEB])
-        case .credits:
-            symbol("heart.fill",size:15,colors:[0xFFFFFF,0xFFE1DA])
         }
     }
 
     private var surface:[UInt] {
         switch page {
-        case .general:return [0xF6FAFD,0xD2DEE8]
+        case .general, .about:return [0xF6FAFD,0xD2DEE8]
         case .creation:return [0xFAD291,0xDA934E]
         case .companion:return [0x9D9FF1,0x666DC1]
         case .clock:return [0x9BC3D7,0x527D96]
@@ -95,7 +93,6 @@ struct SettingsSidebarArtwork:View {
         case .hissory:return [0x72CA9A,0x32856E]
         case .dispatch:return [0xBD9DF5,0x8252CF]
         case .plugins:return [0xEEA4C5,0xB65391]
-        case .credits:return [0xF7A699,0xD36162]
         }
     }
 

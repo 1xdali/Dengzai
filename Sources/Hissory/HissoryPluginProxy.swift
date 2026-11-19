@@ -25,7 +25,7 @@ extension SnakePresenceState {
     private var observedToday=Calendar.current.startOfDay(for:Date())
     init(directory:URL?=nil,legacyFile:URL?=nil) {}
     func start() {
-        guard !started,PluginManager.shared.installed.contains("hissory") else { return }
+        guard !started,PluginManager.shared.installedListing("hissory") != nil else { return }
         started=true
         PluginManager.shared.runtime["hissory"]="正在加载"
         isLoading=true

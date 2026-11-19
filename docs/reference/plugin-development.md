@@ -45,9 +45,11 @@ Plugins/Features/
 | --- | --- |
 | `id` | 必须匹配 `^[a-z][a-z0-9-]{1,31}$`，并与目录名一致。它同时是安装目录名，宿主 `PluginFiles.isValidID` 会拒绝其他形式。 |
 | `name` / `summary` | 显示在设置页插件目录中。 |
-| `version` | 包名 `<id>-<version>.dzplugin`；宿主校验包内版本与清单一致。 |
+| `version` | `主.次.修订`，各段为不带前导零的非负整数。改动插件后递增；线上发布只生成新版本，已发布的相同版本沿用原包。 |
+| `minimumHostBuild` | 可选，正整数。在线版所需的最低灯仔构建号（`CFBundleVersion`）；未填时使用发布工作流的输入。 |
 | `api` | 目前只能是 `1`。 |
 | `order` | 可选，决定目录排序（默认 1000，同值按 id）。 |
+| `experimental` | 可选布尔值，`true` 在「实验室」分组并展示标签；默认归入「正式」。旧目录未标注的随手投递仍归入「实验室」。 |
 | `replaces` | 可选，列出受信任的旧 `version` 和原包 `sha256`。仅当本机已有匹配的完整安装时，用随 App 签名的内置包离线更新。 |
 | `defines` | 可选，编译条件，逐个以 `-D` 传给 swiftc。 |
 | `sources` | 相对仓库根目录的 Swift 源文件。可以复用 `Sources/` 中的模型文件，但不要引入依赖 SwiftUI 窗口或 `@main` 的文件。 |
@@ -91,7 +93,9 @@ zsh tools/build-plugins.sh        # 扫描 Plugins/Features/*/plugin.json
 
 安装：构建 App 后在设置 → 插件中点击安装。宿主优先从 App 的 `Contents/Resources/Plugins/` 读取包，校验 SHA-256、id、版本和 API 后安装到 `~/Library/Application Support/DengzaiPlugins/<id>/`（`package.dzplugin` 与 `worker`）。默认清单使用 `dengzai-bundled` 标记内置包，不记录构建机路径。每次启动前会再次比对 worker 与包内容。
 
-插件代码变化后必须重新构建插件和 App：目录中的 SHA-256 固定了包内容，旧 App 不会接受新包。新版 App 仅对 `replaces` 明确列出且包和工作进程均匹配的已安装版本自动更新；其他旧构建可从设置手动重装，插件数据留在原目录。
+内置版的目录随 App 构建，内置插件和 App 一起发。启动时仅对 `replaces` 明确列出且包和工作进程均匹配的旧安装执行离线迁移。插件数据留在原目录。
+
+在线版可单独发布。宿主先用内置公钥验证目录签名，再检查最低构建号、插件 API、版本和安装包 SHA-256。更新会下载并验证完再停止已有进程，替换包和 worker 后重新启动长驻插件。安装时把签名目录与安装包一起保存，离线启动也能验包；刷新到不兼容的目录不会改变已安装版本。线上目录和独立发布入口见[构建与发布](../release.md#独立发布插件)。若修改了宿主与 worker 的协议，请同时调整兼容要求并用对应的宿主验证。
 
 ## 7. 调试
 

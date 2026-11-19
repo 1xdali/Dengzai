@@ -15,7 +15,7 @@ import Foundation
     var onError:((String)->Void)?
     var canStart: Bool { process == nil && !stopping && !starting }
     func start<State:Decodable & Sendable>(id:String,as type:State.Type,onState:@escaping (State)->Void) {
-        guard canStart,let listing=manager.catalog.first(where:{$0.id==id}),manager.installed.contains(id) else { return }
+        guard canStart,let listing=manager.installedListing(id) else { return }
         starting=true
         let token=UUID();generation=token
         let root=manager.root
@@ -23,7 +23,7 @@ import Foundation
             do {
                 let worker=try await Task.detached(priority:.utility) { try PluginFiles.verifiedWorker(listing:listing,root:root) }.value
                 guard let self,self.generation==token,!self.stopping else { return }
-                guard self.manager.installed.contains(id) else { self.starting=false;self.pending=[];return }
+                guard self.manager.installedListing(id)?.sha256 == listing.sha256 else { self.starting=false;self.pending=[];return }
                 let process=Process(),stdin=Pipe(),stdout=Pipe()
                 process.executableURL=worker;process.standardInput=stdin;process.standardOutput=stdout;process.standardError=FileHandle.nullDevice
                 try process.run()

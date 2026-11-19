@@ -8,11 +8,24 @@ case "$PACKAGE_MODE" in
     *) echo "用法：zsh build.sh [--with-plugins | --without-plugins]" >&2; exit 2 ;;
 esac
 mkdir -p .build/release
-VERSION="${DENGZAI_VERSION:-6.0.1}"
-BUILD_NUMBER="${DENGZAI_BUILD_NUMBER:-601}"
+source tools/release-defaults.env
+VERSION="${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}"
+BUILD_NUMBER="${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}"
 [[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' && "$BUILD_NUMBER" =~ '^[1-9][0-9]*$' ]] || { echo 'Invalid app version or build number' >&2; exit 2; }
 FEED_URL="${DENGZAI_UPDATE_FEED_URL:-}"
 UPDATE_KEY="${DENGZAI_UPDATE_PUBLIC_KEY:-}"
+PLUGIN_CATALOG_URL="${DENGZAI_PLUGIN_CATALOG_URL:-}"
+if [[ -n "$PLUGIN_CATALOG_URL" ]]; then
+    python3 - "$PLUGIN_CATALOG_URL" "$UPDATE_KEY" <<'PYPLUGIN'
+import base64, sys
+from urllib.parse import urlsplit
+url = urlsplit(sys.argv[1])
+if not (url.scheme == 'https' and url.hostname and url.path.endswith('/plugins.json')
+        and not url.username and not url.password and not url.query and not url.fragment
+        and len(base64.b64decode(sys.argv[2], validate=True)) == 32):
+    sys.exit('An HTTPS plugins.json URL and an Ed25519 public key are required')
+PYPLUGIN
+fi
 SPARKLE_SDK=""
 SWIFT_FLAGS=()
 if [[ "$PACKAGE_MODE" == --with-plugins && ( -n "$FEED_URL" || -n "$UPDATE_KEY" ) ]]; then
@@ -47,8 +60,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>灯仔</string>
 <key>CFBundleDisplayName</key><string>灯仔</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>6.0.1</string>
-<key>CFBundleVersion</key><string>601</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 dali</string>
@@ -58,8 +69,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 INFO="$APP/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string "$VERSION" "$INFO"
-plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$INFO"
+plutil -insert CFBundleShortVersionString -string "$VERSION" "$INFO"
+plutil -insert CFBundleVersion -string "$BUILD_NUMBER" "$INFO"
 rm -rf "$APP/Contents/Frameworks/Sparkle.framework"
 if [[ -n "$SPARKLE_SDK" ]]; then
     mkdir -p "$APP/Contents/Frameworks"
@@ -70,6 +81,10 @@ if [[ -n "$SPARKLE_SDK" ]]; then
     plutil -insert SUAllowsAutomaticUpdates -bool false "$INFO"
     plutil -insert SUVerifyUpdateBeforeExtraction -bool true "$INFO"
     plutil -insert SURequireSignedFeed -bool true "$INFO"
+fi
+if [[ -n "$PLUGIN_CATALOG_URL" ]]; then
+    plutil -insert DengzaiPluginCatalogURL -string "$PLUGIN_CATALOG_URL" "$INFO"
+    plutil -insert DengzaiPluginPublicKey -string "$UPDATE_KEY" "$INFO"
 fi
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
 mkdir -p "$APP/Contents/Resources/AppIcons"

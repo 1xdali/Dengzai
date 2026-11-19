@@ -1,6 +1,8 @@
 name: macOS app update
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -31,6 +33,7 @@ jobs:
     env:
       DENGZAI_VERSION: ${{ inputs.version }}
       DENGZAI_BUILD_NUMBER: ${{ inputs.build }}
+      PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || false }}
       RELEASE_REPOSITORY: ${{ vars.DENGZAI_RELEASE_REPOSITORY }}
       DENGZAI_UPDATE_PUBLIC_KEY: ${{ vars.DENGZAI_UPDATE_PUBLIC_KEY }}
     steps:
@@ -41,28 +44,33 @@ jobs:
         shell: bash
         run: |
           [[ "$(uname -m)" == arm64 ]]
+          source tools/release-defaults.env
+          DENGZAI_VERSION=${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}
+          DENGZAI_BUILD_NUMBER=${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}
           [[ "$DENGZAI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$DENGZAI_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
-          if [[ -z "$RELEASE_REPOSITORY" && "$PUBLISH" == false ]]; then
+          if [[ "$PUBLISH" == false ]]; then
             base="https://example.invalid/releases"
+            plugins="https://example.invalid/plugins.json"
           else
             [[ "$RELEASE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
             base="https://github.com/$RELEASE_REPOSITORY/releases"
+            plugins="https://raw.githubusercontent.com/$RELEASE_REPOSITORY/plugin-catalog/plugins.json"
           fi
+          echo "DENGZAI_VERSION=$DENGZAI_VERSION" >> "$GITHUB_ENV"
+          echo "DENGZAI_BUILD_NUMBER=$DENGZAI_BUILD_NUMBER" >> "$GITHUB_ENV"
           echo "DENGZAI_UPDATE_FEED_URL=$base/latest/download/appcast.xml" >> "$GITHUB_ENV"
           echo "DENGZAI_UPDATE_ASSET_BASE=$base/download/v$DENGZAI_VERSION" >> "$GITHUB_ENV"
-        env:
-          PUBLISH: ${{ inputs.publish }}
+          echo "DENGZAI_PLUGIN_CATALOG_URL=$plugins" >> "$GITHUB_ENV"
       - name: Test
         run: zsh test.sh
       - name: Package and sign
         env:
           DENGZAI_SIGNING_IDENTITY: '-'
           DENGZAI_SPARKLE_PRIVATE_KEY: ${{ secrets.DENGZAI_SPARKLE_PRIVATE_KEY }}
-          PUBLISH: ${{ inputs.publish }}
         shell: bash
         run: |
-          if [[ -z "$RELEASE_REPOSITORY" && "$PUBLISH" == false ]]; then
+          if [[ "$PUBLISH" == false ]]; then
             # An isolated key and an intentionally unreachable feed for build-only runs.
             DENGZAI_SPARKLE_PRIVATE_KEY=$(openssl rand -base64 32)
             echo "::add-mask::$DENGZAI_SPARKLE_PRIVATE_KEY"
@@ -70,13 +78,16 @@ jobs:
             export DENGZAI_UPDATE_PUBLIC_KEY=$(printf '%s\n' "$DENGZAI_SPARKLE_PRIVATE_KEY" | swift tools/update-public-key.swift)
           fi
           zsh tools/package-update.sh
+          for edition in full lite; do
+            test -s "dist/update/v$DENGZAI_VERSION/Dengzai-$DENGZAI_VERSION-$edition-arm64.dmg"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: Dengzai-${{ inputs.version }}-full-arm64-${{ vars.DENGZAI_RELEASE_REPOSITORY == '' && 'smoke-only' || 'release' }}
-          path: dist/update/v${{ inputs.version }}/
+          name: Dengzai-${{ env.DENGZAI_VERSION }}-arm64-${{ env.PUBLISH == 'true' && 'release' || 'smoke-only' }}
+          path: dist/update/v${{ env.DENGZAI_VERSION }}/
           if-no-files-found: error
       - name: Publish the verified assets
-        if: inputs.publish
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
           GH_TOKEN: ${{ secrets.DENGZAI_RELEASE_TOKEN }}
         shell: bash
@@ -85,9 +96,10 @@ jobs:
           [[ "$(gh api "repos/$RELEASE_REPOSITORY" --jq .visibility)" == public ]]
           previous=$(mktemp)
           trap 'rm -f "$previous"' EXIT
-          count=$(gh api "repos/$RELEASE_REPOSITORY/releases?per_page=1" --jq 'length')
-          if [[ "$count" != 0 ]]; then
-            gh release download --repo "$RELEASE_REPOSITORY" --pattern appcast.xml --output "$previous" --clobber
+          stable=$(gh release list --repo "$RELEASE_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq 'length')
+          if [[ "$stable" != 0 ]]; then
+            latest=$(gh api "repos/$RELEASE_REPOSITORY/releases/latest" --jq .tag_name)
+            gh release download "$latest" --repo "$RELEASE_REPOSITORY" --pattern appcast.xml --output "$previous" --clobber
             python3 - "$previous" <<'PY'
           import os, sys, xml.etree.ElementTree as ET
           ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
@@ -101,5 +113,5 @@ jobs:
           fi
           tag="v$DENGZAI_VERSION"
           gh release create "$tag" dist/update/"$tag"/* --repo "$RELEASE_REPOSITORY" --draft \
-            --title "灯仔 $DENGZAI_VERSION 全插件版" --notes "Apple Silicon · macOS 13+。源码构建：$GITHUB_SHA"
+            --title "灯仔 $DENGZAI_VERSION" --notes "全插件版可离线安装插件；轻量版可在线下载插件。Apple Silicon · macOS 13+。源码构建：$GITHUB_SHA"
           gh release edit "$tag" --repo "$RELEASE_REPOSITORY" --draft=false --latest

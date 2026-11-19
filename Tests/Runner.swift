@@ -151,6 +151,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try await appleNotes.testPendingAppleNotesSurvivesRestartWithoutDuplicateWrites(); passed("Apple Notes checkpoints survive restart without duplicate writes")
         try appleNotes.testSouvenirRastersAreDetailedAndCached(); passed("all city souvenir fronts are detailed and cached")
         try await PluginTests().testIndependentPackageLifecycle(); passed("independent plugin package lifecycle and integrity")
+        try await OnlinePluginTests().testSignedPluginsInstallUpdateAndRunOffline(); passed("signed online plugins install, update and restart offline without accepting tampering or downgrades")
         try await PluginTests().testBundledUpgrade(); passed("bundled upgrade replaces only an intact, previously installed package")
         try await PluginTests().testDispatchPreflightFailureDoesNotLockDraft(); passed("dispatch target preflight failure preserves draft without locking retries")
         PluginTests().testPreferencesNavigationDoesNotMutateWorkingMode(); passed("independent settings navigation and routing")

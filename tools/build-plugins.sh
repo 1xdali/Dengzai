@@ -21,6 +21,13 @@ for folder in sorted(Path('Plugins/Features').iterdir()):
     if manifest['id']!=folder.name or not re.fullmatch(r'[a-z][a-z0-9-]{1,31}',manifest['id']):
         raise SystemExit(f'{path}: id must equal the directory name and use lowercase letters, digits or "-"')
     if manifest['api']!=1:raise SystemExit(f'{path}: unsupported api {manifest["api"]}')
+    if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',manifest['version']):
+        raise SystemExit(f'{path}: invalid three-part plugin version')
+    minimum=manifest.get('minimumHostBuild',1)
+    if type(minimum) is not int or not 0<minimum<2**63:
+        raise SystemExit(f'{path}: invalid minimumHostBuild')
+    if 'experimental' in manifest and type(manifest['experimental']) is not bool:
+        raise SystemExit(f'{path}: experimental must be a boolean')
     for previous in manifest.get('replaces',[]):
         if previous['version']==manifest['version'] or not re.fullmatch(r'[0-9a-f]{64}',previous['sha256']):
             raise SystemExit(f'{path}: invalid previous package for offline upgrade')
@@ -51,6 +58,7 @@ for m in manifests:
     url=base+'/'+package.name if base else 'dengzai-bundled:/'+package.name
     catalog.append({'id':identifier,'name':m['name'],'summary':m['summary'],'version':version,'url':url,'sha256':hashlib.sha256(package.read_bytes()).hexdigest()})
     if m.get('replaces'):catalog[-1]['replaces']=m['replaces']
+    if 'experimental' in m:catalog[-1]['experimental']=m['experimental']
 Path('.build/plugins/PluginCatalog.json').write_text(json.dumps(catalog,ensure_ascii=False))
 # Prune previous build artifacts only after every current package and the catalog are written.
 for package in package_dir.glob('*.dzplugin'):

@@ -62,6 +62,21 @@ ditto "$app" "$stage/image/灯仔.app"
 ln -s /Applications "$stage/image/Applications"
 hdiutil create -srcfolder "$stage/image" -volname '灯仔 全插件版' -format UDZO -ov "$stage/$dmg_name"
 hdiutil verify "$stage/$dmg_name"
-mv "$stage/$zip_name" "$stage/$dmg_name" "$stage/appcast.xml" "$out/"
-(cd "$out" && shasum -a 256 "$zip_name" "$dmg_name" appcast.xml > SHA256SUMS.txt)
+assets=("$zip_name" "$dmg_name" appcast.xml)
+if [[ -n "${DENGZAI_PLUGIN_CATALOG_URL:-}" ]]; then
+    base_dmg_name="Dengzai-$DENGZAI_VERSION-lite-arm64.dmg"
+    env -u DENGZAI_SPARKLE_PRIVATE_KEY DENGZAI_MAKE_DMG=0 zsh build.sh --without-plugins
+    base_app="$PWD/dist/base/灯仔.app"
+    codesign --verify --deep --strict "$base_app"
+    [[ ! -e "$base_app/Contents/Resources/PluginCatalog.json" ]]
+    [[ $(plutil -extract DengzaiPluginCatalogURL raw "$base_app/Contents/Info.plist") == "$DENGZAI_PLUGIN_CATALOG_URL" ]]
+    mkdir "$stage/lite-image"
+    ditto "$base_app" "$stage/lite-image/灯仔.app"
+    ln -s /Applications "$stage/lite-image/Applications"
+    hdiutil create -srcfolder "$stage/lite-image" -volname '灯仔 轻量版' -format UDZO -ov "$stage/$base_dmg_name"
+    hdiutil verify "$stage/$base_dmg_name"
+    assets+=("$base_dmg_name")
+fi
+(cd "$stage" && shasum -a 256 "${assets[@]}" > SHA256SUMS.txt)
+for asset in "${assets[@]}" SHA256SUMS.txt; do mv "$stage/$asset" "$out/"; done
 print -r -- "$out"

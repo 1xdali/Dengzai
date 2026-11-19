@@ -86,17 +86,29 @@ private struct OnboardingView: View {
             }.frame(height:page == 0 ? 150 : 330).padding(.top,32)
             Spacer(minLength:20)
             HStack {
-                Button(page == 0 ? "稍后设置" : "返回") { if page == 0 { done() } else { move(-1) } }
-                    .buttonStyle(.plain).foregroundStyle(ink.opacity(0.6)).frame(width:92,height:38)
+                Button {
+                    if page == 0 { done() } else { move(-1) }
+                } label: {
+                    Text(page == 0 ? "稍后设置" : "返回")
+                        .foregroundStyle(ink.opacity(0.6))
+                        .frame(width:92,height:44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
                 Spacer()
                 HStack(spacing:8) {
                     ForEach(0..<OnboardingController.stepCount,id:\.self) { index in Circle().fill(index == page ? accent : ink.opacity(0.18)).frame(width:6,height:6) }
                 }.accessibilityLabel("第 \(page+1) 步，共 4 步")
                 Spacer()
-                Button(page == 3 ? "开启灯仔" : page == 0 ? "开始设置" : "下一步") {
+                Button {
                     if page == 3 { commit(); done() } else { move(1) }
-                }.buttonStyle(.plain).font(.system(size:14,weight:.semibold)).foregroundStyle(Color(hex:0x352A1D))
-                    .frame(width:110,height:40).background(accent,in:Capsule()).keyboardShortcut(.defaultAction)
+                } label: {
+                    Text(page == 3 ? "开启灯仔" : page == 0 ? "开始设置" : "下一步")
+                        .font(.system(size:14,weight:.semibold))
+                        .foregroundStyle(Color(hex:0x352A1D))
+                        .frame(width:110,height:44)
+                        .background(accent,in:Capsule())
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).keyboardShortcut(.defaultAction)
             }.padding(.horizontal,32).padding(.bottom,26)
         }
         .frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -197,7 +209,7 @@ private struct OnboardingView: View {
     private var pluginChoices:some View {
         VStack(spacing:12) {
             if listings.isEmpty {
-                Text("此版本未提供可安装的插件，可直接继续。若需要插件，请使用全插件版。").font(.system(size:13)).foregroundStyle(ink.opacity(0.58)).frame(maxHeight:.infinity)
+                Text(plugins.onlineEnabled ? (plugins.scanning || plugins.refreshing ? "正在读取插件目录…" : "可直接继续，之后在「设置 → 插件」下载。") : "此版本未提供可安装的插件，可直接继续。若需要插件，请使用全插件版。").font(.system(size:13)).foregroundStyle(ink.opacity(0.58)).frame(maxHeight:.infinity)
             } else {
                 ViewThatFits(in:.vertical) {
                     pluginList.fixedSize(horizontal:false,vertical:true)
@@ -210,6 +222,7 @@ private struct OnboardingView: View {
                 Text("点击安装即生效；跳过引导不会撤销安装。之后可在「设置 → 插件」中管理。").font(.system(size:12)).foregroundStyle(ink.opacity(0.5))
             }
         }.frame(width:640)
+            .task(id:plugins.scanning) { if !plugins.scanning { await plugins.refreshOnlineCatalog() } }
     }
     private var pluginList:some View {
         VStack(spacing:0) {
@@ -231,10 +244,11 @@ private struct OnboardingView: View {
                 Spacer(minLength:12)
                 if installed {
                     Label("已安装",systemImage:"checkmark.circle.fill").font(.system(size:12,weight:.medium)).foregroundStyle(accent).frame(minWidth:84)
-                } else if busy {
+                } else if busy || (plugins.onlineEnabled && plugins.scanning) {
                     HStack(spacing:6) { ProgressView().controlSize(.small);Text("安装中…").font(.system(size:12)) }.foregroundStyle(ink.opacity(0.65)).frame(minWidth:84)
                 } else {
-                    Button("安装") { Task { await plugins.install(listing) } }
+                    let online = listing.url.scheme == "https"
+                    Button(online ? "下载并安装" : "安装") { Task { await plugins.install(listing) } }
                         .accessibilityLabel("安装" + listing.name)
                         .buttonStyle(.plain).font(.system(size:13,weight:.semibold)).foregroundStyle(Color(hex:0x352A1D))
                         .frame(width:84,height:30).background(accent,in:Capsule())

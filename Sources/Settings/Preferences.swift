@@ -6,6 +6,7 @@ import Combine
     private var window:NSWindow?
     /// Pushes the history buttons just past the floating sidebar panel.
     private static let sidebarSpace:CGFloat=153
+    private static let windowSize=NSSize(width:800,height:620)
     private var toolbarObservation:AnyCancellable?
     private var backItem:NSToolbarItem?
     private var forwardItem:NSToolbarItem?
@@ -29,27 +30,38 @@ import Combine
             let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,close:{ [weak self] in self?.dismiss() }))
             host.sizingOptions=[]
             window.contentViewController=host
-            window.setFrame(frame,display:false)
+            Self.lockSize(of:window,at:frame)
         }
         window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true);visibilityChanged?()
     }
     private func makeWindow()->NSWindow {
-        let window=NSWindow(contentRect:NSRect(x:0,y:0,width:800,height:620),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+        let window=NSWindow(contentRect:NSRect(origin:.zero,size:Self.windowSize),styleMask:[.titled,.closable,.miniaturizable,.fullSizeContentView],backing:.buffered,defer:false)
         window.title="灯仔设置";window.titleVisibility = .hidden;window.titlebarAppearsTransparent=true
         window.toolbarStyle = .unified
         window.titlebarSeparatorStyle = .none;window.appearance=NSAppearance(named:.aqua)
         window.backgroundColor = NSColor(calibratedWhite:0.98,alpha:1);window.isReleasedWhenClosed=false
-        window.minSize=NSSize(width:740,height:560);window.delegate=self
+        window.delegate=self
         let toolbar=NSToolbar(identifier:"Dengzai.Preferences.Toolbar")
         toolbar.delegate=self;toolbar.displayMode = .iconOnly;toolbar.allowsUserCustomization=false
         window.toolbar=toolbar
         toolbarObservation=navigation.objectWillChange.sink { [weak self] in DispatchQueue.main.async { self?.updateToolbar() } }
         updateToolbar()
-        if let frameAutosaveName {
-            if !window.setFrameUsingName(frameAutosaveName) { window.center() }
-            window.setFrameAutosaveName(frameAutosaveName)
+        let fixedSize=window.frame.size
+        if let frameAutosaveName,window.setFrameUsingName(frameAutosaveName) {
+            // Preserve the saved top-left position without restoring an old resizable size.
+            let saved=window.frame
+            let fixed=NSRect(x:saved.minX,y:saved.maxY-fixedSize.height,width:fixedSize.width,height:fixedSize.height)
+            window.setFrame(window.constrainFrameRect(fixed,to:window.screen ?? NSScreen.main),display:false)
         } else { window.center() }
+        Self.lockSize(of:window,at:window.frame)
+        if let frameAutosaveName { window.setFrameAutosaveName(frameAutosaveName) }
         self.window=window;return window
+    }
+    private static func lockSize(of window:NSWindow,at frame:NSRect) {
+        window.styleMask.remove(.resizable)
+        window.collectionBehavior.insert(.fullScreenNone)
+        window.setFrame(frame,display:false)
+        window.standardWindowButton(.zoomButton)?.isEnabled=false
     }
     func toolbarAllowedItemIdentifiers(_ toolbar:NSToolbar)->[NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar)->[NSToolbarItem.Identifier] {
@@ -77,6 +89,7 @@ import Combine
         pageLabel?.stringValue=navigation.page.rawValue
         backItem?.isEnabled = navigation.canGoBack;forwardItem?.isEnabled = navigation.canGoForward
     }
+    func windowShouldZoom(_ window:NSWindow,toFrame newFrame:NSRect)->Bool { false }
     func dismiss() { window?.close() }
     func closeIfKey()->Bool { guard window?.isKeyWindow == true else { return false };window?.close();return true }
     func windowWillClose(_ notification:Notification) {
@@ -85,15 +98,15 @@ import Combine
             let frame=window.frame
             window.contentViewController=nil
             window.contentView=NSView()
-            window.setFrame(frame,display:false)
+            Self.lockSize(of:window,at:frame)
             self.visibilityChanged?()
         }
     }
 }
 enum PreferencesPage:String,CaseIterable {
-    case general="通用",creation="创作",companion="陪伴",clock="时钟",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",plugins="插件",credits="感谢开源"
+    case general="通用",creation="创作",companion="陪伴",clock="时钟",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",plugins="插件",about="关于"
     /// Also matched by sidebar search, so it names the settings each page holds.
-    var detail:String { switch self {case .general:return "登录启动、图标位置、新手引导、关于灯仔、版本与本机数据";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .plugins:return "按需安装功能，卸载后数据保留";case .credits:return "开源项目、字体与许可证"} }
+    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .plugins:return "按需安装功能，卸载后数据保留";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
 @MainActor final class PreferencesNavigation:ObservableObject {
     @Published private(set) var page:PreferencesPage = .general
@@ -144,10 +157,14 @@ private struct PreferencesView:View {
                     sidebar(.creation);sidebar(.companion);sidebar(.clock)
                     sidebarGap
                     sidebar(.exchange);sidebar(.flight);sidebar(.hissory);sidebar(.dispatch);sidebar(.plugins)
-                    sidebarGap
-                    sidebar(.credits)
-                }.padding(.horizontal,10).padding(.bottom,16)
-            }.accessibilityLabel("设置分类")
+                }.padding(.horizontal,10).padding(.bottom,12)
+            }.frame(maxHeight:.infinity).accessibilityLabel("设置分类")
+            VStack(spacing:7) {
+                Rectangle().fill(Color.black.opacity(0.065)).frame(height:0.5).padding(.horizontal,8)
+                sidebarButton(.about,title:"关于灯仔",subtitle:versionLabel) {
+                    appIcon.resizable().scaledToFit().frame(width:36,height:36).accessibilityHidden(true)
+                }.overlay(alignment:.trailing) { AppUpdateSidebarBadge() }
+            }.padding(.horizontal,10).padding(.top,2).padding(.bottom,9)
         }
         .frame(width:SettingsMetrics.sidebarWidth).frame(maxHeight:.infinity)
         .background(Color.white,in:RoundedRectangle(cornerRadius:16,style:.continuous))
@@ -168,7 +185,7 @@ private struct PreferencesView:View {
                 case .hissory: snakePage
                 case .dispatch: AgentDispatchSettings(palette:palette)
                 case .plugins: pluginCenter
-                case .credits: OpenSourceCreditsView()
+                case .about: about
                 }
             }
             .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
@@ -179,16 +196,29 @@ private struct PreferencesView:View {
     private var sidebarGap:some View { Color.clear.frame(height:14) }
     @ViewBuilder private func sidebar(_ page:PreferencesPage)->some View {
         if search.isEmpty || (page.rawValue+" "+page.detail).localizedCaseInsensitiveContains(search) {
-            Button { navigation.select(page) } label: {
-                HStack(spacing:10) {
-                    SettingsSidebarArtwork(page:page)
-                    Text(page.rawValue).font(.system(size:15,weight:navigation.page == page ? .medium : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1)
-                    Spacer(minLength:0)
-                }.padding(.vertical,7).padding(.horizontal,8).frame(maxWidth:.infinity,alignment:.leading)
-                    .background(navigation.page == page ? SettingsMetrics.selection : .clear,in:RoundedRectangle(cornerRadius:10,style:.continuous)).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-                .accessibilityAddTraits(navigation.page == page ? .isSelected : [])
+            let experimental=page == .dispatch && (plugins.catalog.first(where:{$0.id == "agent-dispatch"})?.isExperimental ?? true)
+            sidebarButton(page,title:page.rawValue,experimental:experimental) { SettingsSidebarArtwork(page:page) }
         }
+    }
+    private func sidebarButton<Icon:View>(_ page:PreferencesPage,title:String,subtitle:String?=nil,experimental:Bool=false,@ViewBuilder icon:()->Icon)->some View {
+        let selected=navigation.page == page
+        return Button { navigation.select(page) } label: {
+            HStack(spacing:10) {
+                icon()
+                VStack(alignment:.leading,spacing:2) {
+                    HStack(spacing:5) {
+                        Text(title).font(.system(size:15,weight:selected ? .medium : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1)
+                        if experimental { PluginLabSidebarIcon() }
+                    }
+                    if let subtitle { Text(subtitle).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).lineLimit(1) }
+                }
+                Spacer(minLength:0)
+            }.padding(.vertical,7).padding(.horizontal,8).frame(maxWidth:.infinity,alignment:.leading)
+                .background(selected ? SettingsMetrics.selection : .clear,in:RoundedRectangle(cornerRadius:10,style:.continuous)).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityValue(experimental ? "实验室插件" : (subtitle ?? ""))
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func page<Content:View>(spacing:CGFloat = SettingsMetrics.sectionGap,@ViewBuilder _ content:()->Content)->some View {
         ScrollView {
@@ -197,22 +227,14 @@ private struct PreferencesView:View {
                 .frame(maxWidth:.infinity,alignment:.leading)
         }
     }
-    private var appIcon:some View {
-        Image(nsImage:appIcons.image(for:appIcons.selected)).resizable().scaledToFit()
+    private var appIcon:Image {
+        Image(nsImage:appIcons.image(for:appIcons.selected))
     }
-    private var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "开发预览" }
+    private var versionLabel:String {
+        (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String).map { "版本 " + $0 } ?? "开发预览"
+    }
     private var general:some View {
         page(spacing:14) {
-            SettingsCard {
-                SettingsIdentityRow(title:"灯仔",subtitle:"版本 "+version) { appIcon } accessory: {
-                    Button("查看新手引导") { NSApp.sendAction(#selector(AppDelegate.showOnboarding),to:NSApp.delegate,from:nil) }.buttonStyle(SettingsActionStyle())
-                }
-                if AppUpdates.available {
-                    SettingsRow(title:"软件更新",detail:"从 GitHub 检查新版。更新会保留本机草稿、设置和插件。") {
-                        Button("检查更新",action:AppUpdates.check).buttonStyle(SettingsActionStyle())
-                    }
-                }
-            }
             AppBehaviorSettingsCard()
             SettingsCard { AppIconGallery() }
             SettingsCard {
@@ -225,6 +247,9 @@ private struct PreferencesView:View {
                 }
             }
         }
+    }
+    private var about:some View {
+        page { AboutSettingsView(icon:appIcon,version:versionLabel) }
     }
     private func revealLocalData() {
         let files = FileManager.default
@@ -323,14 +348,89 @@ private struct AppBehaviorSettingsCard:View {
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in startup.refresh() }
     }
 }
+private struct PluginLabSidebarIcon:View {
+    var body:some View {
+        Path { path in
+            path.move(to:CGPoint(x:4.8,y:1.5))
+            path.addLine(to:CGPoint(x:11.2,y:1.5))
+            path.move(to:CGPoint(x:6.1,y:1.5))
+            path.addLine(to:CGPoint(x:6.1,y:5.7))
+            path.addLine(to:CGPoint(x:1.7,y:13.4))
+            path.addQuadCurve(to:CGPoint(x:2.2,y:14.5),control:CGPoint(x:1.1,y:14.5))
+            path.addLine(to:CGPoint(x:13.8,y:14.5))
+            path.addQuadCurve(to:CGPoint(x:14.3,y:13.4),control:CGPoint(x:14.9,y:14.5))
+            path.addLine(to:CGPoint(x:9.9,y:5.7))
+            path.addLine(to:CGPoint(x:9.9,y:1.5))
+        }
+        .stroke(Color(hex:0x68439B),style:StrokeStyle(lineWidth:1.35,lineCap:.round,lineJoin:.round))
+        .background {
+            Path { path in
+                path.move(to:CGPoint(x:3.4,y:10.5))
+                path.addQuadCurve(to:CGPoint(x:8,y:11.5),control:CGPoint(x:5.9,y:12.8))
+                path.addQuadCurve(to:CGPoint(x:12.3,y:10.2),control:CGPoint(x:10.3,y:10.1))
+                path.addLine(to:CGPoint(x:14.3,y:14))
+                path.addLine(to:CGPoint(x:1.7,y:14))
+                path.closeSubpath()
+            }.fill(Color(hex:0xAA7DE0).opacity(0.68))
+        }
+        .frame(width:16,height:16)
+        .help("实验室插件").accessibilityHidden(true)
+    }
+}
+
+struct PluginLabBadge:View {
+    var body:some View {
+        Text("实验室").font(.system(size:11,weight:.medium)).foregroundStyle(Color(hex:0x68439B))
+            .padding(.horizontal,6).padding(.vertical,1.5)
+            .background(Color(hex:0x8656BF).opacity(0.12),in:Capsule()).fixedSize()
+    }
+}
+
 struct PluginCenterView:View {
-    @ObservedObject private var plugins=PluginManager.shared
+    @ObservedObject private var plugins:PluginManager
     @State private var removing:String?
+    @MainActor init(plugins:PluginManager?=nil) { self.plugins=plugins ?? .shared }
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 Text("按需安装功能。卸载只移除功能和入口，已有数据会保留。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,SettingsMetrics.cardInset)
-                ForEach(plugins.catalog) { item in
+                if plugins.onlineEnabled {
+                    SettingsCard {
+                        SettingsRow(title:"在线插件目录",detail:plugins.catalogMessage ?? "插件可以单独下载和更新。") {
+                            if plugins.refreshing || plugins.scanning { ProgressView().controlSize(.small) }
+                            else { Button("检查插件更新") { Task { await plugins.refreshOnlineCatalog() } }.buttonStyle(SettingsActionStyle()) }
+                        }
+                    }
+                }
+                catalogSection(experimental:false)
+                catalogSection(experimental:true)
+                if plugins.catalog.isEmpty && plugins.unavailableOnlinePlugins.isEmpty && !plugins.refreshing && (!plugins.onlineEnabled || !plugins.scanning) {
+                    SettingsCard { SettingsRow(title:"暂无可用插件",detail:plugins.onlineEnabled ? "联网后可重新检查插件目录。" : "当前版本没有配置插件目录。") { EmptyView() } }
+                }
+            }.padding(.horizontal,SettingsMetrics.pageInset).padding(.top,8).padding(.bottom,SettingsMetrics.pageInset)
+                .frame(maxWidth:.infinity,alignment:.leading)
+        }
+        .task(id:plugins.scanning) { if !plugins.scanning { await plugins.refreshOnlineCatalog() } }
+        .alert("卸载「"+(plugins.catalog.first(where:{$0.id==removing})?.name ?? "插件")+"」？",isPresented:Binding(get:{removing != nil},set:{if !$0 {removing=nil}})) {
+            Button("取消",role:.cancel) { removing=nil }
+            Button("卸载",role:.destructive) { if let id=removing { Task { await plugins.uninstall(id) } };removing=nil }
+        } message:{Text("功能和入口会被移除，历史数据保留，之后可随时重新安装。")}
+    }
+
+    @ViewBuilder private func catalogSection(experimental:Bool)->some View {
+        let listings=plugins.catalog.filter { $0.isExperimental == experimental }
+        let unavailable=plugins.unavailableOnlinePlugins.filter { $0.listing.isExperimental == experimental }
+        if !listings.isEmpty || !unavailable.isEmpty {
+            VStack(alignment:.leading,spacing:8) {
+                VStack(alignment:.leading,spacing:3) {
+                    Text(experimental ? "实验室" : "正式").font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    if experimental {
+                        Text("这些功能仍在试验中，体验可能不稳定，可按需安装。")
+                            .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+                    }
+                }.padding(.horizontal,SettingsMetrics.cardInset)
+                ForEach(listings) { item in
                     let installed=plugins.installed.contains(item.id)
                     let bundled=item.url.scheme == "dengzai-bundled"
                     let local=bundled || item.url.isFileURL
@@ -340,29 +440,45 @@ struct PluginCenterView:View {
                             VStack(alignment:.leading,spacing:4) {
                                 HStack(spacing:6) {
                                     Text(item.name).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
+                                    if experimental { PluginLabBadge() }
                                     if installed { Text("已安装").font(.system(size:11,weight:.medium)).foregroundStyle(Color(hex:0x248A3D)).padding(.horizontal,6).padding(.vertical,1.5).background(Color(hex:0x34C759).opacity(0.14),in:Capsule()) }
                                 }
                                 Text(item.summary).font(.system(size:13)).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true)
-                                Text("版本 "+item.version+(bundled ? " · 内置离线包" : local ? " · 本机插件包" : " · 在线下载")).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted.opacity(0.8))
+                                let source=bundled ? "内置离线包" : local ? "本机插件包" : "在线下载"
+                                let version=plugins.installedVersion(item.id).map { "已安装 " + $0 + (plugins.canUpdate(item) ? " · 可更新到 " + item.version : "") } ?? "版本 " + item.version
+                                Text(version+(installed && !plugins.canUpdate(item) ? "" : " · " + source)).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted.opacity(0.8))
+                                if plugins.requiresHostUpdate(item.id) { Text("新版插件需要先更新灯仔。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted) }
                             }
                             Spacer(minLength:16)
                             Group {
-                                if plugins.busy.contains(item.id) { ProgressView().controlSize(.small) }
-                                else if installed { Button("卸载") { removing=item.id }.buttonStyle(SettingsActionStyle(role:.destructive)) }
-                                else { Button(local ? "安装" : "下载并安装") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent)) }
+                                if plugins.busy.contains(item.id) || (plugins.onlineEnabled && plugins.scanning) { ProgressView().controlSize(.small) }
+                                else if installed {
+                                    VStack(alignment:.trailing,spacing:6) {
+                                        if plugins.canUpdate(item) { Button("更新") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent)) }
+                                        Button("卸载") { removing=item.id }.buttonStyle(SettingsActionStyle(role:.destructive))
+                                    }
+                                } else {
+                                    VStack(alignment:.trailing,spacing:6) {
+                                        Button(local ? "安装" : "下载并安装") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent))
+                                        if let alternative=plugins.localAlternative(to:item) {
+                                            Button("安装内置版") { Task { await plugins.install(alternative) } }.buttonStyle(SettingsActionStyle())
+                                        }
+                                    }
+                                }
                             }.frame(minWidth:72,alignment:.trailing)
                         }.padding(.vertical,4)
                         if let message=plugins.messages[item.id] { Text(message).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).textSelection(.enabled) }
                     }
                 }
-                if plugins.catalog.isEmpty { SettingsCard { SettingsRow(title:"暂无可用插件",detail:"当前版本没有配置插件目录。") { EmptyView() } } }
-            }.padding(.horizontal,SettingsMetrics.pageInset).padding(.top,8).padding(.bottom,SettingsMetrics.pageInset)
-                .frame(maxWidth:.infinity,alignment:.leading)
+                ForEach(unavailable,id:\.listing.id) { entry in
+                    SettingsCard {
+                        SettingsRow(title:entry.listing.name,detail:"请先更新灯仔，再安装此插件。") {
+                            if experimental { PluginLabBadge() }
+                        }
+                    }
+                }
+            }.padding(.top,experimental ? 6 : 0)
         }
-        .alert("卸载「"+(plugins.catalog.first(where:{$0.id==removing})?.name ?? "插件")+"」？",isPresented:Binding(get:{removing != nil},set:{if !$0 {removing=nil}})) {
-            Button("取消",role:.cancel) { removing=nil }
-            Button("卸载",role:.destructive) { if let id=removing { Task { await plugins.uninstall(id) } };removing=nil }
-        } message:{Text("功能和入口会被移除，历史数据保留，之后可随时重新安装。")}
     }
 }
 

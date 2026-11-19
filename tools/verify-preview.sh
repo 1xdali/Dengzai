@@ -3,13 +3,13 @@ set -eu
 cd "${0:A:h:h}"
 
 if (( $# == 0 )); then
-    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|flight|hissory-theme|onboarding] ...'
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|flight|hissory-theme|onboarding|plugins] ...'
     exit 2
 fi
 
 for scenario in "$@"; do
     case "$scenario" in
-        logic|window|clock|flight|hissory-theme|onboarding) ;;
+        logic|window|clock|flight|hissory-theme|onboarding|plugins) ;;
         *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
     esac
 done
@@ -50,6 +50,13 @@ for scenario in "$@"; do
 </dict></plist>
 PLIST
             "$probe_app/Contents/MacOS/OnboardingPreview"
+            ;;
+        plugins)
+            mkdir -p .build/clang
+            swiftc -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/OnlinePluginProbe.swift -o .build/online-plugin-probe
+            .build/online-plugin-probe
             ;;
         flight)
             if [[ ! -x .build/plugins/flight || ! -x .build/plugins/hissory ]]; then

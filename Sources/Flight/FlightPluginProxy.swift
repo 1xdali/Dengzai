@@ -47,7 +47,7 @@ import Combine
     }
 
     func start() {
-        guard engine.canStart,PluginManager.shared.installed.contains("flight") else { return }
+        guard engine.canStart,PluginManager.shared.installedListing("flight") != nil else { return }
         PluginManager.shared.runtime["flight"]="正在加载"
         isLoading=true;storageError=nil
         requestedTicketHistory=false

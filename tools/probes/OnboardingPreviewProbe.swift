@@ -54,6 +54,19 @@ import ApplicationServices
             precondition(perform(button,selector), "Could not press \(name)")
             settle(window)
         }
+        func clickNavigationEdge(in window: NSWindow, primary: Bool) {
+            // Click ten points inside the full button, well outside its text.
+            // Send mouse events to AppKit so the view must actually hit-test the point.
+            let x = primary ? window.frame.width - 42 : 42
+            let point = NSPoint(x: x, y: 48)
+            for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+                let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
+                window.sendEvent(event)
+            }
+            settle(window)
+        }
         func checkBottomSpacing(_ window: NSWindow, lastLabel: String) {
             let nodes = elements(window)
             guard let area = nodes.first(where: { (attribute($0,"accessibilityIdentifier") as? String) == "onboarding-plugin-card" }),
@@ -94,7 +107,7 @@ import ApplicationServices
         try capture(window, "step0")
         press("开始设置", in: window)
         try capture(window, "step1")
-        press("下一步", in: window)
+        clickNavigationEdge(in: window, primary: true)
         for (_, name) in names {
             precondition(elements(window).contains { label($0) == "安装" + name }, "Missing plugin \(name)")
         }
@@ -107,7 +120,9 @@ import ApplicationServices
         precondition(elements(window).contains { (attribute($0,"accessibilityValue") as? String) == "创作" || label($0) == "创作" }, "Reopened guide must reflect the current creation mode")
         try capture(window, "step3")
         precondition(service.state == .off, "Viewing onboarding must not register a login item")
-        press("返回", in: window)
+        clickNavigationEdge(in: window, primary: false)
+        precondition(elements(window).contains { label($0) == "下一步" }, "Click on the edge of 返回 did not go back")
+        print("PASS: clicks outside the text activate 下一步 and 返回")
         press("下一步", in: window)
         press("开启灯仔", in: window)
         precondition(completed && !window.isVisible)

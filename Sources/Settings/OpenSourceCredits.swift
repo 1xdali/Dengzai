@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Third-party notices shown in 设置 → 感谢开源; the copyright lines and license texts must ship with every build.
+/// Third-party notices shown in 设置 → 关于 → 感谢开源; the copyright lines and license texts must ship with every build.
 struct OpenSourceCredit:Identifiable {
     let id:String
     let name:String
@@ -26,38 +26,41 @@ enum OpenSourceCredits {
 }
 
 struct OpenSourceCreditsView:View {
-    @State private var expanded:String?
-    var body:some View {
-        ScrollView {
-            VStack(alignment:.leading,spacing:SettingsMetrics.sectionGap) {
-                Text("灯仔站在这些开源项目和公开资料的肩膀上。感谢每一位作者。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,SettingsMetrics.cardInset)
-                SettingsCard {
-                    SettingsDividedStack {
-                        ForEach(OpenSourceCredits.all) { credit in row(credit) }
-                    }
+    @State private var selected:OpenSourceCredit?
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:5) {
+            Text("感谢开源").font(SettingsMetrics.caption.weight(.medium)).foregroundStyle(SettingsMetrics.muted)
+            VStack(spacing:0) {
+                ForEach(OpenSourceCredits.all) { credit in
+                    Button { selected=credit } label: {
+                        HStack(spacing:6) {
+                            Text(credit.name).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.ink)
+                            Spacer(minLength:12)
+                            Text(credit.license).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted)
+                            Image(systemName:"chevron.right").font(.system(size:8,weight:.semibold)).foregroundStyle(SettingsMetrics.muted)
+                                .accessibilityHidden(true)
+                        }.frame(minHeight:25).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(credit.name)
+                        .accessibilityValue(credit.license)
+                        .accessibilityHint("查看项目和许可")
                 }
-            }.padding(.horizontal,SettingsMetrics.pageInset).padding(.top,8).padding(.bottom,SettingsMetrics.pageInset)
-                .frame(maxWidth:.infinity,alignment:.leading)
+            }
+        }.sheet(item:$selected) { credit in
+            VStack(alignment:.leading,spacing:12) {
+                Text(credit.name).font(.headline)
+                Text(credit.author+" · "+credit.usage).foregroundStyle(SettingsMetrics.muted)
+                ScrollView {
+                    Text(credit.notice).font(.system(size:11,design:.monospaced)).textSelection(.enabled)
+                        .frame(maxWidth:.infinity,alignment:.leading).padding(12)
+                }.frame(height:210).background(SettingsMetrics.page,in:RoundedRectangle(cornerRadius:8))
+                HStack {
+                    if let url=URL(string:credit.url) { Link("项目主页",destination:url) }
+                    Spacer()
+                    Button("完成") { selected=nil }.keyboardShortcut(.defaultAction)
+                }
+            }.padding(20).frame(width:470)
         }
-    }
-    private func row(_ credit:OpenSourceCredit)->some View {
-        VStack(alignment:.leading,spacing:8) {
-            HStack(alignment:.center,spacing:12) {
-                VStack(alignment:.leading,spacing:3) {
-                    HStack(spacing:6) {
-                        Text(credit.name).font(SettingsMetrics.body.weight(.medium)).foregroundStyle(SettingsMetrics.ink)
-                        Text(credit.license).font(.system(size:11,weight:.medium)).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,6).padding(.vertical,1.5).background(Color.black.opacity(0.05),in:Capsule())
-                    }
-                    Text(credit.author+" · "+credit.usage).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
-                }
-                Spacer(minLength:12)
-                if let url=URL(string:credit.url) { Button("主页") { NSWorkspace.shared.open(url) }.buttonStyle(SettingsActionStyle()) }
-                Button(expanded == credit.id ? "收起" : "许可") { withAnimation(.easeOut(duration:0.15)) { expanded = expanded == credit.id ? nil : credit.id } }.buttonStyle(SettingsActionStyle())
-            }
-            if expanded == credit.id {
-                ScrollView { Text(credit.notice).font(.system(size:11,design:.monospaced)).foregroundStyle(SettingsMetrics.muted).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading).padding(10) }
-                    .frame(maxHeight:220).background(Color.black.opacity(0.035),in:RoundedRectangle(cornerRadius:8,style:.continuous))
-            }
-        }.padding(.vertical,4)
     }
 }

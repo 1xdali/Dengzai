@@ -84,7 +84,7 @@ import Combine
         #if !UNIT_TEST
         PluginManager.shared.beforeUninstall = { [weak self] id in
             if id == "agent-dispatch" {
-                guard !AgentDispatchStore.shared.busy else {throw NoteError(message:"投递正在进行，请完成后再卸载。")};AgentDispatchWindow.shared.hide()
+                guard !AgentDispatchStore.shared.busy else {throw NoteError(message:"投递正在进行，请完成后再更新或卸载插件。")};AgentDispatchWindow.shared.hide()
             }
             if id == "flight" { FlightWindowController.shared.hide();try await FlightStore.shared.stopPlugin() }
             if id == "hissory",let self { self.hissory.setClockVisible(false,screen:self.window?.screen);try await self.hissory.tracker.stopPlugin() }

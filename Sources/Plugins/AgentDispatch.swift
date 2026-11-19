@@ -141,9 +141,11 @@ private enum AgentDiscovery {
         perform("send",target:target)
     }
     private func worker() async throws->URL {
-        guard let listing=plugins.catalog.first(where:{$0.id == "agent-dispatch"}) else {throw NoteError(message:"找不到插件，请重新安装。")}
+        guard let listing=plugins.installedListing("agent-dispatch") else {throw NoteError(message:"找不到插件，请重新安装。")}
         let root=plugins.root
-        return try await Task.detached {try PluginFiles.verifiedWorker(listing:listing,root:root)}.value
+        let worker=try await Task.detached {try PluginFiles.verifiedWorker(listing:listing,root:root)}.value
+        guard plugins.installedListing("agent-dispatch")?.sha256 == listing.sha256 else { throw NoteError(message:"插件正在更新，请稍后重试。") }
+        return worker
     }
     /// Accessibility trust belongs to the worker process, so only the worker can answer.
     func refreshTrust() async {
@@ -788,7 +790,9 @@ struct AgentDispatchSettings:View {
         ScrollView {
             VStack(alignment:.leading,spacing:SettingsMetrics.sectionGap) {
                 SettingsCard {
-                    SettingsIdentityRow(title:"随手投递",subtitle:installed ? "按快捷键唤出输入框，点右侧图标交给 AI App" : "请先到「插件」安装随手投递") {PluginArtwork(id:"agent-dispatch",size:40)} accessory:{EmptyView()}
+                    SettingsIdentityRow(title:"随手投递",subtitle:installed ? "按快捷键唤出输入框，点右侧图标交给 AI App" : "请先到「插件」安装随手投递") {PluginArtwork(id:"agent-dispatch",size:40)} accessory:{
+                        if plugins.catalog.first(where:{$0.id == "agent-dispatch"})?.isExperimental ?? true { PluginLabBadge() }
+                    }
                 }
                 if installed {
                     SettingsCard {
