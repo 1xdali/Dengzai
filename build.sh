@@ -28,7 +28,7 @@ PYPLUGIN
 fi
 SPARKLE_SDK=""
 SWIFT_FLAGS=()
-if [[ "$PACKAGE_MODE" == --with-plugins && ( -n "$FEED_URL" || -n "$UPDATE_KEY" ) ]]; then
+if [[ -n "$FEED_URL" ]]; then
     python3 - "$FEED_URL" "$UPDATE_KEY" <<'PY'
 import base64, binascii, sys
 from urllib.parse import urlsplit

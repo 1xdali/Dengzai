@@ -4,25 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version (for example 6.0.2)'
-        required: true
-        type: string
-      build:
-        description: 'Increasing build number (for example 602)'
-        required: true
-        type: string
-      publish:
-        description: 'Publish to this private repository; otherwise only upload to Actions'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && 'macos-release' || 'macos-packages' }}
+  group: macos-app-release
   cancel-in-progress: false
 
 jobs:
@@ -33,40 +20,63 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       DENGZAI_SIGNING_IDENTITY: '-'
-      DENGZAI_VERSION: ${{ inputs.version }}
-      DENGZAI_BUILD_NUMBER: ${{ inputs.build }}
     outputs:
       version: ${{ steps.settings.outputs.version }}
+      build: ${{ steps.settings.outputs.build }}
+      publish: ${{ steps.settings.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate build settings
+      - name: Determine whether the version needs publishing
         id: settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_REPOSITORY: ${{ vars.DENGZAI_UPDATE_REPOSITORY }}
         shell: bash
         run: |
           [[ "$(uname -m)" == arm64 ]]
           swift --version
           source tools/release-defaults.env
-          DENGZAI_VERSION=${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}
-          DENGZAI_BUILD_NUMBER=${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}
-          [[ "$DENGZAI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$DENGZAI_BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
-          echo "DENGZAI_VERSION=$DENGZAI_VERSION" >> "$GITHUB_ENV"
-          echo "DENGZAI_BUILD_NUMBER=$DENGZAI_BUILD_NUMBER" >> "$GITHUB_ENV"
-          echo "version=$DENGZAI_VERSION" >> "$GITHUB_OUTPUT"
+          version="$DEFAULT_DENGZAI_VERSION"
+          build="$DEFAULT_DENGZAI_BUILD_NUMBER"
+          publish=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 'add' | python3 tools/app-release-decision.py "$version" "$build")
+          if [[ "$publish" == true ]]; then
+            if [[ ! "$UPDATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || "$(printf %s "$UPDATE_REPOSITORY" | tr A-Z a-z)" == "$(printf %s "$GITHUB_REPOSITORY" | tr A-Z a-z)" ]]; then
+              echo 'Set the DENGZAI_UPDATE_REPOSITORY variable to the public downloads repository.' >&2
+              exit 1
+            fi
+            # No write token for the public repository is needed or used.
+            [[ "$(curl --fail --silent --show-error "https://api.github.com/repos/$UPDATE_REPOSITORY" | jq -r .visibility)" == public ]]
+            base="https://github.com/$UPDATE_REPOSITORY/releases"
+            echo "DENGZAI_UPDATE_FEED_URL=$base/latest/download/appcast.xml" >> "$GITHUB_ENV"
+            echo "DENGZAI_UPDATE_ASSET_BASE=$base/download/v$version" >> "$GITHUB_ENV"
+            echo "DENGZAI_PLUGIN_CATALOG_URL=https://raw.githubusercontent.com/$UPDATE_REPOSITORY/plugin-catalog/plugins.json" >> "$GITHUB_ENV"
+          fi
+          echo "DENGZAI_VERSION=$version" >> "$GITHUB_ENV"
+          echo "DENGZAI_BUILD_NUMBER=$build" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - name: Test
         run: zsh test.sh
-      - name: Package and verify full and lite DMGs
+      - name: Package test DMGs
+        if: steps.settings.outputs.publish == 'false'
         run: zsh tools/package-ci-dmgs.sh
+      - name: Package DMGs and sign public update assets
+        if: steps.settings.outputs.publish == 'true'
+        env:
+          DENGZAI_UPDATE_PUBLIC_KEY: ${{ vars.DENGZAI_UPDATE_PUBLIC_KEY }}
+          DENGZAI_SPARKLE_PRIVATE_KEY: ${{ secrets.DENGZAI_SPARKLE_PRIVATE_KEY }}
+        run: zsh tools/package-update.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Dengzai-${{ steps.settings.outputs.version }}-arm64
-          path: dist/ci/v${{ steps.settings.outputs.version }}/
+          path: dist/${{ steps.settings.outputs.publish == 'true' && 'update' || 'ci' }}/v${{ steps.settings.outputs.version }}/
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    if: needs.package.outputs.publish == 'true'
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -74,21 +84,19 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       DENGZAI_VERSION: ${{ needs.package.outputs.version }}
+      DENGZAI_BUILD_NUMBER: ${{ needs.package.outputs.build }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: Dengzai-${{ needs.package.outputs.version }}-arm64
           path: release
-      - name: Publish a private release
+      - name: Publish to the private repository
         shell: bash
         working-directory: release
         run: |
           sha256sum --check SHA256SUMS.txt
           tag="v$DENGZAI_VERSION"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists; choose a new version." >&2
-            exit 1
-          fi
-          gh release create "$tag" ./*.dmg SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "灯仔 $DENGZAI_VERSION" --notes "全插件版内置插件，轻量版不包含插件。Apple Silicon · macOS 13+。私有 Release 需登录 GitHub 下载，更新请手动下载新版安装。源码构建：$GITHUB_SHA"
+          printf 'Build: %s\n\n将本 Release 的全部附件原样复制到公开仓库的同名正式 Release，并设为 Latest。源码构建：%s\n' "$DENGZAI_BUILD_NUMBER" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" ./*.dmg ./*.zip appcast.xml appcast-lite.xml SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "灯仔 $DENGZAI_VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

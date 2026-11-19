@@ -1,54 +1,125 @@
-name: macOS plugin test packages
+name: macOS plugin packages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - tools/plugin-release-defaults.env
   workflow_dispatch:
-    inputs:
-      sequence:
-        description: 'Test catalog sequence (start at 1)'
-        required: true
-        type: string
-      minimum_build:
-        description: 'Oldest compatible Dengzai build for new plugins without a manifest override'
-        required: true
-        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: macos-plugin-release
+  cancel-in-progress: false
+
 jobs:
-  plugins:
+  package:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-15
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      SEQUENCE: ${{ inputs.sequence }}
-      MINIMUM_BUILD: ${{ inputs.minimum_build }}
       DENGZAI_SIGNING_IDENTITY: '-'
+    outputs:
+      sequence: ${{ steps.settings.outputs.sequence }}
+      publish: ${{ steps.settings.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test, build and verify plugin packages
+      - name: Check catalog version and public repository
+        id: settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_REPOSITORY: ${{ vars.DENGZAI_UPDATE_REPOSITORY }}
         shell: bash
         run: |
+          source tools/plugin-release-defaults.env
+          sequence="$DEFAULT_DENGZAI_PLUGIN_SEQUENCE"
+          minimum="$DEFAULT_DENGZAI_PLUGIN_MINIMUM_BUILD"
+          [[ "$sequence" =~ ^(0|[1-9][0-9]*)$ && "$minimum" =~ ^[1-9][0-9]*$ ]]
+          echo "sequence=$sequence" >> "$GITHUB_OUTPUT"
+          if [[ "$sequence" == 0 ]]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if printf '%s\n' "$existing" | grep -Fxq "plugins-$sequence"; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           [[ "$(uname -m)" == arm64 ]]
-          swift --version
-          [[ "$SEQUENCE" =~ ^[1-9][0-9]*$ && "$MINIMUM_BUILD" =~ ^[1-9][0-9]*$ ]]
+          [[ "$UPDATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          [[ "$(curl -fsS "https://api.github.com/repos/$UPDATE_REPOSITORY" | jq -r .visibility)" == public ]]
+          echo "PLUGIN_BASE=https://github.com/$UPDATE_REPOSITORY/releases/download/plugins-$sequence" >> "$GITHUB_ENV"
+          echo "PLUGIN_CATALOG=https://raw.githubusercontent.com/$UPDATE_REPOSITORY/plugin-catalog/plugins.json" >> "$GITHUB_ENV"
+          echo "SEQUENCE=$sequence" >> "$GITHUB_ENV"
+          echo "MINIMUM_BUILD=$minimum" >> "$GITHUB_ENV"
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+      - name: Test and build plugins
+        if: steps.settings.outputs.publish == 'true'
+        run: |
           zsh test.sh
           zsh tools/build-plugins.sh
+      - name: Prepare signed catalog and plugin assets
+        if: steps.settings.outputs.publish == 'true'
+        env:
+          PUBLIC_KEY: ${{ vars.DENGZAI_UPDATE_PUBLIC_KEY }}
+          PRIVATE_KEY: ${{ secrets.DENGZAI_SPARKLE_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          [[ "$(printf '%s\n' "$PRIVATE_KEY" | swift tools/update-public-key.swift)" == "$PUBLIC_KEY" && -n "$PUBLIC_KEY" ]]
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          response=$(curl -sS -o "$stage/catalog.json" -w '%{http_code}' "$PLUGIN_CATALOG")
+          prior=''
+          case "$response" in
+            200)
+              prior="$stage/previous.json"
+              printf '%s\n' "$PUBLIC_KEY" | swift tools/sign-plugin-catalog.swift verify "$stage/catalog.json" "$prior"
+              ;;
+            404) [[ "$SEQUENCE" == 1 ]] ;;
+            *) echo "Cannot read the previous public catalog (HTTP $response)" >&2; exit 1 ;;
+          esac
+          if [[ -n "$prior" ]]; then
+            [[ $(jq -r .sequence "$prior") == "$((SEQUENCE - 1))" ]] || {
+              echo 'Copy the previous catalog to the public repository before creating another.' >&2; exit 1;
+            }
+          fi
           out=dist/plugin-release
-          python3 tools/prepare-plugin-release.py https://example.invalid/plugins "$SEQUENCE" "$MINIMUM_BUILD" '' "$out"
-          private_key=$(openssl rand -base64 32)
-          echo "::add-mask::$private_key"
-          public_key=$(printf '%s\n' "$private_key" | swift tools/update-public-key.swift)
-          printf '%s\n' "$private_key" | swift tools/sign-plugin-catalog.swift sign "$out/payload.json" "$out/plugins.json"
-          printf '%s\n' "$public_key" | swift tools/sign-plugin-catalog.swift verify "$out/plugins.json" "$out/verified.json"
-          cmp "$out/payload.json" "$out/verified.json"
+          python3 tools/prepare-plugin-release.py "$PLUGIN_BASE" "$SEQUENCE" "$MINIMUM_BUILD" "$prior" "$out"
+          printf '%s\n' "$PRIVATE_KEY" | swift tools/sign-plugin-catalog.swift sign "$out/payload.json" "$out/plugins.json"
+          printf '%s\n' "$PUBLIC_KEY" | swift tools/sign-plugin-catalog.swift verify "$out/plugins.json" "$stage/verified.json"
+          cmp "$out/payload.json" "$stage/verified.json"
       - uses: actions/upload-artifact@v4
+        if: steps.settings.outputs.publish == 'true'
         with:
-          name: Dengzai-plugins-${{ inputs.sequence }}-test
+          name: Dengzai-plugins-${{ steps.settings.outputs.sequence }}
           path: |
             dist/plugin-release/plugins.json
             dist/plugin-release/packages/*.dzplugin
           if-no-files-found: error
+
+  publish:
+    needs: package
+    if: needs.package.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SEQUENCE: ${{ needs.package.outputs.sequence }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Dengzai-plugins-${{ needs.package.outputs.sequence }}
+          path: release
+      - name: Publish plugin assets privately
+        run: |
+          tag="plugins-$SEQUENCE"
+          gh release create "$tag" release/packages/*.dzplugin release/plugins.json --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --draft --prerelease --latest=false --title "灯仔插件目录 $SEQUENCE" \
+            --notes '先将 .dzplugin 附件复制到公开仓库的同名预发行 Release，再把 plugins.json 原样放到公开仓库 plugin-catalog 分支根目录。'
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

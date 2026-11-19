@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 6.0.1（构建 601），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 6.0.2（构建 602），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 ## 本地开发
 
@@ -48,16 +48,31 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 
 打包脚本生成相邻的 `.sha256` 文件。交付前校验并只读挂载 DMG，检查版本、构建号、严格签名及包内主程序与本机构建一致；基础版须没有插件清单和目录，全插件版须包含清单中的全部插件包。随后提交对应源码、资源、测试和文档到本地 Git，不纳入 `.build/` 和 `dist/`，未经要求不推送。旧版发布结果见 Git 历史，单项测量见[历史索引](history/README.md)。
 
-## 私有 GitHub Releases
+## 自动发布到私有 GitHub Releases
 
-源码和安装包都在私有仓库 `1xdali/Dengzai`。给朋友开通仓库读取权限后，朋友可登录 GitHub，从 [Releases](https://github.com/1xdali/Dengzai/releases) 下载安装包。没有仓库访问权限时，发链接不能代替发文件。
+`1xdali/Dengzai` 保持私有。日常推送 `main` 会测试并生成全插件、轻量两个测试 DMG。在 `tools/release-defaults.env` 同时提高版本号和构建号再推送（例如 `6.0.3` / `603`），Actions 会自动生成正式构件并发布到[私有 Releases](https://github.com/1xdali/Dengzai/releases)。不需要点 Publish，也不需要额外的 GitHub 发布令牌。[当前的 6.0.2](https://github.com/1xdali/Dengzai/releases/tag/v6.0.2) 未嵌入更新源，用户需要手动安装一次新版才能进入更新链。
 
-- 推送到 `main` 会在 GitHub 的 macOS runner 上运行测试并打出两个 DMG，上传到 **Actions → macOS app packages → Artifacts**。版本和构建号取自 `tools/release-defaults.env`。自动构建不创建 Release。
-- 要正式发给朋友，在同一个工作流点 **Run workflow**，选 `main`，填发行版本和递增构建号（例如 `6.0.2` / `602`），勾选 **Publish**。Actions 校验两个 DMG 和 SHA-256，用本仓库内置的 `GITHUB_TOKEN` 发布到私有 Releases。全程不需要本地打包、手动上传或额外的 GitHub token。
-- `*-full-arm64.dmg` 内置所有插件，可离线安装；`*-lite-arm64.dmg` 不带插件。这两个包安装时会互相替换。云端默认用临时 macOS 签名，没有 Apple 开发者签名或公证。
+首次发布前，在私有仓库的 **Settings → Secrets and variables → Actions** 配置：
 
-## App 和插件如何更新
+| 类型 | 名称 | 值 |
+| --- | --- | --- |
+| Variable | `DENGZAI_UPDATE_REPOSITORY` | 你用来托管下载文件的公开 GitHub 仓库，格式 `owner/repo`。发版后保持同一个地址。 |
+| Variable | `DENGZAI_UPDATE_PUBLIC_KEY` | Sparkle Ed25519 公钥。 |
+| Secret | `DENGZAI_SPARKLE_PRIVATE_KEY` | 对应的 32 字节 Ed25519 私钥种子的 Base64。后续主 App 和插件都使用同一把钥匙，私钥须备份，不能放进源码或公开仓库。 |
 
-私有 Releases 的下载需要 GitHub 登录。当前私有发布版没有客户端登录流程，因此不配置在线更新地址：主 App 通过下载新版 DMG 更新，内置插件随全插件版分发。不要把发布令牌打进 App。需要应用内更新时，先提供客户端可访问的更新服务（例如实现用户登录和授权），再配置签名更新源。
+签名密钥可用 Sparkle SDK 的 `bin/generate_keys --account dengzai-release` 创建并保存在钥匙串。`-p` 输出公钥，`-x <仓库外的临时文件>` 导出私钥供写入 Actions Secret。发布前应限制临时文件权限，录入后清除临时导出文件。
 
-在线更新代码仍可独立验证：`zsh tools/check-app-update-settings.sh` 用签名本地源演练主 App 检测、下载、重启；`zsh tools/verify-preview.sh plugins` 验证签名目录和按插件更新。**macOS plugin test packages** 工作流可单独打插件并上传测试构件，不发布在线目录。`tools/package-update.sh` 仅用于已配置可访问的 Sparkle 和插件发布源的构建。
+## 手动把正式包放到公开仓库
+
+1. 从私有 Release 下载所有附件，在指定的公开仓库创建**同名 tag**（例如 `v6.0.3`）的正式 Release，把附件原名上传，然后发布并设为 **Latest**。
+2. 两个 `*.dmg` 供首次安装；`*-full-arm64.zip` 配 `appcast.xml`，`*-lite-arm64.zip` 配 `appcast-lite.xml`，两组分别供两个版本升级。`SHA256SUMS.txt` 用来核对复制前后文件一致。不要修改清单、重压 ZIP 或给文件改名，否则下载或验签会失败。
+3. 用户装好后在「设置 → 关于 → 软件更新」检查新版。全插件版更新后仍是全插件版；轻量版仍是轻量版。GitHub Actions 的临时 macOS 签名没有 Apple 公证；正式发给用户前，用接收方 Mac 从上一版测试一次下载安装和应用内升级。
+
+## 独立发布插件
+
+1. 在对应 `Plugins/Features/<id>/plugin.json` 提高插件版本，并在 `tools/plugin-release-defaults.env` 提高目录序号（首发为 `1`）。需要时调整最低宿主构建号。推送 `main` 后，Actions 自动打出签名目录与变动的插件包，并在私有仓库生成 `plugins-<序号>` 预发行 Release。无需提高主 App 版本。
+2. 在公开仓库建**同名预发行 Release**，原样上传 `.dzplugin` 附件。旧版目录仍引用的 Release 和插件附件需保留。
+3. 附件上传完后，把签名的 `plugins.json` 原样放到公开仓库 `plugin-catalog` 分支的根目录。这一步随时可以用 GitHub 网页提交。不要把插件 Release 设为 Latest，否则 App 的更新地址会指错。
+4. 用户进入「设置 → 插件」会刷新已配置的在线目录，或点击「检查插件更新」。灯仔只提示更高且兼容的插件版本；需要更新主 App 时会显示相应提示。下一次签名插件目录前，上一版目录必须已经放到公开仓库。
+
+独立验证：`zsh tools/check-app-update-settings.sh` 用签名本地源验证 App 检测、下载、重启；`zsh tools/verify-preview.sh plugins` 验证签名目录与按插件更新。

@@ -18,7 +18,7 @@ def version(value):
 base, sequence, minimum_build, previous, output = sys.argv[1:]
 url = urlsplit(base)
 if not (url.scheme == 'https' and url.netloc and not url.username and not url.password
-        and not url.query and not url.fragment and re.search(r'/download/plugins-[0-9]+-[0-9]+-[0-9]+$', url.path)):
+        and not url.query and not url.fragment and re.search(r'/download/plugins-[0-9]+(?:-[0-9]+-[0-9]+)?$', url.path)):
     sys.exit('Invalid public plugin release URL')
 maximum = 2**63 - 1
 sequence, minimum_build = int(sequence), int(minimum_build)

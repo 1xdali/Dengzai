@@ -1,26 +1,48 @@
 #!/bin/zsh
-# Build the full-plugin app, signed updater ZIP/appcast and a headless install DMG.
+# Build both editions with signed updater ZIPs/appcasts and headless install DMGs.
 set -euo pipefail
 cd "${0:A:h:h}"
 : "${DENGZAI_VERSION:?}" "${DENGZAI_BUILD_NUMBER:?}" "${DENGZAI_UPDATE_FEED_URL:?}" "${DENGZAI_UPDATE_PUBLIC_KEY:?}" "${DENGZAI_UPDATE_ASSET_BASE:?}" "${DENGZAI_SPARKLE_PRIVATE_KEY:?}"
 actual_key=$(print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | swift tools/update-public-key.swift)
 [[ "$actual_key" == "$DENGZAI_UPDATE_PUBLIC_KEY" ]] || { echo 'The Sparkle signing key does not match the embedded public key' >&2; exit 1; }
 sdk=$(zsh tools/fetch-sparkle.sh)
-env -u DENGZAI_SPARKLE_PRIVATE_KEY DENGZAI_MAKE_DMG=0 zsh build.sh --with-plugins
-
-app="$PWD/dist/灯仔.app"
-codesign --verify --deep --strict "$app"
-[[ $(lipo -archs "$app/Contents/MacOS/LearningNotes") == arm64 ]]
 out="$PWD/dist/update/v$DENGZAI_VERSION"
-mkdir -p "$out"
+mkdir -p .build "$out"
 stage=$(mktemp -d "$PWD/.build/update-stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-zip_name="Dengzai-$DENGZAI_VERSION-full-arm64.zip"
-dmg_name="Dengzai-$DENGZAI_VERSION-full-arm64.dmg"
-ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/$zip_name"
-signature=$(print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - -p "$stage/$zip_name")
-print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - --verify "$stage/$zip_name" "$signature"
-python3 - "$stage/$zip_name" "$stage/appcast.xml" "$signature" <<'PY'
+assets=()
+for edition in full lite; do
+    if [[ "$edition" == full ]]; then
+        mode=--with-plugins
+        app="$PWD/dist/灯仔.app"
+        volume='灯仔 全插件版'
+        feed_name=appcast.xml
+        feed_url=$DENGZAI_UPDATE_FEED_URL
+    else
+        mode=--without-plugins
+        app="$PWD/dist/base/灯仔.app"
+        volume='灯仔 轻量版'
+        feed_name=appcast-lite.xml
+        feed_url=${DENGZAI_UPDATE_FEED_URL%/*}/$feed_name
+    fi
+    env -u DENGZAI_SPARKLE_PRIVATE_KEY DENGZAI_UPDATE_FEED_URL="$feed_url" DENGZAI_MAKE_DMG=0 zsh build.sh "$mode"
+    codesign --verify --deep --strict "$app"
+    [[ $(lipo -archs "$app/Contents/MacOS/LearningNotes") == arm64 ]]
+    [[ $(plutil -extract SUFeedURL raw "$app/Contents/Info.plist") == "$feed_url" ]]
+    if [[ -n "${DENGZAI_PLUGIN_CATALOG_URL:-}" ]]; then
+        [[ $(plutil -extract DengzaiPluginCatalogURL raw "$app/Contents/Info.plist") == "$DENGZAI_PLUGIN_CATALOG_URL" ]]
+    fi
+    if [[ "$edition" == full ]]; then
+        [[ -s "$app/Contents/Resources/PluginCatalog.json" && -d "$app/Contents/Resources/Plugins" ]]
+    else
+        [[ ! -e "$app/Contents/Resources/PluginCatalog.json" && ! -e "$app/Contents/Resources/Plugins" ]]
+    fi
+    zip_name="Dengzai-$DENGZAI_VERSION-$edition-arm64.zip"
+    dmg_name="Dengzai-$DENGZAI_VERSION-$edition-arm64.dmg"
+    ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/$zip_name"
+    signature=$(print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - -p "$stage/$zip_name")
+    print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - --verify "$stage/$zip_name" "$signature"
+python3 - "$stage/$zip_name" "$stage/$feed_name" "$signature" "$edition" <<'PY'
 import base64, email.utils, os, sys, xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -41,7 +63,7 @@ def sparkle(name):
 version = os.environ['DENGZAI_VERSION']
 root = ET.Element('rss', version='2.0')
 channel = ET.SubElement(root, 'channel')
-ET.SubElement(channel, 'title').text = '灯仔全插件版'
+ET.SubElement(channel, 'title').text = '灯仔全插件版' if sys.argv[4] == 'full' else '灯仔轻量版'
 item = ET.SubElement(channel, 'item')
 ET.SubElement(item, 'title').text = f'灯仔 {version}'
 ET.SubElement(item, 'pubDate').text = email.utils.formatdate(usegmt=True)
@@ -54,29 +76,15 @@ ET.SubElement(item, 'enclosure', {
 })
 ET.ElementTree(root).write(output, encoding='utf-8', xml_declaration=True)
 PY
-print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - "$stage/appcast.xml"
-print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - --verify "$stage/appcast.xml"
-
-mkdir "$stage/image"
-ditto "$app" "$stage/image/灯仔.app"
-ln -s /Applications "$stage/image/Applications"
-hdiutil create -srcfolder "$stage/image" -volname '灯仔 全插件版' -format UDZO -ov "$stage/$dmg_name"
-hdiutil verify "$stage/$dmg_name"
-assets=("$zip_name" "$dmg_name" appcast.xml)
-if [[ -n "${DENGZAI_PLUGIN_CATALOG_URL:-}" ]]; then
-    base_dmg_name="Dengzai-$DENGZAI_VERSION-lite-arm64.dmg"
-    env -u DENGZAI_SPARKLE_PRIVATE_KEY DENGZAI_MAKE_DMG=0 zsh build.sh --without-plugins
-    base_app="$PWD/dist/base/灯仔.app"
-    codesign --verify --deep --strict "$base_app"
-    [[ ! -e "$base_app/Contents/Resources/PluginCatalog.json" ]]
-    [[ $(plutil -extract DengzaiPluginCatalogURL raw "$base_app/Contents/Info.plist") == "$DENGZAI_PLUGIN_CATALOG_URL" ]]
-    mkdir "$stage/lite-image"
-    ditto "$base_app" "$stage/lite-image/灯仔.app"
-    ln -s /Applications "$stage/lite-image/Applications"
-    hdiutil create -srcfolder "$stage/lite-image" -volname '灯仔 轻量版' -format UDZO -ov "$stage/$base_dmg_name"
-    hdiutil verify "$stage/$base_dmg_name"
-    assets+=("$base_dmg_name")
-fi
+    print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - "$stage/$feed_name"
+    print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - --verify "$stage/$feed_name"
+    mkdir "$stage/$edition"
+    ditto "$app" "$stage/$edition/灯仔.app"
+    ln -s /Applications "$stage/$edition/Applications"
+    hdiutil create -srcfolder "$stage/$edition" -volname "$volume" -format UDZO "$stage/$dmg_name"
+    hdiutil verify "$stage/$dmg_name"
+    assets+=("$zip_name" "$dmg_name" "$feed_name")
+done
 (cd "$stage" && shasum -a 256 "${assets[@]}" > SHA256SUMS.txt)
 for asset in "${assets[@]}" SHA256SUMS.txt; do mv "$stage/$asset" "$out/"; done
 print -r -- "$out"
