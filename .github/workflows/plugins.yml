@@ -29,6 +29,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 25
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       RELEASE_REPOSITORY: ${{ vars.DENGZAI_RELEASE_REPOSITORY }}
       SEQUENCE: ${{ inputs.sequence }}
       MINIMUM_BUILD: ${{ inputs.minimum_build }}
@@ -41,6 +42,7 @@ jobs:
         shell: bash
         run: |
           [[ "$(uname -m)" == arm64 ]]
+          swift --version
           [[ "$SEQUENCE" =~ ^[1-9][0-9]*$ && "$MINIMUM_BUILD" =~ ^[1-9][0-9]*$ ]]
           if [[ -z "$RELEASE_REPOSITORY" && "$PUBLISH" == false ]]; then
             RELEASE_REPOSITORY=example/invalid

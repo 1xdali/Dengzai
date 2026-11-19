@@ -31,6 +31,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       DENGZAI_VERSION: ${{ inputs.version }}
       DENGZAI_BUILD_NUMBER: ${{ inputs.build }}
       PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || false }}
@@ -44,6 +45,7 @@ jobs:
         shell: bash
         run: |
           [[ "$(uname -m)" == arm64 ]]
+          swift --version
           source tools/release-defaults.env
           DENGZAI_VERSION=${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}
           DENGZAI_BUILD_NUMBER=${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}
