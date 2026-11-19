@@ -40,8 +40,9 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         let app = AppDelegate(clockModel: model, market: market, preferencesFrameName: nil)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
+        var flomoURL = ""
         app.store = NoteStore(directory: directory, targetDefaults: defaults, readToken: { "" },
-                              makeAppleNotesClient: { TransitionAppleNotes() }, readFlomoURL: { "" })
+                              makeAppleNotesClient: { TransitionAppleNotes() }, readFlomoURL: { flomoURL }, writeFlomoURL: { flomoURL = $0 })
         app.store.connected = false
         try app.store.setTarget(NotionTarget(dataSource: Notebook.dataSource, name: "测试笔记", titleProperty: "title", linkProperty: "any-url-id"))
         app.store.edit(\.body, "切换后应保留的草稿")
@@ -222,7 +223,7 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         precondition(NSApp.windows.first(where: { $0.title == "灯仔设置" && $0.isVisible }) === settingsWindow)
         precondition(settingsWindow.contentViewController != nil && settingsWindow.frame == settingsFrame,
                      "Reopening settings must preserve \(settingsFrame); got \(settingsWindow.frame)")
-        checkFlomoSettings(in: settingsWindow, editorWindow: window, store: app.store)
+        try checkSaveTargetSettings(in: settingsWindow, editorWindow: window, store: app.store)
         app.modes.openPreferences(.companion); wait(0.08)
         precondition(preferences.selectedPage == .companion)
         settingsWindow.performClose(nil); wait(0.08)
@@ -292,7 +293,7 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         return view.subviews.lazy.compactMap { findEditor($0) }.first
     }
 
-    @MainActor private static func checkFlomoSettings(in window: NSWindow, editorWindow: NSWindow, store: NoteStore) {
+    @MainActor private static func checkSaveTargetSettings(in window: NSWindow, editorWindow: NSWindow, store: NoteStore) throws {
         func targetButton(_ name: String) -> NSObject {
             let elements=nodes(window)
             guard let button = elements.first(where:{ named(name,in:$0) && (attribute($0,"accessibilityRole") as? String) == "AXButton" }) else {
@@ -328,23 +329,40 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         }
         precondition(store.draft.body == original.body + tag && editor.string == store.draft.body)
         precondition(hasTagHighlight() && editor.selectedRange().location == end.location + tag.utf16.count)
-        precondition(nodes(window).contains { named("flomo 记录 API 地址",in:$0) && (attribute($0,"accessibilitySubrole") as? String) == "AXSecureTextField" })
-        for service in NoteService.allCases {
+        func flomoField() -> NSObject? {
+            nodes(window).first { named("flomo 记录 API 地址", in: $0) && (attribute($0, "accessibilitySubrole") as? String) == "AXSecureTextField" }
+        }
+        precondition(flomoField() != nil)
+        try store.setFlomoURL("https://flomoapp.com/iwh/test/fixture/")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        precondition(flomoField() == nil, "Configured flomo should hide the address field")
+        press(targetButton("更换地址"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        guard let field = flomoField() else { fatalError("Missing flomo replacement field") }
+        precondition((attribute(field, "accessibilityValue") as? String ?? "").isEmpty)
+        press(targetButton("收起"))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        precondition(flomoField() == nil)
+        var previous = -CGFloat.infinity
+        for service in [NoteService.appleNotes, .notion, .flomo, .obsidian] {
             guard let rect = (attribute(targetButton(service.displayName),"accessibilityFrame") as? NSValue)?.rectValue else {
                 fatalError("Missing save target geometry for \(service.displayName)")
             }
-            let titleWidth=(service.displayName as NSString).size(withAttributes:[.font:NSFont.systemFont(ofSize:13)]).width
-            precondition(rect.width >= titleWidth && window.frame.contains(rect), "Save target label should fit in a 740pt window: \(service.displayName) \(rect), window \(window.frame)")
+            precondition((30...46).contains(rect.width) && rect.minX > previous && window.frame.contains(rect),
+                         "Save target icons must be compact and ordered with Apple Notes first: \(service.displayName) \(rect)")
+            previous = rect.minX
         }
         select("Apple 备忘录")
         precondition(!hasTagHighlight() && editor.string == original.body + tag && store.draft.body == editor.string)
         precondition(store.service == .appleNotes && editorHasTitle())
-        select("flomo")
+        select("Obsidian")
+        precondition(store.service == .obsidian && editorHasTitle() && store.showsLink && store.acceptsLocalImages)
         precondition(hasTagHighlight() && editor.string == original.body + tag)
+        _ = targetButton("选择文件夹…")
         editor.insertText("", replacementRange: NSRange(location: end.location, length: tag.utf16.count))
         select("Notion")
         precondition(store.service == .notion && store.draft == original && editor.string == original.body && editorHasTitle())
-        print("PASS: flomo hides the title, uses a secure field, and highlights typed tags only while selected")
+        print("PASS: icon-only save targets start with Apple Notes; flomo hides its configured address; Obsidian keeps Markdown tags highlighted")
     }
 
     @MainActor private static func checkHissoryUpdates() {

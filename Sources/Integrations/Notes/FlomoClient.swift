@@ -31,7 +31,7 @@ struct FlomoClient {
         let body = NoteMarkup.normalizedLines(draft.body).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { throw NoteError(message: "请先填写正文。") }
         guard NoteMarkup.localImagePaths(NoteMarkup.parse(body)).isEmpty else {
-            throw NoteError(message: "flomo 记录 API 不支持本地图片。原稿和图片已保留；请移除图片标记，或切换到 Notion／Apple 备忘录。")
+            throw NoteError(message: "flomo 记录 API 不支持本地图片。原稿和图片已保留；请移除图片标记，或切换到 Apple 备忘录、Notion 或 Obsidian。")
         }
         return body
     }

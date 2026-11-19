@@ -17,7 +17,7 @@ final class ConnectionForm: ObservableObject {
     @Published var confirmReset = false
     @Published var flomoURL = ""
     @Published var flomoStatus = ""
-    @Published var flomoSucceeded = false
+    @Published var editingFlomoURL = false
     @Published var confirmFlomoCompleted = false
     /// 已连接时点「更换密钥」才展开输入区
     @Published var editingKey = false
@@ -40,6 +40,7 @@ struct CreationSettingsView: View {
     let palette: ThemePalette
     @ObservedObject var store: NoteStore
     @StateObject private var form = ConnectionForm()
+    @State private var obsidianError = ""
     private var showsKeyForm: Bool { !store.connected || form.editingKey }
 
     var body: some View {
@@ -55,14 +56,13 @@ struct CreationSettingsView: View {
                         HStack(spacing: 2) {
                             ForEach(NoteService.allCases, id: \.self) { service in
                                 Button { try? store.setService(service) } label: {
-                                    Text(service.displayName)
-                                        .lineLimit(1)
-                                        .fixedSize()
-                                        .padding(.horizontal, 12)
-                                        .frame(minWidth: 62)
+                                    destinationIcon(service)
+                                        .frame(width: 34)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(SettingsSegmentStyle(selected: store.service == service))
+                                .help(service.displayName)
+                                .accessibilityLabel(service.displayName)
                                 .accessibilityAddTraits(store.service == service ? .isSelected : [])
                             }
                         }
@@ -77,6 +77,7 @@ struct CreationSettingsView: View {
                 case .notion: notionSettings
                 case .appleNotes: appleNotesSettings
                 case .flomo: flomoSettings
+                case .obsidian: obsidianSettings
                 }
 
                 sectionHeader("编辑与草稿").padding(.top,10)
@@ -207,39 +208,108 @@ struct CreationSettingsView: View {
 
     }
 
+    private func destinationIcon(_ service: NoteService) -> some View {
+        let icon = Self.destinationIcons[service].map { Image(nsImage: $0) } ?? Image(systemName: "app")
+        return icon.resizable().renderingMode(.original).scaledToFit().frame(width: 22, height: 22)
+    }
+
+    private static let destinationIcons: [NoteService: NSImage] = {
+        var icons: [NoteService: NSImage] = [
+            .appleNotes: NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
+        ]
+        for service in NoteService.allCases where service != .appleNotes {
+            if let url = Bundle.main.url(forResource: service.rawValue, withExtension: "png", subdirectory: "NoteServiceIcons"),
+               let icon = NSImage(contentsOf: url) {
+                icons[service] = icon
+            }
+        }
+        return icons
+    }()
+
+    private var obsidianSettings: some View {
+        group {
+            row {
+                label("Obsidian", detail: "将 Markdown 存到仓库内的文件夹，无需 API 密钥")
+                Spacer(minLength: 12)
+                Button(store.obsidianDirectory == nil ? "选择文件夹…" : "更换文件夹…", action: chooseObsidianDirectory)
+                    .buttonStyle(SettingsActionStyle())
+                    .disabled(!store.canChangeTarget)
+            }
+            if let directory = store.obsidianDirectory {
+                separator
+                row {
+                    label("目标文件夹", detail: directory.path)
+                    Spacer(minLength: 12)
+                    Button("在访达中显示") { NSWorkspace.shared.open(directory) }
+                        .buttonStyle(SettingsActionStyle())
+                }
+            }
+            if !obsidianError.isEmpty {
+                Text(obsidianError).font(SettingsMetrics.caption).foregroundStyle(palette.danger)
+            }
+        }
+    }
+
+    private func chooseObsidianDirectory() {
+        guard let window = NSApp.keyWindow else { return }
+        let panel = NSOpenPanel()
+        panel.message = "选择 Obsidian 仓库或仓库内接收笔记的文件夹"
+        panel.prompt = "选择"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = store.obsidianDirectory
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let directory = panel.url else { return }
+            do { try store.setObsidianDirectory(directory); obsidianError = "" }
+            catch { obsidianError = error.localizedDescription }
+        }
+    }
+
     private var flomoSettings: some View {
         group {
             row {
                 label("flomo", detail: "记录 API 需要 PRO 权益；只发送文本，不上传本地图片。")
                 Spacer(minLength: 12)
-                Link("获取 API 地址", destination: FlomoClient.setup)
-                if store.connected { Text("已配置").font(SettingsMetrics.caption).foregroundStyle(palette.success) }
-            }
-            separator
-            row {
-                SecureField("粘贴 flomo 记录 API 地址", text: $form.flomoURL)
-                    .accessibilityLabel("flomo 记录 API 地址")
-                    .disabled(!store.canChangeTarget)
-                Button("使用") {
-                    do {
-                        try store.setFlomoURL(form.flomoURL)
-                        form.flomoURL = ""
-                        form.flomoStatus = "地址已保存到钥匙串，首次收好时验证。"
-                        form.flomoSucceeded = true
-                    } catch {
-                        form.flomoStatus = error.localizedDescription
-                        form.flomoSucceeded = false
-                    }
+                if !store.connected || form.editingFlomoURL {
+                    Link("获取 API 地址", destination: FlomoClient.setup)
                 }
-                .buttonStyle(SettingsActionStyle())
-                .disabled(!store.canChangeTarget || form.flomoURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if store.connected {
+                    Text("已配置").font(SettingsMetrics.caption).foregroundStyle(palette.success)
+                    Button(form.editingFlomoURL ? "收起" : "更换地址") {
+                        form.editingFlomoURL.toggle()
+                        form.flomoURL = ""
+                        form.flomoStatus = ""
+                    }
+                    .buttonStyle(SettingsActionStyle())
+                    .disabled(!store.canChangeTarget)
+                }
+            }
+            if !store.connected || form.editingFlomoURL {
+                separator
+                row {
+                    SecureField("粘贴 flomo 记录 API 地址", text: $form.flomoURL)
+                        .accessibilityLabel("flomo 记录 API 地址")
+                        .disabled(!store.canChangeTarget)
+                    Button("使用") {
+                        do {
+                            try store.setFlomoURL(form.flomoURL)
+                            form.flomoURL = ""
+                            form.editingFlomoURL = false
+                            form.flomoStatus = ""
+                        } catch {
+                            form.flomoStatus = error.localizedDescription
+                        }
+                    }
+                    .buttonStyle(SettingsActionStyle())
+                    .disabled(!store.canChangeTarget || form.flomoURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
             if !form.flomoStatus.isEmpty {
-                Text(form.flomoStatus).font(SettingsMetrics.caption)
-                    .foregroundStyle(form.flomoSucceeded ? palette.muted : palette.danger)
+                Text(form.flomoStatus).font(SettingsMetrics.caption).foregroundStyle(palette.danger)
             }
         }
-        .onDisappear { form.flomoURL = ""; form.flomoStatus = "" }
+        .onDisappear { form.flomoURL = ""; form.flomoStatus = ""; form.editingFlomoURL = false }
     }
 
     // MARK: Notion 设置

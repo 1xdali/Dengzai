@@ -157,6 +157,66 @@ final class NoteTests: XCTestCase {
         XCTAssertEqual(FlomoStubProtocol.requests.count, 3)
         XCTAssertTrue(try restored.disk.load().body.isEmpty)
     }
+    @MainActor func testObsidianSaveAndRecovery() async throws {
+        let directory = try folder()
+        let vault = try folder()
+        let suite = "dengzai-obsidian-tests-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func makeStore() -> NoteStore {
+            NoteStore(directory: directory, targetDefaults: defaults, readToken: { fatalError("Obsidian must not read a network credential") })
+        }
+        let store = makeStore()
+        try store.setService(.obsidian)
+        XCTAssertThrowsError(try store.setObsidianDirectory(directory))
+        try store.setObsidianDirectory(vault)
+        store.edit(\.title, "读书/摘录")
+        store.edit(\.link, "https://example.com/source")
+        store.edit(\.body, "#读书/摘录\n\n**正文**\n\n![](media/missing.png)")
+        await store.save()
+        XCTAssertTrue(store.isError)
+        XCTAssertFalse(store.draft.awaitingConfirmation)
+        XCTAssertTrue(store.draft.body.contains("missing.png"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path), [])
+
+        let image = Data([1, 2, 3, 4])
+        let path = try store.disk.saveImage(image, type: .png)
+        let body = "#读书/摘录\n\n**正文**\n\n![](\(path))"
+        store.edit(\.body, body)
+        var pending = store.draft
+        pending.pendingService = .obsidian
+        pending.awaitingConfirmation = true
+        pending.obsidianPendingDirectory = vault
+        try store.disk.save(pending)
+        let file = try ObsidianExport.write(pending, to: vault, from: directory)
+        XCTAssertTrue(file.lastPathComponent.hasPrefix("读书-摘录"))
+        let markdown = body + "\n\n来源：<https://example.com/source>\n"
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), markdown)
+        XCTAssertEqual(try Data(contentsOf: file.deletingLastPathComponent().appendingPathComponent(path)), image)
+
+        let reloaded = makeStore()
+        XCTAssertEqual(reloaded.service, .obsidian)
+        XCTAssertEqual(reloaded.obsidianDirectory?.resolvingSymlinksInPath().path, vault.resolvingSymlinksInPath().path)
+        XCTAssertThrowsError(try reloaded.setService(.flomo))
+        try Data("来自 Obsidian 的改动".utf8).write(to: file)
+        await reloaded.save()
+        XCTAssertTrue(reloaded.isError && reloaded.draft.awaitingConfirmation)
+        XCTAssertEqual(reloaded.draft.body, body)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "来自 Obsidian 的改动")
+        try Data(markdown.utf8).write(to: file)
+        await reloaded.save()
+        XCTAssertEqual(reloaded.lastSavedURL, file.resolvingSymlinksInPath().absoluteString)
+        XCTAssertTrue(reloaded.draft.body.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: reloaded.disk.media.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).count, 1)
+
+        reloaded.edit(\.body, "纯文本 #保留标签")
+        await reloaded.save()
+        let textURL = try XCTUnwrap(reloaded.lastSavedURL.flatMap { URL(string: $0) })
+        XCTAssertEqual(textURL.deletingLastPathComponent().path, vault.resolvingSymlinksInPath().path)
+        XCTAssertEqual(try String(contentsOf: textURL, encoding: .utf8), "纯文本 #保留标签")
+    }
+
     func folder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("LearningNotesTests-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

@@ -688,7 +688,7 @@ struct PaperEditor: NSViewRepresentable {
         func pasteImage(_ data: Data, type: UTType) {
             guard let editor else { return }
             guard parent.acceptsLocalImages else {
-                parent.onImageError("flomo 不支持粘贴图片。可切换到 Notion 或 Apple 备忘录。")
+                parent.onImageError("flomo 不支持粘贴图片。可切换到 Apple 备忘录、Notion 或 Obsidian。")
                 return
             }
             do {

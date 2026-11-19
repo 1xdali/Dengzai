@@ -347,6 +347,9 @@ import Combine
         case .appleNotes: AppleNotesClient.openNotesApp()
         case .notion: NSWorkspace.shared.open(URL(string: Notebook.databaseURL)!)
         case .flomo: NSWorkspace.shared.open(FlomoClient.home)
+        case .obsidian:
+            if let directory = store.obsidianDirectory { NSWorkspace.shared.open(directory) }
+            else { showPreferences(.creation) }
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { applyMode(); return true }

@@ -44,11 +44,12 @@ enum Secret {
     @Published private(set) var target: NotionTarget
     @Published var service: NoteService
     @Published var appleNotesTarget: AppleNotesTarget
+    @Published private(set) var obsidianDirectory: URL?
     @Published private(set) var titleDateFormat = Draft.titleDateFormat
     private(set) var currentTitleDatePrefix: String = ""
     private let targetDefaults: UserDefaults
     var showsTitle: Bool { service != .flomo }
-    var showsLink: Bool { service == .appleNotes || (service == .notion && target.linkProperty != nil) }
+    var showsLink: Bool { service == .appleNotes || service == .obsidian || (service == .notion && target.linkProperty != nil) }
     var destinationName: String { service.displayName }
     var acceptsLocalImages: Bool { service != .flomo }
     var canChangeTarget: Bool { !busy && !draft.awaitingConfirmation && draft.savedURL == nil }
@@ -64,8 +65,16 @@ enum Secret {
         case .notion: connected = !readToken().isEmpty
         case .appleNotes: connected = true
         case .flomo: connected = FlomoClient.endpoint(readFlomoURL()) != nil
+        case .obsidian: connected = obsidianDirectory != nil
         }
         updateSaveStatusMessage()
+    }
+    func setObsidianDirectory(_ url: URL) throws {
+        guard service == .obsidian, canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换文件夹。") }
+        let directory = try ObsidianExport.directory(url, draftDirectory: disk.directory)
+        targetDefaults.set(directory.path, forKey: ObsidianExport.preferenceKey)
+        obsidianDirectory = directory
+        connected = true
     }
     func setFlomoURL(_ input: String) throws {
         guard service == .flomo, canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换地址。") }
@@ -147,6 +156,7 @@ enum Secret {
         self.target = NotionTarget.load(defaults: targetDefaults)
         self.service = NoteService.load(defaults: targetDefaults)
         self.appleNotesTarget = AppleNotesTarget.load(defaults: targetDefaults)
+        self.obsidianDirectory = targetDefaults.string(forKey: ObsidianExport.preferenceKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
         self.readToken = readToken
         self.saveDelay = saveDelay
         self.makeClient = makeClient
@@ -165,6 +175,7 @@ enum Secret {
         case .notion: connected = UserDefaults.standard.bool(forKey: "NotionConfigured")
         case .appleNotes: connected = true
         case .flomo: connected = FlomoClient.endpoint(readFlomoURL()) != nil
+        case .obsidian: connected = obsidianDirectory != nil
         }
         if draft.savedURL != nil { finishSavedDraft() }
         updateSaveStatusMessage()
@@ -282,6 +293,10 @@ enum Secret {
         }
         if service == .flomo {
             await saveToFlomo()
+            return
+        }
+        if service == .obsidian {
+            await saveToObsidian()
             return
         }
         let token = readToken()
@@ -423,6 +438,40 @@ enum Secret {
         draft.savedURL=draft.appleNoteID.map { "notes://note/"+$0 } ?? "notes://"
         do { try disk.save(draft);finishSavedDraft(destinationName:"Apple 备忘录") } catch { fail(error) }
     }
+    private func saveToObsidian() async {
+        let recovering = draft.awaitingConfirmation
+        guard let destination = recovering ? draft.obsidianPendingDirectory : obsidianDirectory else {
+            onMissingCredentials?()
+            return
+        }
+        busy = true; isError = false
+        defer { busy = false }
+        let directory = disk.directory
+        let note: URL
+        do {
+            if !recovering {
+                var pending = draft
+                pending.awaitingConfirmation = true
+                pending.pendingService = .obsidian
+                pending.obsidianPendingDirectory = destination
+                try disk.save(pending)
+                draft = pending
+            }
+            let snapshot = draft
+            message = "正在保存到 Obsidian…"
+            note = try await Task.detached(priority: .userInitiated) {
+                try ObsidianExport.write(snapshot, to: destination, from: directory)
+            }.value
+        } catch {
+            if !recovering && draft.awaitingConfirmation { resetPendingDraft() }
+            fail(NoteError(message: "Obsidian 保存未完成：\(error.localizedDescription) 草稿和原图已保留。"))
+            return
+        }
+        draft.savedURL = note.absoluteString
+        do { try disk.save(draft); finishSavedDraft() }
+        catch { fail(NoteError(message: "Obsidian 已保存，但本地草稿未能清空。请再次点击完成保存。")) }
+    }
+
     private func saveToFlomo() async {
         guard !draft.awaitingConfirmation else {
             fail(NoteError(message: "请先在 flomo 核对，再到「设置 → 创作」确认已保存或解除等待。原稿仍在，未重发。"))
@@ -466,6 +515,7 @@ enum Secret {
         var next = draft
         next.awaitingConfirmation = false
         next.pendingService=nil
+        next.obsidianPendingDirectory=nil
         next.appleNoteID=nil
         next.appleImagesSaved=nil
         next.appleAttachmentPending=nil

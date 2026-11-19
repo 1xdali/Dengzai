@@ -57,6 +57,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try tests.testEditingNeverSendsAndRelaunchRestoresSameDraft(); passed("local editing and relaunch")
         try await tests.testSuccessfulSaveStartsFreshOnlyAfterResponse(); passed("successful save clears local draft, history and images")
         try await tests.testFlomoSaveAndRecovery(); passed("flomo request, credential setup, local images, rejection, restart recovery and success")
+        try await tests.testObsidianSaveAndRecovery(); passed("Obsidian Markdown, attachments, non-overwrite and restart recovery")
         try await tests.testRejectedSaveRetainsEditableDraft(); passed("failed write preserves editable draft")
         try await tests.testTimeoutAndRestartCannotDuplicatePage(); passed("timeout, relaunch, confirmation without duplicate")
         try await tests.testNoTokenOpensSettingsWithoutUploading(); passed("missing credentials never uploads")

@@ -110,6 +110,7 @@ fi
 rm -rf "$APP/Contents/Resources/Fonts"
 ditto Resources/Fonts "$APP/Contents/Resources/Fonts"
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
+ditto Resources/NoteServiceIcons "$APP/Contents/Resources/NoteServiceIcons"
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"
 SIGNING_IDENTITY="${DENGZAI_SIGNING_IDENTITY:-${LOCAL_IDENTITY:--}}"

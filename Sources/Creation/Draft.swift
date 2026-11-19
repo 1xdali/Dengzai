@@ -14,6 +14,7 @@ struct Draft: Codable, Equatable {
     var remotePageID: String?
     var remotePageURL: String?
     var pendingService:NoteService?
+    var obsidianPendingDirectory: URL?
     var appleNoteID:String?
     var appleImagesSaved:Int?
     var appleAttachmentPending:Bool?

@@ -229,7 +229,7 @@ struct NotebookView: View {
                     editable: !store.locked,
                     mediaDirectory: store.disk.media,
                     inkColor: palette.nsInk,
-                    highlightsFlomoTags: store.service == .flomo,
+                    highlightsFlomoTags: store.service == .flomo || store.service == .obsidian,
                     maximumLength: ShortNotePolicy.limit,
                     onImagePasted: {
                         store.flush()
