@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 6.0.2（构建 602），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 6.0.3（构建 603），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 ## 本地开发
 
@@ -9,7 +9,7 @@ zsh tools/restart-preview.sh      # 构建并正常退出、重启项目 App
 zsh tools/verify-preview.sh window # 按改动选择一项或多项
 ```
 
-`zsh build.sh` 生成签名的 `dist/灯仔.app` 和 `dist/plugins/`；不会覆盖 `/Applications/灯仔.app`。SwiftPM 裸可执行文件不包含 App 包素材或插件目录。仅在性能相关改动时运行 `zsh performance-check.sh`；其他原生检查见[探针说明](../tools/probes/README.md)。
+`zsh build.sh` 生成签名的 `dist/灯仔.app`，插件中间产物留在 `.build/`；不会覆盖 `/Applications/灯仔.app`。SwiftPM 裸可执行文件不包含 App 包素材或插件目录。仅在性能相关改动时运行 `zsh performance-check.sh`；其他原生检查见[探针说明](../tools/probes/README.md)。
 
 插件清单由 `Plugins/Features/*/plugin.json` 生成，清单和对应的插件包都随 App 签名。用户把 App 拖进「应用程序」后，即可从「设置 → 插件」离线安装。插件仅随 App 更新。详见[插件指南](reference/plugin-development.md)。
 
@@ -33,13 +33,13 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 | `hissory-icon` | 在隔离 App 中切换灯仔和 Finder，检查顶部小蛇跟随前台，并使用通用设置选定的图标。 |
 | `hissory-theme` | 在原生使用记录浮窗点按两套主题，检查日期、页签和记录不变、重开保留主题，并导出两页截图 |
 | `answer-book` | 校验 348 条双语答案库与旧记录兼容；用隔离数据点按无标题栏面板，核对封面翻开、按方向翻页、边界不回绕、计次、超额确认、合书后收起、翻页中取消、问题记录、重载、跨天与减少动态效果；截取翻页与合书中间帧。 |
-| `water-drop` | 使用隔离存档打开陪伴鱼缸、独立悬浮窗和水世界，核对窗口与标签布局、快捷饮水配置及落盘，并导出截图。设置 `DENGZAI_WATER_DROP_WINDOW_ONLY=1` 单独检查水世界最小化暂停及恢复、关闭后重开和设置中的沙盒开关。 |
+| `water-drop` | 使用隔离存档打开陪伴鱼缸、独立悬浮窗和水世界，核对窗口与标签布局、快捷饮水配置及落盘，并导出截图。设置 `DENGZAI_WATER_DROP_FRESH_START=1` 检查首次打开水世界时鱼缸为空；设置 `DENGZAI_WATER_DROP_WINDOW_ONLY=1` 检查最小化暂停及恢复、关闭后重开和设置中的沙盒开关。 |
 
 例如：换肤要在独立设置里连续点几种主题，观察整机是否更新，再跑 `clock`；航程要在设置里来回切换自动和定时并看实际状态，再跑 `flight`。如无法安全操作真实状态，用隔离探针并在交付时明确说明。
 
 ## 安装包与签名
 
-仅在用户要求生成安装包时运行 `zsh tools/package.sh`。产物是 `dist/releases/灯仔-<版本>.dmg`，总是包含全部插件。此脚本封装 `dist/灯仔.app`，需要 Finder 图形会话；背景源图在 `Resources/dmg/`，窗口和图标坐标由 `tools/make-dmg.sh` 维护。对外分发且需要应用内升级时，优先使用下文 Actions 发布的正式 DMG，因为其中已配置更新源和公钥。
+仅在用户要求生成安装包时运行 `zsh tools/package.sh`。产物是 `dist/灯仔.dmg`，总是包含全部插件，通过验证后替换上一份 DMG。`dist/` 仅用于当前 App、最新 DMG 和对应校验文件。此脚本封装 `dist/灯仔.app`，需要 Finder 图形会话；背景源图在 `Resources/dmg/`，窗口和图标坐标由 `tools/make-dmg.sh` 维护。对外分发且需要应用内升级时，使用启用了公开更新源的 Actions 正式 DMG。
 
 默认优先使用本机 `Sidebrain Local Signing`，否则临时签名；这不等于 Developer ID 公证。正式分发可在构建前设置 `DENGZAI_SIGNING_IDENTITY` 和 `DENGZAI_NOTARY_PROFILE`，由脚本签名、公证并装订票据。不要提交账户凭据。
 
@@ -47,9 +47,9 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 
 ## 自动发布到私有 GitHub Releases
 
-`1xdali/Dengzai` 保持私有。日常推送 `main` 会测试并生成一个测试 DMG。在 `tools/release-defaults.env` 同时提高 App 版本号和构建号再推送（例如 `6.0.3` / `603`），Actions 会自动生成一个正式 DMG、一份 Sparkle 更新 ZIP 及其签名 `appcast.xml`，并发布到[私有 Releases](https://github.com/1xdali/Dengzai/releases)。插件改动也通过这条流程发布。不需要点 Publish，也不需要额外的 GitHub 发布令牌。[当前的 6.0.2](https://github.com/1xdali/Dengzai/releases/tag/v6.0.2) 未嵌入更新源，用户需要手动安装一次新版才能进入更新链。
+`1xdali/Dengzai` 保持私有。推送 `main` 时，Actions 比较源码版本与最新正式 Release。版本未变时只上传测试附件；要发新版，在 `tools/release-defaults.env` 同时提高 App 版本号和构建号，再推送 `main`。Actions 会生成一个包含全部插件的正式 DMG，并自动发布到[私有 Releases](https://github.com/1xdali/Dengzai/releases)，不用再点 Publish。
 
-首次发布前，在私有仓库的 **Settings → Secrets and variables → Actions** 配置：
+没有配置公开更新源时，Release 只包含 DMG 和校验文件，用户通过 DMG 安装或升级。配置公开更新源后，正式 Release 还会附带 Sparkle 更新 ZIP 和签名 `appcast.xml`。之前安装的包若还没有更新源，需要手动装一次带更新源的新版。启用应用内更新时，在私有仓库的 **Settings → Secrets and variables → Actions** 配置：
 
 | 类型 | 名称 | 值 |
 | --- | --- | --- |

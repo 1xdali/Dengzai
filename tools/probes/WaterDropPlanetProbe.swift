@@ -20,17 +20,23 @@ import SpriteKit
         let output = URL(fileURLWithPath: ".build/previews/water-drop")
         try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
-        // Seed: a small eco tank (level 7, 8 slots) holding all 12 species, plus one pending egg.
+        let freshStart = env["DENGZAI_WATER_DROP_FRESH_START"] == "1"
         let disk = PlanetDisk(root: URL(fileURLWithPath: root))
-        var archive = PlanetArchive()
-        archive.profile.dailyGoalML = 1500
-        var rng = SplitMix64(seed: 11)
-        _ = GrowthEngine.addXP(1300, to: &archive.world, now: Date(), rng: &rng)
-        SandboxEngine.unlockAllForTesting(&archive.world, now: Date())
-        precondition(disk.writeSync(archive: archive, sandbox: nil))
+        if !freshStart {
+            var archive = PlanetArchive()
+            archive.profile.dailyGoalML = 1500
+            var rng = SplitMix64(seed: 11)
+            _ = GrowthEngine.addXP(1300, to: &archive.world, now: Date(), rng: &rng)
+            SandboxEngine.unlockAllForTesting(&archive.world, now: Date())
+            precondition(disk.writeSync(archive: archive, sandbox: nil))
+        }
         let store = PlanetStore.shared
         store.prepareNow()
-        precondition(store.world.containerLevel == 7 && store.world.displayedFish.count == 10 && store.world.fishCollection.count == 48)
+        if freshStart {
+            precondition(store.world.displayedFish.isEmpty && store.world.fishCollection.isEmpty)
+        } else {
+            precondition(store.world.containerLevel == 7 && store.world.displayedFish.count == 10 && store.world.fishCollection.count == 48)
+        }
         let planet = WaterDropPlanetPreferences.shared
         precondition(!planet.enabled, "Default must be off")
         planet.introDismissed = true
@@ -65,7 +71,7 @@ import SpriteKit
         precondition(official.firstIndex { $0.id == "water-drop" } == 4)
         let listing = official[4]
         let plugins = PluginManager(root: URL(fileURLWithPath: root).appendingPathComponent("plugins"), catalog: catalog,
-                                    bundledPackages: URL(fileURLWithPath: "dist/plugins"))
+                                    bundledPackages: URL(fileURLWithPath: ".build/plugins/packages"))
         let navigation = PreferencesNavigation()
         plugins.registerRemoval(for: "water-drop") { await WaterDropPlanetWindow.shared.unload() }
         let layout = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: prefs.layout)
@@ -215,7 +221,7 @@ import SpriteKit
             print("PASS: fully covering the aquarium stops simulation and audio; uncovering resumes it")
         }
 
-        if env["DENGZAI_WATER_DROP_WINDOW_ONLY"] == "1" {
+        if freshStart || env["DENGZAI_WATER_DROP_WINDOW_ONLY"] == "1" {
             panel.orderOut(nil)
             let settings = NSWindow(contentRect: NSRect(x: 80, y: 100, width: 600, height: 650), styleMask: [.titled], backing: .buffered, defer: false)
             settings.contentView = NSHostingView(rootView: WaterDropPlanetHostSettingsView(palette: .mono(.white)))
@@ -233,6 +239,19 @@ import SpriteKit
                 window.orderFrontRegardless()
                 until("Probe window remained behind another window") { window.occlusionState.contains(.visible) }
                 return window
+            }
+            if freshStart {
+                let window = openFromSettings()
+                until("A new aquarium did not show its empty count") {
+                    labels(in: window).contains("0/3") || allElements(in: window).contains {
+                        $0.responds(to: NSSelectorFromString("accessibilityValue")) &&
+                            ($0.value(forKey: "accessibilityValue") as? String) == "0/3"
+                    }
+                }
+                captureWindow(window, "fresh-start")
+                press("关闭窗口", in: window)
+                print("PASS: opening the water world with no saved data shows 0/3 fish")
+                return
             }
             var closedWindow: NSWindow?
             for _ in 0..<3 {

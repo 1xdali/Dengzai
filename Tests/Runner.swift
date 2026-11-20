@@ -166,6 +166,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try testPlanetEggsPersistAndHatchOnce(); passed("Water Drop Planet eggs: predetermined results persist and hatch exactly once")
         testPlanetDuplicatesAndDisplay(); passed("Water Drop Planet collection: 3 per species, scales, full tanks keep every fish")
         try await testPlanetStoreSandboxIsolationAndDays(); passed("Water Drop Planet store: drink types, edits, cross-day, cheat code and isolated sandbox saves")
+        try testPlanetFreshStartHasNoGiftFish(); passed("Water Drop Planet fresh start: empty tank and untouched gift cleanup, preserving played worlds")
         try await testPlanetEditsBeforeLoadAndReadOnlyRecovery(); passed("Water Drop Planet pre-load edits preserve data; unreadable archives block writes")
         try testPlanetDiskRecoveryAndSchema(); passed("Water Drop Planet storage: atomic round trip, schema guard and unreadable-file recovery")
         testPlanetReminderPlan(); passed("Water Drop Planet reminders: interval window, lunch break, pause and invalid window")

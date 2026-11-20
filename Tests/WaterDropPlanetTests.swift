@@ -237,6 +237,37 @@ func testPlanetDuplicatesAndDisplay() {
     XCTAssertFalse(reload.sandboxActive)
 }
 
+@MainActor func testPlanetFreshStartHasNoGiftFish() throws {
+    let disk = planetTempDisk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
+    let suite = "planet-fresh-test-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let preferences = WaterDropPlanetPreferences(defaults: defaults)
+    let fresh = PlanetStore(disk: disk, preferences: preferences)
+    fresh.prepareNow()
+    XCTAssertTrue(fresh.world.fishCollection.isEmpty)
+    XCTAssertTrue(fresh.world.displayedFish.isEmpty)
+
+    var archive = PlanetArchive()
+    let oldGift = FishInstance(instanceID: UUID(), speciesID: "blue-dot-tetra", acquiredAt: Date(), variantID: "base", randomSeed: 42, assignedAquariumID: "main")
+    archive.profile.dailyGoalML = 1800
+    archive.world.fishCollection = [oldGift]
+    archive.world.discoveredSpecies = [oldGift.speciesID]
+    DisplayArrangement.fill(&archive.world)
+    XCTAssertTrue(disk.writeSync(archive: archive, sandbox: nil))
+    let migrated = disk.loadSync().archive
+    XCTAssertTrue(migrated.world.fishCollection.isEmpty)
+    XCTAssertTrue(migrated.world.displayedFish.isEmpty)
+    XCTAssertEqual(migrated.profile.dailyGoalML, 1800)
+    let persisted = try JSONDecoder.planet.decode(PlanetArchive.self, from: Data(contentsOf: disk.planetFile))
+    XCTAssertTrue(persisted.world.fishCollection.isEmpty)
+
+    archive.records.append(record(250, "2026-11-19"))
+    XCTAssertTrue(disk.writeSync(archive: archive, sandbox: nil))
+    XCTAssertEqual(disk.loadSync().archive.world.fishCollection.map(\.instanceID), [oldGift.instanceID])
+}
+
 @MainActor func testPlanetEditsBeforeLoadAndReadOnlyRecovery() async throws {
     let disk = planetTempDisk()
     defer { try? FileManager.default.removeItem(at: disk.root) }

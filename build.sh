@@ -2,8 +2,11 @@
 set -eu
 cd "${0:A:h}"
 [[ $# == 0 ]] || { echo '用法：zsh build.sh' >&2; exit 2; }
-APP="$PWD/dist/灯仔.app"
-mkdir -p .build/release
+FINAL_APP="$PWD/dist/灯仔.app"
+mkdir -p .build/release dist
+stage=$(mktemp -d "$PWD/.build/app-stage.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+APP="$stage/灯仔.app"
 source tools/release-defaults.env
 VERSION="${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}"
 BUILD_NUMBER="${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}"
@@ -82,7 +85,7 @@ from pathlib import Path
 destination = Path(sys.argv[1])
 for entry in json.loads(Path('.build/plugins/PluginCatalog.json').read_text()):
     name = f"{entry['id']}-{entry['version']}.dzplugin"
-    shutil.copyfile(Path('dist/plugins') / name, destination / name)
+    shutil.copyfile(Path('.build/plugins/packages') / name, destination / name)
 PY
 # Replace rather than merge: a removed font must not survive from a previous build.
 rm -rf "$APP/Contents/Resources/Fonts"
@@ -126,9 +129,11 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
     xcrun stapler staple "$APP"
     echo "灯仔：已公证并装订票据，可分发给其他 Mac。" >&2
 fi
-echo "$APP"
-
-# Optional styled DMG for distributing to another Mac.
-if [[ "${DENGZAI_MAKE_DMG:-}" == "1" ]]; then
-    zsh "$PWD/tools/make-dmg.sh" "$APP"
+# Keep the last successful build until the replacement is signed and verified.
+codesign --verify --deep --strict "$APP"
+if [[ -e "$FINAL_APP" ]]; then mv "$FINAL_APP" "$stage/previous.app"; fi
+if ! mv "$APP" "$FINAL_APP"; then
+    if [[ -e "$stage/previous.app" ]]; then mv "$stage/previous.app" "$FINAL_APP"; fi
+    exit 1
 fi
+echo "$FINAL_APP"

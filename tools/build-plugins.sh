@@ -1,9 +1,9 @@
 #!/bin/zsh
 # Builds every plugin declared by Plugins/Features/<id>/plugin.json (directories starting with "_" are skipped),
-# then writes dist/plugins/<id>-<version>.dzplugin and .build/plugins/PluginCatalog.json.
+# then writes .build/plugins/packages/<id>-<version>.dzplugin and .build/plugins/PluginCatalog.json.
 set -eu
 cd "${0:A:h:h}"
-mkdir -p .build/plugins dist/plugins
+mkdir -p .build/plugins .build/plugins/packages
 python3 - <<'PY'
 import json,base64,hashlib,os,re,subprocess
 from pathlib import Path
@@ -40,7 +40,7 @@ for m in manifests:
     subprocess.run(['codesign','--force','--options','runtime','--sign',identity,'.build/plugins/'+m['id']],check=True)
 
 catalog=[]
-package_dir=Path('dist/plugins')
+package_dir=Path('.build/plugins/packages')
 current_packages=set()
 for m in manifests:
     identifier,version=m['id'],m['version']

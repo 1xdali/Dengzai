@@ -33,7 +33,10 @@ final class PlanetDisk: @unchecked Sendable {
 
     func loadSync() -> Loaded {
         var recovered: [String] = [], blocked: [String] = []
-        let archive: PlanetArchive = read(planetFile, recovered: &recovered, blocked: &blocked, migrate: Self.migrateArchive) ?? PlanetArchive()
+        var archive: PlanetArchive = read(planetFile, recovered: &recovered, blocked: &blocked, migrate: Self.migrateArchive) ?? PlanetArchive()
+        if Self.removeUnusedStarterFish(from: &archive) {
+            _ = writeSync(archive: archive, sandbox: nil)
+        }
         let sandbox: SandboxProfile? = read(sandboxFile, recovered: &recovered, blocked: &blocked, migrate: Self.migrateSandbox)
         return .init(archive: archive, sandbox: sandbox, recoveredFrom: recovered, blockedFiles: blocked)
     }
@@ -74,6 +77,21 @@ final class PlanetDisk: @unchecked Sendable {
         }
         archive.schemaVersion = PlanetArchive.currentSchema
         return archive
+    }
+
+    private static func removeUnusedStarterFish(from archive: inout PlanetArchive) -> Bool {
+        // Earlier builds populated an untouched archive with one deterministic starter fish.
+        // Keep all fish in worlds with gameplay history, including those obtained from eggs.
+        guard archive.records.isEmpty, archive.ledger.isEmpty, archive.world.totalXP == 0,
+              archive.world.eggs.isEmpty, archive.world.fishCollection.count == 1,
+              let fish = archive.world.fishCollection.first,
+              fish.speciesID == "blue-dot-tetra", fish.variantID == "base", fish.randomSeed == 42 else { return false }
+        archive.world.fishCollection.removeAll()
+        archive.world.discoveredSpecies.removeAll { $0 == fish.speciesID }
+        for index in archive.world.aquariums.indices {
+            archive.world.aquariums[index].displayedInstanceIDs.removeAll { $0 == fish.instanceID }
+        }
+        return true
     }
 
     static func migrateSandbox(_ data: Data) throws -> SandboxProfile {

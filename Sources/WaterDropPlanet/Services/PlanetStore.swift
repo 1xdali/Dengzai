@@ -49,17 +49,7 @@ private struct BoxedRNG: RandomNumberGenerator {
 
     private func apply(_ result: PlanetDisk.Loaded) {
         loadTask = nil
-        var loadedArchive = result.archive
-        // Ensure every player starts with at least one companion fish (霓虹灯鱼) so day-1 tank is never empty.
-        if loadedArchive.world.fishCollection.isEmpty {
-            let starter = FishInstance(instanceID: UUID(), speciesID: "blue-dot-tetra", acquiredAt: now(), variantID: "base", randomSeed: 42, assignedAquariumID: "main")
-            loadedArchive.world.fishCollection.append(starter)
-            if !loadedArchive.world.discoveredSpecies.contains("blue-dot-tetra") {
-                loadedArchive.world.discoveredSpecies.append("blue-dot-tetra")
-            }
-            DisplayArrangement.fill(&loadedArchive.world)
-        }
-        archive = loadedArchive
+        archive = result.archive
         sandbox = result.sandbox
         if !result.recoveredFrom.isEmpty { notice = "部分存档无法读取，原文件已另存为 \(result.recoveredFrom.joined(separator: "、"))。" }
         if !result.blockedFiles.isEmpty {

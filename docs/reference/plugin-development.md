@@ -90,7 +90,7 @@ Plugins/Features/
 zsh tools/build-plugins.sh        # 扫描 Plugins/Features/*/plugin.json
 ```
 
-产物：`.build/plugins/<id>`（已签名可执行文件）、`dist/plugins/<id>-<version>.dzplugin`、`.build/plugins/PluginCatalog.json`。`build.sh` 将清单与全部插件包复制进 App，签名身份沿用 `DENGZAI_SIGNING_IDENTITY`。
+产物：`.build/plugins/<id>`（已签名可执行文件）、`.build/plugins/packages/<id>-<version>.dzplugin`、`.build/plugins/PluginCatalog.json`。`build.sh` 将清单与全部插件包复制进 App，签名身份沿用 `DENGZAI_SIGNING_IDENTITY`。
 
 安装：在「设置 → 插件」点击安装。宿主从 App 的 `Contents/Resources/Plugins/` 读取包，校验 SHA-256、id、版本和 API 后安装到 `~/Library/Application Support/Dengzai/Plugins/<id>/`（`package.dzplugin` 与 `worker`）。每次启动 worker 前会再次比对包内容。
 

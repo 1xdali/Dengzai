@@ -41,7 +41,8 @@ jobs:
           version="$DEFAULT_DENGZAI_VERSION"
           build="$DEFAULT_DENGZAI_BUILD_NUMBER"
           publish=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | python3 tools/app-release-decision.py "$version" "$build")
-          if [[ "$publish" == true ]]; then
+          updates=false
+          if [[ "$publish" == true && -n "$UPDATE_REPOSITORY" ]]; then
             if [[ ! "$UPDATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || "$(printf %s "$UPDATE_REPOSITORY" | tr A-Z a-z)" == "$(printf %s "$GITHUB_REPOSITORY" | tr A-Z a-z)" ]]; then
               echo 'Set the DENGZAI_UPDATE_REPOSITORY variable to the public downloads repository.' >&2
               exit 1
@@ -51,19 +52,23 @@ jobs:
             base="https://github.com/$UPDATE_REPOSITORY/releases"
             echo "DENGZAI_UPDATE_FEED_URL=$base/latest/download/appcast.xml" >> "$GITHUB_ENV"
             echo "DENGZAI_UPDATE_ASSET_BASE=$base/download/v$version" >> "$GITHUB_ENV"
+            updates=true
+          elif [[ "$publish" == true ]]; then
+            echo '::notice::No public update repository configured; publishing the private DMG without an appcast.'
           fi
           echo "DENGZAI_VERSION=$version" >> "$GITHUB_ENV"
           echo "DENGZAI_BUILD_NUMBER=$build" >> "$GITHUB_ENV"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "updates=$updates" >> "$GITHUB_OUTPUT"
       - name: Test
         run: zsh test.sh
-      - name: Package test DMG
-        if: steps.settings.outputs.publish == 'false'
+      - name: Package complete DMG
+        if: steps.settings.outputs.updates == 'false'
         run: zsh tools/package-ci-dmg.sh
       - name: Package DMG and sign the app update
-        if: steps.settings.outputs.publish == 'true'
+        if: steps.settings.outputs.updates == 'true'
         env:
           DENGZAI_UPDATE_PUBLIC_KEY: ${{ vars.DENGZAI_UPDATE_PUBLIC_KEY }}
           DENGZAI_SPARKLE_PRIVATE_KEY: ${{ secrets.DENGZAI_SPARKLE_PRIVATE_KEY }}
@@ -71,7 +76,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Dengzai-${{ steps.settings.outputs.version }}-arm64
-          path: dist/${{ steps.settings.outputs.publish == 'true' && 'update' || 'ci' }}/v${{ steps.settings.outputs.version }}/
+          path: .build/publish/v${{ steps.settings.outputs.version }}/
+          include-hidden-files: true
           if-no-files-found: error
 
   publish:
@@ -95,7 +101,15 @@ jobs:
         run: |
           sha256sum --check SHA256SUMS.txt
           tag="v$DENGZAI_VERSION"
-          printf 'Build: %s\n\n将本 Release 的全部附件原样复制到公开仓库的同名正式 Release，并设为 Latest。源码构建：%s\n' "$DENGZAI_BUILD_NUMBER" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" "Dengzai-$DENGZAI_VERSION-arm64.dmg" "Dengzai-$DENGZAI_VERSION-arm64.zip" appcast.xml SHA256SUMS.txt \
+          stem="Dengzai-$DENGZAI_VERSION-arm64"
+          assets=("$stem.dmg" SHA256SUMS.txt)
+          printf 'Build: %s\n\n源码构建：%s\n' "$DENGZAI_BUILD_NUMBER" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          if [[ -f appcast.xml ]]; then
+            assets+=("$stem.zip" appcast.xml)
+            printf '\n将全部附件原样复制到公开仓库同名 Release，并设为 Latest。\n' >> "$RUNNER_TEMP/notes.md"
+          else
+            printf '\n包含全部插件。未配置公开更新源，此包通过 DMG 安装和升级。\n' >> "$RUNNER_TEMP/notes.md"
+          fi
+          gh release create "$tag" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "灯仔 $DENGZAI_VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -5,11 +5,11 @@ cd "${0:A:h:h}"
 actual_key=$(print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | swift tools/update-public-key.swift)
 [[ "$actual_key" == "$DENGZAI_UPDATE_PUBLIC_KEY" ]] || { echo 'The Sparkle signing key does not match the embedded public key' >&2; exit 1; }
 sdk=$(zsh tools/fetch-sparkle.sh)
-out="$PWD/dist/update/v$DENGZAI_VERSION"
-mkdir -p .build "$out"
+out="$PWD/.build/publish/v$DENGZAI_VERSION"
+mkdir -p .build
 stage=$(mktemp -d "$PWD/.build/update-stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-env -u DENGZAI_SPARKLE_PRIVATE_KEY DENGZAI_MAKE_DMG=0 zsh build.sh
+env -u DENGZAI_SPARKLE_PRIVATE_KEY zsh build.sh
 app="$PWD/dist/灯仔.app"
 codesign --verify --deep --strict "$app"
 [[ $(lipo -archs "$app/Contents/MacOS/LearningNotes") == arm64 ]]
@@ -31,5 +31,7 @@ hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO "$stage/$d
 hdiutil verify "$stage/$dmg_name"
 assets=("$zip_name" "$dmg_name" appcast.xml)
 (cd "$stage" && shasum -a 256 "${assets[@]}" > SHA256SUMS.txt)
+rm -rf "$out"
+mkdir -p "$out"
 for asset in "${assets[@]}" SHA256SUMS.txt; do mv "$stage/$asset" "$out/"; done
 print -r -- "$out"

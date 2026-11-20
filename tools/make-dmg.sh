@@ -13,13 +13,10 @@ APP="$1"
 python3 tools/check-bundled-plugins.py "$APP"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 VOL="灯仔 ${VERSION}"
-DMG_NAME="灯仔-${VERSION}.dmg"
-OUT_DIR="${DENGZAI_DMG_OUTPUT_DIR:-$ROOT/dist/releases}"
-STAGE="$ROOT/.build/dmg-stage"
-RW_DMG="$ROOT/.build/灯仔-rw.dmg"
+DMG_NAME="灯仔.dmg"
+OUT_DIR="${DENGZAI_DMG_OUTPUT_DIR:-$ROOT/dist}"
 FINAL_DMG="$OUT_DIR/$DMG_NAME"
 BG_SRC="$ROOT/Resources/dmg/background-source.jpg"
-BG_PNG="$ROOT/Resources/dmg/background.png"
 
 # Content size in Finder points; background is 2× pixels @ 144 DPI.
 WIN_W=640
@@ -35,27 +32,36 @@ ICON_APPS_Y=172
 [[ -d "$APP" ]] || { echo "missing app: $APP" >&2; exit 1; }
 [[ -f "$BG_SRC" ]] || { echo "missing background: $BG_SRC" >&2; exit 1; }
 
-mkdir -p "$OUT_DIR" "$ROOT/.build" "$ROOT/Resources/dmg"
+mkdir -p "$OUT_DIR" "$ROOT/.build"
+STAGE=$(mktemp -d "$ROOT/.build/dmg-stage.XXXXXX")
+RW_DMG="$STAGE/writable.dmg"
+BG_PNG="$STAGE/background.png"
+MOUNT_POINT="/Volumes/${VOL}"
+DEVICE=""
+cleanup() {
+  if [[ -n "$DEVICE" ]]; then
+    hdiutil detach "$DEVICE" -force >/dev/null 2>&1 || true
+  fi
+  rm -rf "$STAGE"
+}
+trap cleanup EXIT
 sips -s format png -z $((WIN_H * 2)) $((WIN_W * 2)) "$BG_SRC" --out "$BG_PNG" >/dev/null
 sips -s dpiWidth 144 -s dpiHeight 144 "$BG_PNG" >/dev/null
 
-rm -rf "$STAGE"
-mkdir -p "$STAGE/.background"
-ditto "$APP" "$STAGE/灯仔.app"
-ln -s /Applications "$STAGE/Applications"
-ditto "$BG_PNG" "$STAGE/.background/background.png"
+IMAGE="$STAGE/image"
+mkdir -p "$IMAGE/.background"
+ditto "$APP" "$IMAGE/灯仔.app"
+ln -s /Applications "$IMAGE/Applications"
+ditto "$BG_PNG" "$IMAGE/.background/background.png"
+[[ ! -e "$MOUNT_POINT" ]] || { echo "请先推出已挂载的 $VOL" >&2; exit 1; }
 
-MOUNT_POINT="/Volumes/${VOL}"
-if [[ -d "$MOUNT_POINT" ]]; then
-  hdiutil detach "$MOUNT_POINT" -force >/dev/null 2>&1 || true
-fi
-rm -f "$RW_DMG" "$FINAL_DMG"
-
-SIZE_MB=$(( $(du -sm "$STAGE" | awk '{print $1}') + 24 ))
-hdiutil create -srcfolder "$STAGE" -volname "$VOL" -fs HFS+ \
+SIZE_MB=$(( $(du -sm "$IMAGE" | awk '{print $1}') + 24 ))
+hdiutil create -srcfolder "$IMAGE" -volname "$VOL" -fs HFS+ \
   -format UDRW -size "${SIZE_MB}m" "$RW_DMG" >/dev/null
 
-DEVICE="$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG" | awk 'END{print $1}')"
+ATTACH_OUTPUT=$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG")
+DEVICE="$(print -r -- "$ATTACH_OUTPUT" | awk '/^\/dev\// {print $1; exit}')"
+[[ -n "$DEVICE" ]] || { echo "missing disk device: $MOUNT_POINT" >&2; exit 1; }
 for i in {1..80}; do
   [[ -d "$MOUNT_POINT" ]] && break
   sleep 0.1
@@ -109,19 +115,23 @@ sleep 1.5
 [[ -f "$MOUNT_POINT/.DS_Store" ]] || echo "warning: no .DS_Store yet" >&2
 
 hdiutil detach "$DEVICE" -force >/dev/null
+DEVICE=""
 sleep 0.5
-hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$FINAL_DMG" >/dev/null
+candidate="$STAGE/$DMG_NAME"
+hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$candidate" >/dev/null
+hdiutil verify "$candidate" >/dev/null
 rm -f "$RW_DMG"
-rm -rf "$STAGE"
 
 IDENTITY="${DENGZAI_SIGNING_IDENTITY:-}"
 if [[ -z "$IDENTITY" ]]; then
   IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"
 fi
 if [[ -n "${IDENTITY:-}" ]]; then
-  codesign --force --sign "$IDENTITY" "$FINAL_DMG" 2>/dev/null || true
+  codesign --force --sign "$IDENTITY" "$candidate" 2>/dev/null || true
 fi
 
+(cd "$STAGE" && shasum -a 256 "$DMG_NAME" > "$DMG_NAME.sha256")
+mv -f "$candidate" "$FINAL_DMG"
+mv -f "$STAGE/$DMG_NAME.sha256" "$FINAL_DMG.sha256"
 echo "$FINAL_DMG"
-(cd "$OUT_DIR" && shasum -a 256 "$DMG_NAME" > "$DMG_NAME.sha256")
 ls -lh "$FINAL_DMG"
