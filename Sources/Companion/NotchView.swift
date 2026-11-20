@@ -8,29 +8,36 @@ struct NotchGeometry: Equatable {
     var rightWing: CGFloat? = nil
     var expansionHeight: CGFloat = 0
     var size: NSSize { NSSize(width: wing + (rightWing ?? wing) + gap, height: height + expansionHeight) }
-    func expanded(_ expanded: Bool) -> Self {
+    func expanded(_ expanded: Bool, layout: CompanionLayout? = nil, panelHeight: CGFloat = 32) -> Self {
         guard expanded else { return self }
-        var result = self
-        let extra = max(0, 540 - size.width) / 2
-        result = .init(gap: gap, height: height, wing: wing + extra, rightWing: (rightWing ?? wing) + extra, expansionHeight: 32)
-        return result
+        let right = rightWing ?? wing
+        let extra = max(0, (560 - size.width) / 2,
+                        (layout?.trayWidth(.trayLeft) ?? 0) - wing - gap / 2,
+                        (layout?.trayWidth(.trayRight) ?? 0) - right - gap / 2)
+        return .init(gap: gap, height: height, wing: wing + extra, rightWing: right + extra, expansionHeight: panelHeight)
     }
-    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, showsMusic: Bool, showsMarket: Bool, showsSeconds: Bool = false, expandable: Bool = false) -> Self {
+    /// Former flag-based sizing, kept for callers that describe the two built-in presets.
+    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, showsMusic: Bool, showsMarket: Bool, showsSeconds: Bool = false, expandable: Bool = false, use24Hour: Bool = true) -> Self {
+        metrics(width: width, cameraGap: cameraGap, safeTop: safeTop, menuHeight: menuHeight,
+                layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
+    }
+    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true) -> Self {
         let gap = safeTop > 0 ? cameraGap : 0
         let height = safeTop > 0 ? safeTop : max(32, menuHeight)
-        if expandable {
-            let wing: CGFloat = showsSeconds ? 216 : 192
-            return .init(gap: gap, height: height, wing: wing, rightWing: wing)
-        }
-        let left: CGFloat = (showsMusic ? 342 : showsMarket ? 256 : 156) + (showsSeconds ? 28 : 0)
-        let right: CGFloat = showsMusic ? 316 : 198
-        return .init(gap: gap, height: height, wing: min(left, (width - gap - 24) / 2), rightWing: min(right, (width - gap - 24) / 2))
+        let wings = layout.wingWidths(showsSeconds: showsSeconds, use24Hour: use24Hour)
+        let limit = (width - gap - 24) / 2
+        return .init(gap: gap, height: height, wing: min(wings.left, limit), rightWing: min(wings.right, limit))
     }
-    static func resolve(screen: NSScreen?, showsMusic: Bool = true, showsMarket: Bool = true, showsSeconds: Bool = false, expandable: Bool = false) -> Self {
-        guard let screen else { return metrics(width: 1440, cameraGap: 0, safeTop: 0, menuHeight: 32, showsMusic: showsMusic, showsMarket: showsMarket, showsSeconds: showsSeconds, expandable: expandable) }
+    static func resolve(screen: NSScreen?, showsMusic: Bool = true, showsMarket: Bool = true, showsSeconds: Bool = false, expandable: Bool = false, use24Hour: Bool = true) -> Self {
+        resolve(screen: screen, layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
+    }
+    static func resolve(screen: NSScreen?, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true) -> Self {
+        guard let screen else { return metrics(width: 1440, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour) }
+        return metrics(width: screen.frame.width, cameraGap: cameraGap(screen), safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour)
+    }
+    static func cameraGap(_ screen: NSScreen) -> CGFloat {
         let left = screen.auxiliaryTopLeftArea, right = screen.auxiliaryTopRightArea
-        let gap = left != nil && right != nil ? max(0, screen.frame.width - left!.width - right!.width) : 200
-        return metrics(width: screen.frame.width, cameraGap: gap, safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, showsMusic: showsMusic, showsMarket: showsMarket, showsSeconds: showsSeconds, expandable: expandable)
+        return left != nil && right != nil ? max(0, screen.frame.width - left!.width - right!.width) : 200
     }
     func frame(on screen: NSRect) -> NSRect {
         let x = gap > 0 ? screen.midX - gap / 2 - wing : screen.midX - size.width / 2
@@ -38,6 +45,7 @@ struct NotchGeometry: Equatable {
     }
 }
 
+/// The always-visible bar: left wing, camera gap, right wing, each rendering its configured items.
 struct NotchView: View {
     @ObservedObject var model: ClockModel
     @ObservedObject var preferences: NotchPreferences
@@ -46,64 +54,176 @@ struct NotchView: View {
     let geometry: NotchGeometry
     let write: () -> Void
     let settings: () -> Void
-    private let accent = Color(hex: 0x91D4DF)
-    private var timeOnly: Bool { !preferences.showsMusic && !preferences.showsMarket }
+    var toggleWaterDrop: () -> Void = {}
+    @ObservedObject var plugins = PluginManager.shared
     var body: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if preferences.showsMarket, let market { NotchMarketView(store: market) }
-                if preferences.showsMusic {
-                    if music.connected {
-                        Button { music.openApplication() } label: {
-                            HStack(spacing: 6) {
-                                MusicArtworkView(image: music.artwork)
-                                MarqueeSongTitle(title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title, artist: music.snapshot.artist)
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("在 \(music.provider.name) 中打开当前音乐")
-                    } else {
-                        Button { music.connect() } label: { Label(music.busy ? "连接中" : "连接 \(music.provider.name)", systemImage: "music.note") }
-                            .buttonStyle(.plain).font(.system(size: 10)).disabled(music.busy)
-                    }
-                }
-                if !timeOnly { Spacer(minLength: 0) }
-                NotchTimeButton(model:model,showsSession:true,alignment:timeOnly ? .leading : .trailing)
-                    .fixedSize(horizontal:true,vertical:false).layoutPriority(2)
-                if timeOnly { Spacer(minLength: 0) }
-            }.padding(.leading, 24).padding(.trailing, 10).frame(width: geometry.wing)
-            Color.clear.frame(width: geometry.gap).allowsHitTesting(false).accessibilityLabel("摄像头避让区域")
-            HStack(spacing: 3) {
-                if preferences.showsMusic {
-                    HStack(spacing: 0) {
-                        musicTool("skip-back", "上一首") { music.perform(.previous) }
-                        musicTool(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
-                        musicTool("skip-forward", "下一首") { music.perform(.next) }
-                    }.disabled(!music.connected)
-                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music).frame(width: 24, height: 24) }
-                    Rectangle().fill(Color.white.opacity(0.32)).frame(width:1,height:16).padding(.horizontal,3).accessibilityHidden(true)
-                }
-                tool(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
-                FlightControl(showsBackground:false) { FlightWindowController.shared.show() }
-
-                tool("gear", "陪伴设置", action: settings)
-                Button { NotchPreferences.shared.enabled = false } label: {
-                    FloatingClockIcon(size: 17).frame(width: 25, height: 24).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("切换到时钟")
-                tool("pencil-simple", "开始创作", action: write)
-            }.padding(.leading, 16).padding(.trailing, 14).frame(width: geometry.rightWing ?? geometry.wing)
-        }.frame(width: geometry.size.width, height: geometry.height)
+        CompanionBarContent(model: model, preferences: preferences, music: music, market: market, geometry: geometry,
+                            layout: preferences.layout, showsSession: true, write: write, settings: settings, close: {},
+                            toggleWaterDrop: toggleWaterDrop, plugins: plugins)
+            .frame(width: geometry.size.width, height: geometry.height)
             .foregroundStyle(.white.opacity(0.85)).background(.black)
             .clipShape(UnevenNotchShape())
             .preferredColorScheme(.dark)
     }
-    private func musicTool(_ name: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { PhosphorIcon(name, size: 15).frame(width: 22, height: 24).contentShape(Rectangle()) }
-            .buttonStyle(.plain).accessibilityLabel(title)
-    }
-    private func tool(_ name: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { PhosphorIcon(name, size: 17).frame(width: 25, height: 24).contentShape(Rectangle()) }
-            .buttonStyle(.plain).accessibilityLabel(title)
-    }
+}
 
+/// Lays out both wings. Spare width collects on the camera side, so items hug the screen edges.
+struct CompanionBarContent: View {
+    @ObservedObject var model: ClockModel
+    @ObservedObject var preferences: NotchPreferences
+    @ObservedObject var music: AppleMusicStore
+    let market: MarketStore?
+    let geometry: NotchGeometry
+    let layout: CompanionLayout
+    var showsSession = true
+    let write: () -> Void
+    let settings: () -> Void
+    let close: () -> Void
+    var toggleWaterDrop: () -> Void = {}
+    @ObservedObject var plugins = PluginManager.shared
+    var body: some View {
+        let layout = self.layout.visible(installed: plugins.installed)
+        HStack(spacing: 0) {
+            wing(layout, side: .left, width: geometry.wing)
+            Color.clear.frame(width: geometry.gap).allowsHitTesting(false).accessibilityLabel("摄像头避让区域")
+            wing(layout, side: .right, width: geometry.rightWing ?? geometry.wing)
+        }.frame(height: geometry.height)
+    }
+    private func wing(_ layout: CompanionLayout, side: CompanionZone, width: CGFloat) -> some View {
+        CompanionWing(layout: layout, side: side, width: width) { item, _, timeLeading in
+            CompanionItemView(item: item, context: .bar, model: model, preferences: preferences, music: music, market: market,
+                              showsSession: showsSession, timeLeading: timeLeading, write: write, settings: settings, close: close,
+                              toggleWaterDrop: toggleWaterDrop)
+        }
+    }
+}
+
+struct CompanionWing<Content: View>: View {
+    let layout: CompanionLayout
+    let side: CompanionZone
+    let width: CGFloat
+    @ViewBuilder let content: (CompanionItem, Int, Bool) -> Content
+
+    var body: some View {
+        let items = layout[side]
+        let flexible = items.contains(.nowPlaying)
+        HStack(spacing: CompanionLayout.barItemSpacing) {
+            if side == .right && !flexible { Spacer(minLength: 0) }
+            ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                content(item, index, side == .left && items == [.time])
+            }
+            if side == .left && !flexible { Spacer(minLength: 0) }
+        }
+        .padding(.leading, side == .left ? CompanionLayout.outerPadding : CompanionLayout.innerPadding)
+        .padding(.trailing, side == .left ? CompanionLayout.innerPadding : CompanionLayout.outerPadding)
+        .frame(width: width)
+    }
+}
+
+/// Renders one companion item either in the top bar or in the expanded row.
+struct CompanionItemView: View {
+    enum Context { case bar, tray }
+    let item: CompanionItem
+    let context: Context
+    @ObservedObject var model: ClockModel
+    @ObservedObject var preferences: NotchPreferences
+    @ObservedObject var music: AppleMusicStore
+    let market: MarketStore?
+    var showsSession = true
+    /// A lone time in the left wing reads from the screen edge, as the former time-only bar did.
+    var timeLeading = false
+    let write: () -> Void
+    let settings: () -> Void
+    let close: () -> Void
+    var toggleWaterDrop: () -> Void = {}
+    private var bar: Bool { context == .bar }
+    var body: some View {
+        switch item {
+        case .market:
+            if let market {
+                NotchMarketView(store: market)
+            } else { Color.clear.frame(width: 0) }
+        case .nowPlaying:
+            Group {
+                if music.connected || !bar {
+                    Button { music.openApplication() } label: {
+                        CompanionNowPlaying(image: music.artwork, title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title,
+                                            artist: music.snapshot.artist, context: context)
+                    }.buttonStyle(.plain).accessibilityLabel("在 \(music.provider.name) 中打开当前音乐")
+                } else {
+                    Button { music.connect() } label: { Label(music.busy ? "连接中" : "连接 \(music.provider.name)", systemImage: "music.note") }
+                        .buttonStyle(.plain).font(.system(size: 10)).disabled(music.busy)
+                }
+            }.companionMusicSlot(context)
+        case .musicControls:
+            if !bar && !music.connected {
+                Button(music.busy ? "连接中" : "连接 \(music.provider.name)") { music.connect() }.buttonStyle(.plain).font(.system(size: 11)).disabled(music.busy)
+            } else {
+                HStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        musicTool("skip-back", "上一首") { music.perform(.previous) }
+                        musicTool(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
+                        musicTool("skip-forward", "下一首") { music.perform(.next) }
+                    }.disabled(!music.connected).foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
+                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: bar ? 17 : 16).frame(width: 24, height: bar ? 24 : 26) }
+                }
+            }
+        case .time:
+            NotchTimeButton(model: model, showsSession: showsSession, alignment: timeLeading ? .leading : .trailing)
+                .fixedSize(horizontal: true, vertical: false)
+        case .sound:
+            iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
+        case .flight:
+            FlightControl(showsBackground: false) { FlightWindowController.shared.show() }
+        case .hissory:
+            HissoryNotchSnake(color: NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor))
+                .frame(width: 24, height: bar ? 24 : 26)
+        case .dispatch:
+            iconButton { close(); (NSApp.delegate as? AppDelegate)?.showAgentDispatch() }
+        case .answerBook:
+            iconButton { close(); (NSApp.delegate as? AppDelegate)?.showAnswerBook() }
+        case .waterDrop:
+            iconButton(action: toggleWaterDrop)
+        case .settings:
+            iconButton { close(); settings() }
+        case .clock:
+            iconButton { preferences.enabled = false; close() }
+        case .write:
+            iconButton { close(); write() }
+        }
+    }
+    private func musicTool(_ name: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { PhosphorIcon(name, size: 15).frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel(title)
+    }
+    private func iconButton(muted: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            CompanionToolbarIcon(item: item, context: context, asset: preferences.marketAsset, muted: muted)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(item.title)
+    }
+}
+
+struct CompanionNowPlaying: View {
+    let image: NSImage?
+    let title: String
+    let artist: String
+    let context: CompanionItemView.Context
+    var scrollsOnHover = true
+
+    var body: some View {
+        HStack(spacing: context == .bar ? 6 : 7) {
+            MusicArtworkView(image: image)
+            MarqueeSongTitle(title: title, artist: artist, scrollsOnHover: scrollsOnHover)
+        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    }
+}
+
+extension View {
+    func companionMusicSlot(_ context: CompanionItemView.Context) -> some View {
+        frame(minWidth: context == .bar ? CompanionItem.nowPlaying.slotWidth() - 8 : 64, maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, context == .bar ? 4 : 0).clipped()
+    }
 }
 /// Concave top shoulders attach to the screen edge; convex lower corners form the lip.
 struct UnevenNotchShape: Shape {
@@ -134,15 +254,24 @@ struct NotchMarketView: View {
         Button {
             Task { notice = await open() }
         } label: {
-            HStack(spacing: 8) {
-                NotchPixelAssetIcon(asset:preferences.marketAsset,size:17)
-                PixelClockText(text: store.companionQuote.map { MarketFormat.price($0.price, asset: preferences.marketAsset) } ?? "—", pixel: 1.5)
-                    .fixedSize()
-            }.frame(minHeight: 26).contentShape(Rectangle())
+            CompanionMarketLabel(asset: preferences.marketAsset, price: store.companionQuote?.price)
         }.buttonStyle(.plain)
             .accessibilityLabel(preferences.marketAsset.name+" 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView")
 
             .alert("无法打开 TradingView", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button("好") { notice = nil } } message: { Text(notice ?? "") }
+    }
+}
+
+struct CompanionMarketLabel: View {
+    let asset: MarketAsset
+    let price: Double?
+
+    var body: some View {
+        HStack(spacing: 7) {
+            NotchPixelAssetIcon(asset: asset, size: 17)
+            PixelClockText(text: price.map { MarketFormat.price($0, asset: asset) } ?? "—", pixel: 1.5)
+                .fixedSize()
+        }.padding(.horizontal, 3).frame(minHeight: 26).contentShape(Rectangle())
     }
 }
 
@@ -185,10 +314,7 @@ struct NotchTimeButton: View {
     private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
     private var wallTime: String { NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:false) }
     private var displayedTime: String { wallTime }
-    private var color: Color {
-        let index = NotchMinuteColor.index(at:model.date)
-        return Color(hex:model.theme.isPhosphor ? (index % 2 == 0 ? 0x74DC8F : 0x5DFF8A) : NotchMinuteColor.colors[index])
-    }
+    private var color: Color { NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor) }
     private var help: String {
         if flights.scheduled { return (flights.actionText != nil ? flights.clockHelp : "点击切换 12／24 小时制") + "；剩余 " + flights.countdown + "；当前时间 " + wallTime }
         return reminder != nil ? "点击切换工作／活动状态" : "点击切换 12／24 小时制"
@@ -202,19 +328,28 @@ struct NotchTimeButton: View {
         else { model.use24Hour.toggle() }
     }
     var body: some View {
-        HStack(spacing:6) {
         Button(action:click) {
-            VStack(alignment:alignment,spacing:0) {
-                if let reminder { PixelReminderText(text:reminder,pixel:1) }
-                else { PixelClockText(text:displayedTime) }
-            }
-            .foregroundStyle(color)
-            .frame(minWidth:72.25,minHeight:26,alignment:alignment == .leading ? .leading : .trailing)
-            .contentShape(Rectangle())
+            CompanionTimeLabel(time: displayedTime, reminder: reminder, color: color, alignment: alignment)
         }.buttonStyle(.plain)
             .accessibilityLabel(reminder ?? ("当前时间 " + wallTime))
             .accessibilityHint(help)
-        HissoryNotchSnake(color:color)
+    }
+}
+
+struct CompanionTimeLabel: View {
+    let time: String
+    var reminder: String? = nil
+    let color: Color
+    let alignment: HorizontalAlignment
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 0) {
+            if let reminder { PixelReminderText(text: reminder, pixel: 1) }
+            else { PixelClockText(text: time) }
         }
+        .foregroundStyle(color)
+        .padding(.horizontal, 3)
+        .frame(minHeight: 26, alignment: alignment == .leading ? .leading : .trailing)
+        .contentShape(Rectangle())
     }
 }

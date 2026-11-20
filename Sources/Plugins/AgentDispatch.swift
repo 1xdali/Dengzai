@@ -986,3 +986,12 @@ struct AgentDispatchSettings:View {
         }
     }
 }
+
+extension AgentDispatchWindow {
+    func preparePluginRemoval() throws {
+        guard !AgentDispatchStore.shared.busy else {
+            throw NoteError(message: "投递正在进行，请完成后再更新或卸载插件。")
+        }
+        hide()
+    }
+}

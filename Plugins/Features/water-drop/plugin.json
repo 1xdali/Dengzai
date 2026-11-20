@@ -1,0 +1,9 @@
+{
+  "id": "water-drop",
+  "name": "水滴星球",
+  "summary": "喝水养鱼的像素水族馆：饮水记录、48 种鱼类、四大生态与造景工坊。",
+  "version": "2.0.0",
+  "api": 1,
+  "order": 35,
+  "sources": ["Plugins/Features/water-drop/Worker.swift"]
+}

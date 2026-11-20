@@ -24,6 +24,10 @@ import Combine
     }
     var window: NSWindow!
     var item: NSStatusItem!
+    /// Menu entries for the answer book; shown only while its plugin is installed.
+    var answerBookItems: [NSMenuItem] = []
+    private var waterDropItem: NSMenuItem?
+    private var waterDropActive = false
     var hotkey: EventHotKeyRef?
     var dispatchHotkey: EventHotKeyRef?
     var eventHandler: EventHandlerRef?
@@ -71,7 +75,7 @@ import Combine
         modes.preferencesHandler = { [weak self] page in self?.showPreferences(page) }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LearningNotes")
+        let folder = DengzaiData.current.root
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         lockFD = open(folder.appendingPathComponent("instance.lock").path, O_CREAT | O_RDWR, 0o600)
         if lockFD < 0 || flock(lockFD, LOCK_EX | LOCK_NB) != 0 {
@@ -79,19 +83,35 @@ import Combine
             NSApp.terminate(nil); return
         }
         NSApp.setActivationPolicy(.regular)
+        do { try DengzaiData.current.migrateLegacyFolders() }
+        catch {
+            let alert = NSAlert(error: error)
+            alert.messageText = "无法迁移灯仔的本机数据"
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         AppIconStore.shared.apply()
         store = NoteStore(saveDelay: 0.4)
         #if !UNIT_TEST
-        PluginManager.shared.beforeUninstall = { [weak self] id in
-            if id == "agent-dispatch" {
-                guard !AgentDispatchStore.shared.busy else {throw NoteError(message:"投递正在进行，请完成后再更新或卸载插件。")};AgentDispatchWindow.shared.hide()
-            }
-            if id == "flight" { FlightWindowController.shared.hide();try await FlightStore.shared.stopPlugin() }
-            if id == "hissory",let self { self.hissory.setClockVisible(false,screen:self.window?.screen);try await self.hissory.tracker.stopPlugin() }
+        let plugins = PluginManager.shared
+        plugins.registerRemoval(for: "exchange", ExchangePluginRunner.stop)
+        plugins.registerRemoval(for: "agent-dispatch") { try AgentDispatchWindow.shared.preparePluginRemoval() }
+        plugins.registerRemoval(for: "flight") { try await FlightWindowController.shared.preparePluginRemoval() }
+        plugins.registerRemoval(for: "answer-book") { await AnswerBookWindow.shared.unload() }
+        plugins.registerRemoval(for: "water-drop") { [weak self] in
+            self?.waterDropActive = false
+            self?.notchExpansion.collapse()
+            await WaterDropPlanetWindow.shared.unload()
+        }
+        plugins.registerRemoval(for: "hissory") { [weak self] in
+            guard let self else { return }
+            try await self.hissory.preparePluginRemoval(screen: self.window?.screen)
         }
         #endif
+        AnswerBookWindow.catalog = { try await AnswerBookPluginRunner.answers() }
         PluginManager.shared.$installed.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.syncFeaturePlugins();self?.updateDataVisibility() }
+            DispatchQueue.main.async { self?.syncFeaturePlugins();self?.updateDataVisibility();self?.scheduleModeUpdate(clockOnly:true) }
         }.store(in:&modeSubscriptions)
         _ = ThemeStore.shared
         window = DengzaiPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420), styleMask: [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -152,7 +172,17 @@ import Combine
             }
         }.store(in: &modeSubscriptions)
         notchExpansion.objectWillChange.sink { [weak self] _ in self?.scheduleModeUpdate(clockOnly: true) }.store(in: &modeSubscriptions)
-        NotchPreferences.shared.objectWillChange.sink { [weak self] _ in DispatchQueue.main.async { self?.market?.companionAsset=NotchPreferences.shared.marketAsset;self?.scheduleModeUpdate(clockOnly:true) } }.store(in: &modeSubscriptions)
+        NotchPreferences.shared.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let layout = NotchPreferences.shared.layout
+                self.market?.companionAsset = NotchPreferences.shared.marketAsset
+                if self.notchExpansion.mode == .tray && !layout.expandable { self.notchExpansion.collapse() }
+                if self.notchExpansion.mode == .waterDrop && !layout.contains(.waterDrop) { self.notchExpansion.collapse() }
+                self.scheduleModeUpdate(clockOnly: true)
+            }
+        }.store(in: &modeSubscriptions)
+        startWaterDropPlanet()
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, NotchPreferences.shared.enabled else { return }
@@ -220,7 +250,25 @@ import Combine
         updateDataVisibility()
         controller.show()
     }
+    func syncAnswerBookMenu() {
+        let installed = PluginManager.shared.installed.contains("answer-book")
+        answerBookItems.forEach { $0.isHidden = !installed }
+    }
     func syncFeaturePlugins() {
+        syncAnswerBookMenu()
+        let plugins = PluginManager.shared
+        let hasPlanet = plugins.installed.contains("water-drop")
+        waterDropItem?.isHidden = !hasPlanet
+        if hasPlanet && !waterDropActive {
+            waterDropActive = true
+            #if !UNIT_TEST
+            HydrationReminderScheduler.shared.start()
+            #endif
+        } else if !hasPlanet && !plugins.scanning {
+            #if !UNIT_TEST
+            HydrationReminderScheduler.shared.stop()
+            #endif
+        }
         #if !UNIT_TEST
         if PluginManager.shared.installed.contains("flight") { FlightStore.shared.start() }
         if PluginManager.shared.installed.contains("hissory") { hissory.tracker.start() }
@@ -272,7 +320,7 @@ import Combine
     }
     @objc func showHissoryFromMenu() {
         guard PluginManager.shared.installed.contains("hissory") else { makePreferences().show(page:.hissory); return }
-        hissory.setClockVisible(true,screen:window.screen,companion:modes.mode == .clock && NotchPreferences.shared.enabled)
+        hissory.setClockVisible(true,screen:window.screen,companion:usesCompanionSnake)
         hissory.expand()
     }
     /// The clock screen's snake face: one click opens the records panel, the next closes it.
@@ -282,12 +330,31 @@ import Combine
         hissory.toggle()
     }
     func showDispatchSettings() { makePreferences().show(page:.dispatch) }
+    @objc func showAnswerBook() {
+        guard PluginManager.shared.installed.contains("answer-book") else { makePreferences().show(page:.plugins); return }
+        AnswerBookWindow.shared.show()
+    }
+    @objc func showWaterDropPlanet() {
+        guard waterDropActive else { return }
+        WaterDropPlanetFloatingController.shared.toggle()
+    }
+
+    func startWaterDropPlanet() {
+        WaterDropPlanetPreferences.shared.$enabled.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, self.waterDropActive else { return }
+                self.scheduleModeUpdate(clockOnly: true)
+            }
+        }.store(in: &modeSubscriptions)
+    }
     func buildMenu() {
         let menu = NSMenu()
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于灯仔", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(withTitle: "新手引导…", action: #selector(showOnboarding), keyEquivalent: "").target = self
         appMenu.addItem(withTitle:"随手投递…",action:#selector(showAgentDispatch),keyEquivalent:"").target=self
+        let bookMenuItem = appMenu.addItem(withTitle: "答案之书…", action: #selector(showAnswerBook), keyEquivalent: "")
+        bookMenuItem.target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "设置…", action: #selector(settings), keyEquivalent: ",").target = self
         appMenu.addItem(NSMenuItem.separator())
@@ -313,11 +380,19 @@ import Combine
             ("开始创作", #selector(show)),
             ("随手投递", #selector(showAgentDispatch)),
             ("专注航程", #selector(showFlightFromMenu)),
-            ("时间小蛇", #selector(showHissoryFromMenu)),
-            ("设置", #selector(settings))
+            ("时间小蛇", #selector(showHissoryFromMenu))
         ] {
             statusMenu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
+        let bookStatusItem = statusMenu.addItem(withTitle: "答案之书", action: #selector(showAnswerBook), keyEquivalent: "")
+        bookStatusItem.target = self
+        answerBookItems = [bookMenuItem, bookStatusItem]
+        syncAnswerBookMenu()
+        let planetItem = statusMenu.addItem(withTitle: "水滴星球", action: #selector(showWaterDropPlanet), keyEquivalent: "")
+        planetItem.target = self
+        planetItem.isHidden = !PluginManager.shared.installed.contains("water-drop")
+        waterDropItem = planetItem
+        statusMenu.addItem(withTitle: "设置", action: #selector(settings), keyEquivalent: "").target = self
         item.menu = statusMenu
         AppPresenceStore.shared.$mode.sink { [weak self] mode in
             DispatchQueue.main.async { self?.applyAppPresence(mode) }
@@ -329,7 +404,7 @@ import Combine
         NSApp.setActivationPolicy(mode == .menuBar ? .accessory : .regular)
         if preferences?.isVisible == true || modes.mode == .text { NSApp.activate(ignoringOtherApps:true) }
     }
-    @objc func saveNote() { show(); Task { await store.save() } }
+    @objc func saveNote() { guard !AnswerBookWindow.shared.isKey, !WaterDropPlanetWindow.shared.isKey, !WaterDropPlanetFloatingController.shared.isKey else { return }; show(); Task { await store.save() } }
     @objc func show() {
         if let onboarding { onboarding.show(); return }
         modes.showText()
@@ -358,6 +433,11 @@ import Combine
         terminationPending = true
         store?.flush(); glint.silence(); glint.soundAllowed = { false }
         Task { [weak self] in
+            await AnswerBookWindow.shared.finish()
+            if self?.waterDropActive == true {
+                WaterDropPlanetFloatingController.shared.hide()
+                await WaterDropPlanetWindow.shared.finish()
+            }
             #if !UNIT_TEST
             let tracker=self?.hissory.tracker
             await withTaskGroup(of:Void.self) { group in
@@ -384,6 +464,9 @@ import Combine
     func applicationDidHide(_ notification: Notification) { feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }
     @objc func returnToClock() {
+        if AnswerBookWindow.shared.closeIfKey() { return }
+        if WaterDropPlanetFloatingController.shared.closeIfKey() { return }
+        if WaterDropPlanetWindow.shared.closeIfKey() { return }
         if preferences?.closeIfKey() == true { return }
         window.makeFirstResponder(nil)
         modes.showClock(store)

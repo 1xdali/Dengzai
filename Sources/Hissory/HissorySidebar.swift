@@ -54,7 +54,7 @@ enum HissoryDockGeometry {
     init(model:ClockModel? = nil,tracker:HissoryTracker? = nil,defaults:UserDefaults = .standard) {
         self.defaults = defaults; self.model = model ?? ClockModel(); self.tracker = tracker ?? HissoryTracker(); super.init()
         HissoryDockState.shared.controller = self
-        NotificationCenter.default.addObserver(self,selector:#selector(closeForFlight),name:FlightWindowController.willShowFlight,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(closeForOtherPanel(_:)),name:CompanionPanelEvent.willShow,object:nil)
     }
     func setClockVisible(_ value:Bool,screen:NSScreen?,companion:Bool = false) {
         visible = value
@@ -63,8 +63,8 @@ enum HissoryDockGeometry {
         if !self.companion { summary = false; cancelDrag() }
         refresh()
     }
-    @objc private func closeForFlight() {
-        guard detail || summary else { return }
+    @objc private func closeForOtherPanel(_ notification: Notification) {
+        guard notification.object as AnyObject? !== self, detail || summary else { return }
         detail = false; summary = false; refresh()
     }
     /// Notch snake and clock screen: one click opens the records, the next closes them.
@@ -74,19 +74,26 @@ enum HissoryDockGeometry {
     }
     func expand() {
         guard visible else { return }
-        NotificationCenter.default.post(name:FlightWindowController.willShowTime,object:self)
+        NotificationCenter.default.post(name:CompanionPanelEvent.willShow,object:self)
         detail = true; summary = false; refresh()
     }
     var expandedVisible:Bool { visible && detail && (panel?.isVisible ?? false) }
     func tapSnake(embedded:Bool) {
         if embedded { toggle(); return }
         guard companion else { return }
-        if !summary { NotificationCenter.default.post(name:FlightWindowController.willShowTime,object:self) }
+        if !summary { NotificationCenter.default.post(name:CompanionPanelEvent.willShow,object:self) }
         summary.toggle()
         refreshEdge()
     }
     private func setSide(_ side:HissoryDockSide) {
         if dock.side != side { dock.side = side }
+    }
+    func resetDock() {
+        guard dock.side != .notch || dragOrigin != nil else { return }
+        cancelDrag()
+        summary = false
+        setSide(.notch)
+        refreshEdge()
     }
     func drag(to point:NSPoint,fromNotch:Bool,ended:Bool) {
         guard companion, let target = NSScreen.screens.first(where:{ $0.frame.contains(point) }) ?? dockScreen ?? screen ?? NSScreen.main else { return }
@@ -214,3 +221,12 @@ enum HissoryDockGeometry {
         NotificationCenter.default.removeObserver(self)
     }
 }
+
+#if !UNIT_TEST
+extension HissorySidebarController {
+    func preparePluginRemoval(screen: NSScreen?) async throws {
+        setClockVisible(false, screen: screen)
+        try await tracker.stopPlugin()
+    }
+}
+#endif

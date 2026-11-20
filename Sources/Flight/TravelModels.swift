@@ -1,32 +1,4 @@
 import Foundation
-import Combine
-import SwiftUI
-
-enum SnakeMood: String, Codable { case roaming, peeking, settled, sleeping }
-struct SnakePresence {
-    private(set) var bundle: String?
-    private(set) var changedAt: Date?
-    mutating func sample(at now:Date,bundle:String?,idle:Double,available:Bool,resting:Bool) -> SnakeMood {
-        if self.bundle != bundle { self.bundle = bundle; changedAt = now }
-        if changedAt == nil { changedAt = now }
-        if !available || idle >= 120 || resting { return .sleeping }
-        let elapsed = now.timeIntervalSince(changedAt!)
-        if elapsed < 4 { return .peeking }
-        return elapsed >= 600 ? .settled : .roaming
-    }
-}
-@MainActor final class SnakePresenceState: ObservableObject {
-    static let shared = SnakePresenceState()
-    @Published var mood = SnakeMood.roaming
-    #if FEATURE_WORKER
-    @Published var bands:[SnakeBand] = []
-    #endif
-    /// Seconds per lap: frequent app switching makes the snake swim faster.
-    @Published var lapSeconds:Double = 8
-}
-#if FEATURE_WORKER
-struct SnakeBand:Equatable { var rgb:UInt; var share:Double }
-#endif
 enum SouvenirKind: String, CaseIterable {
     case boat, gate, panda, mountain, tower, teacup, bowl, lantern, fan, scroll
     case bell, bridge, music, flower, leaf, palm, gem, windmill, pyramid, balloon

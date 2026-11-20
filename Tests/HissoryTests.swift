@@ -370,7 +370,9 @@ func testHissoryMinorityAppCells() {
  let original = try JSONEncoder().encode(noise+[valid])
  try original.write(to:legacy)
  let destination = folder.appendingPathComponent("history")
- let tracker = HissoryTracker(directory:destination,legacyFile:legacy)
+ let tracker = HissoryTracker(directory:destination,legacyFile:legacy,legacyApplicationURL: {
+  $0 == "com.apple.finder" ? URL(fileURLWithPath:"/Applications/Example.app") : nil
+ })
  tracker.finishHistoryLoad()
  XCTAssertEqual(tracker.sessions.map(\.id),[valid.id])
  XCTAssertTrue(tracker.sessions(on:noise[0].start).isEmpty)
@@ -404,4 +406,48 @@ func testHissoryMinorityAppCells() {
  tracker.recordForeground(at:base.addingTimeInterval(28),app:"Finder",bundle:"com.apple.finder",idleSeconds:0)
  XCTAssertEqual(tracker.currentSession?.start,base.addingTimeInterval(28))
  XCTAssertEqual(tracker.currentSession?.duration,0)
+}
+
+@MainActor func testHissoryInstalledApplications() throws {
+ func url(_ path:String) -> URL { URL(fileURLWithPath:path) }
+ let app = url("/Applications/Utilities/Example.app")
+ XCTAssertTrue(HissoryAppPolicy.isInstalledApp(app,executableURL:app.appendingPathComponent("Contents/MacOS/Example")))
+ XCTAssertTrue(HissoryAppPolicy.isInstalledApp(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Example.app")))
+ XCTAssertTrue(HissoryAppPolicy.isInstalledApp(url("/System/Applications/Example.app")))
+ for path in ["/Applications Backup/Example.app", "/tmp/Example.app", "/Applications/book-metrics", "/Applications/Example.app/Contents/Helpers/Helper.app", "/Applications/../tmp/Example.app", "/System/Library/CoreServices/Finder.app"] {
+  XCTAssertFalse(HissoryAppPolicy.isInstalledApp(url(path)))
+ }
+ XCTAssertFalse(HissoryAppPolicy.isInstalledApp(app,executableURL:url("/tmp/another-binary")))
+ XCTAssertFalse(HissoryAppPolicy.isInstalledApp(nil))
+
+ let directory=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+ try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+ defer { try? FileManager.default.removeItem(at:directory) }
+ let base=Date()
+ let legacy=directory.appendingPathComponent("legacy.json")
+ let records=[
+  HissorySession(app:"Chrome",bundle:"installed",start:base.addingTimeInterval(-20),end:base.addingTimeInterval(-15)),
+  HissorySession(app:"Probe",bundle:"probe",start:base.addingTimeInterval(-15),end:base.addingTimeInterval(-12)),
+  HissorySession(app:"Former App",bundle:"formerly-installed",start:base.addingTimeInterval(-12),end:base.addingTimeInterval(-10),recordedInApplications:true)
+ ]
+ try JSONEncoder().encode(records).write(to:legacy)
+ let root=directory.appendingPathComponent("tracker")
+ let tracker=HissoryTracker(directory:root,legacyFile:legacy,legacyApplicationURL: { id in
+  id == "installed" ? URL(fileURLWithPath:"/Applications/Utilities/Example.app") : nil
+ })
+ tracker.finishHistoryLoad()
+ XCTAssertEqual(tracker.visible.map(\.bundle),["installed","formerly-installed"])
+ XCTAssertEqual(tracker.recentSessions(on:base,limit:2).map(\.bundle),["installed","formerly-installed"])
+ XCTAssertEqual(tracker.total,7)
+ func record(_ offset:Double,_ app:String,_ installed:Bool) {
+  tracker.recordForeground(at:base.addingTimeInterval(offset),app:app,bundle:app,idleSeconds:0,installedApp:installed)
+ }
+ record(0,"installed",true); record(2,"probe",false)
+ XCTAssertTrue(tracker.currentSession == nil)
+ record(4,"probe",false); record(6,"installed",true); record(8,"installed",true)
+ XCTAssertEqual(tracker.visible.suffix(2).map(\.duration),[2,2])
+ XCTAssertEqual(tracker.total,11)
+ tracker.stop()
+ let day=HissoryTracker.dayFile(Calendar.current.startOfDay(for:base),in:root)
+ XCTAssertTrue(try JSONDecoder().decode([HissorySession].self,from:Data(contentsOf:day)).contains(records[1]))
 }

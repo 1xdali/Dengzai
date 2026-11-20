@@ -235,3 +235,63 @@ private actor FakeMusicExecutor: MusicExecuting {
         return Data(text.utf8)
     }
 }
+
+func testCompanionLayoutPresetsMigrationAndEditing() throws {
+    // Symmetric insets and tight item widths keep both presets balanced and adapt cleanly to 12/24h time.
+    let standard = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard())
+    XCTAssertEqual(standard.wing, 300); XCTAssertEqual(standard.rightWing, 282)
+    let standard12h = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard(), use24Hour: false)
+    XCTAssertEqual(standard12h.wing, 328); XCTAssertEqual(standard12h.rightWing, 282)
+    let noMusic = CompanionLayout.standard(music: false).wingWidths()
+    XCTAssertEqual(noMusic.left, 212); XCTAssertEqual(noMusic.right, 190)
+    XCTAssertEqual(CompanionLayout.standard(music: false, market: false).wingWidths().left, 112)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 128); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 128)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 140)
+    XCTAssertEqual(NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, showsMusic: true, showsMarket: true, expandable: true),
+                   NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .compact))
+    // Former switches migrate to the matching preset.
+    func defaults(_ values: [String: Any]) -> UserDefaults {
+        let suite = "companion-layout-" + UUID().uuidString
+        let d = UserDefaults(suiteName: suite)!
+        values.forEach { d.set($0.value, forKey: $0.key) }
+        return d
+    }
+    XCTAssertEqual(NotchPreferences(defaults: defaults(["allowsExpansion": true])).layout, .compact)
+    XCTAssertEqual(NotchPreferences(defaults: defaults(["music": false])).layout, .standard(music: false))
+    XCTAssertEqual(NotchPreferences(defaults: defaults(["music": false, "market": false])).layout, .standard(music: false, market: false))
+    // Custom layouts persist; unknown future items are skipped, not fatal.
+    let d = defaults([:])
+    let prefs = NotchPreferences(defaults: d)
+    var custom = try prefs.layout.placing(.write, in: .left, at: 0, maxWing: 440)
+    custom = try custom.placing(.settings, in: .trayRight, maxWing: 440)
+    prefs.setLayout(custom)
+    XCTAssertEqual(NotchPreferences(defaults: d).layout, custom)
+    XCTAssertEqual(custom.left.first, .write)
+    XCTAssertTrue(custom.expandable && custom.right == [.musicControls, .sound, .flight, .clock])
+    d.set(try JSONEncoder().encode(["left": ["planet", "lamp", "time"], "right": ["sound", "sound"], "trayRight": ["lamp", "settings"]]), forKey: NotchPreferences.layoutKey)
+    XCTAssertEqual(NotchPreferences(defaults: d).layout, CompanionLayout(left: [.time], right: [.sound], trayRight: [.settings]))
+    let old = defaults([NotchPreferences.legacyLayoutKey: try JSONEncoder().encode(["left": ["market"], "right": ["time"], "tray": ["nowPlaying", "flight"]])])
+    let migrated = NotchPreferences(defaults: old)
+    XCTAssertEqual(migrated.layout, CompanionLayout(left: [.market], right: [.time, .hissory], trayLeft: [.nowPlaying], trayRight: [.flight]))
+    migrated.setLayout(try migrated.layout.removing(.hissory))
+    XCTAssertEqual(NotchPreferences(defaults: old).layout.right, [.time])
+    let snakeOnly = try CompanionLayout.compact.removing(.time).placing(.hissory, in: .trayRight, maxWing: 440)
+    XCTAssertEqual(snakeOnly.zone(of: .hissory), .trayRight)
+    XCTAssertFalse(snakeOnly.contains(.time))
+    XCTAssertFalse(snakeOnly.visible(installed: []).contains(.hissory))
+    // Validation: no empty bar, no overflowing wing; reordering keeps one copy.
+    let single = CompanionLayout(left: [.time], right: [])
+    XCTAssertThrowsError(try single.removing(.time))
+    XCTAssertEqual(try single.placing(.time, in: .trayLeft, maxWing: 440).trayLeft, [.time])
+    XCTAssertThrowsError(try CompanionLayout.standard().placing(.write, in: .left, maxWing: 320))
+    let moved = try CompanionLayout.standard().placing(.time, in: .left, at: 0, maxWing: 440)
+    XCTAssertEqual(moved.left, [.time, .market, .nowPlaying, .hissory])
+    XCTAssertEqual(moved.all.count, Set(moved.all).count)
+    // Legacy setters operate on the layout.
+    prefs.setLayout(.standard()); prefs.showsMusic = false
+    XCTAssertEqual(prefs.layout, .standard(music: false))
+    prefs.showsMusic = true
+    XCTAssertEqual(prefs.layout, .standard())
+    prefs.allowsExpansion = true
+    XCTAssertEqual(prefs.layout, .compact)
+}

@@ -25,7 +25,7 @@ final class FeatureSessionTests:XCTestCase {
   session.send(FeatureCommand(action:"mode"))
   for _ in 0..<100 { if received.last == "mode" {break};try await Task.sleep(nanoseconds:20_000_000) }
   XCTAssertEqual(received.last,"mode")
-  manager.beforeUninstall={ _ in try await session.stop() }
+  manager.registerRemoval(for: item.id) { try await session.stop() }
   await manager.uninstall("flight")
   XCTAssertFalse(manager.installed.contains("flight"))
  }

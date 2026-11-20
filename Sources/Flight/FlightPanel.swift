@@ -9,12 +9,22 @@ struct FlightControl: View {
     let open: () -> Void
     var body: some View {
         if plugins.installed.contains("flight") { Button(action:open) {
-            HStack(spacing:4) {
-                FlightPlaneIcon(active:flights.flying && !flights.waiting,tint:iconTint).frame(width:22,height:22)
-                Text(flights.elapsedText).font(.system(size:10,design:.monospaced))
-            }.padding(.horizontal,4).frame(minHeight:28).contentShape(Rectangle())
+            FlightControlLabel(elapsed: flights.elapsedText, active: flights.flying && !flights.waiting, tint: iconTint)
         }.buttonStyle(ClockToolButtonStyle(filled:showsBackground)).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
         }
+    }
+}
+
+struct FlightControlLabel: View {
+    let elapsed: String
+    let active: Bool
+    var tint: Color = .white.opacity(0.65)
+
+    var body: some View {
+        HStack(spacing: 4) {
+            FlightPlaneIcon(active: active, tint: tint)
+            Text(elapsed).font(.system(size: 10, design: .monospaced))
+        }.padding(.horizontal, 4).frame(minHeight: 28).contentShape(Rectangle())
     }
 }
 enum FlightPanelTab { case flight, tickets, souvenirs }

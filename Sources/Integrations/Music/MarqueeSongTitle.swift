@@ -4,6 +4,7 @@ import SwiftUI
 struct MarqueeSongTitle: View {
     let title: String
     let artist: String
+    var scrollsOnHover = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var visibility = WindowVisibilityState()
     @State private var hovered = false
@@ -16,7 +17,7 @@ struct MarqueeSongTitle: View {
         GeometryReader { geometry in
             let width = (fullText as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).width
             let distance = max(0, width - geometry.size.width)
-            let moving = hovered && !reduceMotion && visibility.visible && distance > 0
+            let moving = scrollsOnHover && hovered && !reduceMotion && visibility.visible && distance > 0
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { context in
                 Group {
                     if moving {

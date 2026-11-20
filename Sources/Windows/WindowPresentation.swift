@@ -10,13 +10,18 @@ struct ClockSurfaceLayout: Equatable {
 }
 
 @MainActor extension AppDelegate {
+    var usesCompanionSnake: Bool {
+        modes.mode == .clock && NotchPreferences.shared.enabled && NotchPreferences.shared.layout.contains(.hissory)
+    }
+
     func updateDataVisibility() {
         if !modeTransitioning && modes.mode == .clock {
             ThumbnailCache.shared.removeAll()
         }
         FlightWindowController.shared.setClockVisible(PluginManager.shared.installed.contains("flight") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
         let notch = NotchPreferences.shared.enabled
-        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen,companion:notch)
+        if !NotchPreferences.shared.layout.contains(.hissory) { hissory.resetDock() }
+        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen,companion:usesCompanionSnake)
         let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
         AppleMusicStore.shared.setVisible(modes.mode == .clock && notch && NotchPreferences.shared.displaysMusic && visible)
@@ -81,8 +86,21 @@ struct ClockSurfaceLayout: Equatable {
         return host
     }
     func currentNotchGeometry() -> NotchGeometry {
-        NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, showsMusic: NotchPreferences.shared.displaysMusic, showsMarket: NotchPreferences.shared.displaysMarket, showsSeconds: false, expandable: NotchPreferences.shared.allowsExpansion)
-            .expanded(NotchPreferences.shared.allowsExpansion && notchExpansion.expanded)
+        let installed = PluginManager.shared.installed
+        let layout = NotchPreferences.shared.layout.visible(installed: installed)
+        let hasPlanet = installed.contains("water-drop")
+        let base = NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, layout: layout, use24Hour: glint.model.use24Hour)
+        switch notchExpansion.mode {
+        case .collapsed:
+            return base
+        case .tray:
+            if hasPlanet && WaterDropPlanetPreferences.shared.enabled {
+                return base.expanded(true, layout: layout, panelHeight: WaterDropPlanetCompactView.panelHeight)
+            }
+            return base.expanded(layout.expandable, layout: layout, panelHeight: 32)
+        case .waterDrop:
+            return base.expanded(hasPlanet, layout: layout, panelHeight: WaterDropPlanetCompactView.panelHeight)
+        }
     }
     private var desktopClockLayout: ClockSurfaceLayout {
         ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)

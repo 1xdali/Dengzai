@@ -1,12 +1,15 @@
 # 功能插件开发
 
-长驻插件参考 `flight`（专注航程）和 `hissory`（时间小蛇）；单次短进程参考 `exchange`（实时汇率）和 `agent-dispatch`（随手投递）。
+这是灯仔内部模块的维护指南。插件全部随 App 构建和发布，用户可离线按需安装；不提供外部开发或独立发布入口。
+
+长驻插件参考 `flight`（专注航程）和 `hissory`（时间小蛇）；单次短进程参考 `exchange`（实时汇率）、`answer-book`（答案之书，只提供内容库）和 `agent-dispatch`（随手投递）。
 
 ## 1. 运行模型
 
-- 插件是一个独立的 arm64 命令行可执行文件（worker），不链接进主 App。主 App 只保留界面、JSON 协议类型和代理对象。
+- 一般插件是独立的 arm64 命令行可执行文件（worker），不链接进主 App。水滴星球是原生宿主功能的例外：签名包只用于激活安装状态，不启动 worker，鱼缸和素材由宿主提供。卸载关闭窗口并停止提醒，保留存档与配置。
 - 长驻插件由 `Sources/Plugins/FeaturePluginSession.swift` 启动：stdin 接收命令，stdout 输出状态，均为一行一个 JSON（NDJSON）。stderr 被丢弃，调试输出不要写 stdout。
-- 启动参数：宿主目前不传参数；`--data-root <目录>` 仅供测试脚本指定临时数据目录。未指定时插件自己决定 Application Support 下的存储路径。
+- `--data-root <目录>` 供测试指定临时目录。正常运行时每个功能使用 `~/Library/Application Support/Dengzai/` 下独立子目录，宿主在启动工作进程前迁移旧存档。
+- App 启动时按插件 ID 注册卸载准备动作；各功能负责关闭自己的窗口、停止进程和完成保存，插件管理器在卸载或替换前等待该动作完成。
 - 宿主关闭 stdin 或发送 `{"action":"stop"}` 时，插件必须保存数据并以退出码 0 退出。宿主最多等待 4 秒，超时会拒绝卸载并提示用户。
 - 单行状态上限 64 MiB；宿主在主线程按接收顺序应用当前会话的状态，丢弃旧会话数据。航程进程退出后可从设置重启；新操作在启动期间排队，不回放旧进程未确认的操作。
 
@@ -14,11 +17,11 @@
 
 ```
 Plugins/Features/
-  Worker.swift          # flight / hissory 共用的 worker 入口（按编译条件切换）
+  WorkerHost.swift      # 共享 IPC、退出和调度，不引用具体功能
   agent-dispatch/       # 清单与短进程源码
   exchange/             # 清单与短进程源码
-  flight/plugin.json
-  hissory/plugin.json
+  flight/               # 航程清单、入口与专用命令
+  hissory/              # 小蛇清单与独立入口
   _template/            # 最小模板；下划线开头的目录不会被构建
     plugin.json
     Worker.swift
@@ -45,14 +48,12 @@ Plugins/Features/
 | --- | --- |
 | `id` | 必须匹配 `^[a-z][a-z0-9-]{1,31}$`，并与目录名一致。它同时是安装目录名，宿主 `PluginFiles.isValidID` 会拒绝其他形式。 |
 | `name` / `summary` | 显示在设置页插件目录中。 |
-| `version` | `主.次.修订`，各段为不带前导零的非负整数。改动插件后递增；线上发布只生成新版本，已发布的相同版本沿用原包。 |
-| `minimumHostBuild` | 可选，正整数。在线版所需的最低灯仔构建号（`CFBundleVersion`）；未填时使用发布工作流的输入。 |
+| `version` | `主.次.修订`，各段为不带前导零的非负整数。用于构建和检查包内容；发布以灯仔版本号和构建号为准。 |
 | `api` | 目前只能是 `1`。 |
 | `order` | 可选，决定目录排序（默认 1000，同值按 id）。 |
-| `experimental` | 可选布尔值，`true` 在「实验室」分组并展示标签；默认归入「正式」。旧目录未标注的随手投递仍归入「实验室」。 |
-| `replaces` | 可选，列出受信任的旧 `version` 和原包 `sha256`。仅当本机已有匹配的完整安装时，用随 App 签名的内置包离线更新。 |
+| `experimental` | 可选布尔值，`true` 在「实验室」分组并展示标签；默认归入「正式」。 |
 | `defines` | 可选，编译条件，逐个以 `-D` 传给 swiftc。 |
-| `sources` | 相对仓库根目录的 Swift 源文件。可以复用 `Sources/` 中的模型文件，但不要引入依赖 SwiftUI 窗口或 `@main` 的文件。 |
+| `sources` | 相对仓库根目录的 Swift 源文件。只引用当前功能的模型、协议和公共基础设施，不引入其他插件源码或宿主窗口。 |
 
 ## 4. 协议
 
@@ -66,11 +67,11 @@ Plugins/Features/
 
 插件输出的状态由插件自定义，例如 `FlightPluginState`。约定：
 
-- 每次可见状态变化后输出一份完整快照；合并同一轮事件循环内的多次变化（参考 `FeatureWorker.schedule()`）。
+- 每次可见状态变化后输出一份快照；合并同一轮事件循环内的多次变化（参考 `WorkerHost.schedule()`）。
 - 包含 `loading` 与 `error` 字段，便于宿主显示「正在加载」「运行中」或错误。
 - 大数据只在首次发送（参考小蛇 `history` 字段），之后发送增量。
 - 航程在读取完成后发一次全量机票；后续 `ticketOffset` 是宿主已有的机票数，`ledger.tickets` 仅包含其后的新增机票。无新增时为空数组。偏移不符时宿主请求 `ticket-history` 补一份全量。磁盘格式不变。
-- 新增状态类型放在 `FeaturePluginProtocol.swift` 或新文件中，并同时加入插件 `sources` 和主 App 编译，保证两端 Codable 结构一致。
+- 功能专用状态放在各自模块，并同时加入插件 `sources` 和主 App 编译。`FeaturePluginProtocol.swift` 只定义公共命令格式。
 
 ## 5. 宿主侧接入
 
@@ -81,7 +82,7 @@ Plugins/Features/
 1. 代理对象：仿照 `Sources/Flight/FlightPluginProxy.swift`，检查插件是否已安装，用 `FeaturePluginSession` 启动、发送命令和停止。
 2. 生命周期：在 `App.swift` 的 `PluginManager.shared.beforeUninstall` 中停止该插件；在安装状态变化（`syncFeaturePlugins`）时启动或停止代理。
 3. 界面：设置页条目（`PreferencesPage` 与 `pluginHeader`）、`PluginArtwork` 图标、需要显示时的入口（参考 `WindowPresentation.swift` 中按 `installed.contains` 控制可见性）。
-4. 与专注航程联动：航程状态目前只在主 App 的 `FlightStore` 代理中可见（`phase`、`resting`、`countdown` 等）。新插件若需要按航程节奏提醒，优先由宿主读取 `FlightStore.shared` 后把相关事件以命令转发给新插件，不要让两个 worker 直接互相通信或读写对方的数据文件。时间小蛇独立根据本机活动决定陪伴状态，宿主不会转发航程休息指令。
+4. 各功能管理自己的运行状态和存档。共享界面规则由宿主提供（例如两个陪伴浮窗互斥）；工作进程不互相通信，也不读写对方的数据。时间小蛇根据本机活动决定陪伴状态，与航程无关。
 
 ## 6. 构建与安装
 
@@ -89,13 +90,11 @@ Plugins/Features/
 zsh tools/build-plugins.sh        # 扫描 Plugins/Features/*/plugin.json
 ```
 
-产物：`.build/plugins/<id>`（已签名可执行文件）、`dist/plugins/<id>-<version>.dzplugin`、`.build/plugins/PluginCatalog.json`。成功构建后，`dist/plugins/` 只保留当前清单列出的插件包。`build.sh` 会调用该脚本并把目录清单复制进 App。签名身份沿用 `DENGZAI_SIGNING_IDENTITY`，线上地址使用 `DENGZAI_PLUGIN_BASE_URL`（见 `docs/release.md`）。
+产物：`.build/plugins/<id>`（已签名可执行文件）、`dist/plugins/<id>-<version>.dzplugin`、`.build/plugins/PluginCatalog.json`。`build.sh` 将清单与全部插件包复制进 App，签名身份沿用 `DENGZAI_SIGNING_IDENTITY`。
 
-安装：构建 App 后在设置 → 插件中点击安装。宿主优先从 App 的 `Contents/Resources/Plugins/` 读取包，校验 SHA-256、id、版本和 API 后安装到 `~/Library/Application Support/DengzaiPlugins/<id>/`（`package.dzplugin` 与 `worker`）。默认清单使用 `dengzai-bundled` 标记内置包，不记录构建机路径。每次启动前会再次比对 worker 与包内容。
+安装：在「设置 → 插件」点击安装。宿主从 App 的 `Contents/Resources/Plugins/` 读取包，校验 SHA-256、id、版本和 API 后安装到 `~/Library/Application Support/Dengzai/Plugins/<id>/`（`package.dzplugin` 与 `worker`）。每次启动 worker 前会再次比对包内容。
 
-内置版的目录随 App 构建，内置插件和 App 一起发。启动时仅对 `replaces` 明确列出且包和工作进程均匹配的旧安装执行离线迁移。插件数据留在原目录。
-
-在线版可单独发布。宿主先用内置公钥验证目录签名，再检查最低构建号、插件 API、版本和安装包 SHA-256。更新会下载并验证完再停止已有进程，替换包和 worker 后重新启动长驻插件。安装时把签名目录与安装包一起保存，离线启动也能验包；刷新到不兼容的目录不会改变已安装版本。签名目录和插件独立发布入口见[构建与发布](../release.md#独立发布插件)。若修改了宿主与 worker 的协议，请同时调整兼容要求并用对应的宿主验证。
+更新 App 后，本地副本若与新 App 清单不符，只从新版内置包替换，不运行旧副本。缺失或无效的新包不会覆盖旧文件；插件页会显示重新安装入口。卸载只移除该插件的运行文件，独立存档保留。宿主与工作进程协议变更一起构建和验证，按[构建与发布](../release.md)发布整个 App。
 
 ## 7. 调试
 

@@ -46,11 +46,12 @@ with tempfile.TemporaryDirectory(prefix='dengzai-snake-check-') as folder:
         p,q=start('hissory',folder)
         s=until(q,lambda s:not s['loading'])
         assert s.get('history') is not None
-        send(p,action='resting',flag=True)
-        until(q,lambda s:s['mood']=='sleeping')
+        send(p,action='mode',value='scheduled')
+        state=until(q,lambda s:not s['loading'])
+        assert 'ledger' not in state and 'mood' in state
         stop(p);p=None
         assert pathlib.Path(folder,'daily-v1').exists()
-        print('PASS: snake independent sampler, initial history, rest state and graceful save')
+        print('PASS: snake independent sampler, initial history, ignores flight commands, and graceful save')
     finally:
         if p and p.poll() is None:p.terminate();p.wait(timeout=3)
 

@@ -5,7 +5,7 @@ import Foundation
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let manager = PluginManager(root: root)
-        let expected: Set<String> = ["exchange", "flight", "hissory", "agent-dispatch"]
+        let expected: Set<String> = ["exchange", "flight", "hissory", "answer-book", "water-drop", "agent-dispatch"]
         let resources = try FileManager.default.contentsOfDirectory(
             atPath: Bundle.main.resourceURL!.appendingPathComponent("Plugins").path
         )

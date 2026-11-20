@@ -3,17 +3,18 @@
   "name": "专注航程",
   "summary": "独立航程计时、机票与纪念品，保留原有入口。",
   "version": "1.1.0",
-  "replaces": [{"version":"1.0.0","sha256":"39cb8635f7a9526be5ebaaefe93968cabba3b2231ad95c26324a490308d394b6"}],
   "api": 1,
   "order": 20,
-  "defines": ["FEATURE_WORKER", "FLIGHT_ENGINE"],
+  "defines": ["FEATURE_WORKER"],
   "sources": [
     "Sources/Flight/FlightLedger.swift",
     "Sources/Flight/FlightStore.swift",
-    "Sources/Hissory/HissoryTracking.swift",
+    "Sources/Flight/FlightPluginState.swift",
     "Sources/Flight/TravelModels.swift",
     "Sources/Shared/HistoryLoader.swift",
+    "Sources/Shared/DengzaiData.swift",
     "Sources/Plugins/FeaturePluginProtocol.swift",
-    "Plugins/Features/Worker.swift"
+    "Plugins/Features/WorkerHost.swift",
+    "Plugins/Features/flight/Worker.swift"
   ]
 }

@@ -144,10 +144,10 @@ import AppKit
         // State signals stay independent of the drawing system.
         var signals = SnakePresence()
         let date = Date(timeIntervalSince1970:1000)
-        precondition(signals.sample(at:date,bundle:"synthetic",idle:0,available:true,resting:false) == .peeking)
-        precondition(signals.sample(at:date.addingTimeInterval(4),bundle:"synthetic",idle:0,available:true,resting:false) == .roaming)
-        precondition(signals.sample(at:date.addingTimeInterval(600),bundle:"synthetic",idle:0,available:true,resting:false) == .settled)
-        precondition(signals.sample(at:date.addingTimeInterval(601),bundle:"other",idle:120,available:true,resting:false) == .sleeping)
+        precondition(signals.sample(at:date,bundle:"synthetic",idle:0,available:true) == .peeking)
+        precondition(signals.sample(at:date.addingTimeInterval(4),bundle:"synthetic",idle:0,available:true) == .roaming)
+        precondition(signals.sample(at:date.addingTimeInterval(600),bundle:"synthetic",idle:0,available:true) == .settled)
+        precondition(signals.sample(at:date.addingTimeInterval(601),bundle:"other",idle:120,available:true) == .sleeping)
         print("PASS: four sequence sheets, bounds/seams, no collapsed return, closure timing, same-state reentry, 36 rapid + 4 timed interruptions, recolour continuity, hidden cancellation/restore, reduced motion, fast reattachment, signal priority")
         if CommandLine.arguments.contains("--live") {
             let livePanel = NSPanel(contentRect:NSRect(x:200,y:200,width:190,height:100),styleMask:[.titled,.nonactivatingPanel],backing:.buffered,defer:false)

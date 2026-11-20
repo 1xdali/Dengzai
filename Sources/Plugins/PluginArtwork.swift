@@ -9,6 +9,8 @@ struct PluginArtwork:View {
         case "exchange":return [Color(hex:0xFFDF89),Color(hex:0xF19738),Color(hex:0xBE582C)]
         case "agent-dispatch":return [Color(hex:0xD9B8FF),Color(hex:0x9061F0),Color(hex:0x5530B8)]
         case "flight":return [Color(hex:0x9CEAF5),Color(hex:0x4D9FD9),Color(hex:0x4659B6)]
+        case "answer-book":return [Color(hex:0xB2554A),Color(hex:0x6E2220),Color(hex:0x3A1110)]
+        case "water-drop":return [Color(hex:0x6CE6FF),Color(hex:0x2489C8),Color(hex:0x103B6B)]
         default:return [Color(hex:0xC4F2B2),Color(hex:0x60AE79),Color(hex:0x285E57)]
         }
     }
@@ -31,6 +33,18 @@ struct PluginArtwork:View {
                     coin("¥",diameter:size*0.46,face:[Color(hex:0xFFE9C2),Color(hex:0xE3A45A)],ink:Color(hex:0xA0581F)).offset(x:size*0.15,y:size*0.13)
                     coin("$",diameter:size*0.54,face:[Color(hex:0xFFF3C9),Color(hex:0xEDBC61)],ink:Color(hex:0xAF6C28)).offset(x:-size*0.09,y:-size*0.07)
                 }
+            } else if id == "answer-book" {
+                // A small leather-bound book with a gilt star, matching the book's own cover.
+                ZStack {
+                    RoundedRectangle(cornerRadius:size*0.05).fill(Color(hex:0xF1E2C2)).frame(width:size*0.5,height:size*0.6).offset(x:size*0.035,y:size*0.04)
+                    RoundedRectangle(cornerRadius:size*0.06).fill(LinearGradient(colors:[Color(hex:0x7A2A22),Color(hex:0x4A1512)],startPoint:.topLeading,endPoint:.bottomTrailing))
+                        .frame(width:size*0.5,height:size*0.6)
+                        .overlay(RoundedRectangle(cornerRadius:size*0.03).stroke(Color(hex:0xE0BC7C).opacity(0.85),lineWidth:size*0.016).padding(size*0.05))
+                        .overlay(alignment:.leading) { Rectangle().fill(.black.opacity(0.28)).frame(width:size*0.06) }
+                    Image(systemName:"sparkle").font(.system(size:size*0.2,weight:.semibold)).foregroundStyle(Color(hex:0xF3D48F)).offset(x:size*0.015)
+                }.shadow(color:.black.opacity(0.3),radius:size*0.03,y:size*0.02)
+            } else if id == "water-drop" {
+                WaterDropEmblem(size: size * 0.58).offset(y: -size * 0.01)
             } else if id == "flight" {
                 ZStack {
                     Capsule().fill(.white.opacity(0.19)).frame(width:size*0.75,height:size*0.17).rotationEffect(.degrees(-25)).offset(x:-size*0.12,y:size*0.15)

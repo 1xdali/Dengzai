@@ -164,7 +164,7 @@ enum Secret {
         self.readFlomoURL = readFlomoURL
         self.writeFlomoURL = writeFlomoURL
         self.flomoClient = flomoClient
-        disk = DraftDisk(directory: directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LearningNotes"))
+        disk = DraftDisk(directory: directory ?? DengzaiData.current.directory(.drafts))
         do { draft = try disk.load() }
         catch { draft = Draft(); loadFailed = true; message = "无法读取本地草稿，为保护原文已暂停编辑。请打开草稿文件夹检查。"; isError = true }
         if let pending=draft.pendingService { service=pending }

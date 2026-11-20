@@ -1,12 +1,8 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
-PACKAGE_MODE="${1:---with-plugins}"
-case "$PACKAGE_MODE" in
-    --with-plugins) APP="$PWD/dist/灯仔.app" ;;
-    --without-plugins) APP="$PWD/dist/base/灯仔.app" ;;
-    *) echo "用法：zsh build.sh [--with-plugins | --without-plugins]" >&2; exit 2 ;;
-esac
+[[ $# == 0 ]] || { echo '用法：zsh build.sh' >&2; exit 2; }
+APP="$PWD/dist/灯仔.app"
 mkdir -p .build/release
 source tools/release-defaults.env
 VERSION="${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}"
@@ -14,18 +10,6 @@ BUILD_NUMBER="${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}"
 [[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' && "$BUILD_NUMBER" =~ '^[1-9][0-9]*$' ]] || { echo 'Invalid app version or build number' >&2; exit 2; }
 FEED_URL="${DENGZAI_UPDATE_FEED_URL:-}"
 UPDATE_KEY="${DENGZAI_UPDATE_PUBLIC_KEY:-}"
-PLUGIN_CATALOG_URL="${DENGZAI_PLUGIN_CATALOG_URL:-}"
-if [[ -n "$PLUGIN_CATALOG_URL" ]]; then
-    python3 - "$PLUGIN_CATALOG_URL" "$UPDATE_KEY" <<'PYPLUGIN'
-import base64, sys
-from urllib.parse import urlsplit
-url = urlsplit(sys.argv[1])
-if not (url.scheme == 'https' and url.hostname and url.path.endswith('/plugins.json')
-        and not url.username and not url.password and not url.query and not url.fragment
-        and len(base64.b64decode(sys.argv[2], validate=True)) == 32):
-    sys.exit('An HTTPS plugins.json URL and an Ed25519 public key are required')
-PYPLUGIN
-fi
 SPARKLE_SDK=""
 SWIFT_FLAGS=()
 if [[ -n "$FEED_URL" ]]; then
@@ -42,7 +26,7 @@ if not ((url.scheme == 'https' or (url.scheme == 'http' and url.hostname == '127
     sys.exit('An HTTPS feed and a Sparkle Ed25519 public key are required')
 PY
     SPARKLE_SDK="$(zsh tools/fetch-sparkle.sh)"
-    SWIFT_FLAGS=(-F "$SPARKLE_SDK" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
+    SWIFT_FLAGS+=(-F "$SPARKLE_SDK" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
 fi
 APP_SOURCES=(Sources/**/*.swift)
 APP_SOURCES=("${(@)APP_SOURCES:#Sources/Integrations/Exchange/ForeignExchangeFallback.swift}")
@@ -82,21 +66,16 @@ if [[ -n "$SPARKLE_SDK" ]]; then
     plutil -insert SUVerifyUpdateBeforeExtraction -bool true "$INFO"
     plutil -insert SURequireSignedFeed -bool true "$INFO"
 fi
-if [[ -n "$PLUGIN_CATALOG_URL" ]]; then
-    plutil -insert DengzaiPluginCatalogURL -string "$PLUGIN_CATALOG_URL" "$INFO"
-    plutil -insert DengzaiPluginPublicKey -string "$UPDATE_KEY" "$INFO"
-fi
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
 mkdir -p "$APP/Contents/Resources/AppIcons"
 cp Resources/AppIcons/*.png "$APP/Contents/Resources/AppIcons/"
 cp Resources/HissoryBlackHole.jpg "$APP/Contents/Resources/"
 rm -rf "$APP/Contents/Resources/Plugins"
 rm -f "$APP/Contents/Resources/PluginCatalog.json"
-if [[ "$PACKAGE_MODE" == "--with-plugins" ]]; then
-    zsh tools/build-plugins.sh
-    cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
-    mkdir -p "$APP/Contents/Resources/Plugins"
-    python3 - "$APP/Contents/Resources/Plugins" <<'PY'
+zsh tools/build-plugins.sh
+cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/Plugins"
+python3 - "$APP/Contents/Resources/Plugins" <<'PY'
 import json, shutil, sys
 from pathlib import Path
 
@@ -105,12 +84,14 @@ for entry in json.loads(Path('.build/plugins/PluginCatalog.json').read_text()):
     name = f"{entry['id']}-{entry['version']}.dzplugin"
     shutil.copyfile(Path('dist/plugins') / name, destination / name)
 PY
-fi
 # Replace rather than merge: a removed font must not survive from a previous build.
 rm -rf "$APP/Contents/Resources/Fonts"
 ditto Resources/Fonts "$APP/Contents/Resources/Fonts"
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
 ditto Resources/NoteServiceIcons "$APP/Contents/Resources/NoteServiceIcons"
+rm -rf "$APP/Contents/Resources/WaterDropPlanet"
+ditto Resources/WaterDropPlanet "$APP/Contents/Resources/WaterDropPlanet"
+rm -rf "$APP/Contents/Resources/WaterDropPlanet/Sources"
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"
 SIGNING_IDENTITY="${DENGZAI_SIGNING_IDENTITY:-${LOCAL_IDENTITY:--}}"
@@ -149,5 +130,5 @@ echo "$APP"
 
 # Optional styled DMG for distributing to another Mac.
 if [[ "${DENGZAI_MAKE_DMG:-}" == "1" ]]; then
-    zsh "$PWD/tools/make-dmg.sh" "$APP" "$PACKAGE_MODE"
+    zsh "$PWD/tools/make-dmg.sh" "$APP"
 fi

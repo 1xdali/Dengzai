@@ -12,9 +12,10 @@ swiftc -O -parse-as-library -D WINDOW_TRANSITION_TEST \
 ```
 
 - `WINDOW_TRANSITION_TEST` 保留正式宿主与插件代理，只排除 App 入口。需要注入本地航程或使用记录引擎的探针用 `UNIT_TEST`，例如 `HistoryAsyncProbe`。
-- 同样编译 `SettingsPreviewProbe.swift` 后运行 `--check-sidebar`，可从时钟设置切到通用，检查版本、本机数据和侧栏入口，并截图核对图标。
+- 同样编译 `SettingsPreviewProbe.swift` 后运行 `--check-sidebar`，可从时钟设置切到通用，检查本机数据和侧栏入口，并截图核对图标。附加 `--reveal-local-data` 会点原生按钮打开 Finder。
 - `FeedbackToastProbe.swift` 验证桌面时钟的计时提示与机身等宽，不计摇杆；覆盖两种机身宽度、移动和摇杆显隐。
 - `SpotifyCompanionProbe.swift` 用模拟播放器验证陪伴设置切换、连接、封面和两种陪伴栏的基本控制，不启动真实播放器。
+- `CompanionToolbarPreviewProbe.swift` 用隔离偏好来回切换标准／简洁，检查时间与小蛇的位置、未安装插件隐藏并导出截图。带 `--drag` 再经 WindowServer 发送合成鼠标事件，覆盖上下两行的四个落点及拖回移除；需要系统允许发送辅助功能事件。
 - `FlightMapMotionProbe.swift` 使用合成航班和原生 MapKit 底图，采样地图位移、航迹与飞机接点，并检查刷新与暂停。用 `UNIT_TEST` 编译还会操纵航程浮窗的页签绑定和 Esc 路由，检查切页复用、收起卸载和重开，并各采样 3 秒进程 CPU 和物理内存。需要底图能加载；读数不含 WindowServer、GPU 和瓦片服务进程。
 - `HistoryAsyncProbe.swift` 用 `UNIT_TEST` 检查历史加载时合并新片段、退出落盘和损坏保护，并打印 0／1 万／10 万条旧历史时的 200 次前台采样耗时。不写实际记录目录。
 - `HissoryDockProbe.swift` 用 `UNIT_TEST` 编译，使用临时数据和 AppKit 鼠标事件检查陪伴条小蛇点击、左右贴边、摘要、离开陪伴模式时隐藏与回到顶部。

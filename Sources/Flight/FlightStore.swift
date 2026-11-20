@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import CoreGraphics
 
-#if UNIT_TEST || (FEATURE_WORKER && FLIGHT_ENGINE)
+#if UNIT_TEST || FEATURE_WORKER
 @MainActor final class FlightStore: ObservableObject {
     static let shared = FlightStore()
     @Published private(set) var earnedSouvenirs:[FlightSouvenir]=[]
@@ -26,7 +26,7 @@ import CoreGraphics
     private let writer = DispatchQueue(label:"local.dali.dengzai.flight-save",qos:.utility)
     private let file: URL
     init(directory: URL? = nil) {
-        let dir = directory ?? FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("DengzaiFlights")
+        let dir = directory ?? DengzaiData.current.directory(.flight)
         file = dir.appendingPathComponent("flights.json")
         ledger=FlightLedger()
         let file=self.file

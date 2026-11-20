@@ -77,6 +77,10 @@ struct SettingsSidebarArtwork:View {
                 Circle().fill(gradient([0xFFFFFF,0xE7D7FF])).frame(width:7.5,height:7.5)
                     .overlay { Image(systemName:"arrow.up").font(.system(size:4.5,weight:.black)).foregroundStyle(Color(hex:0x6945B8)) }
             }.shadow(color:Color(hex:0x49258F).opacity(0.5),radius:1,y:1)
+        case .answerBook:
+            symbol("book.closed.fill",size:16,colors:[0xFFF2CA,0xD8AD69])
+        case .waterDrop:
+            WaterDropEmblem(size: 17)
         case .plugins:
             symbol("puzzlepiece.extension.fill",size:17,colors:[0xFFFFFF,0xFFDCEB])
         }
@@ -92,6 +96,8 @@ struct SettingsSidebarArtwork:View {
         case .flight:return [0x78C9F8,0x3D7BC2]
         case .hissory:return [0x72CA9A,0x32856E]
         case .dispatch:return [0xBD9DF5,0x8252CF]
+        case .answerBook:return [0xA86353,0x65362E]
+        case .waterDrop:return [0x6BE0FF,0x1F7AC0]
         case .plugins:return [0xEEA4C5,0xB65391]
         }
     }

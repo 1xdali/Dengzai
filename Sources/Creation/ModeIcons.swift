@@ -20,14 +20,15 @@ struct FloatingClockIcon: View {
                 RoundedRectangle(cornerRadius: 3).strokeBorder(lineWidth: 1.4)
                 HStack(spacing: 2) {
                     RoundedRectangle(cornerRadius: 0.5).strokeBorder(lineWidth: 1.1).frame(width: size * 0.18, height: size * 0.24)
-                    VStack(spacing: 2) { Circle().frame(width: 1.3,height: 1.3); Circle().frame(width: 1.3,height: 1.3) }
+                    VStack(spacing: 2) { Circle().frame(width: 1.3, height: 1.3); Circle().frame(width: 1.3, height: 1.3) }
                     RoundedRectangle(cornerRadius: 0.5).strokeBorder(lineWidth: 1.1).frame(width: size * 0.18, height: size * 0.24)
                 }
             }.frame(width: size, height: size * 0.65)
-            HStack { Rectangle().frame(width: 2,height: 2); Spacer(); Rectangle().frame(width: 2,height: 2) }.frame(width: size * 0.62)
+            HStack { Rectangle().frame(width: 2, height: 2); Spacer(); Rectangle().frame(width: 2, height: 2) }.frame(width: size * 0.62)
         }.accessibilityHidden(true)
     }
 }
+
 struct ModeJumpControl: View {
     @Environment(\.siliconePalette) private var silicone
     @Environment(\.blueprintPalette) private var blueprint

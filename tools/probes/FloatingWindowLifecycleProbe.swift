@@ -42,8 +42,8 @@ import SwiftUI
         }
         let counts = Counts()
         let nc = NotificationCenter.default
-        nc.addObserver(counts,selector:#selector(Counts.openedFlight(_:)),name:FlightWindowController.willShowFlight,object:nil)
-        nc.addObserver(counts,selector:#selector(Counts.openedTime(_:)),name:FlightWindowController.willShowTime,object:nil)
+        nc.addObserver(counts,selector:#selector(Counts.openedFlight(_:)),name:CompanionPanelEvent.willShow,object:flight)
+        nc.addObserver(counts,selector:#selector(Counts.openedTime(_:)),name:CompanionPanelEvent.willShow,object:time)
         defer { nc.removeObserver(counts) }
         func showFlight() { flight.show(flights:flights,mapEnabled:false) }
         func opening(_ f:Int,_ t:Int,_ label:String,_ action:()->Void) {

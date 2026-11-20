@@ -6,7 +6,7 @@ import AppKit
   try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
   defer { try? FileManager.default.removeItem(at:folder) }
   let old=Date().addingTimeInterval(-172800)
-  let history=(0..<10000).map { i in HissorySession(app:"Old",bundle:"old",start:old.addingTimeInterval(Double(i)),end:old.addingTimeInterval(Double(i+1))) }
+  let history=(0..<10000).map { i in HissorySession(app:"Old",bundle:"old",start:old.addingTimeInterval(Double(i)),end:old.addingTimeInterval(Double(i+1)),recordedInApplications:true) }
   let legacy=folder.appendingPathComponent("legacy.json")
   try JSONEncoder().encode(history).write(to:legacy)
   let started=ProcessInfo.processInfo.systemUptime
@@ -56,7 +56,7 @@ import AppKit
   let now=Date()
   let history=(0..<historyCount).map { index in
    let start=now.addingTimeInterval(-Double(historyCount-index)*200-86_400)
-   return HissorySession(app:"Synthetic",bundle:"local.synthetic",start:start,end:start.addingTimeInterval(10))
+   return HissorySession(app:"Synthetic",bundle:"local.synthetic",start:start,end:start.addingTimeInterval(10),recordedInApplications:true)
   }
   try JSONEncoder().encode(history).write(to:archive)
   let tracker=HissoryTracker(directory:destination,legacyFile:archive)

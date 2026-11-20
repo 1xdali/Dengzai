@@ -63,8 +63,7 @@ final class PluginTests:XCTestCase {
         var catalog=[PluginListing]()
         for id in ["flight","hissory","missing","corrupt"] {
             let (data,old)=try fixture(id,"1.0.0")
-            var (_,next)=try fixture(id,"1.1.0")
-            next.replaces=[PluginRevision(version:old.version,sha256:old.sha256)]
+            let (_,next)=try fixture(id,"1.1.0")
             catalog.append(next)
             if id != "missing" { try PluginFiles.writePackage(data,listing:old,root:root) }
             if id == "hissory" { try Data("edited worker".utf8).write(to:root.appendingPathComponent("hissory/worker")) }
@@ -76,12 +75,14 @@ final class PluginTests:XCTestCase {
         let deadline=Date().addingTimeInterval(3)
         while !manager.busy.isEmpty && Date()<deadline { try await Task.sleep(nanoseconds:1_000_000) }
         XCTAssertTrue(manager.busy.isEmpty)
-        XCTAssertEqual(manager.installed,["flight"])
+        XCTAssertEqual(manager.installed,["flight", "hissory"])
         let worker=try PluginFiles.verifiedWorker(listing:catalog[0],root:root)
         XCTAssertEqual(try String(contentsOf:worker,encoding:.utf8),"fixture flight 1.1.0")
         XCTAssertEqual(try String(contentsOf:root.appendingPathComponent("corrupt/worker"),encoding:.utf8),"fixture corrupt 1.0.0")
         XCTAssertEqual(try String(contentsOf:history,encoding:.utf8),"keep")
-        XCTAssertTrue(manager.messages["corrupt"]?.contains("插件更新失败") == true)
+        XCTAssertTrue(manager.messages["corrupt"]?.contains("无法载入内置插件") == true)
+        let repaired=try PluginFiles.verifiedWorker(listing:catalog[1],root:root)
+        XCTAssertEqual(try String(contentsOf:repaired,encoding:.utf8),"fixture hissory 1.1.0")
     }
     @MainActor func testDispatchPreflightFailureDoesNotLockDraft() async throws {
         let id=UUID().uuidString, defaults=UserDefaults(suiteName:id)!
@@ -108,15 +109,25 @@ final class PluginTests:XCTestCase {
         XCTAssertEqual(AgentDispatchStore(defaults:defaults,plugins:plugins,discoversApps:false).pending,nil)
     }
     @MainActor func testPreferencesNavigationDoesNotMutateWorkingMode() {
-        let navigation=PreferencesNavigation()
+        let navigation=PreferencesNavigation(installed:["agent-dispatch"])
         navigation.select(.creation);navigation.select(.plugins)
-        navigation.previous();XCTAssertEqual(navigation.page,.dispatch)
+        navigation.previous();XCTAssertEqual(navigation.page,.clock)
         navigation.next();XCTAssertEqual(navigation.page,.plugins)
+        navigation.next();XCTAssertEqual(navigation.page,.dispatch)
+        navigation.next();XCTAssertEqual(navigation.page,.about)
         navigation.previous();navigation.select(.companion)
         // Arrows step through sidebar order; a direct selection leaves no history to replay.
         XCTAssertEqual(navigation.page,.companion)
         XCTAssertTrue(navigation.canGoBack)
         navigation.next();XCTAssertEqual(navigation.page,.clock)
+        navigation.next();XCTAssertEqual(navigation.page,.plugins)
+        navigation.next();XCTAssertEqual(navigation.page,.dispatch)
+        navigation.updateInstalled(["agent-dispatch","answer-book"])
+        navigation.next();XCTAssertEqual(navigation.page,.answerBook)
+        navigation.updateInstalled(["agent-dispatch"])
+        XCTAssertEqual(navigation.page,.plugins)
+        navigation.select(.answerBook);XCTAssertEqual(navigation.page,.plugins)
+        navigation.previous();XCTAssertEqual(navigation.page,.clock)
         let modes=ModeState()
         var chosen: PreferencesPage?
         modes.preferencesHandler = { chosen = $0 }

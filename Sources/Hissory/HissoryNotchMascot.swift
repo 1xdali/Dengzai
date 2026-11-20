@@ -1,31 +1,43 @@
 import AppKit
+import Combine
 import SwiftUI
 
-/// Foreground-app icons for the notch mascot. Driven only by activation notifications.
+/// Foreground-app icons for the notch mascot. Updates on activation and changes to Dengzai's icon.
 @MainActor final class ForegroundAppIconStore: ObservableObject {
     static let shared = ForegroundAppIconStore()
     @Published private(set) var bundleID: String?
     @Published private(set) var name: String?
-    private(set) var icon: NSImage?
+    @Published private(set) var icon: NSImage?
     private var cache: [String: NSImage] = [:]
+    private var showingDengzai = false
     private var observer: NSObjectProtocol?
+    private var iconSelection: AnyCancellable?
 
     private init() {
         if let app = NSWorkspace.shared.frontmostApplication { adopt(app) }
-        observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+        observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            MainActor.assumeIsolated { ForegroundAppIconStore.shared.adopt(app) }
+            MainActor.assumeIsolated { self?.adopt(app) }
+        }
+        iconSelection = AppIconStore.shared.$selected.removeDuplicates().dropFirst().sink { [weak self] choice in
+            guard let self, self.showingDengzai else { return }
+            self.icon = Self.downscaled(AppIconStore.shared.image(for: choice))
         }
     }
 
     private func adopt(_ app: NSRunningApplication) {
-        // Activating 灯仔 itself keeps the previous icon held by the snake.
-        guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        let ownApp = app.processIdentifier == ProcessInfo.processInfo.processIdentifier
         let id = app.bundleIdentifier ?? "pid.\(app.processIdentifier)"
-        guard id != bundleID else { return }
-        if cache[id] == nil, let source = app.icon { cache[id] = Self.downscaled(source) }
-        icon = cache[id]
-        name = app.localizedName
+        guard id != bundleID || ownApp != showingDengzai else { return }
+        showingDengzai = ownApp
+        if ownApp {
+            let icons = AppIconStore.shared
+            icon = Self.downscaled(icons.image(for: icons.selected))
+        } else {
+            if cache[id] == nil, let source = app.icon { cache[id] = Self.downscaled(source) }
+            icon = cache[id]
+        }
+        name = ownApp ? "灯仔" : app.localizedName
         bundleID = id
     }
 
@@ -69,7 +81,7 @@ struct HissoryNotchMascot: View {
                 mood:presence.mood,frame:reduceMotion ? 0 : Int(context.date.timeIntervalSinceReferenceDate / (presence.mood == .peeking ? 0.2 : 0.5)))
         }
             .background(WindowVisibilityReader(state:visibility))
-            .onChange(of:store.bundleID) { _ in swap() }
+            .onChange(of:store.icon) { _ in swap() }
             .onDisappear { cancel() }
             .onChange(of:visibility.visible) { visible in if !visible { cancel() } }
             .onChange(of:reduceMotion) { reduced in if reduced { cancel() } }

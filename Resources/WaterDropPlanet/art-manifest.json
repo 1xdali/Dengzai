@@ -1,0 +1,1948 @@
+{
+  "version": 2,
+  "assets": [
+    {
+      "assetID": "fish.blue-dot-tetra",
+      "kind": "fish",
+      "speciesID": "blue-dot-tetra",
+      "biome": "freshwater",
+      "rarity": "common",
+      "path": "Fish/Freshwater/fish_blue-dot-tetra.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.orange-moonfish",
+      "kind": "fish",
+      "speciesID": "orange-moonfish",
+      "biome": "freshwater",
+      "rarity": "common",
+      "path": "Fish/Freshwater/fish_orange-moonfish.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.glass-fin",
+      "kind": "fish",
+      "speciesID": "glass-fin",
+      "biome": "freshwater",
+      "rarity": "common",
+      "path": "Fish/Freshwater/fish_glass-fin.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.gold-bubble",
+      "kind": "fish",
+      "speciesID": "gold-bubble",
+      "biome": "freshwater",
+      "rarity": "common",
+      "path": "Fish/Freshwater/fish_gold-bubble.png",
+      "width": 448,
+      "height": 38,
+      "frameWidth": 56,
+      "frameHeight": 38,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.cyan-carplet",
+      "kind": "fish",
+      "speciesID": "cyan-carplet",
+      "biome": "freshwater",
+      "rarity": "common",
+      "path": "Fish/Freshwater/fish_cyan-carplet.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.silver-dart",
+      "kind": "fish",
+      "speciesID": "silver-dart",
+      "biome": "freshwater",
+      "rarity": "common",
+      "path": "Fish/Freshwater/fish_silver-dart.png",
+      "width": 448,
+      "height": 34,
+      "frameWidth": 56,
+      "frameHeight": 34,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.violet-butterfly",
+      "kind": "fish",
+      "speciesID": "violet-butterfly",
+      "biome": "freshwater",
+      "rarity": "rare",
+      "path": "Fish/Freshwater/fish_violet-butterfly.png",
+      "width": 544,
+      "height": 48,
+      "frameWidth": 68,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.red-crown",
+      "kind": "fish",
+      "speciesID": "red-crown",
+      "biome": "freshwater",
+      "rarity": "rare",
+      "path": "Fish/Freshwater/fish_red-crown.png",
+      "width": 576,
+      "height": 46,
+      "frameWidth": 72,
+      "frameHeight": 46,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.moon-betta",
+      "kind": "fish",
+      "speciesID": "moon-betta",
+      "biome": "freshwater",
+      "rarity": "rare",
+      "path": "Fish/Freshwater/fish_moon-betta.png",
+      "width": 576,
+      "height": 48,
+      "frameWidth": 72,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.silver-koi",
+      "kind": "fish",
+      "speciesID": "silver-koi",
+      "biome": "freshwater",
+      "rarity": "epic",
+      "path": "Fish/Freshwater/fish_silver-koi.png",
+      "width": 672,
+      "height": 48,
+      "frameWidth": 84,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.glaze-guppy",
+      "kind": "fish",
+      "speciesID": "glaze-guppy",
+      "biome": "freshwater",
+      "rarity": "epic",
+      "path": "Fish/Freshwater/fish_glaze-guppy.png",
+      "width": 768,
+      "height": 40,
+      "frameWidth": 96,
+      "frameHeight": 40,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.aurora-ray",
+      "kind": "fish",
+      "speciesID": "aurora-ray",
+      "biome": "freshwater",
+      "rarity": "legendary",
+      "path": "Fish/Freshwater/fish_aurora-ray.png",
+      "width": 832,
+      "height": 46,
+      "frameWidth": 104,
+      "frameHeight": 46,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.coral-clownfish",
+      "kind": "fish",
+      "speciesID": "coral-clownfish",
+      "biome": "coral",
+      "rarity": "common",
+      "path": "Fish/Coral/fish_coral-clownfish.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.blue-damselfish",
+      "kind": "fish",
+      "speciesID": "blue-damselfish",
+      "biome": "coral",
+      "rarity": "common",
+      "path": "Fish/Coral/fish_blue-damselfish.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.yellow-butterfly",
+      "kind": "fish",
+      "speciesID": "yellow-butterfly",
+      "biome": "coral",
+      "rarity": "common",
+      "path": "Fish/Coral/fish_yellow-butterfly.png",
+      "width": 480,
+      "height": 42,
+      "frameWidth": 60,
+      "frameHeight": 42,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.pearl-cardinal",
+      "kind": "fish",
+      "speciesID": "pearl-cardinal",
+      "biome": "coral",
+      "rarity": "common",
+      "path": "Fish/Coral/fish_pearl-cardinal.png",
+      "width": 480,
+      "height": 44,
+      "frameWidth": 60,
+      "frameHeight": 44,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.green-parrotfish",
+      "kind": "fish",
+      "speciesID": "green-parrotfish",
+      "biome": "coral",
+      "rarity": "common",
+      "path": "Fish/Coral/fish_green-parrotfish.png",
+      "width": 496,
+      "height": 38,
+      "frameWidth": 62,
+      "frameHeight": 38,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.redspot-goby",
+      "kind": "fish",
+      "speciesID": "redspot-goby",
+      "biome": "coral",
+      "rarity": "common",
+      "path": "Fish/Coral/fish_redspot-goby.png",
+      "width": 480,
+      "height": 38,
+      "frameWidth": 60,
+      "frameHeight": 38,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.flame-angelfish",
+      "kind": "fish",
+      "speciesID": "flame-angelfish",
+      "biome": "coral",
+      "rarity": "rare",
+      "path": "Fish/Coral/fish_flame-angelfish.png",
+      "width": 544,
+      "height": 46,
+      "frameWidth": 68,
+      "frameHeight": 46,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.purple-anthias",
+      "kind": "fish",
+      "speciesID": "purple-anthias",
+      "biome": "coral",
+      "rarity": "rare",
+      "path": "Fish/Coral/fish_purple-anthias.png",
+      "width": 512,
+      "height": 46,
+      "frameWidth": 64,
+      "frameHeight": 46,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.spotted-lionfish",
+      "kind": "fish",
+      "speciesID": "spotted-lionfish",
+      "biome": "coral",
+      "rarity": "rare",
+      "path": "Fish/Coral/fish_spotted-lionfish.png",
+      "width": 592,
+      "height": 52,
+      "frameWidth": 74,
+      "frameHeight": 52,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.moonlight-butterfly",
+      "kind": "fish",
+      "speciesID": "moonlight-butterfly",
+      "biome": "coral",
+      "rarity": "epic",
+      "path": "Fish/Coral/fish_moonlight-butterfly.png",
+      "width": 608,
+      "height": 46,
+      "frameWidth": 76,
+      "frameHeight": 46,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.sapphire-tang",
+      "kind": "fish",
+      "speciesID": "sapphire-tang",
+      "biome": "coral",
+      "rarity": "epic",
+      "path": "Fish/Coral/fish_sapphire-tang.png",
+      "width": 736,
+      "height": 44,
+      "frameWidth": 92,
+      "frameHeight": 44,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.coral-crownfish",
+      "kind": "fish",
+      "speciesID": "coral-crownfish",
+      "biome": "coral",
+      "rarity": "legendary",
+      "path": "Fish/Coral/fish_coral-crownfish.png",
+      "width": 832,
+      "height": 48,
+      "frameWidth": 104,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.stardust-minnow",
+      "kind": "fish",
+      "speciesID": "stardust-minnow",
+      "biome": "fantasy",
+      "rarity": "common",
+      "path": "Fish/Fantasy/fish_stardust-minnow.png",
+      "width": 432,
+      "height": 34,
+      "frameWidth": 54,
+      "frameHeight": 34,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.cloudtail-fish",
+      "kind": "fish",
+      "speciesID": "cloudtail-fish",
+      "biome": "fantasy",
+      "rarity": "common",
+      "path": "Fish/Fantasy/fish_cloudtail-fish.png",
+      "width": 512,
+      "height": 40,
+      "frameWidth": 64,
+      "frameHeight": 40,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.glaze-bubble",
+      "kind": "fish",
+      "speciesID": "glaze-bubble",
+      "biome": "fantasy",
+      "rarity": "common",
+      "path": "Fish/Fantasy/fish_glaze-bubble.png",
+      "width": 432,
+      "height": 38,
+      "frameWidth": 54,
+      "frameHeight": 38,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.laurel-fin",
+      "kind": "fish",
+      "speciesID": "laurel-fin",
+      "biome": "fantasy",
+      "rarity": "common",
+      "path": "Fish/Fantasy/fish_laurel-fin.png",
+      "width": 544,
+      "height": 48,
+      "frameWidth": 68,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.mistlight-tetra",
+      "kind": "fish",
+      "speciesID": "mistlight-tetra",
+      "biome": "fantasy",
+      "rarity": "common",
+      "path": "Fish/Fantasy/fish_mistlight-tetra.png",
+      "width": 480,
+      "height": 38,
+      "frameWidth": 60,
+      "frameHeight": 38,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.prism-carplet",
+      "kind": "fish",
+      "speciesID": "prism-carplet",
+      "biome": "fantasy",
+      "rarity": "common",
+      "path": "Fish/Fantasy/fish_prism-carplet.png",
+      "width": 528,
+      "height": 42,
+      "frameWidth": 66,
+      "frameHeight": 42,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.starring-butterfly",
+      "kind": "fish",
+      "speciesID": "starring-butterfly",
+      "biome": "fantasy",
+      "rarity": "rare",
+      "path": "Fish/Fantasy/fish_starring-butterfly.png",
+      "width": 672,
+      "height": 44,
+      "frameWidth": 84,
+      "frameHeight": 44,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.aurora-tail",
+      "kind": "fish",
+      "speciesID": "aurora-tail",
+      "biome": "fantasy",
+      "rarity": "rare",
+      "path": "Fish/Fantasy/fish_aurora-tail.png",
+      "width": 704,
+      "height": 42,
+      "frameWidth": 88,
+      "frameHeight": 42,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.dream-betta",
+      "kind": "fish",
+      "speciesID": "dream-betta",
+      "biome": "fantasy",
+      "rarity": "rare",
+      "path": "Fish/Fantasy/fish_dream-betta.png",
+      "width": 576,
+      "height": 60,
+      "frameWidth": 72,
+      "frameHeight": 60,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.galaxy-arowana",
+      "kind": "fish",
+      "speciesID": "galaxy-arowana",
+      "biome": "fantasy",
+      "rarity": "epic",
+      "path": "Fish/Fantasy/fish_galaxy-arowana.png",
+      "width": 704,
+      "height": 46,
+      "frameWidth": 88,
+      "frameHeight": 46,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.eclipse-ray",
+      "kind": "fish",
+      "speciesID": "eclipse-ray",
+      "biome": "fantasy",
+      "rarity": "epic",
+      "path": "Fish/Fantasy/fish_eclipse-ray.png",
+      "width": 800,
+      "height": 48,
+      "frameWidth": 100,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.star-dragon-king",
+      "kind": "fish",
+      "speciesID": "star-dragon-king",
+      "biome": "fantasy",
+      "rarity": "legendary",
+      "path": "Fish/Fantasy/fish_star-dragon-king.png",
+      "width": 896,
+      "height": 52,
+      "frameWidth": 112,
+      "frameHeight": 52,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.silver-lanternfish",
+      "kind": "fish",
+      "speciesID": "silver-lanternfish",
+      "biome": "deep",
+      "rarity": "common",
+      "path": "Fish/DeepSea/fish_silver-lanternfish.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.crystal-fish",
+      "kind": "fish",
+      "speciesID": "crystal-fish",
+      "biome": "deep",
+      "rarity": "common",
+      "path": "Fish/DeepSea/fish_crystal-fish.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.deep-chimaera",
+      "kind": "fish",
+      "speciesID": "deep-chimaera",
+      "biome": "deep",
+      "rarity": "common",
+      "path": "Fish/DeepSea/fish_deep-chimaera.png",
+      "width": 512,
+      "height": 40,
+      "frameWidth": 64,
+      "frameHeight": 40,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.slender-abyss",
+      "kind": "fish",
+      "speciesID": "slender-abyss",
+      "biome": "deep",
+      "rarity": "common",
+      "path": "Fish/DeepSea/fish_slender-abyss.png",
+      "width": 544,
+      "height": 36,
+      "frameWidth": 68,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.blueflame-goby",
+      "kind": "fish",
+      "speciesID": "blueflame-goby",
+      "biome": "deep",
+      "rarity": "common",
+      "path": "Fish/DeepSea/fish_blueflame-goby.png",
+      "width": 448,
+      "height": 36,
+      "frameWidth": 56,
+      "frameHeight": 36,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.blacksand-ray",
+      "kind": "fish",
+      "speciesID": "blacksand-ray",
+      "biome": "deep",
+      "rarity": "common",
+      "path": "Fish/DeepSea/fish_blacksand-ray.png",
+      "width": 512,
+      "height": 40,
+      "frameWidth": 64,
+      "frameHeight": 40,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.redlip-angler",
+      "kind": "fish",
+      "speciesID": "redlip-angler",
+      "biome": "deep",
+      "rarity": "rare",
+      "path": "Fish/DeepSea/fish_redlip-angler.png",
+      "width": 576,
+      "height": 44,
+      "frameWidth": 72,
+      "frameHeight": 44,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.barreleye",
+      "kind": "fish",
+      "speciesID": "barreleye",
+      "biome": "deep",
+      "rarity": "rare",
+      "path": "Fish/DeepSea/fish_barreleye.png",
+      "width": 544,
+      "height": 42,
+      "frameWidth": 68,
+      "frameHeight": 42,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.striped-viperfish",
+      "kind": "fish",
+      "speciesID": "striped-viperfish",
+      "biome": "deep",
+      "rarity": "rare",
+      "path": "Fish/DeepSea/fish_striped-viperfish.png",
+      "width": 576,
+      "height": 40,
+      "frameWidth": 72,
+      "frameHeight": 40,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.abyss-gulper",
+      "kind": "fish",
+      "speciesID": "abyss-gulper",
+      "biome": "deep",
+      "rarity": "epic",
+      "path": "Fish/DeepSea/fish_abyss-gulper.png",
+      "width": 672,
+      "height": 48,
+      "frameWidth": 84,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.starlight-eel",
+      "kind": "fish",
+      "speciesID": "starlight-eel",
+      "biome": "deep",
+      "rarity": "epic",
+      "path": "Fish/DeepSea/fish_starlight-eel.png",
+      "width": 704,
+      "height": 44,
+      "frameWidth": 88,
+      "frameHeight": 44,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "fish.abyss-emperor",
+      "kind": "fish",
+      "speciesID": "abyss-emperor",
+      "biome": "deep",
+      "rarity": "legendary",
+      "path": "Fish/DeepSea/fish_abyss-emperor.png",
+      "width": 896,
+      "height": 48,
+      "frameWidth": 112,
+      "frameHeight": 48,
+      "frames": 8,
+      "frameDuration": 0.14,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.freshwater.far",
+      "kind": "ecosystem",
+      "biome": "freshwater",
+      "layer": "far",
+      "path": "Ecosystems/freshwater_far.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.freshwater.mid",
+      "kind": "ecosystem",
+      "biome": "freshwater",
+      "layer": "mid",
+      "path": "Ecosystems/freshwater_mid.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.freshwater.fg",
+      "kind": "ecosystem",
+      "biome": "freshwater",
+      "layer": "fg",
+      "path": "Ecosystems/freshwater_fg.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.coral.far",
+      "kind": "ecosystem",
+      "biome": "coral",
+      "layer": "far",
+      "path": "Ecosystems/coral_far.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.coral.mid",
+      "kind": "ecosystem",
+      "biome": "coral",
+      "layer": "mid",
+      "path": "Ecosystems/coral_mid.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.coral.fg",
+      "kind": "ecosystem",
+      "biome": "coral",
+      "layer": "fg",
+      "path": "Ecosystems/coral_fg.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.deep.far",
+      "kind": "ecosystem",
+      "biome": "deep",
+      "layer": "far",
+      "path": "Ecosystems/deep_far.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.deep.mid",
+      "kind": "ecosystem",
+      "biome": "deep",
+      "layer": "mid",
+      "path": "Ecosystems/deep_mid.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.deep.fg",
+      "kind": "ecosystem",
+      "biome": "deep",
+      "layer": "fg",
+      "path": "Ecosystems/deep_fg.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.fantasy.far",
+      "kind": "ecosystem",
+      "biome": "fantasy",
+      "layer": "far",
+      "path": "Ecosystems/fantasy_far.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.fantasy.mid",
+      "kind": "ecosystem",
+      "biome": "fantasy",
+      "layer": "mid",
+      "path": "Ecosystems/fantasy_mid.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "biome.fantasy.fg",
+      "kind": "ecosystem",
+      "biome": "fantasy",
+      "layer": "fg",
+      "path": "Ecosystems/fantasy_fg.png",
+      "width": 480,
+      "height": 270,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.0,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-vallisneria",
+      "kind": "decoration",
+      "decorationID": "fw-vallisneria",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-vallisneria.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-anubias",
+      "kind": "decoration",
+      "decorationID": "fw-anubias",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-anubias.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-driftwood",
+      "kind": "decoration",
+      "decorationID": "fw-driftwood",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-driftwood.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-moss-rock",
+      "kind": "decoration",
+      "decorationID": "fw-moss-rock",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-moss-rock.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-stone-cave",
+      "kind": "decoration",
+      "decorationID": "fw-stone-cave",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-stone-cave.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-lotus-pad",
+      "kind": "decoration",
+      "decorationID": "fw-lotus-pad",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-lotus-pad.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-bamboo",
+      "kind": "decoration",
+      "decorationID": "fw-bamboo",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-bamboo.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fw-lantern-stone",
+      "kind": "decoration",
+      "decorationID": "fw-lantern-stone",
+      "biome": "freshwater",
+      "path": "Decorations/freshwater/deco_fw-lantern-stone.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-staghorn",
+      "kind": "decoration",
+      "decorationID": "co-staghorn",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-staghorn.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-brain",
+      "kind": "decoration",
+      "decorationID": "co-brain",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-brain.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-sea-fan",
+      "kind": "decoration",
+      "decorationID": "co-sea-fan",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-sea-fan.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-anemone",
+      "kind": "decoration",
+      "decorationID": "co-anemone",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-anemone.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-giant-clam",
+      "kind": "decoration",
+      "decorationID": "co-giant-clam",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-giant-clam.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-kelp",
+      "kind": "decoration",
+      "decorationID": "co-kelp",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-kelp.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-reef-arch",
+      "kind": "decoration",
+      "decorationID": "co-reef-arch",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-reef-arch.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.co-starfish-rock",
+      "kind": "decoration",
+      "decorationID": "co-starfish-rock",
+      "biome": "coral",
+      "path": "Decorations/coral/deco_co-starfish-rock.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-glow-kelp",
+      "kind": "decoration",
+      "decorationID": "dp-glow-kelp",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-glow-kelp.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-vent",
+      "kind": "decoration",
+      "decorationID": "dp-vent",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-vent.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-tube-worms",
+      "kind": "decoration",
+      "decorationID": "dp-tube-worms",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-tube-worms.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-abyss-crystal",
+      "kind": "decoration",
+      "decorationID": "dp-abyss-crystal",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-abyss-crystal.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-sunken-anchor",
+      "kind": "decoration",
+      "decorationID": "dp-sunken-anchor",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-sunken-anchor.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-jelly-bell",
+      "kind": "decoration",
+      "decorationID": "dp-jelly-bell",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-jelly-bell.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-basalt-cave",
+      "kind": "decoration",
+      "decorationID": "dp-basalt-cave",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-basalt-cave.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.dp-glow-mushroom",
+      "kind": "decoration",
+      "decorationID": "dp-glow-mushroom",
+      "biome": "deep",
+      "path": "Decorations/deep/deco_dp-glow-mushroom.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-aurora-crystal",
+      "kind": "decoration",
+      "decorationID": "fn-aurora-crystal",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-aurora-crystal.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-moon-arch",
+      "kind": "decoration",
+      "decorationID": "fn-moon-arch",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-moon-arch.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-star-lotus",
+      "kind": "decoration",
+      "decorationID": "fn-star-lotus",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-star-lotus.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-float-lantern",
+      "kind": "decoration",
+      "decorationID": "fn-float-lantern",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-float-lantern.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-prism-coral",
+      "kind": "decoration",
+      "decorationID": "fn-prism-coral",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-prism-coral.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-cloud-kelp",
+      "kind": "decoration",
+      "decorationID": "fn-cloud-kelp",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-cloud-kelp.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-rune-stone",
+      "kind": "decoration",
+      "decorationID": "fn-rune-stone",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-rune-stone.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "deco.fn-nebula-shell",
+      "kind": "decoration",
+      "decorationID": "fn-nebula-shell",
+      "biome": "fantasy",
+      "path": "Decorations/fantasy/deco_fn-nebula-shell.png",
+      "width": 44,
+      "height": 44,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.0
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "egg.common",
+      "kind": "egg",
+      "rarity": "common",
+      "path": "Eggs/egg_common.png",
+      "width": 96,
+      "height": 28,
+      "frameWidth": 24,
+      "frameHeight": 28,
+      "frames": 4,
+      "frameDuration": 0.25,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "egg.rare",
+      "kind": "egg",
+      "rarity": "rare",
+      "path": "Eggs/egg_rare.png",
+      "width": 96,
+      "height": 28,
+      "frameWidth": 24,
+      "frameHeight": 28,
+      "frames": 4,
+      "frameDuration": 0.25,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "egg.epic",
+      "kind": "egg",
+      "rarity": "epic",
+      "path": "Eggs/egg_epic.png",
+      "width": 96,
+      "height": 28,
+      "frameWidth": 24,
+      "frameHeight": 28,
+      "frames": 4,
+      "frameDuration": 0.25,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "egg.legendary",
+      "kind": "egg",
+      "rarity": "legendary",
+      "path": "Eggs/egg_legendary.png",
+      "width": 96,
+      "height": 28,
+      "frameWidth": 24,
+      "frameHeight": 28,
+      "frames": 4,
+      "frameDuration": 0.25,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.glass",
+      "kind": "container",
+      "level": 1,
+      "path": "Containers/container_glass.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.ceramic-cup",
+      "kind": "container",
+      "level": 2,
+      "path": "Containers/container_ceramic-cup.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.ceramic-bowl",
+      "kind": "container",
+      "level": 3,
+      "path": "Containers/container_ceramic-bowl.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.clear-jar",
+      "kind": "container",
+      "level": 4,
+      "path": "Containers/container_clear-jar.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.nano-cube",
+      "kind": "container",
+      "level": 5,
+      "path": "Containers/container_nano-cube.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.desk-tank",
+      "kind": "container",
+      "level": 6,
+      "path": "Containers/container_desk-tank.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.small-eco",
+      "kind": "container",
+      "level": 7,
+      "path": "Containers/container_small-eco.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.medium-eco",
+      "kind": "container",
+      "level": 8,
+      "path": "Containers/container_medium-eco.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.large-tank",
+      "kind": "container",
+      "level": 9,
+      "path": "Containers/container_large-tank.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.aquascape",
+      "kind": "container",
+      "level": 10,
+      "path": "Containers/container_aquascape.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.theme-eco",
+      "kind": "container",
+      "level": 11,
+      "path": "Containers/container_theme-eco.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.multi-tank",
+      "kind": "container",
+      "level": 12,
+      "path": "Containers/container_multi-tank.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "container.panorama-wall",
+      "kind": "container",
+      "level": 13,
+      "path": "Containers/container_panorama-wall.png",
+      "width": 96,
+      "height": 48,
+      "frames": 1,
+      "frameDuration": 0,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.drop",
+      "kind": "audio",
+      "path": "Audio/drop.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.bubble",
+      "kind": "audio",
+      "path": "Audio/bubble.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.crack",
+      "kind": "audio",
+      "path": "Audio/crack.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.hatch",
+      "kind": "audio",
+      "path": "Audio/hatch.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.levelup",
+      "kind": "audio",
+      "path": "Audio/levelup.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.rare",
+      "kind": "audio",
+      "path": "Audio/rare.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.legendary",
+      "kind": "audio",
+      "path": "Audio/legendary.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    },
+    {
+      "assetID": "audio.biome",
+      "kind": "audio",
+      "path": "Audio/biome.wav",
+      "frames": 1,
+      "frameDuration": 0,
+      "scale": 1.0
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h:h}"
+: "${DENGZAI_VERSION:?}" "${DENGZAI_BUILD_NUMBER:?}"
+out="$PWD/dist/ci/v$DENGZAI_VERSION"
+mkdir -p .build "$out"
+stage=$(mktemp -d "$PWD/.build/ci-dmg.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+env -u DENGZAI_UPDATE_FEED_URL -u DENGZAI_UPDATE_PUBLIC_KEY DENGZAI_MAKE_DMG=0 zsh build.sh
+app="$PWD/dist/灯仔.app"
+codesign --verify --deep --strict "$app"
+[[ $(lipo -archs "$app/Contents/MacOS/LearningNotes") == arm64 ]]
+python3 tools/check-bundled-plugins.py "$app"
+mkdir "$stage/image"
+ditto "$app" "$stage/image/灯仔.app"
+ln -s /Applications "$stage/image/Applications"
+name="Dengzai-$DENGZAI_VERSION-arm64.dmg"
+hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO "$stage/$name"
+hdiutil verify "$stage/$name"
+(cd "$stage" && shasum -a 256 "$name" > SHA256SUMS.txt)
+mv "$stage/$name" "$stage/SHA256SUMS.txt" "$out/"

@@ -51,7 +51,6 @@ jobs:
             base="https://github.com/$UPDATE_REPOSITORY/releases"
             echo "DENGZAI_UPDATE_FEED_URL=$base/latest/download/appcast.xml" >> "$GITHUB_ENV"
             echo "DENGZAI_UPDATE_ASSET_BASE=$base/download/v$version" >> "$GITHUB_ENV"
-            echo "DENGZAI_PLUGIN_CATALOG_URL=https://raw.githubusercontent.com/$UPDATE_REPOSITORY/plugin-catalog/plugins.json" >> "$GITHUB_ENV"
           fi
           echo "DENGZAI_VERSION=$version" >> "$GITHUB_ENV"
           echo "DENGZAI_BUILD_NUMBER=$build" >> "$GITHUB_ENV"
@@ -60,10 +59,10 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - name: Test
         run: zsh test.sh
-      - name: Package test DMGs
+      - name: Package test DMG
         if: steps.settings.outputs.publish == 'false'
-        run: zsh tools/package-ci-dmgs.sh
-      - name: Package DMGs and sign public update assets
+        run: zsh tools/package-ci-dmg.sh
+      - name: Package DMG and sign the app update
         if: steps.settings.outputs.publish == 'true'
         env:
           DENGZAI_UPDATE_PUBLIC_KEY: ${{ vars.DENGZAI_UPDATE_PUBLIC_KEY }}
@@ -97,6 +96,6 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           tag="v$DENGZAI_VERSION"
           printf 'Build: %s\n\n将本 Release 的全部附件原样复制到公开仓库的同名正式 Release，并设为 Latest。源码构建：%s\n' "$DENGZAI_BUILD_NUMBER" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" ./*.dmg ./*.zip appcast.xml appcast-lite.xml SHA256SUMS.txt \
+          gh release create "$tag" "Dengzai-$DENGZAI_VERSION-arm64.dmg" "Dengzai-$DENGZAI_VERSION-arm64.zip" appcast.xml SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "灯仔 $DENGZAI_VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

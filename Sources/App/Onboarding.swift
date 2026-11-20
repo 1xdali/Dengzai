@@ -200,16 +200,18 @@ private struct OnboardingView: View {
         "flight":"自动累计或定时工作／休息，留下机票与城市纪念品",
         "hissory":"在本机记录应用用时，用时间轴和时间块回看一天",
         "exchange":"创作标题栏里的外币兑人民币日参考价，非成交价",
+        "answer-book":"默念问题后翻开书，得到一句中英双语答案",
+        "water-drop":"记录饮水，养鱼和布置像素水族馆",
         "agent-dispatch":"实验功能 · 向已登录的 AI App 投递文本，需辅助功能授权"
     ]
-    private static let pluginOrder=["flight","hissory","exchange","agent-dispatch"]
+    private static let pluginOrder=["flight","hissory","exchange","answer-book","water-drop","agent-dispatch"]
     private var listings:[PluginListing] {
         plugins.catalog.sorted { (Self.pluginOrder.firstIndex(of:$0.id) ?? 99,$0.id) < (Self.pluginOrder.firstIndex(of:$1.id) ?? 99,$1.id) }
     }
     private var pluginChoices:some View {
         VStack(spacing:12) {
             if listings.isEmpty {
-                Text(plugins.onlineEnabled ? (plugins.scanning || plugins.refreshing ? "正在读取插件目录…" : "可直接继续，之后在「设置 → 插件」下载。") : "此版本未提供可安装的插件，可直接继续。若需要插件，请使用全插件版。").font(.system(size:13)).foregroundStyle(ink.opacity(0.58)).frame(maxHeight:.infinity)
+                Text("未找到内置插件，可以直接继续。").font(.system(size:13)).foregroundStyle(ink.opacity(0.58)).frame(maxHeight:.infinity)
             } else {
                 ViewThatFits(in:.vertical) {
                     pluginList.fixedSize(horizontal:false,vertical:true)
@@ -222,7 +224,6 @@ private struct OnboardingView: View {
                 Text("点击安装即生效；跳过引导不会撤销安装。之后可在「设置 → 插件」中管理。").font(.system(size:12)).foregroundStyle(ink.opacity(0.5))
             }
         }.frame(width:640)
-            .task(id:plugins.scanning) { if !plugins.scanning { await plugins.refreshOnlineCatalog() } }
     }
     private var pluginList:some View {
         VStack(spacing:0) {
@@ -244,11 +245,10 @@ private struct OnboardingView: View {
                 Spacer(minLength:12)
                 if installed {
                     Label("已安装",systemImage:"checkmark.circle.fill").font(.system(size:12,weight:.medium)).foregroundStyle(accent).frame(minWidth:84)
-                } else if busy || (plugins.onlineEnabled && plugins.scanning) {
+                } else if busy {
                     HStack(spacing:6) { ProgressView().controlSize(.small);Text("安装中…").font(.system(size:12)) }.foregroundStyle(ink.opacity(0.65)).frame(minWidth:84)
                 } else {
-                    let online = listing.url.scheme == "https"
-                    Button(online ? "下载并安装" : "安装") { Task { await plugins.install(listing) } }
+                    Button("安装") { Task { await plugins.install(listing) } }
                         .accessibilityLabel("安装" + listing.name)
                         .buttonStyle(.plain).font(.system(size:13,weight:.semibold)).foregroundStyle(Color(hex:0x352A1D))
                         .frame(width:84,height:30).background(accent,in:Capsule())

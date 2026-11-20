@@ -4,14 +4,14 @@ import SwiftUI
 /// One retained, nonactivating itinerary; no outside-click or resign-active dismissal.
 @MainActor final class FlightWindowController: NSObject, NSWindowDelegate {
     static let shared = FlightWindowController()
-    static let willShowTime = Notification.Name("Dengzai.WillShowTimeFloat")
-    static let willShowFlight = Notification.Name("Dengzai.WillShowFlightFloat")
     private(set) var panel: ControlFloatingPanel?
     let presentation = FlightPanelPresentation()
     private var allowed = true
     private let defaults: UserDefaults
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults; super.init(); NotificationCenter.default.addObserver(self,selector:#selector(hideForTimeFloat),name:Self.willShowTime,object:nil) }
-    @objc private func hideForTimeFloat() { hide() }
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults; super.init(); NotificationCenter.default.addObserver(self,selector:#selector(closeForOtherPanel(_:)),name:CompanionPanelEvent.willShow,object:nil) }
+    @objc private func closeForOtherPanel(_ notification: Notification) {
+        if notification.object as AnyObject? !== self { hide() }
+    }
     func toggle(flights: FlightStore? = nil, mapEnabled: Bool = true) {
         if panel?.isVisible == true { hide() } else { show(flights:flights,mapEnabled:mapEnabled) }
     }
@@ -20,7 +20,7 @@ import SwiftUI
         #if !UNIT_TEST
         (flights ?? .shared).start()
         #endif
-        NotificationCenter.default.post(name:Self.willShowFlight,object:self)
+        NotificationCenter.default.post(name:CompanionPanelEvent.willShow,object:self)
         if panel == nil {
             let p = ControlFloatingPanel(contentRect:NSRect(x:0,y:0,width:300,height:460),styleMask:[.borderless,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
             p.minSize = NSSize(width:300,height:460)
@@ -65,3 +65,12 @@ import SwiftUI
         if let panel { defaults.set(NSStringFromRect(panel.frame),forKey:"flight.window.frame") }
     }
 }
+
+#if !UNIT_TEST
+extension FlightWindowController {
+    func preparePluginRemoval() async throws {
+        hide()
+        try await FlightStore.shared.stopPlugin()
+    }
+}
+#endif

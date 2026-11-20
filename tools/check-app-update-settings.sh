@@ -63,14 +63,7 @@ codesign --force --sign - "$next"
 archive="$stage/web/update.zip"
 ditto -c -k --sequesterRsrc --keepParent "$next" "$archive"
 signature=$(print -r -- "$seed" | "$sdk/bin/sign_update" --ed-key-file - -p "$archive")
-bytes=$(stat -f %z "$archive")
-cat > "$stage/web/appcast.xml" <<XML
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>Inline update probe</title>
-<item><title>1.0.1</title><sparkle:version>2</sparkle:version><sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
-<enclosure url="$base/update.zip" length="$bytes" type="application/octet-stream" sparkle:edSignature="$signature"/></item>
-</channel></rss>
-XML
+python3 tools/generate-appcast.py "$archive" "$stage/web/appcast.xml" "$signature" "$base" 1.0.1 2
 print -r -- "$seed" | "$sdk/bin/sign_update" --ed-key-file - "$stage/web/appcast.xml"
 "$contents/MacOS/Probe" &
 probe_pid=$!

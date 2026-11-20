@@ -1,8 +1,33 @@
 import SwiftUI
 import AppKit
 
+enum NotchExpansionMode: Equatable {
+    case collapsed
+    case tray
+    case waterDrop
+}
+
 final class NotchExpansionState: ObservableObject {
-    @Published var expanded = false
+    @Published var mode: NotchExpansionMode = .collapsed
+    var expanded: Bool {
+        get { mode != .collapsed }
+        set { mode = newValue ? .tray : .collapsed }
+    }
+    @MainActor func toggleTray() {
+        let next: NotchExpansionMode = mode == .tray ? .collapsed : .tray
+        mode = next
+        if next != .collapsed && WaterDropPlanetPreferences.shared.enabled {
+            WaterDropPlanetFloatingController.shared.hide()
+        }
+    }
+    @MainActor func toggleWaterDrop() {
+        let next: NotchExpansionMode = mode == .waterDrop ? .collapsed : .waterDrop
+        if next == .waterDrop {
+            WaterDropPlanetFloatingController.shared.hide()
+        }
+        mode = next
+    }
+    func collapse() { mode = .collapsed }
 }
 
 struct NotchPresentationView: View {
@@ -14,15 +39,21 @@ struct NotchPresentationView: View {
     @ObservedObject var expansion = NotchExpansionState()
     let write: () -> Void
     let settings: () -> Void
+    @ObservedObject var plugins = PluginManager.shared
+    @ObservedObject private var planetPrefs = WaterDropPlanetPreferences.shared
     var body: some View {
-        if preferences.allowsExpansion {
-            ExpandableNotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, expansion: expansion, write: write, settings: settings)
+        let shown = preferences.layout.visible(installed: plugins.installed)
+        let hasPlanet = plugins.installed.contains("water-drop")
+        if shown.expandable || (hasPlanet && (planetPrefs.enabled || expansion.mode == .waterDrop)) || shown.contains(.waterDrop) {
+            ExpandableNotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, expansion: expansion, write: write, settings: settings, plugins: plugins)
         } else {
-            NotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, write: write, settings: settings)
+            NotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, write: write, settings: settings,
+                      toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
         }
     }
 }
 
+/// Bar with a click-to-expand row or Water Drop Planet aquarium dropdown.
 struct ExpandableNotchView: View {
     @ObservedObject var model: ClockModel
     @ObservedObject var preferences: NotchPreferences
@@ -32,93 +63,132 @@ struct ExpandableNotchView: View {
     @ObservedObject var expansion = NotchExpansionState()
     let write: () -> Void
     let settings: () -> Void
-    private var timeTint: Color { Color(hex: NotchMinuteColor.colors[NotchMinuteColor.index(at: model.date)]) }
+    @ObservedObject var plugins = PluginManager.shared
+    @ObservedObject private var planetPrefs = WaterDropPlanetPreferences.shared
     var body: some View {
+        let shown = preferences.layout.visible(installed: plugins.installed)
+        let hasPlanet = plugins.installed.contains("water-drop")
+        let planetByDefault = hasPlanet && planetPrefs.enabled
+        let showsPlanetOnExpand = planetByDefault || (hasPlanet && expansion.mode == .waterDrop)
         VStack(spacing: 0) {
-        ZStack(alignment: .leading) {
-        Button { expansion.expanded.toggle() } label: {
-            HStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    if preferences.displaysMarket { Spacer(minLength: 0) }
-                    else { NotchModeIcon(size: 19); Spacer(minLength: 0) }
-                }.padding(.horizontal, 24).frame(width: geometry.wing)
-                Color.clear.frame(width: geometry.gap)
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    PixelClockText(text: NotchTimeDisplay.text(date: model.date, use24Hour: model.use24Hour, showsSeconds: false)).foregroundStyle(timeTint)
-                        .fixedSize().hidden()
-                }.padding(.horizontal, 24).frame(width: geometry.rightWing ?? geometry.wing)
-
-            }.frame(width: geometry.size.width, height: geometry.height).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(expansion.expanded ? "收起陪伴控制" : "展开陪伴控制")
-        if preferences.displaysMarket, let market {
-            NotchMarketView(store: market)
-                .padding(.leading, 24)
-        }
-        NotchTimeButton(model:model)
-            .frame(maxWidth:.infinity,alignment:.trailing).padding(.trailing,24)
-        }.frame(height: geometry.height).fixedSize(horizontal: false, vertical: true)
-        if geometry.expansionHeight > 0 {
-            NotchExpandedPanel(model: model, preferences: preferences, music: music, market: market, width: geometry.size.width,
-                activity: { FlightWindowController.shared.show() },
-                write: { expansion.expanded = false; write() }, settings: { expansion.expanded = false; settings() }, close: { expansion.expanded = false })
-        }
+            ZStack {
+                if shown.expandable || planetByDefault {
+                    Button {
+                        if planetByDefault { expansion.toggleWaterDrop() } else { expansion.toggleTray() }
+                    } label: {
+                        Color.clear.frame(width: geometry.size.width, height: geometry.height).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel(expansion.expanded ? "收起陪伴控制" : "展开陪伴控制")
+                }
+                CompanionBarContent(model: model, preferences: preferences, music: music, market: market, geometry: geometry,
+                                    layout: preferences.layout, showsSession: !shown.expandable,
+                                    write: { expansion.collapse(); write() }, settings: { expansion.collapse(); settings() },
+                                    close: { expansion.collapse() },
+                                    toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
+            }.frame(height: geometry.height).fixedSize(horizontal: false, vertical: true)
+            if geometry.expansionHeight > 0 {
+                if showsPlanetOnExpand {
+                    WaterDropPlanetCompactView(
+                        width: geometry.size.width,
+                        surface: .notch,
+                        popOut: {
+                            expansion.collapse()
+                            WaterDropPlanetFloatingController.shared.show()
+                        },
+                        openSettings: {
+                            expansion.collapse()
+                            settings()
+                        },
+                        openWorld: {
+                            expansion.collapse()
+                            WaterDropPlanetWindow.shared.show()
+                        }
+                    )
+                    .onAppear {
+                        WaterDropPlanetFloatingController.shared.hide()
+                    }
+                } else {
+                    NotchExpandedPanel(model: model, preferences: preferences, music: music, market: market, width: geometry.size.width,
+                        leftWidth: geometry.wing + geometry.gap / 2,
+                        activity: { FlightWindowController.shared.show() },
+                        write: { expansion.collapse(); write() }, settings: { expansion.collapse(); settings() },
+                        close: { expansion.collapse() }, toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
+                }
+            }
         }.fixedSize(horizontal: false, vertical: true)
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
             .foregroundStyle(.white.opacity(0.9)).background(.black).clipShape(UnevenNotchShape())
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
             .preferredColorScheme(.dark)
-
             .background(NotchOutsideDismiss(expansion: expansion))
     }
-
 }
+
+/// The expanded row: the layout's tray items, music flexing to fill the leading space.
 struct NotchExpandedPanel: View {
     @ObservedObject var model: ClockModel
     @ObservedObject var preferences: NotchPreferences
     @ObservedObject var music: AppleMusicStore
     let market: MarketStore?
     var width: CGFloat = 440
+    var leftWidth: CGFloat? = nil
     let activity: () -> Void
     let write: () -> Void
     let settings: () -> Void
     let close: () -> Void
+    var toggleWaterDrop: () -> Void = {}
+    @ObservedObject var plugins = PluginManager.shared
     var body: some View {
-        HStack(spacing: 4) {
-            if preferences.displaysMusic {
-                Button { music.openApplication() } label: {
-                    HStack(spacing: 7) {
-                        MusicArtworkView(image: music.artwork)
-                        MarqueeSongTitle(title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title, artist: music.snapshot.artist)
-                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.frame(minWidth: 64, maxWidth: .infinity).clipped()
-                    .accessibilityLabel("在 \(music.provider.name) 中打开当前音乐")
-                if music.connected {
-                    HStack(spacing: 0) {
-                        action("skip-back", "上一首") { music.perform(.previous) }
-                        action(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
-                        action("skip-forward", "下一首") { music.perform(.next) }
-                    }.foregroundStyle(.white.opacity(0.95))
-                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: 16).frame(width: 24, height: 26) }
-                } else {
-                    Button(music.busy ? "连接中" : "连接 \(music.provider.name)") { music.connect() }.font(.system(size: 11)).disabled(music.busy)
-                }
-                Rectangle().fill(Color.white.opacity(0.32)).frame(width:1,height:14).padding(.horizontal,8).accessibilityHidden(true)
+        let layout = (preferences.layout.expandable ? preferences.layout : .compact).visible(installed: plugins.installed)
+        let divider = layout.trayDivider(width: width, baseline: leftWidth ?? width / 2, fraction: preferences.trayDividerFraction)
+        HStack(spacing: 0) {
+            trayWing(.trayLeft, layout: layout, width: divider)
+            trayWing(.trayRight, layout: layout, width: width - divider)
+        }
+        .overlay(alignment: .leading) {
+            CompanionTrayDivider().offset(x: divider - 0.5, y: -3)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .background(.black)
+        .preferredColorScheme(.dark)
+    }
+
+    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View {
+        CompanionTrayWing(items: layout[zone], zone: zone, width: width) { item, _ in
+            CompanionItemView(item: item, context: .tray, model: model, preferences: preferences, music: music, market: market,
+                              showsSession: false, write: write, settings: settings, close: close, toggleWaterDrop: toggleWaterDrop)
+        }
+    }
+}
+
+struct CompanionTrayDivider: View {
+    var highlighted = false
+
+    var body: some View {
+        Rectangle().fill(.white.opacity(highlighted ? 0.65 : 0.25)).frame(width: 1, height: 14)
+    }
+}
+
+struct CompanionTrayWing<Content: View>: View {
+    let items: [CompanionItem]
+    let zone: CompanionZone
+    let width: CGFloat
+    @ViewBuilder let content: (CompanionItem, Int) -> Content
+
+    var body: some View {
+        HStack(spacing: CompanionLayout.barItemSpacing) {
+            let flexible = items.contains(.nowPlaying)
+            if !zone.isLeft && !flexible { Spacer(minLength: 0) }
+            let controlsFollowDivider = zone.isLeft && !flexible && items.contains(.musicControls)
+            ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                if controlsFollowDivider && item == .musicControls { Spacer(minLength: 0) }
+                content(item, index)
             }
-            if !preferences.displaysMusic { Spacer(minLength: 0) }
-            action(model.soundSuppressed ? "speaker-slash" : "speaker-high", "时钟声音") { music.toggleClockSound(model) }
-            FlightControl(showsBackground:false,open:activity)
-            action("gear", "陪伴设置", action: settings)
-            Button { preferences.enabled = false; close() } label: { FloatingClockIcon(size: 17).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel("切换到时钟")
-            action("pencil-simple", "开始创作", action: write)
-        }.padding(.horizontal, 24).frame(width: width, height: 26)
+            if zone.isLeft && !flexible && !controlsFollowDivider { Spacer(minLength: 0) }
+        }.padding(.leading, zone.isLeft ? CompanionLayout.outerPadding : 8)
+            .padding(.trailing, zone.isLeft ? 8 : CompanionLayout.outerPadding)
+            .frame(width: width, height: 26)
             .padding(.bottom, 6)
             .foregroundStyle(.white.opacity(0.65)).buttonStyle(.plain)
-            .background(.black)
-            .preferredColorScheme(.dark)
-    }
-    private func action(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { PhosphorIcon(icon, size: 15).frame(width: 24, height: 26).contentShape(Rectangle()) }.accessibilityLabel(label)
     }
 }
 

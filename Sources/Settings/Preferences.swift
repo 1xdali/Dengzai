@@ -18,16 +18,28 @@ import Combine
     private let model:ClockModel
     private let market:MarketStore?
     private let frameAutosaveName: String?
-    private let navigation=PreferencesNavigation()
-    init(store:NoteStore,model:ClockModel,market:MarketStore?,frameAutosaveName: String? = "Dengzai.Preferences") {
+    private let navigation:PreferencesNavigation
+    private let plugins:PluginManager
+    private let answerBook:AnswerBookWindow
+    private var pluginObservation:AnyCancellable?
+    init(store:NoteStore,model:ClockModel,market:MarketStore?,frameAutosaveName: String? = "Dengzai.Preferences",
+         plugins:PluginManager?=nil,answerBook:AnswerBookWindow?=nil) {
         self.store=store;self.model=model;self.market=market;self.frameAutosaveName=frameAutosaveName
+        let manager=plugins ?? .shared
+        self.plugins=manager
+        self.answerBook=answerBook ?? .shared
+        navigation=PreferencesNavigation(installed:manager.installed)
+        super.init()
+        pluginObservation=manager.$installed.removeDuplicates().sink { [weak navigation] installed in
+            navigation?.updateInstalled(installed)
+        }
     }
     func show(page:PreferencesPage) {
         navigation.select(page)
         let window=self.window ?? makeWindow()
         if window.contentViewController == nil {
             let frame=window.frame
-            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,close:{ [weak self] in self?.dismiss() }))
+            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,plugins:plugins,answerBook:answerBook,close:{ [weak self] in self?.dismiss() }))
             host.sizingOptions=[]
             window.contentViewController=host
             Self.lockSize(of:window,at:frame)
@@ -104,20 +116,43 @@ import Combine
     }
 }
 enum PreferencesPage:String,CaseIterable {
-    case general="通用",creation="创作",companion="陪伴",clock="时钟",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",plugins="插件",about="关于"
+    case general="通用",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",about="关于"
+    var pluginID:String? {
+        switch self {
+        case .exchange:return "exchange"
+        case .flight:return "flight"
+        case .hissory:return "hissory"
+        case .dispatch:return "agent-dispatch"
+        case .answerBook:return "answer-book"
+        case .waterDrop:return "water-drop"
+        default:return nil
+        }
+    }
     /// Also matched by sidebar search, so it names the settings each page holds.
-    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .plugins:return "按需安装功能，卸载后数据保留";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
+    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
 @MainActor final class PreferencesNavigation:ObservableObject {
     @Published private(set) var page:PreferencesPage = .general
     /// The arrows step through pages in sidebar order rather than browsing history.
-    static let order=PreferencesPage.allCases
-    private var index:Int { Self.order.firstIndex(of:page) ?? 0 }
+    @Published private(set) var order:[PreferencesPage]
+    init(installed:Set<String>=[]) { order=Self.visiblePages(installed) }
+    private static func visiblePages(_ installed:Set<String>)->[PreferencesPage] {
+        PreferencesPage.allCases.filter { $0.pluginID.map(installed.contains) ?? true }
+    }
+    func updateInstalled(_ installed:Set<String>) {
+        let visible=Self.visiblePages(installed)
+        if visible != order { order=visible }
+        select(page)
+    }
+    private var index:Int { order.firstIndex(of:page) ?? 0 }
     var canGoBack:Bool { index > 0 }
-    var canGoForward:Bool { index < Self.order.count-1 }
-    func select(_ next:PreferencesPage) { if next != page { page=next } }
-    func previous() { if canGoBack { page=Self.order[index-1] } }
-    func next() { if canGoForward { page=Self.order[index+1] } }
+    var canGoForward:Bool { index < order.count-1 }
+    func select(_ next:PreferencesPage) {
+        let destination=order.contains(next) ? next : .plugins
+        if destination != page { page=destination }
+    }
+    func previous() { if canGoBack { select(order[index-1]) } }
+    func next() { if canGoForward { select(order[index+1]) } }
 }
 private struct PreferencesView:View {
     @ObservedObject var store:NoteStore
@@ -125,9 +160,10 @@ private struct PreferencesView:View {
     let model:ClockModel
     let market:MarketStore?
     @ObservedObject var navigation:PreferencesNavigation
+    @ObservedObject var plugins:PluginManager
+    let answerBook:AnswerBookWindow
     let close:()->Void
     private let palette=SettingsAppearance.palette
-    @ObservedObject private var plugins=PluginManager.shared
     @ObservedObject private var appIcons=AppIconStore.shared
     @State private var search=""
     var body:some View {
@@ -156,7 +192,7 @@ private struct PreferencesView:View {
                     sidebarGap
                     sidebar(.creation);sidebar(.companion);sidebar(.clock)
                     sidebarGap
-                    sidebar(.exchange);sidebar(.flight);sidebar(.hissory);sidebar(.dispatch);sidebar(.plugins)
+                    ForEach(navigation.order.filter { $0.pluginID != nil || $0 == .plugins },id:\.self) { sidebar($0) }
                 }.padding(.horizontal,10).padding(.bottom,12)
             }.frame(maxHeight:.infinity).accessibilityLabel("设置分类")
             VStack(spacing:7) {
@@ -184,6 +220,8 @@ private struct PreferencesView:View {
                 case .flight: flightPage
                 case .hissory: snakePage
                 case .dispatch: AgentDispatchSettings(palette:palette)
+                case .answerBook: answerBookPage
+                case .waterDrop: WaterDropPlanetHostSettingsView(palette: palette)
                 case .plugins: pluginCenter
                 case .about: about
                 }
@@ -239,7 +277,7 @@ private struct PreferencesView:View {
             SettingsCard { AppIconGallery() }
             SettingsCard {
                 VStack(alignment:.leading,spacing:8) {
-                    SettingsRow(title:"本机数据",detail:"卸载灯仔后，草稿、机票、使用记录和插件文件仍会保留。") {
+                    SettingsRow(title:"本机数据",detail:"草稿、机票、使用记录、问题记录和鱼缸存档都在 Dengzai 文件夹里。卸载灯仔后，这些数据仍会保留。") {
                         Button("在 Finder 中查看",action:revealLocalData).buttonStyle(SettingsActionStyle())
                     }
                     Text("清理前请退出灯仔，再将这些文件夹移到废纸篓。已保存到目标服务的笔记不受影响。")
@@ -252,13 +290,7 @@ private struct PreferencesView:View {
         page { AboutSettingsView(icon:appIcon,version:versionLabel) }
     }
     private func revealLocalData() {
-        let files = FileManager.default
-        guard let support = files.urls(for:.applicationSupportDirectory,in:.userDomainMask).first else { return }
-        let folders = ["LearningNotes","DengzaiFlights","DengzaiHissory","DengzaiPlugins"]
-            .map { support.appendingPathComponent($0,isDirectory:true) }
-            .filter { (try? $0.resourceValues(forKeys:[.isDirectoryKey]).isDirectory) == true }
-        if folders.isEmpty { NSWorkspace.shared.open(support) }
-        else { NSWorkspace.shared.activateFileViewerSelecting(folders) }
+        NSWorkspace.shared.open(DengzaiData.current.root)
     }
     private var companionPage:some View {
         page {
@@ -267,17 +299,27 @@ private struct PreferencesView:View {
             CompanionTimeSettings(model:model,palette:palette)
         }
     }
-    private func pluginHeader(_ id:String,page:PreferencesPage)->some View {
+    private func pluginHeader(_ id:String,page:PreferencesPage,open:(()->Void)?=nil)->some View {
         let installed=plugins.installed.contains(id)
         let state=plugins.runtime[id]
         let running=state == "运行中"
-        let status = !installed ? "未安装" : running ? "正在运行" : (state ?? "已安装，正在启动")
+        let status = !installed ? "未安装" : running ? "正在运行" : (state ?? (open == nil ? "已安装，正在启动" : "已安装"))
         return SettingsCard {
             SettingsIdentityRow(title:page.rawValue,subtitle:status+" · "+page.detail,subtitleColor:running ? Color(hex:0x248A3D) : SettingsMetrics.muted) {
                 PluginArtwork(id:id,size:40)
             } accessory: {
-                if installed { Button("管理插件") { navigation.select(.plugins) }.buttonStyle(SettingsActionStyle()) }
+                if let open,installed { Button("打开",action:open).buttonStyle(SettingsActionStyle(role:.prominent)).disabled(plugins.busy.contains(id)) }
+                else if installed { Button("管理插件") { navigation.select(.plugins) }.buttonStyle(SettingsActionStyle()) }
                 else { Button("去安装") { navigation.select(.plugins) }.buttonStyle(SettingsActionStyle(role:.prominent)) }
+            }
+        }
+    }
+    private var answerBookPage:some View {
+        page {
+            pluginHeader("answer-book",page:.answerBook,open:answerBook.show)
+            if plugins.installed.contains("answer-book") {
+                AnswerBookSettings(model:answerBook.settingsModel,palette:palette)
+                    .disabled(plugins.busy.contains("answer-book"))
             }
         }
     }
@@ -316,7 +358,53 @@ private struct PreferencesView:View {
         Text("安装后，入口会回到原来的位置；卸载只移除功能，不删除历史数据。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,SettingsMetrics.cardInset)
     }
     private var pluginCenter:some View {
-        PluginCenterView()
+        PluginCenterView(plugins:plugins)
+    }
+}
+private struct AnswerBookSettings:View {
+    @ObservedObject var model:AnswerBookModel
+    let palette:ThemePalette
+    @State private var confirmingClear=false
+    @State private var clearFailed=false
+
+    var body:some View {
+        SettingsSection(title:"显示",palette:palette) {
+            SettingsRow(title:"中文显示",detail:"同步到书窗和答案，不转换你输入的问题。") {
+                HStack(spacing:2) {
+                    ForEach(BookScript.allCases) { script in
+                        Button { model.script=script } label:{ Text(script.label).padding(.horizontal,12) }
+                            .buttonStyle(SettingsSegmentStyle(selected:model.script == script))
+                            .accessibilityAddTraits(model.script == script ? .isSelected : [])
+                    }
+                }.fixedSize(horizontal:true,vertical:false).padding(3)
+                    .background(Color.black.opacity(0.055),in:RoundedRectangle(cornerRadius:8))
+                    .disabled(!model.canChangeScript)
+            }
+        }
+        SettingsSection(title:"本机数据",palette:palette) {
+            SettingsRow(title:"问题记录",detail:recordStatus) {
+                if model.archiveError != nil {
+                    Button("重试") { Task { await model.loadArchive() } }.buttonStyle(SettingsActionStyle())
+                } else {
+                    Button("清除问题记录") { confirmingClear=true }
+                        .buttonStyle(SettingsActionStyle(role:.destructive)).disabled(!model.canClearQuestions)
+                }
+            }
+        }
+        .task { await model.loadArchive() }
+        .alert("清除所有问题记录？",isPresented:$confirmingClear) {
+            Button("取消",role:.cancel) {}
+            Button("清除记录",role:.destructive) { model.clearQuestions { clearFailed = !$0 } }
+        } message:{ Text("将删除这台 Mac 上已保存的问题及其关联答案，无法恢复。今日翻阅次数不受影响。") }
+        .alert("未能清除问题记录",isPresented:$clearFailed) {
+            Button("好",role:.cancel) {}
+        } message:{ Text("请稍后重试。") }
+    }
+
+    private var recordStatus:String {
+        if let error=model.archiveError { return error }
+        guard model.archiveLoaded else { return "正在读取本机记录…" }
+        return model.questions.isEmpty ? "没有已保存的问题" : "已保存 \(model.questions.count) 条，仅保存在这台 Mac。"
     }
 }
 private struct FlightSettingsSection:View {
@@ -389,28 +477,21 @@ struct PluginLabBadge:View {
 struct PluginCenterView:View {
     @ObservedObject private var plugins:PluginManager
     @State private var removing:String?
-    @MainActor init(plugins:PluginManager?=nil) { self.plugins=plugins ?? .shared }
+    @MainActor init(plugins:PluginManager?=nil) {
+        self.plugins=plugins ?? .shared
+    }
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
-                Text("按需安装功能。卸载只移除功能和入口，已有数据会保留。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,SettingsMetrics.cardInset)
-                if plugins.onlineEnabled {
-                    SettingsCard {
-                        SettingsRow(title:"在线插件目录",detail:plugins.catalogMessage ?? "插件可以单独下载和更新。") {
-                            if plugins.refreshing || plugins.scanning { ProgressView().controlSize(.small) }
-                            else { Button("检查插件更新") { Task { await plugins.refreshOnlineCatalog() } }.buttonStyle(SettingsActionStyle()) }
-                        }
-                    }
-                }
+                Text("所有插件均已内置，可按需离线安装，随灯仔一起更新。卸载插件会保留已有数据。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,SettingsMetrics.cardInset)
                 catalogSection(experimental:false)
                 catalogSection(experimental:true)
-                if plugins.catalog.isEmpty && plugins.unavailableOnlinePlugins.isEmpty && !plugins.refreshing && (!plugins.onlineEnabled || !plugins.scanning) {
-                    SettingsCard { SettingsRow(title:"暂无可用插件",detail:plugins.onlineEnabled ? "联网后可重新检查插件目录。" : "当前版本没有配置插件目录。") { EmptyView() } }
+                if plugins.catalog.isEmpty {
+                    SettingsCard { SettingsRow(title:"未找到内置插件",detail:"请重新安装灯仔。") { EmptyView() } }
                 }
             }.padding(.horizontal,SettingsMetrics.pageInset).padding(.top,8).padding(.bottom,SettingsMetrics.pageInset)
                 .frame(maxWidth:.infinity,alignment:.leading)
         }
-        .task(id:plugins.scanning) { if !plugins.scanning { await plugins.refreshOnlineCatalog() } }
         .alert("卸载「"+(plugins.catalog.first(where:{$0.id==removing})?.name ?? "插件")+"」？",isPresented:Binding(get:{removing != nil},set:{if !$0 {removing=nil}})) {
             Button("取消",role:.cancel) { removing=nil }
             Button("卸载",role:.destructive) { if let id=removing { Task { await plugins.uninstall(id) } };removing=nil }
@@ -419,8 +500,7 @@ struct PluginCenterView:View {
 
     @ViewBuilder private func catalogSection(experimental:Bool)->some View {
         let listings=plugins.catalog.filter { $0.isExperimental == experimental }
-        let unavailable=plugins.unavailableOnlinePlugins.filter { $0.listing.isExperimental == experimental }
-        if !listings.isEmpty || !unavailable.isEmpty {
+        if !listings.isEmpty {
             VStack(alignment:.leading,spacing:8) {
                 VStack(alignment:.leading,spacing:3) {
                     Text(experimental ? "实验室" : "正式").font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
@@ -432,8 +512,6 @@ struct PluginCenterView:View {
                 }.padding(.horizontal,SettingsMetrics.cardInset)
                 ForEach(listings) { item in
                     let installed=plugins.installed.contains(item.id)
-                    let bundled=item.url.scheme == "dengzai-bundled"
-                    let local=bundled || item.url.isFileURL
                     SettingsCard {
                         HStack(alignment:.center,spacing:12) {
                             PluginArtwork(id:item.id,size:44).frame(width:44,height:44)
@@ -444,37 +522,18 @@ struct PluginCenterView:View {
                                     if installed { Text("已安装").font(.system(size:11,weight:.medium)).foregroundStyle(Color(hex:0x248A3D)).padding(.horizontal,6).padding(.vertical,1.5).background(Color(hex:0x34C759).opacity(0.14),in:Capsule()) }
                                 }
                                 Text(item.summary).font(.system(size:13)).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true)
-                                let source=bundled ? "内置离线包" : local ? "本机插件包" : "在线下载"
-                                let version=plugins.installedVersion(item.id).map { "已安装 " + $0 + (plugins.canUpdate(item) ? " · 可更新到 " + item.version : "") } ?? "版本 " + item.version
-                                Text(version+(installed && !plugins.canUpdate(item) ? "" : " · " + source)).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted.opacity(0.8))
-                                if plugins.requiresHostUpdate(item.id) { Text("新版插件需要先更新灯仔。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted) }
                             }
                             Spacer(minLength:16)
                             Group {
-                                if plugins.busy.contains(item.id) || (plugins.onlineEnabled && plugins.scanning) { ProgressView().controlSize(.small) }
+                                if plugins.busy.contains(item.id) { ProgressView().controlSize(.small) }
                                 else if installed {
-                                    VStack(alignment:.trailing,spacing:6) {
-                                        if plugins.canUpdate(item) { Button("更新") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent)) }
-                                        Button("卸载") { removing=item.id }.buttonStyle(SettingsActionStyle(role:.destructive))
-                                    }
+                                    Button("卸载") { removing=item.id }.buttonStyle(SettingsActionStyle(role:.destructive))
                                 } else {
-                                    VStack(alignment:.trailing,spacing:6) {
-                                        Button(local ? "安装" : "下载并安装") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent))
-                                        if let alternative=plugins.localAlternative(to:item) {
-                                            Button("安装内置版") { Task { await plugins.install(alternative) } }.buttonStyle(SettingsActionStyle())
-                                        }
-                                    }
+                                    Button("安装") { Task { await plugins.install(item) } }.buttonStyle(SettingsActionStyle(role:.prominent))
                                 }
                             }.frame(minWidth:72,alignment:.trailing)
                         }.padding(.vertical,4)
                         if let message=plugins.messages[item.id] { Text(message).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).textSelection(.enabled) }
-                    }
-                }
-                ForEach(unavailable,id:\.listing.id) { entry in
-                    SettingsCard {
-                        SettingsRow(title:entry.listing.name,detail:"请先更新灯仔，再安装此插件。") {
-                            if experimental { PluginLabBadge() }
-                        }
                     }
                 }
             }.padding(.top,experimental ? 6 : 0)

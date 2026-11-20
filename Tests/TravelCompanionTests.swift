@@ -3,8 +3,8 @@ import AppKit
 @MainActor func testSnakePresenceBoundaries() {
     var state = SnakePresence()
     let start = Date(timeIntervalSince1970:1000)
-    func sample(_ seconds:Double,_ bundle:String = "test.editor",_ idle:Double = 0,_ available:Bool = true,_ rest:Bool = false)->SnakeMood {
-        state.sample(at:start.addingTimeInterval(seconds),bundle:bundle,idle:idle,available:available,resting:rest)
+    func sample(_ seconds:Double,_ bundle:String = "test.editor",_ idle:Double = 0,_ available:Bool = true)->SnakeMood {
+        state.sample(at:start.addingTimeInterval(seconds),bundle:bundle,idle:idle,available:available)
     }
     precondition(sample(0) == .peeking)
     precondition(sample(4) == .roaming)
@@ -13,7 +13,6 @@ import AppKit
     precondition(sample(605,"test.other",119) == .roaming)
     precondition(sample(606,"test.other",120) == .sleeping)
     precondition(sample(607,"test.other",0,false) == .sleeping)
-    precondition(sample(608,"test.other",0,true,true) == .sleeping)
     precondition(sample(609,"test.other") == .roaming)
 }
 func testSouvenirsFromCompletedTickets() throws {

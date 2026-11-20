@@ -15,7 +15,7 @@ for folder in ['/Applications','/System/Applications','/System/Library/CoreServi
    except (OSError,ValueError,plistlib.InvalidFileException): pass
 # Include recorded and prototype apps, preserving their neighboring-app contrast.
 edges=collections.defaultdict(set)
-for file in [pathlib.Path.home()/'Library/Application Support/HissoryPhosphor/sessions.json',pathlib.Path.home()/'Library/Application Support/DengzaiHissory/sessions.json']:
+for file in [pathlib.Path.home()/'Library/Application Support/HissoryPhosphor/sessions.json',pathlib.Path.home()/'Library/Application Support/Dengzai/Hissory/sessions.json']:
  try:
   sessions=json.loads(file.read_text())
   for item in sessions: apps.setdefault(item['bundle'],item['app'])

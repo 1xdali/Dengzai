@@ -1,19 +1,19 @@
 {
   "id": "hissory",
   "name": "时间小蛇",
-  "summary": "记录前台应用使用时间，在 Notch 或陪伴模式中查看。",
-  "version": "1.1.0",
-  "replaces": [{"version":"1.0.0","sha256":"b4682a097757240646593d3c721e17f25d4c382e78788a87353aa6ba4fd0e78a"}],
+  "summary": "记录「应用程序」目录中 App 的前台使用时间，在 Notch 或陪伴模式中查看。",
+  "version": "1.1.1",
   "api": 1,
   "order": 30,
   "defines": ["FEATURE_WORKER"],
   "sources": [
-    "Sources/Flight/FlightLedger.swift",
-    "Sources/Flight/FlightStore.swift",
     "Sources/Hissory/HissoryTracking.swift",
-    "Sources/Flight/TravelModels.swift",
+    "Sources/Hissory/HissoryPluginState.swift",
+    "Sources/Hissory/HissoryPresence.swift",
     "Sources/Shared/HistoryLoader.swift",
+    "Sources/Shared/DengzaiData.swift",
     "Sources/Plugins/FeaturePluginProtocol.swift",
-    "Plugins/Features/Worker.swift"
+    "Plugins/Features/WorkerHost.swift",
+    "Plugins/Features/hissory/Worker.swift"
   ]
 }
