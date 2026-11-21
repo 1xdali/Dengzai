@@ -8,6 +8,7 @@ struct CompanionToolbarIcon: View {
 
     var body: some View {
         CompanionItemGlyph(item: item, asset: asset, size: item == .clock || context == .bar ? 17 : 15, muted: muted)
+            .trayInk()
             .frame(width: item.slotWidth(), height: context == .bar ? 24 : 26)
     }
 }

@@ -239,11 +239,11 @@ private actor FakeMusicExecutor: MusicExecuting {
 func testCompanionLayoutPresetsMigrationAndEditing() throws {
     // Symmetric insets and tight item widths keep both presets balanced and adapt cleanly to 12/24h time.
     let standard = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard())
-    XCTAssertEqual(standard.wing, 300); XCTAssertEqual(standard.rightWing, 282)
+    XCTAssertEqual(standard.wing, 300); XCTAssertEqual(standard.rightWing, 310)
     let standard12h = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard(), use24Hour: false)
-    XCTAssertEqual(standard12h.wing, 328); XCTAssertEqual(standard12h.rightWing, 282)
+    XCTAssertEqual(standard12h.wing, 328); XCTAssertEqual(standard12h.rightWing, 310)
     let noMusic = CompanionLayout.standard(music: false).wingWidths()
-    XCTAssertEqual(noMusic.left, 212); XCTAssertEqual(noMusic.right, 190)
+    XCTAssertEqual(noMusic.left, 212); XCTAssertEqual(noMusic.right, 218)
     XCTAssertEqual(CompanionLayout.standard(music: false, market: false).wingWidths().left, 112)
     XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 128); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 128)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 140)

@@ -8,6 +8,7 @@ import SpriteKit
 /// changes the same way AppDelegate.applyMode does. Uses a temporary world and preference suite.
 @main struct WaterDropPlanetProbe {
     @MainActor static func main() throws {
+        setvbuf(stdout, nil, _IONBF, 0)
         let env = ProcessInfo.processInfo.environment
         guard let root = env["DENGZAI_WATER_DROP_ROOT"], root.contains("water-drop-probe"),
               let suite = env["DENGZAI_WATER_DROP_DEFAULTS"], suite.hasPrefix("water-drop-probe") else {
@@ -20,6 +21,7 @@ import SpriteKit
         let output = URL(fileURLWithPath: ".build/previews/water-drop")
         try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
+        let measureGulp = env["DENGZAI_WATER_DROP_GULP_ONLY"] == "1"
         let freshStart = env["DENGZAI_WATER_DROP_FRESH_START"] == "1"
         let disk = PlanetDisk(root: URL(fileURLWithPath: root))
         if !freshStart {
@@ -28,6 +30,18 @@ import SpriteKit
             var rng = SplitMix64(seed: 11)
             _ = GrowthEngine.addXP(1300, to: &archive.world, now: Date(), rng: &rng)
             SandboxEngine.unlockAllForTesting(&archive.world, now: Date())
+            if measureGulp && env["DENGZAI_WATER_DROP_LONG_HISTORY"] == "1" {
+                let now = Date()
+                archive.records = (1...500).flatMap { offset -> [DrinkRecord] in
+                    let date = now.addingTimeInterval(-Double(offset) * 86_400)
+                    let key = PlanetDate.key(date)
+                    return (0..<20).map { drink in
+                        DrinkRecord(id: UUID(), timestamp: date.addingTimeInterval(Double(-drink)), volumeML: 100,
+                                    drinkType: .water, source: .quick, localDateKey: key,
+                                    timeZoneIdentifier: TimeZone.current.identifier)
+                    }
+                }
+            }
             precondition(disk.writeSync(archive: archive, sandbox: nil))
         }
         let store = PlanetStore.shared
@@ -128,7 +142,7 @@ import SpriteKit
                 return nil
             }
         }
-        func press(_ label: String, in window: NSWindow = panel) {
+        func action(_ label: String, in window: NSWindow) -> () -> Void {
             let selector = NSSelectorFromString("accessibilityPerformPress")
             let elements = allElements(in: window) + (window.childWindows ?? []).flatMap { allElements(in: $0) }
             guard let target = elements.first(where: { el in
@@ -141,8 +155,9 @@ import SpriteKit
                 fatalError("Missing control \(label): \(labels(in: window))")
             }
             typealias Press = @convention(c) (AnyObject, Selector) -> Bool
-            _ = unsafeBitCast(target.method(for: selector), to: Press.self)(target, selector)
+            return { _ = unsafeBitCast(target.method(for: selector), to: Press.self)(target, selector) }
         }
+        func press(_ label: String, in window: NSWindow = panel) { action(label, in: window)() }
         func container(in target: NSWindow = panel) -> AquariumContainerView? {
             func find(_ view: NSView) -> AquariumContainerView? { (view as? AquariumContainerView) ?? view.subviews.lazy.compactMap(find).first }
             return target.contentView.flatMap(find)
@@ -221,7 +236,7 @@ import SpriteKit
             print("PASS: fully covering the aquarium stops simulation and audio; uncovering resumes it")
         }
 
-        if freshStart || env["DENGZAI_WATER_DROP_WINDOW_ONLY"] == "1" {
+        if freshStart || measureGulp || env["DENGZAI_WATER_DROP_WINDOW_ONLY"] == "1" {
             panel.orderOut(nil)
             let settings = NSWindow(contentRect: NSRect(x: 80, y: 100, width: 600, height: 650), styleMask: [.titled], backing: .buffered, defer: false)
             settings.contentView = NSHostingView(rootView: WaterDropPlanetHostSettingsView(palette: .mono(.white)))
@@ -249,8 +264,68 @@ import SpriteKit
                     }
                 }
                 captureWindow(window, "fresh-start")
+                precondition(store.archive.profile.dailyGoalML == nil && store.world.eggs.isEmpty)
+                action("planet-drink-gulp", in: window)()
+                until("The first drink did not grant one egg and show where to hatch it") {
+                    store.archive.records.first?.volumeML == 30 && store.world.pendingEggs.count == 1 &&
+                    store.world.pendingEggs.first?.source == .welcome && labels(in: window).contains("孵化第一枚鱼蛋")
+                }
+                precondition(store.world.displayedFish.isEmpty)
+                captureWindow(window, "fresh-after-gulp")
+                press("孵化第一枚鱼蛋", in: window)
+                until("First fish did not hatch") {
+                    store.world.displayedFish.count == 1 && labels(in: window).contains("收入水世界")
+                }
+                press("收入水世界", in: window)
+                captureWindow(window, "fresh-first-fish")
+                until("The first fish and egg state did not reach disk") {
+                    let reloaded = disk.loadSync().archive
+                    return reloaded.records.count == 1 && reloaded.world.fishCollection.count == 1 &&
+                        reloaded.world.eggs.map(\.state) == [.hatched]
+                }
                 press("关闭窗口", in: window)
-                print("PASS: opening the water world with no saved data shows 0/3 fish")
+                print("PASS: empty world, first drink earns one egg without a goal, hatch puts the first fish in the tank, and the save reloads")
+                return
+            }
+            if measureGulp {
+                planet.soundEnabled = env["DENGZAI_WATER_DROP_MUTE"] != "1"
+                let window = openFromSettings()
+                wait(0.8)
+                let gulp = action("planet-drink-gulp", in: window)
+                let recordCount = store.archive.records.count
+                var previous = ProcessInfo.processInfo.systemUptime
+                var longestGap = 0.0
+                let timer = Timer(timeInterval: 0.004, repeats: true) { _ in
+                    let current = ProcessInfo.processInfo.systemUptime
+                    longestGap = max(longestGap, current - previous)
+                    previous = current
+                }
+                RunLoop.main.add(timer, forMode: .common)
+                defer { timer.invalidate() }
+                wait(0.6)
+                let idleGap = longestGap
+                longestGap = 0
+                previous = ProcessInfo.processInfo.systemUptime
+                let start = previous
+                gulp()
+                let click = ProcessInfo.processInfo.systemUptime - start
+                wait(0.65)
+                print(String(format: "Gulp sound=%@ records=%d, click %.1f ms, main gap %.1f ms (idle %.1f ms)",
+                             String(planet.soundEnabled), recordCount, click * 1_000, longestGap * 1_000, idleGap * 1_000))
+                if store.archive.records.count != recordCount + 1 || store.archive.records.last?.volumeML != 30 {
+                    fatalError("Gulp did not add exactly one 30 mL record")
+                }
+                until("Gulp record did not reach disk") { disk.loadSync().archive.records.last?.id == store.archive.records.last?.id }
+                let showsCooldown = allElements(in: window).contains { element in
+                    ["accessibilityLabel", "accessibilityValue"].contains { key in
+                        element.responds(to: NSSelectorFromString(key)) &&
+                            (element.value(forKey: key) as? String)?.contains("后可再记") == true
+                    }
+                }
+                if !showsCooldown { fatalError("Gulp must show the cooldown: \(labels(in: window))") }
+                press("关闭窗口", in: window)
+                until("Closing did not release the aquarium") { AquariumSceneController.shared.fullScene == nil }
+                print("PASS: a single gulp records and saves 30 mL, shows the cooldown and releases the aquarium on close")
                 return
             }
             var closedWindow: NSWindow?

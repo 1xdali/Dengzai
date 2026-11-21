@@ -56,7 +56,7 @@ struct CreationSettingsView: View {
                         HStack(spacing: 2) {
                             ForEach(NoteService.allCases, id: \.self) { service in
                                 Button { try? store.setService(service) } label: {
-                                    destinationIcon(service)
+                                    NoteServiceIcon(service: service, size: 22)
                                         .frame(width: 34)
                                         .contentShape(Rectangle())
                                 }
@@ -207,24 +207,6 @@ struct CreationSettingsView: View {
         } message: { Text("确认后将清理本地副本，不会重新提交。") }
 
     }
-
-    private func destinationIcon(_ service: NoteService) -> some View {
-        let icon = Self.destinationIcons[service].map { Image(nsImage: $0) } ?? Image(systemName: "app")
-        return icon.resizable().renderingMode(.original).scaledToFit().frame(width: 22, height: 22)
-    }
-
-    private static let destinationIcons: [NoteService: NSImage] = {
-        var icons: [NoteService: NSImage] = [
-            .appleNotes: NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
-        ]
-        for service in NoteService.allCases where service != .appleNotes {
-            if let url = Bundle.main.url(forResource: service.rawValue, withExtension: "png", subdirectory: "NoteServiceIcons"),
-               let icon = NSImage(contentsOf: url) {
-                icons[service] = icon
-            }
-        }
-        return icons
-    }()
 
     private var obsidianSettings: some View {
         group {
@@ -693,4 +675,27 @@ struct CreationSettingsView: View {
             }
         }
     }
+}
+
+struct NoteServiceIcon: View {
+    let service: NoteService
+    let size: CGFloat
+
+    var body: some View {
+        let icon = Self.destinationIcons[service].map { Image(nsImage: $0) } ?? Image(systemName: "app")
+        icon.resizable().renderingMode(.original).scaledToFit().frame(width: size, height: size)
+    }
+
+    private static let destinationIcons: [NoteService: NSImage] = {
+        var icons: [NoteService: NSImage] = [
+            .appleNotes: NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")
+        ]
+        for service in NoteService.allCases where service != .appleNotes {
+            if let url = Bundle.main.url(forResource: service.rawValue, withExtension: "png", subdirectory: "NoteServiceIcons"),
+               let icon = NSImage(contentsOf: url) {
+                icons[service] = icon
+            }
+        }
+        return icons
+    }()
 }

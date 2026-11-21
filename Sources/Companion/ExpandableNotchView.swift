@@ -108,7 +108,6 @@ struct ExpandableNotchView: View {
                     }
                 } else {
                     NotchExpandedPanel(model: model, preferences: preferences, music: music, market: market, width: geometry.size.width,
-                        leftWidth: geometry.wing + geometry.gap / 2,
                         activity: { FlightWindowController.shared.show() },
                         write: { expansion.collapse(); write() }, settings: { expansion.collapse(); settings() },
                         close: { expansion.collapse() }, toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
@@ -130,16 +129,16 @@ struct NotchExpandedPanel: View {
     @ObservedObject var music: AppleMusicStore
     let market: MarketStore?
     var width: CGFloat = 440
-    var leftWidth: CGFloat? = nil
     let activity: () -> Void
     let write: () -> Void
     let settings: () -> Void
     let close: () -> Void
     var toggleWaterDrop: () -> Void = {}
     @ObservedObject var plugins = PluginManager.shared
+    @State private var contentWidths: [CompanionZone: TrayWingMeasure] = [:]
     var body: some View {
         let layout = (preferences.layout.expandable ? preferences.layout : .compact).visible(installed: plugins.installed)
-        let divider = layout.trayDivider(width: width, baseline: leftWidth ?? width / 2, fraction: preferences.trayDividerFraction)
+        let divider = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: contentWidths)
         HStack(spacing: 0) {
             trayWing(.trayLeft, layout: layout, width: divider)
             trayWing(.trayRight, layout: layout, width: width - divider)
@@ -153,7 +152,7 @@ struct NotchExpandedPanel: View {
     }
 
     private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View {
-        CompanionTrayWing(items: layout[zone], zone: zone, width: width) { item, _ in
+        CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if contentWidths[zone] != $0 { contentWidths[zone] = $0 } }) { item, _ in
             CompanionItemView(item: item, context: .tray, model: model, preferences: preferences, music: music, market: market,
                               showsSession: false, write: write, settings: settings, close: close, toggleWaterDrop: toggleWaterDrop)
         }
@@ -168,27 +167,92 @@ struct CompanionTrayDivider: View {
     }
 }
 
+/// Left tray icons hug the divider and right tray icons hug the outer edge; a flexible item absorbs the slack.
 struct CompanionTrayWing<Content: View>: View {
     let items: [CompanionItem]
     let zone: CompanionZone
     let width: CGFloat
+    var measured: (TrayWingMeasure) -> Void = { _ in }
     @ViewBuilder let content: (CompanionItem, Int) -> Content
 
     var body: some View {
+        let flexible = items.contains(.nowPlaying)
+        // Items before the music controls stay at the outer edge; the controls and everything after follow the divider.
+        let split = zone.isLeft && !flexible ? (items.firstIndex(of: .musicControls) ?? 0) : 0
+        let entries = Array(items.enumerated())
         HStack(spacing: CompanionLayout.barItemSpacing) {
-            let flexible = items.contains(.nowPlaying)
             if !zone.isLeft && !flexible { Spacer(minLength: 0) }
-            let controlsFollowDivider = zone.isLeft && !flexible && items.contains(.musicControls)
-            ForEach(Array(items.enumerated()), id: \.element) { index, item in
-                if controlsFollowDivider && item == .musicControls { Spacer(minLength: 0) }
-                content(item, index)
+            ForEach(entries[..<split], id: \.element) { index, item in measuredItem(item, index) }
+            if zone.isLeft && !flexible { Spacer(minLength: 0) }
+            ForEach(entries[split...], id: \.element) { index, item in measuredItem(item, index) }
+        }
+            // Right icons are pinned to the edge and the divider range keeps them clear of it; a fixed inset here would
+            // overflow the wing once the optical correction lets the divider come closer than `trayDividerGap`.
+            .padding(.leading, zone.isLeft ? CompanionLayout.outerPadding : flexible ? CompanionLayout.trayDividerGap : 0)
+            .padding(.trailing, zone.isLeft ? CompanionLayout.trayDividerGap : CompanionLayout.outerPadding)
+            .onPreferenceChange(TrayItemMetrics.self) { metrics in
+                let content = metrics.reduce(0) { $0 + $1.width } + CGFloat(max(0, metrics.count - 1)) * CompanionLayout.barItemSpacing
+                let edge = zone.isLeft ? metrics.last?.trailing : metrics.first?.leading
+                measured(TrayWingMeasure(content: flexible ? nil : content, edgeInset: edge ?? 0))
             }
-            if zone.isLeft && !flexible && !controlsFollowDivider { Spacer(minLength: 0) }
-        }.padding(.leading, zone.isLeft ? CompanionLayout.outerPadding : 8)
-            .padding(.trailing, zone.isLeft ? 8 : CompanionLayout.outerPadding)
             .frame(width: width, height: 26)
             .padding(.bottom, 6)
             .foregroundStyle(.white.opacity(0.65)).buttonStyle(.plain)
+    }
+
+    private func measuredItem(_ item: CompanionItem, _ index: Int) -> some View {
+        content(item, index)
+            .coordinateSpace(name: TrayInk.space)
+            .backgroundPreferenceValue(TrayInk.self) { inks in
+                GeometryReader { proxy in
+                    let width = proxy.size.width
+                    Color.clear.preference(key: TrayItemMetrics.self, value: [TrayItemMetric(
+                        width: width,
+                        leading: max(0, inks.map(\.minX).min() ?? 0),
+                        trailing: max(0, width - (inks.map(\.maxX).max() ?? width)))])
+                }
+            }
+            .transformPreference(TrayInk.self) { $0 = [] }
+    }
+}
+
+private struct TrayItemMetric: Equatable {
+    var width: CGFloat
+    var leading: CGFloat
+    var trailing: CGFloat
+}
+
+private struct TrayItemMetrics: PreferenceKey {
+    static let defaultValue: [TrayItemMetric] = []
+    static func reduce(value: inout [TrayItemMetric], nextValue: () -> [TrayItemMetric]) { value += nextValue() }
+}
+
+/// Visible glyph bounds inside a tray item. Items that report none count as filling their frame.
+struct TrayInk: PreferenceKey {
+    static let space = "companion-tray-item"
+    static let defaultValue: [CGRect] = []
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+extension View {
+    func trayInk() -> some View {
+        background(GeometryReader { proxy in
+            Color.clear.preference(key: TrayInk.self, value: [proxy.frame(in: .named(TrayInk.space))])
+        })
+    }
+}
+
+/// Marks the filled area of a Phosphor glyph drawn into a `size` square.
+struct PhosphorInk: View {
+    let name: String
+    let size: CGFloat
+    init(_ name: String, size: CGFloat) { self.name = name; self.size = size }
+    var body: some View {
+        let bounds = PhosphorShape(name: name).path(in: CGRect(x: 0, y: 0, width: size, height: size)).boundingRect
+        Color.clear.frame(width: size, height: size).overlay(alignment: .topLeading) {
+            Color.clear.frame(width: bounds.width, height: bounds.height).trayInk()
+                .padding(.leading, bounds.minX).padding(.top, bounds.minY)
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

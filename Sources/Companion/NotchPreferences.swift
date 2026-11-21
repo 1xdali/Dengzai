@@ -8,6 +8,8 @@ final class NotchPreferences: ObservableObject {
     static let shared = NotchPreferences()
     static let layoutKey = "layout.v2"
     static let legacyLayoutKey = "layout.v1"
+    /// v1 positions were clamped to an estimated icon width, so a divider dragged fully right no longer reaches the limit.
+    static let trayDividerKey = "trayDividerFraction.v2"
     private let defaults: UserDefaults
 
     @Published private(set) var layout: CompanionLayout
@@ -17,7 +19,7 @@ final class NotchPreferences: ObservableObject {
     func setTrayDividerFraction(_ fraction: CGFloat) {
         guard fraction.isFinite, (0...1).contains(fraction), fraction != trayDividerFraction else { return }
         trayDividerFraction = fraction
-        defaults.set(Double(fraction), forKey: "trayDividerFraction")
+        defaults.set(Double(fraction), forKey: Self.trayDividerKey)
     }
 
     /// Replaces the whole layout (settings editor, presets).
@@ -99,7 +101,7 @@ final class NotchPreferences: ObservableObject {
 
     init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.Notch")!) {
         self.defaults = defaults
-        if let saved = defaults.object(forKey: "trayDividerFraction") as? Double, (0...1).contains(saved) {
+        if let saved = defaults.object(forKey: Self.trayDividerKey) as? Double, (0...1).contains(saved) {
             trayDividerFraction = CGFloat(saved)
         }
         let saved=(defaults.stringArray(forKey:"marketAssets") ?? ["BTC"]).compactMap(MarketAsset.init(rawValue:))

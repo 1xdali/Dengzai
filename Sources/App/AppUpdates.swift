@@ -10,6 +10,7 @@ import Sparkle
     }
 
     static let shared = AppUpdates()
+    static let automaticCheckKey = "automaticallyChecksForDengzaiUpdates"
     @Published private(set) var state: State = .idle
     @Published private(set) var progress: Double?
     @Published private(set) var isProbing = false
@@ -44,7 +45,8 @@ import Sparkle
 
     func probeOnce() {
         #if canImport(Sparkle)
-        guard isEnabled, !didProbe, state == .idle else { return }
+        guard isEnabled, UserDefaults.standard.object(forKey: Self.automaticCheckKey) as? Bool != false,
+              !didProbe, state == .idle else { return }
         didProbe = true
         guard let updater = try? startUpdater(), !updater.sessionInProgress else { return }
         isProbing = true

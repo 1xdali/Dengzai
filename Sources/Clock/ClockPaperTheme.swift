@@ -98,8 +98,7 @@ struct FlightDraftingRouteDiagram: View {
 }
 
 enum ClockPaperMaterial {
-    static let preset = ThemePresets.all.first { $0.id == "lamp" }!
-    static var palette: ThemePalette { preset.palette(dark:false) }
+    static var palette: ThemePalette { .clockLamp(dark: false) }
     static var hue: Int {
         var h: CGFloat=0, s: CGFloat=0, b: CGFloat=0, a: CGFloat=0
         (ThemePalette.lampSeed.usingColorSpace(.sRGB) ?? ThemePalette.lampSeed).getHue(&h,saturation:&s,brightness:&b,alpha:&a)

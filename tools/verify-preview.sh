@@ -30,6 +30,11 @@ for scenario in "$@"; do
             else
                 .build/companion-toolbar-preview-probe
             fi
+            swiftc -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/CompanionTrayDividerProbe.swift \
+                -o .build/companion-tray-divider-probe
+            .build/companion-tray-divider-probe
             ;;
         answer-book)
             mkdir -p .build/clang

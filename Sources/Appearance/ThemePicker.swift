@@ -137,7 +137,7 @@ private struct ThemePickerContent: View {
                     Button {
                         theme.applyPreset(preset)
                     } label: {
-                        ThemeSwatch(colors: preset.resultColors.map { Color(nsColor: $0) }, selected: theme.presetID == preset.id, ring: palette.ink)
+                        ThemeSwatch(colors: preset.swatchColors(dark: theme.night), selected: theme.presetID == preset.id, ring: palette.ink)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)

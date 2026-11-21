@@ -146,6 +146,9 @@ import SwiftUI
         if CommandLine.arguments.contains("--drag") {
             precondition(CGPreflightPostEventAccess(), "System pointer automation unavailable")
             preferences.setLayout(.compact)
+            // The default sits at the right limit; start mid-row so the drag can travel both ways.
+            let startFraction: CGFloat = 0.45
+            preferences.setTrayDividerFraction(startFraction)
             settle()
             let handleID = "companion-tray-divider"
             let controlsID = "companion-preview-musicControls-trayLeft"
@@ -155,7 +158,7 @@ import SwiftUI
             let eastSplit = CGPoint(x: handle.midX + 36, y: handle.midY)
             var heldSplits: [CGFloat] = [], heldControls: [CGFloat] = []
             drag(from: handle, through: [westSplit, eastSplit, westSplit]) { _ in
-                precondition(preferences.trayDividerFraction == nil, "The divider must save only on release")
+                precondition(preferences.trayDividerFraction == startFraction, "The divider must save only on release")
                 precondition(frame(topID) == top, "The top row must not move")
                 heldSplits.append(frame(handleID).midX)
                 heldControls.append(frame(controlsID).midX)
@@ -163,7 +166,7 @@ import SwiftUI
             precondition(heldSplits[0] < handle.midX - 8 && heldSplits[1] > handle.midX + 8 && abs(heldSplits[0] - heldSplits[2]) < 2)
             precondition(heldControls[0] < controls.midX - 8 && heldControls[1] > controls.midX + 8 && abs(heldControls[0] - heldControls[2]) < 2)
             precondition(abs(frame(handleID).midX - heldSplits[2]) < 2 && abs(frame(controlsID).midX - heldControls[2]) < 2)
-            precondition(preferences.trayDividerFraction != nil && NotchPreferences(defaults: defaults).trayDividerFraction == preferences.trayDividerFraction)
+            precondition(preferences.trayDividerFraction != startFraction && NotchPreferences(defaults: defaults).trayDividerFraction == preferences.trayDividerFraction)
             print("PASS: dragging the divider moves the left controls both ways, keeps the top row fixed, and saves on release")
 
             preferences.setLayout(try CompanionLayout.compact.removing(.time).removing(.hissory))

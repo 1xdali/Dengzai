@@ -53,6 +53,7 @@ struct AppUpdateSettingsRow: View {
 
 /// Keeps progress callbacks local to the update row. The sidebar only observes badge changes.
 struct AppUpdateSidebarBadge: View {
+    var shouldProbe = true
     @State private var badge = AppUpdates.shared.state.badge
 
     var body: some View {
@@ -69,6 +70,6 @@ struct AppUpdateSidebarBadge: View {
             }
         }
         .onReceive(AppUpdates.shared.$state.map(\.badge).removeDuplicates()) { badge = $0 }
-        .task { AppUpdates.shared.probeOnce() }
+        .task(id: shouldProbe) { if shouldProbe { AppUpdates.shared.probeOnce() } }
     }
 }

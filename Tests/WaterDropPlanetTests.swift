@@ -235,6 +235,12 @@ func testPlanetDuplicatesAndDisplay() {
     XCTAssertEqual(reload.archive.records.count, normalRecords.count)
     XCTAssertEqual(reload.sandbox?.world.containerLevel, 13)
     XCTAssertFalse(reload.sandboxActive)
+    XCTAssertEqual(reload.todaySummary.totalML, 500)
+    XCTAssertTrue(reload.drinkCooldownRemaining() > 0)
+    reload.deleteRecord(normalRecords.last!.id)
+    XCTAssertEqual(reload.todaySummary.totalML, 0)
+    XCTAssertEqual(reload.drinkCooldownRemaining(), 0)
+    await reload.finish()
 }
 
 @MainActor func testPlanetFreshStartHasNoGiftFish() throws {
@@ -435,8 +441,10 @@ func testPlanetV2CatalogMultiTankAquascapeAndAchievements() throws {
     // Achievements persist and grant rewards once.
     let unlockedEvents = AchievementEngine.evaluate(world: &world, records: [record(250, "2026-11-19")], ledger: [], now: Date(), rng: &rng)
     XCTAssertFalse(unlockedEvents.isEmpty)
+    XCTAssertEqual(world.eggs.filter { $0.source == .welcome }.count, 1)
     let countAfter = world.achievements.count
     let repeatEvents = AchievementEngine.evaluate(world: &world, records: [record(250, "2026-11-19")], ledger: [], now: Date(), rng: &rng)
     XCTAssertTrue(repeatEvents.isEmpty)
     XCTAssertEqual(world.achievements.count, countAfter)
+    XCTAssertEqual(world.eggs.filter { $0.source == .welcome }.count, 1)
 }

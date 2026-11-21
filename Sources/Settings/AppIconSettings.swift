@@ -21,6 +21,8 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
     static let shared=AppIconStore()
     @Published private(set) var selected:DengzaiIcon
     private var images:[DengzaiIcon:NSImage]=[:]
+    private struct ThumbnailKey: Hashable { let icon: DengzaiIcon; let pixels: Int }
+    private var sidebarThumbnails: [ThumbnailKey:CGImage] = [:]
     private let defaults:UserDefaults
     init(defaults:UserDefaults = .standard) {
         self.defaults=defaults
@@ -44,7 +46,40 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
         defaults.set(icon.rawValue,forKey:"Dengzai.AppIcon")
         apply()
     }
+    func sidebarThumbnail(for icon: DengzaiIcon, pixels: Int) -> CGImage? {
+        let key = ThumbnailKey(icon: icon, pixels: pixels)
+        if let cached = sidebarThumbnails[key] { return cached }
+        guard let source = image(for: icon).cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        let ratio = min(CGFloat(pixels) / CGFloat(source.width), CGFloat(pixels) / CGFloat(source.height))
+        let scaled = CGSize(width: CGFloat(source.width) * ratio, height: CGFloat(source.height) * ratio)
+        context.draw(source, in: CGRect(x: (CGFloat(pixels) - scaled.width) / 2, y: (CGFloat(pixels) - scaled.height) / 2,
+                                        width: scaled.width, height: scaled.height))
+        guard let thumbnail = context.makeImage() else { return nil }
+        sidebarThumbnails[key] = thumbnail
+        return thumbnail
+    }
     func apply() { NSApp.applicationIconImage=image(for:selected) }
+}
+
+struct SettingsSidebarAppIcon: View {
+    let store: AppIconStore
+    let icon: DengzaiIcon
+    @Environment(\.displayScale) private var displayScale
+    private let size: CGFloat = 36
+
+    var body: some View {
+        Group {
+            if let thumbnail = store.sidebarThumbnail(for: icon, pixels: max(1, Int((size * displayScale).rounded()))) {
+                Image(decorative: thumbnail, scale: displayScale)
+            } else {
+                Image(nsImage: store.image(for: icon)).resizable().interpolation(.high).scaledToFit()
+            }
+        }.frame(width: size, height: size).accessibilityHidden(true)
+    }
 }
 
 /// Browsing a shelf does not change the app icon until the centered item is used.

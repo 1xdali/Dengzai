@@ -10,7 +10,7 @@ APP="$stage/灯仔.app"
 source tools/release-defaults.env
 VERSION="${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}"
 BUILD_NUMBER="${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}"
-[[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' && "$BUILD_NUMBER" =~ '^[1-9][0-9]*$' ]] || { echo 'Invalid app version or build number' >&2; exit 2; }
+[[ "$VERSION" =~ '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$' && "$BUILD_NUMBER" =~ '^[1-9][0-9]*$' ]] || { echo 'Invalid app version or build number' >&2; exit 2; }
 FEED_URL="${DENGZAI_UPDATE_FEED_URL:-}"
 UPDATE_KEY="${DENGZAI_UPDATE_PUBLIC_KEY:-}"
 SPARKLE_SDK=""

@@ -15,6 +15,7 @@ struct CompanionToolbarEditor: View {
     @State private var message: String?
     @GestureState private var dividerDrag: CGFloat?
     @State private var dividerHovered = false
+    @State private var trayContentWidths: [CompanionZone: TrayWingMeasure] = [:]
     @State private var dropFrames: [DropTarget: CGRect] = [:]
 
     private enum Payload { case item(CompanionItem), preset(Int) }
@@ -141,8 +142,9 @@ struct CompanionToolbarEditor: View {
     }
 
     private func trayRow(layout: CompanionLayout, width: CGFloat, baseline: CGFloat, scale: CGFloat) -> some View {
-        let saved = layout.trayDivider(width: width, baseline: baseline, fraction: preferences.trayDividerFraction)
-        let range = layout.trayDividerRange(width: width)
+        let saved = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: trayContentWidths)
+        let save: (CGFloat) -> Void = { preferences.setTrayDividerFraction(layout.trayDividerFraction(for: $0, width: width, measured: trayContentWidths)) }
+        let range = layout.trayDividerRange(width: width, measured: trayContentWidths)
         let clamped: (CGFloat) -> CGFloat = { min(range.upperBound, max(range.lowerBound, $0)) }
         let delta: (DragGesture.Value) -> CGFloat = { $0.translation.width / max(scale, 0.01) }
         let divider = layout.expandable ? clamped(saved + (dividerDrag ?? 0)) : baseline
@@ -158,7 +160,7 @@ struct CompanionToolbarEditor: View {
                     .onHover { dividerHovered = $0 }
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                         .updating($dividerDrag) { value, state, _ in state = delta(value) }
-                        .onEnded { preferences.setTrayDividerFraction(clamped(saved + delta($0)) / width) })
+                        .onEnded { save(clamped(saved + delta($0))) })
                     .help("左右拖动可调整展开区的空间")
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("展开区分隔线")
@@ -166,8 +168,8 @@ struct CompanionToolbarEditor: View {
                     .accessibilityValue("左侧 \(Int(divider / width * 100))%")
                     .accessibilityAdjustableAction { direction in
                         switch direction {
-                        case .increment: preferences.setTrayDividerFraction(clamped(saved + 12) / width)
-                        case .decrement: preferences.setTrayDividerFraction(clamped(saved - 12) / width)
+                        case .increment: save(clamped(saved + 12))
+                        case .decrement: save(clamped(saved - 12))
                         @unknown default: break
                         }
                     }
@@ -179,7 +181,7 @@ struct CompanionToolbarEditor: View {
     private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View {
         Group {
             if layout.expandable {
-                CompanionTrayWing(items: layout[zone], zone: zone, width: width) { item, _ in chip(item, context: .tray, zone: zone) }
+                CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if trayContentWidths[zone] != $0 { trayContentWidths[zone] = $0 } }) { item, _ in chip(item, context: .tray, zone: zone) }
                     .background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear)
                     .overlay { if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) } }
             } else {
@@ -521,11 +523,12 @@ struct CompanionSampleItem: View {
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
                     ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
-                        PhosphorIcon(name, size: 15).frame(width: bar ? 22 : 24, height: bar ? 24 : 26)
+                        PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)).frame(width: bar ? 22 : 24, height: bar ? 24 : 26)
                     }
                 }.foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
                 if provider.supportsPlaylists {
                     PhosphorIcon("playlist", size: bar ? 17 : 16).foregroundStyle(.white.opacity(0.85))
+                        .background(PhosphorInk("playlist", size: bar ? 17 : 16))
                         .frame(width: 24, height: bar ? 24 : 26)
                 }
             }

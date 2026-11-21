@@ -12,7 +12,10 @@ swiftc -O -parse-as-library -D WINDOW_TRANSITION_TEST \
 ```
 
 - `WINDOW_TRANSITION_TEST` 保留正式宿主与插件代理，只排除 App 入口。需要注入本地航程或使用记录引擎的探针用 `UNIT_TEST`，例如 `HistoryAsyncProbe`。
-- 同样编译 `SettingsPreviewProbe.swift` 后运行 `--check-sidebar`，可从时钟设置切到通用，检查本机数据和侧栏入口，并截图核对图标。附加 `--reveal-local-data` 会点原生按钮打开 Finder。
+- 同样编译 `SettingsPreviewProbe.swift` 后运行 `--check-sidebar`，可从时钟设置切到通用，点开「清空数据…」并核对取消和确认的行为。探针使用临时存档，随后导出设置截图。附加 `--reveal-local-data` 会点按「在 Finder 中查看」。
+- `SettingsPreviewProbe.swift --check-privacy` 切换「通用」和「网络与隐私」，核对侧栏分组、行情联网开关及服务说明的直接显示，并导出 800 × 620 的截图。
+- 附加 `--full-sidebar` 会在临时目录准备六个插件占位包，核对全部侧栏项目在固定窗口内的位置；不会修改实际插件或偏好。
+- `CompanionTrayDividerProbe.swift` 用隔离偏好和模拟音乐渲染展开区，按像素量分隔线两侧到图形的间距：默认与拖到最右时两侧相同，往左时左侧不变、右侧图标仍贴边。`companion-toolbar` 场景会一并运行。
 - `FeedbackToastProbe.swift` 验证桌面时钟的计时提示与机身等宽，不计摇杆；覆盖两种机身宽度、移动和摇杆显隐。
 - `SpotifyCompanionProbe.swift` 用模拟播放器验证陪伴设置切换、连接、封面和两种陪伴栏的基本控制，不启动真实播放器。
 - `CompanionToolbarPreviewProbe.swift` 用隔离偏好来回切换标准／简洁，检查时间与小蛇的位置、未安装插件隐藏并导出截图。带 `--drag` 再经 WindowServer 发送合成鼠标事件，覆盖上下两行的四个落点及拖回移除；需要系统允许发送辅助功能事件。

@@ -18,6 +18,13 @@ enum MarketConnection: Equatable {
 /// A single multiplexed stream for four contracts. Selection is local only.
 @MainActor final class MarketStore: ObservableObject {
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled"); if enabled != oldValue { restart() } } }
+    @Published var networkAllowed: Bool {
+        didSet {
+            guard networkAllowed != oldValue else { return }
+            defaults.set(networkAllowed, forKey: "networkAllowed")
+            restart()
+        }
+    }
     @Published var asset: MarketAsset {
         didSet {
             defaults.set(asset.rawValue, forKey: "asset")
@@ -57,6 +64,7 @@ enum MarketConnection: Equatable {
     init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.Markets")!, provider: any MarketDataProviding = BinanceMarketData()) {
         self.defaults = defaults; self.provider = provider
         enabled = defaults.object(forKey: "enabled") as? Bool ?? true
+        networkAllowed = defaults.object(forKey: "networkAllowed") as? Bool ?? true
         asset = MarketAsset(rawValue: defaults.string(forKey: "asset") ?? "") ?? .btc
         nextConnectionAt = Date(timeIntervalSince1970: defaults.double(forKey: "nextConnectAfter"))
         limitedUntil = Date(timeIntervalSince1970: defaults.double(forKey: "limitedUntil"))
@@ -79,7 +87,7 @@ enum MarketConnection: Equatable {
         task?.cancel(); task = nil
         freshnessTask?.cancel(); freshnessTask = nil
         generation = UUID()
-        guard visible && (enabled || overrideEnabled) else { connection = .paused; return }
+        guard networkAllowed && visible && (enabled || overrideEnabled) else { connection = .paused; return }
         connection = limitedUntil > Date() ? .limited : .connecting
         let token = generation, provider = provider
         task = Task { [weak self] in

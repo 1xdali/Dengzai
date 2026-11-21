@@ -181,7 +181,7 @@ enum BookScript: String, CaseIterable, Identifiable {
         guard canTurnPage(direction) else { return }
         refreshDate()
         pendingDirection = direction
-        if count >= 3 { needsConfirmation = true } else { beginTurn() }
+        if count == 3 { needsConfirmation = true } else { beginTurn() }
     }
 
     func confirm(_ proceed: Bool) {
@@ -240,8 +240,6 @@ enum BookScript: String, CaseIterable, Identifiable {
         offerRecord = false
         face = .closing(UUID())
     }
-
-    func skipRecord() { offerRecord = false }
 
     func saveQuestion(_ text: String, completion: @escaping @MainActor (Bool) -> Void) {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)

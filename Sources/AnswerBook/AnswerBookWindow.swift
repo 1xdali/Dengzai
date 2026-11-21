@@ -89,12 +89,17 @@ import SwiftUI
 
 private struct BookAction: ButtonStyle {
     var primary = false
+    var minWidth: CGFloat? = nil
+    @Environment(\.isEnabled) private var enabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 16).frame(height: 32)
+            .padding(.horizontal, 16).frame(minWidth: minWidth).frame(height: 32)
             .foregroundStyle(primary ? BookPalette.ink : BookPalette.cream)
             .background(primary ? BookPalette.gold.opacity(configuration.isPressed ? 0.75 : 1) : .white.opacity(configuration.isPressed ? 0.16 : 0.06), in: Capsule())
             .overlay(Capsule().strokeBorder(BookPalette.gold.opacity(primary ? 0 : 0.25), lineWidth: 1))
+            .opacity(enabled ? 1 : 0.48)
+            .contentShape(Capsule())
     }
 }
 
@@ -266,14 +271,21 @@ struct AnswerBookView: View {
                 case .turning, .closing:
                     Text(" ").accessibilityHidden(true)
                 case .revealed:
-                    Button("再翻一次") { model.turn() }.buttonStyle(.link).tint(BookPalette.gold).keyboardShortcut(.defaultAction).disabled(model.writing)
-                    if model.offerRecord {
-                        HStack(spacing: 12) {
-                            Text(text("要记录刚才的问题吗？")).foregroundStyle(BookPalette.muted)
-                            Button(text("记录问题")) { question = ""; page = .question }.buttonStyle(.link).tint(BookPalette.gold)
-                            Button(text("暂不记录"), action: model.skipRecord).buttonStyle(.link).tint(BookPalette.muted)
-                        }.font(.system(size: 12)).disabled(model.writing)
-                    }
+                    HStack(spacing: 10) {
+                        Button { model.turn() } label: {
+                            Label(text("再翻一次"), systemImage: "book")
+                        }
+                        .buttonStyle(BookAction(primary: true, minWidth: 112))
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!model.ready || model.writing)
+                        if model.offerRecord {
+                            Button { question = ""; page = .question } label: {
+                                Label(text("记录问题"), systemImage: "square.and.pencil")
+                            }
+                            .buttonStyle(BookAction(minWidth: 112))
+                            .disabled(model.writing)
+                        }
+                    }.padding(.top, 6)
                 }
             }.frame(height: 53, alignment: .top)
             if let error = model.error { Text(text(error)).font(.system(size: 11)).foregroundStyle(.orange).frame(height: 18) }

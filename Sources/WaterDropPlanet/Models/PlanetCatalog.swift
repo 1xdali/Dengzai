@@ -166,9 +166,11 @@ enum PlanetCatalog {
 
     // MARK: - 24 Persistent Achievements (4 Categories)
 
+    static let firstDrinkAchievementID = "first-drop"
+
     static let achievements: [AchievementDefinition] = [
         // Hydration (5)
-        ach("first-drop", "第一滴水", "完成第一次饮水记录", .hydration, scales: 2, eggs: 0),
+        ach(firstDrinkAchievementID, "第一滴水", "完成第一次饮水记录", .hydration, scales: 2, eggs: 1),
         ach("records-10", "细水长流", "累计记录 10 次饮水", .hydration, scales: 5, eggs: 0),
         ach("records-50", "滴水穿石", "累计记录 50 次饮水", .hydration, scales: 12, eggs: 1),
         ach("days-3", "三日同行", "累计 3 天有饮水记录", .hydration, scales: 6, eggs: 0),

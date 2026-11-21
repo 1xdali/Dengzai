@@ -104,8 +104,8 @@ struct ThemePalette: Equatable {
         if theme.id == "blueprint" { return .blueprint(dark: false) }
         return .metal
     }
-    /// Warm neutral paper shared by the lamp's windows and clock, without an olive cast.
-    static func lamp(dark: Bool) -> ThemePalette {
+    /// Warm neutral paper for the clock instrument.
+    static func clockLamp(dark: Bool) -> ThemePalette {
         let paper = rgb(dark ? 0x27231F : 0xF6F0E5)
         let ink = rgb(dark ? 0xF0E6D6 : 0x4C4237)
         let accent = rgb(dark ? 0xD7B985 : 0x826039)
@@ -239,30 +239,36 @@ struct ThemePreset: Identifiable, Equatable {
     let grain: Double
     var mono: MonoTheme? = nil
 
-    /// 套用后真正得到的颜色（色场统一高饱和），色样按它画，所见即所得。
-    var resultColors: [NSColor] {
-        if id == "lamp" { return [ThemePalette.rgb(0xFAF5EB), ThemePalette.rgb(0xEEE4D4)] }
-        if id == "pixel" { return [ThemePalette.rgb(0x192344), ThemePalette.rgb(0xFFD565), ThemePalette.rgb(0x7F9B62)] }
-        if id == "blueprint" { return [ThemePalette.rgb(0x06418B), ThemePalette.rgb(0x105BA9), ThemePalette.rgb(0xA5E8FF)] }
-        if id == "silicone" { return [ThemePalette.rgb(0xEEE4D8), ThemePalette.rgb(0xCC765A), ThemePalette.rgb(0xB9C6AC)] }
-        if mono == .terminal { return [ThemePalette.rgb(0x050b07), ThemePalette.rgb(0xa6ffbc)] }
-        if let mono { return [NSColor(white: mono == .black ? 0 : 1, alpha: 1)] }
+    var colorField: (hue: Double, radius: Double, count: Int) {
         let primary = colors.count == 3 ? colors[1] : colors[0]
+        let source = id == "lamp" ? primary : (primary.usingColorSpace(.sRGB) ?? primary)
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
-        (primary.usingColorSpace(.sRGB) ?? primary).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        return ThemeStore.buildColors(hue: Double(h), radius: ThemeStore.presetRadius(brightness: Double(b)), count: min(3, max(1, colors.count)))
+        source.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return (Double(h), ThemeStore.presetRadius(brightness: Double(b)), min(3, max(1, colors.count)))
+    }
+
+    private var colorFieldSeeds: [NSColor] {
+        let field = colorField
+        return ThemeStore.buildColors(hue: field.hue, radius: field.radius, count: field.count)
     }
     func palette(dark: Bool) -> ThemePalette {
-        if id == "lamp" { return .lamp(dark: dark) }
         if id == "silicone" { return .silicone(dark: dark) }
         if id == "blueprint" { return .blueprint(dark: dark) }
         if id == "pixel" { return .pixel(dark: dark) }
-        return mono.map(ThemePalette.mono) ?? .derive(colors: resultColors, intensity: intensity, dark: dark)
+        return mono.map(ThemePalette.mono) ?? .derive(colors: colorFieldSeeds, intensity: intensity, dark: dark)
     }
 
+    func swatchColors(dark: Bool) -> [Color] {
+        let palette = palette(dark: dark)
+        if mono == .white || mono == .black { return [palette.paper] }
+        if mono == .terminal { return [palette.paper, palette.ink] }
+        if id == "lamp" { return palette.stops }
+        return [palette.paper, palette.paperGlow, palette.accent]
+    }
 }
 
 enum ThemePresets {
+    static let lamp = ThemePreset(id: "lamp", name: "灯仔", colors: [ThemePalette.lampSeed], intensity: 0.5, material: .grain, grain: 0.7)
     static let pixel = ThemePreset(id: "pixel", name: "像素", colors: [ThemePalette.rgb(0xFFD565)], intensity: 0.3, material: .sand, grain: 0)
     static let blueprint = ThemePreset(id: "blueprint", name: "蓝图", colors: [ThemePalette.rgb(0x06418B)], intensity: 0.3, material: .sand, grain: 0)
     static let silicone = ThemePreset(id: "silicone", name: "软胶", colors: [ThemePalette.rgb(0xCC765A)], intensity: 0.3, material: .sand, grain: 0)
@@ -270,7 +276,7 @@ enum ThemePresets {
     static let black = ThemePreset(id: "black", name: "纯黑", colors: [NSColor(white: 0, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .black)
     static let terminal = ThemePreset(id: "terminal", name: "终端", colors: [ThemePalette.rgb(0x46f08a)], intensity: 0, material: .grain, grain: 0, mono: .terminal)
     static let all: [ThemePreset] = [
-        .init(id: "lamp", name: "灯仔", colors: [ThemePalette.lampSeed], intensity: 0.45, material: .grain, grain: 0.75),
+        lamp,
         .init(id: "sunset", name: "日落", colors: [
             NSColor(calibratedHue: 0.05, saturation: 0.58, brightness: 0.78, alpha: 1),
             NSColor(calibratedHue: 0.95, saturation: 0.42, brightness: 0.7, alpha: 1)
@@ -347,29 +353,35 @@ enum ThemePresets {
         self.defaults = defaults
         companionColorMode = CompanionColorMode(rawValue: defaults.string(forKey: "LearningNotes.Theme.companionColorMode") ?? "") ?? .contrast
         let ud = defaults
-        let lamp = ThemePalette.lampSeed
-        var h: CGFloat = 0.12, s: CGFloat = 0.4, b: CGFloat = 0.6, a: CGFloat = 1
-        if let data = ud.data(forKey: "LearningNotes.Theme.seed"),
-           let color = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSColor.self, from: data) {
-            (color.usingColorSpace(.sRGB) ?? color).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        } else {
-            lamp.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        }
-        let savedHue = ud.object(forKey: "LearningNotes.Theme.hue") as? Double ?? Double(h)
-        let savedRadius = (ud.object(forKey: "LearningNotes.Theme.radius") as? Double)
-            ?? min(1, max(0.2, (Double(b) - 0.15) / 0.75))
-        let savedCount = min(3, max(1, ud.object(forKey: "LearningNotes.Theme.colorCount") as? Int ?? 1))
-        let savedIntensity = (ud.object(forKey: "LearningNotes.Theme.intensity") as? Double) ?? 0.5
-        let savedGrain = (ud.object(forKey: "LearningNotes.Theme.grain") as? Double) ?? 0.7
-        let savedMaterial = ThemeMaterial(rawValue: ud.string(forKey: "LearningNotes.Theme.material") ?? "") ?? .grain
+        let lamp = ThemePresets.lamp
         let oldPreset = ud.string(forKey: "LearningNotes.Theme.preset")
-        let savedPreset = oldPreset?.hasPrefix("glint-") == true ? (oldPreset == "glint-phosphor" ? "terminal" : "lamp") : oldPreset
-        if savedPreset != oldPreset {
-            ud.set(savedPreset, forKey: "LearningNotes.Theme.preset")
-            ud.set(savedPreset == "terminal" ? "terminal" : nil, forKey: "LearningNotes.Theme.mono")
+        let migratedPreset = oldPreset?.hasPrefix("glint-") == true ? (oldPreset == "glint-phosphor" ? "terminal" : lamp.id) : oldPreset
+        let hasCustomTheme = ["seed", "hue", "radius", "colorCount", "intensity", "grain", "material", "mono"].contains {
+            ud.object(forKey: "LearningNotes.Theme.\($0)") != nil
+        }
+        let savedPreset = migratedPreset ?? (hasCustomTheme ? nil : lamp.id)
+        let usesLamp = savedPreset == lamp.id
+        let factory = lamp.colorField
+        var fallbackHue = factory.hue, fallbackRadius = factory.radius
+        if !usesLamp, let data = ud.data(forKey: "LearningNotes.Theme.seed"),
+           let color = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSColor.self, from: data) {
+            var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+            (color.usingColorSpace(.sRGB) ?? color).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+            fallbackHue = Double(h)
+            fallbackRadius = min(1, max(0.2, (Double(b) - 0.15) / 0.75))
+        }
+        let savedHue = usesLamp ? factory.hue : (ud.object(forKey: "LearningNotes.Theme.hue") as? Double ?? fallbackHue)
+        let savedRadius = usesLamp ? factory.radius : (ud.object(forKey: "LearningNotes.Theme.radius") as? Double ?? fallbackRadius)
+        let savedCount = usesLamp ? factory.count : min(3, max(1, ud.object(forKey: "LearningNotes.Theme.colorCount") as? Int ?? factory.count))
+        let savedIntensity = usesLamp ? lamp.intensity : (ud.object(forKey: "LearningNotes.Theme.intensity") as? Double ?? lamp.intensity)
+        let savedGrain = usesLamp ? lamp.grain : (ud.object(forKey: "LearningNotes.Theme.grain") as? Double ?? lamp.grain)
+        let savedMaterial = usesLamp ? lamp.material : (ThemeMaterial(rawValue: ud.string(forKey: "LearningNotes.Theme.material") ?? "") ?? lamp.material)
+        if migratedPreset != oldPreset {
+            ud.set(migratedPreset, forKey: "LearningNotes.Theme.preset")
+            ud.set(migratedPreset == "terminal" ? "terminal" : nil, forKey: "LearningNotes.Theme.mono")
         }
         presetID = savedPreset
-        let savedMono = MonoTheme(rawValue: ud.string(forKey: "LearningNotes.Theme.mono") ?? "")
+        let savedMono = usesLamp ? nil : MonoTheme(rawValue: ud.string(forKey: "LearningNotes.Theme.mono") ?? "")
         let savedAppearance = AppearanceMode(rawValue: ud.string(forKey: "LearningNotes.Theme.appearance") ?? "") ?? .system
         let savedNight = Self.resolveNight(savedAppearance)
         mono = savedMono
@@ -385,11 +397,11 @@ enum ThemePresets {
         textureHueBucket = Self.hueBucket(savedHue)
         let built = Self.buildColors(hue: savedHue, radius: savedRadius, count: savedCount)
         colors = built
-        palette = savedPreset == "lamp" ? .lamp(dark: savedNight) : savedPreset == "pixel" ? .pixel(dark: savedNight) : savedPreset == "blueprint" ? .blueprint(dark: savedNight) : savedPreset == "silicone" ? .silicone(dark: savedNight) : savedMono.map(ThemePalette.mono)
+        palette = savedPreset == "pixel" ? .pixel(dark: savedNight) : savedPreset == "blueprint" ? .blueprint(dark: savedNight) : savedPreset == "silicone" ? .silicone(dark: savedNight) : savedMono.map(ThemePalette.mono)
             ?? ThemePalette.derive(colors: built, intensity: savedIntensity, dark: savedNight)
         lastPolarHue = savedHue
         lastPolarRadius = savedRadius
-        if savedPreset != oldPreset, let preset = ThemePresets.all.first(where: { $0.id == savedPreset }) {
+        if migratedPreset != oldPreset, let preset = ThemePresets.all.first(where: { $0.id == migratedPreset }) {
             applyPreset(preset)
         }
     }
@@ -424,13 +436,11 @@ enum ThemePresets {
             return
         }
         mono = nil
-        let primary = preset.colors.count == 3 ? preset.colors[1] : preset.colors[0]
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
-        (primary.usingColorSpace(.sRGB) ?? primary).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        hue = Double(h)
-        radius = Self.presetRadius(brightness: Double(b))
+        let field = preset.colorField
+        hue = field.hue
+        radius = field.radius
         presetID = preset.id
-        colorCount = min(3, max(1, preset.colors.count))
+        colorCount = field.count
         intensity = preset.intensity
         rawGrain = preset.grain
         grain = Self.quantize(preset.grain, steps: 20)
@@ -448,7 +458,7 @@ enum ThemePresets {
     }
 
     private func leavePreset() {
-        let wasSpecial = presetID == "lamp" || presetID == "silicone" || presetID == "blueprint" || presetID == "pixel"
+        let wasSpecial = presetID == "silicone" || presetID == "blueprint" || presetID == "pixel"
         if presetID != nil { presetID = nil }
         if wasSpecial { rebuildPalette(notifyWindow: true) }
         // 从纯白/纯黑上直接调色：回到彩色主题
@@ -564,7 +574,7 @@ enum ThemePresets {
     }
 
     private func rebuildPalette(notifyWindow: Bool) {
-        palette = presetID == "lamp" ? .lamp(dark: night) : presetID == "pixel" ? .pixel(dark: night) : presetID == "blueprint" ? .blueprint(dark: night) : presetID == "silicone" ? .silicone(dark: night) : mono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: colors, intensity: intensity, dark: night)
+        palette = presetID == "pixel" ? .pixel(dark: night) : presetID == "blueprint" ? .blueprint(dark: night) : presetID == "silicone" ? .silicone(dark: night) : mono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: colors, intensity: intensity, dark: night)
         if notifyWindow {
             NotificationCenter.default.post(name: .themeDidChange, object: palette.nsPaper)
         }

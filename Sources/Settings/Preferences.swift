@@ -5,13 +5,14 @@ import Combine
 @MainActor final class PreferencesController:NSObject,NSWindowDelegate,NSToolbarDelegate {
     private var window:NSWindow?
     /// Pushes the history buttons just past the floating sidebar panel.
-    private static let sidebarSpace:CGFloat=153
+    private static let sidebarSpace=SettingsMetrics.sidebarWidth-71
     private static let windowSize=NSSize(width:800,height:620)
     private var toolbarObservation:AnyCancellable?
     private var backItem:NSToolbarItem?
     private var forwardItem:NSToolbarItem?
     private var pageLabel:NSTextField?
     var visibilityChanged:(()->Void)?
+    var clearLocalData:(()->Void)?
     var isVisible:Bool { window?.isVisible == true }
     var selectedPage: PreferencesPage { navigation.page }
     private let store:NoteStore
@@ -39,12 +40,27 @@ import Combine
         let window=self.window ?? makeWindow()
         if window.contentViewController == nil {
             let frame=window.frame
-            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,plugins:plugins,answerBook:answerBook,close:{ [weak self] in self?.dismiss() }))
+            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,plugins:plugins,answerBook:answerBook,clearLocalData:{ [weak self] in self?.confirmClearLocalData() },close:{ [weak self] in self?.dismiss() }))
             host.sizingOptions=[]
             window.contentViewController=host
             Self.lockSize(of:window,at:frame)
         }
         window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true);visibilityChanged?()
+    }
+    private func confirmClearLocalData() {
+        guard let window, window.attachedSheet == nil, let clearLocalData else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "清空本机数据？"
+        alert.informativeText = "灯仔将退出，并把本机存档和已安装的插件移到废纸篓。已保存到其他服务的笔记不受影响。"
+        let cancel = alert.addButton(withTitle: "取消")
+        cancel.keyEquivalent = "\u{1b}"
+        let clear = alert.addButton(withTitle: "清空并退出")
+        clear.hasDestructiveAction = true
+        clear.keyEquivalent = ""
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertSecondButtonReturn { clearLocalData() }
+        }
     }
     private func makeWindow()->NSWindow {
         let window=NSWindow(contentRect:NSRect(origin:.zero,size:Self.windowSize),styleMask:[.titled,.closable,.miniaturizable,.fullSizeContentView],backing:.buffered,defer:false)
@@ -116,7 +132,7 @@ import Combine
     }
 }
 enum PreferencesPage:String,CaseIterable {
-    case general="通用",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",about="关于"
+    case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",about="关于"
     var pluginID:String? {
         switch self {
         case .exchange:return "exchange"
@@ -129,7 +145,7 @@ enum PreferencesPage:String,CaseIterable {
         }
     }
     /// Also matched by sidebar search, so it names the settings each page holds.
-    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
+    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
 @MainActor final class PreferencesNavigation:ObservableObject {
     @Published private(set) var page:PreferencesPage = .general
@@ -162,6 +178,7 @@ private struct PreferencesView:View {
     @ObservedObject var navigation:PreferencesNavigation
     @ObservedObject var plugins:PluginManager
     let answerBook:AnswerBookWindow
+    let clearLocalData:()->Void
     let close:()->Void
     private let palette=SettingsAppearance.palette
     @ObservedObject private var appIcons=AppIconStore.shared
@@ -179,33 +196,34 @@ private struct PreferencesView:View {
     /// Floating white panel that reaches into the title bar, so the window buttons sit inside it.
     private var sidebarPanel:some View {
         VStack(spacing:0) {
-            Color.clear.frame(height:44)
-            HStack(spacing:7) {
-                Image(systemName:"magnifyingglass").font(.system(size:14)).foregroundStyle(SettingsMetrics.muted)
-                TextField("搜索设置",text:$search).textFieldStyle(.plain).font(SettingsMetrics.body)
+            Color.clear.frame(height:46)
+            HStack(spacing:8) {
+                Image(systemName:"magnifyingglass").font(.system(size:13,weight:.medium)).foregroundStyle(SettingsMetrics.muted).accessibilityHidden(true)
+                TextField("搜索设置",text:$search).textFieldStyle(.plain).font(.system(size:13))
                 if !search.isEmpty { Button { search="" } label:{Image(systemName:"xmark.circle.fill").foregroundStyle(.tertiary)}.buttonStyle(.plain).accessibilityLabel("清除搜索") }
-            }.padding(.horizontal,11).frame(height:34).background(Color.black.opacity(0.05),in:Capsule())
-                .padding(.horizontal,12).padding(.bottom,10)
+            }.padding(.horizontal,10).frame(height:28).background(Color(hex:0xF1F2F3),in:Capsule())
+                .padding(.horizontal,10).padding(.bottom,9)
             ScrollView(.vertical,showsIndicators:false) {
-                VStack(spacing:2) {
+                VStack(spacing:1) {
                     sidebar(.general)
+                    sidebar(.networkPrivacy)
                     sidebarGap
                     sidebar(.creation);sidebar(.companion);sidebar(.clock)
                     sidebarGap
                     ForEach(navigation.order.filter { $0.pluginID != nil || $0 == .plugins },id:\.self) { sidebar($0) }
-                }.padding(.horizontal,10).padding(.bottom,12)
+                }.padding(.horizontal,10).padding(.bottom,8)
             }.frame(maxHeight:.infinity).accessibilityLabel("设置分类")
-            VStack(spacing:7) {
-                Rectangle().fill(Color.black.opacity(0.065)).frame(height:0.5).padding(.horizontal,8)
+            VStack(spacing:5) {
+                Rectangle().fill(Color(hex:0xEEEEEF)).frame(height:0.5).padding(.horizontal,6)
                 sidebarButton(.about,title:"关于灯仔",subtitle:versionLabel) {
-                    appIcon.resizable().scaledToFit().frame(width:36,height:36).accessibilityHidden(true)
-                }.overlay(alignment:.trailing) { AppUpdateSidebarBadge() }
-            }.padding(.horizontal,10).padding(.top,2).padding(.bottom,9)
+                    SettingsSidebarAppIcon(store: appIcons, icon: appIcons.selected)
+                }.overlay(alignment:.trailing) { AppUpdateSidebarBadge(shouldProbe: navigation.page != .networkPrivacy) }
+            }.padding(.horizontal,10).padding(.top,2).padding(.bottom,7)
         }
         .frame(width:SettingsMetrics.sidebarWidth).frame(maxHeight:.infinity)
-        .background(Color.white,in:RoundedRectangle(cornerRadius:16,style:.continuous))
-        .overlay(RoundedRectangle(cornerRadius:16,style:.continuous).stroke(Color.black.opacity(0.06),lineWidth:0.5))
-        .shadow(color:.black.opacity(0.07),radius:8,y:2)
+        .background(Color(hex:0xFFFFFF),in:RoundedRectangle(cornerRadius:15,style:.continuous))
+        .overlay(RoundedRectangle(cornerRadius:15,style:.continuous).strokeBorder(Color(hex:0xEEEEEF),lineWidth:0.5))
+        .shadow(color:.black.opacity(0.025),radius:3,y:1)
         .padding(8)
         .ignoresSafeArea(.container,edges:.top)
     }
@@ -213,6 +231,7 @@ private struct PreferencesView:View {
             Group {
                 switch navigation.page {
                 case .general: general
+                case .networkPrivacy: page(spacing: 18) { NetworkPrivacySettingsView(market: market, palette: palette) }
                 case .creation: CreationSettingsView(palette: palette, store: store)
                 case .companion: companionPage
                 case .clock: ClockSettingsView(model: model, market: market, palette: palette)
@@ -231,7 +250,7 @@ private struct PreferencesView:View {
             .mask(VStack(spacing:0) { LinearGradient(colors:[.black.opacity(0),.black],startPoint:.top,endPoint:.bottom).frame(height:10);Color.black })
             .background(SettingsMetrics.page)
     }
-    private var sidebarGap:some View { Color.clear.frame(height:14) }
+    private var sidebarGap:some View { Color.clear.frame(height:10) }
     @ViewBuilder private func sidebar(_ page:PreferencesPage)->some View {
         if search.isEmpty || (page.rawValue+" "+page.detail).localizedCaseInsensitiveContains(search) {
             let experimental=page == .dispatch && (plugins.catalog.first(where:{$0.id == "agent-dispatch"})?.isExperimental ?? true)
@@ -241,18 +260,18 @@ private struct PreferencesView:View {
     private func sidebarButton<Icon:View>(_ page:PreferencesPage,title:String,subtitle:String?=nil,experimental:Bool=false,@ViewBuilder icon:()->Icon)->some View {
         let selected=navigation.page == page
         return Button { navigation.select(page) } label: {
-            HStack(spacing:10) {
+            HStack(spacing:8) {
                 icon()
                 VStack(alignment:.leading,spacing:2) {
                     HStack(spacing:5) {
-                        Text(title).font(.system(size:15,weight:selected ? .medium : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1)
+                        Text(title).font(.system(size:14,weight:selected ? .semibold : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1)
                         if experimental { PluginLabSidebarIcon() }
                     }
                     if let subtitle { Text(subtitle).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).lineLimit(1) }
                 }
                 Spacer(minLength:0)
-            }.padding(.vertical,7).padding(.horizontal,8).frame(maxWidth:.infinity,alignment:.leading)
-                .background(selected ? SettingsMetrics.selection : .clear,in:RoundedRectangle(cornerRadius:10,style:.continuous)).contentShape(Rectangle())
+            }.padding(.vertical,6).padding(.horizontal,7).frame(maxWidth:.infinity,alignment:.leading)
+                .background(selected ? SettingsMetrics.selection : .clear,in:RoundedRectangle(cornerRadius:8,style:.continuous)).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityLabel(title)
             .accessibilityValue(experimental ? "实验室插件" : (subtitle ?? ""))
@@ -276,21 +295,18 @@ private struct PreferencesView:View {
             AppBehaviorSettingsCard()
             SettingsCard { AppIconGallery() }
             SettingsCard {
-                VStack(alignment:.leading,spacing:8) {
-                    SettingsRow(title:"本机数据",detail:"草稿、机票、使用记录、问题记录和鱼缸存档都在 Dengzai 文件夹里。卸载灯仔后，这些数据仍会保留。") {
-                        Button("在 Finder 中查看",action:revealLocalData).buttonStyle(SettingsActionStyle())
+                SettingsRow(title:"本机数据") {
+                    HStack(spacing:8) {
+                        Button("在 Finder 中查看") { NSWorkspace.shared.open(DengzaiData.current.root) }
+                            .buttonStyle(SettingsActionStyle())
+                        Button("清空数据…",action:clearLocalData).buttonStyle(SettingsActionStyle(role:.destructive))
                     }
-                    Text("清理前请退出灯仔，再将这些文件夹移到废纸篓。已保存到目标服务的笔记不受影响。")
-                        .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true)
                 }
             }
         }
     }
     private var about:some View {
         page { AboutSettingsView(icon:appIcon,version:versionLabel) }
-    }
-    private func revealLocalData() {
-        NSWorkspace.shared.open(DengzaiData.current.root)
     }
     private var companionPage:some View {
         page {

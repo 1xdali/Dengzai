@@ -124,6 +124,12 @@ import SwiftUI
         try await wait("第一次揭晓") { revealing() && model.count == 1 }
         print("Native opening + page turn completed in \(Int((ProcessInfo.processInfo.systemUptime - started) * 1000))ms (not a frame-rate measurement)")
         try await Task.sleep(nanoseconds: 330_000_000)
+        guard let turnFrame = controlFrame("再翻一次"), let recordFrame = controlFrame("记录问题") else {
+            fatalError("Missing reading actions")
+        }
+        precondition(turnFrame.size == recordFrame.size && turnFrame.width >= 110 && turnFrame.height >= 30 &&
+                     abs(turnFrame.midY - recordFrame.midY) < 1 && turnFrame.maxX < recordFrame.minX,
+                     "Reading actions should have equal hit areas on one row")
         capture("revealed")
         let originalFace = model.face
         try await press("繁體")
@@ -184,8 +190,7 @@ import SwiftUI
         try await press("继续翻阅")
         try await wait("确认后计次") { revealing() && model.count == 4 }
         try await press("再翻一次")
-        try await press("继续翻阅")
-        try await wait("第五次开始翻页") { if case .turning = model.face { return true }; return false }
+        try await wait("第五次直接开始翻页") { if case .turning = model.face { return window.attachedSheet == nil }; return false }
         window.close()
         try await Task.sleep(nanoseconds: 900_000_000)
         precondition(model.count == 4 && model.face == .closed && !window.isVisible)
@@ -231,6 +236,6 @@ import SwiftUI
         reducedScene.show(.turning(token, opening: true, target: fixture), reduceMotion: true) { reduced = $0 == token }
         try await wait("减少动态效果直接完成") { reduced }
         print("PASS: equal-sized history controls and toolbar clearance above closed, animated and open book")
-        print("PASS: native opening, reveal gating, history, 4th/5th confirmations, cancellation, reload, date rollover and reduced motion")
+        print("PASS: native opening, reveal gating, history, 4th confirmation and uninterrupted 5th turn, cancellation, reload, date rollover and reduced motion")
     }
 }

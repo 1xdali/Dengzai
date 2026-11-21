@@ -165,7 +165,10 @@ struct CompanionItemView: View {
                         musicTool(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
                         musicTool("skip-forward", "下一首") { music.perform(.next) }
                     }.disabled(!music.connected).foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
-                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: bar ? 17 : 16).frame(width: 24, height: bar ? 24 : 26) }
+                    if music.provider.supportsPlaylists {
+                        MusicPlaylistButton(music: music, iconSize: bar ? 17 : 16).frame(width: 24, height: bar ? 24 : 26)
+                            .background(PhosphorInk("playlist", size: bar ? 17 : 16))
+                    }
                 }
             }
         case .time:
@@ -193,7 +196,10 @@ struct CompanionItemView: View {
         }
     }
     private func musicTool(_ name: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { PhosphorIcon(name, size: 15).frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle()) }
+        Button(action: action) {
+            PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15))
+                .frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle())
+        }
             .buttonStyle(.plain).accessibilityLabel(title)
     }
     private func iconButton(muted: Bool = false, action: @escaping () -> Void) -> some View {

@@ -2,6 +2,17 @@ import Foundation
 import CoreFoundation
 import Combine
 
+enum ForeignExchangeEndpoints {
+    static let openER = "https://open.er-api.com/v6/latest/USD"
+    static let frankfurter = "https://api.frankfurter.dev/v1/latest?base=USD"
+    static let currencyAPI = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json"
+    static let currencyAPIMirror = "https://latest.currency-api.pages.dev/v1/currencies/usd.min.json"
+    static let ecb = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+
+    static let hosts = [openER, frankfurter, currencyAPI, currencyAPIMirror, ecb]
+        .compactMap { URL(string: $0)?.host }
+}
+
 struct ForeignExchangeQuote: Codable, Equatable, Sendable {
     /// CNY per one USD; kept separately so older caches and plugin replies stay decodable.
     let rate: Double

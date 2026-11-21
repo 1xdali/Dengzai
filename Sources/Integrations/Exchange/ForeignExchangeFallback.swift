@@ -44,7 +44,7 @@ enum ForeignExchangeTable {
 struct OpenERForeignExchange: ForeignExchangeProviding {
     let session: URLSession
     init(session: URLSession = .shared) { self.session = session }
-    func fetch() async throws -> ForeignExchangeQuote { try Self.decode(try await ForeignExchangeTable.get("https://open.er-api.com/v6/latest/USD", session: session)) }
+    func fetch() async throws -> ForeignExchangeQuote { try Self.decode(try await ForeignExchangeTable.get(ForeignExchangeEndpoints.openER, session: session)) }
     static func decode(_ data: Data, now: Date = Date()) throws -> ForeignExchangeQuote {
         struct Payload: Decodable { let result: String; let base_code: String; let time_last_update_unix: Double; let rates: [String: Double] }
         let p = try JSONDecoder().decode(Payload.self, from: data)
@@ -58,7 +58,7 @@ struct OpenERForeignExchange: ForeignExchangeProviding {
 struct ReferenceForeignExchange: ForeignExchangeProviding {
     let session: URLSession
     init(session: URLSession = .shared) { self.session = session }
-    func fetch() async throws -> ForeignExchangeQuote { try Self.decode(try await ForeignExchangeTable.get("https://api.frankfurter.dev/v1/latest?base=USD", session: session)) }
+    func fetch() async throws -> ForeignExchangeQuote { try Self.decode(try await ForeignExchangeTable.get(ForeignExchangeEndpoints.frankfurter, session: session)) }
     static func decode(_ data: Data, now: Date = Date()) throws -> ForeignExchangeQuote {
         struct Table: Decodable { let base: String; let date: String; let rates: [String: Double] }
         struct Pair: Decodable { let date: String; let base: String; let quote: String; let rate: Double }
@@ -76,10 +76,10 @@ struct CurrencyAPIForeignExchange: ForeignExchangeProviding {
     let session: URLSession
     init(session: URLSession = .shared) { self.session = session }
     func fetch() async throws -> ForeignExchangeQuote {
-        do { return try Self.decode(try await ForeignExchangeTable.get("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json", session: session)) }
+        do { return try Self.decode(try await ForeignExchangeTable.get(ForeignExchangeEndpoints.currencyAPI, session: session)) }
         catch ForeignExchangeError.throttled(let until) { throw ForeignExchangeError.throttled(until) }
         catch is CancellationError { throw CancellationError() }
-        catch { return try Self.decode(try await ForeignExchangeTable.get("https://latest.currency-api.pages.dev/v1/currencies/usd.min.json", session: session)) }
+        catch { return try Self.decode(try await ForeignExchangeTable.get(ForeignExchangeEndpoints.currencyAPIMirror, session: session)) }
     }
     static func decode(_ data: Data, now: Date = Date()) throws -> ForeignExchangeQuote {
         struct Payload: Decodable { let date: String; let usd: [String: Double] }
@@ -151,7 +151,7 @@ actor ResilientForeignExchange: ForeignExchangeProviding {
 struct ECBForeignExchange: ForeignExchangeProviding {
     let session: URLSession
     init(session: URLSession = .shared) { self.session = session }
-    func fetch() async throws -> ForeignExchangeQuote { try Self.decode(try await ForeignExchangeTable.get("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", session: session)) }
+    func fetch() async throws -> ForeignExchangeQuote { try Self.decode(try await ForeignExchangeTable.get(ForeignExchangeEndpoints.ecb, session: session)) }
     static func decode(_ data: Data, now: Date = Date()) throws -> ForeignExchangeQuote {
         guard data.count < 1_048_576 else { throw ForeignExchangeError.invalidResponse }
         let delegate = RatesParser(), parser = XMLParser(data: data)

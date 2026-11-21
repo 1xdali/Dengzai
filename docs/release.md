@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 6.0.3（构建 603），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 1.0（构建 604），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 ## 本地开发
 
@@ -25,7 +25,7 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 | --- | --- |
 | `logic` | 逻辑与持久化回归（`test.sh`） |
 | `plugins` | 使用隔离的内置包验证离线安装与卸载、侧栏显隐，以及「答案之书」设置页的打开入口、简繁同步、清除记录确认与保留计次，不接触用户的插件或数据。 |
-| `onboarding` | 四步引导的原生按钮导航、内置插件入口和隔离安装失败、空目录提示；导出截图供核对，不安装真实插件或注册登录项 |
+| `onboarding` | 单页引导的三种启动方式、完整按钮点击区域、跳过和关窗；使用隔离偏好并导出截图 |
 | `window` | 原生主窗、小屏和独立设置切换（`test-window.sh`） |
 | `companion-toolbar` | 隔离偏好下核对旧标志项迁移、预设、时间与小蛇的位置及插件显隐；检查两排单图标的可见轮廓和居中，并截图；设置 `DENGZAI_VERIFY_POINTER=1` 额外通过系统鼠标事件验收窗口未获焦时的首次拖拽、四区拖放，以及按住项目来回拖动时相邻图标实时让位 |
 | `clock` | 离线整机换肤、尺寸和宿主稳定性；含像素启动后切金属、设置同步刷新和行情开关场景；另检查向左拉动、回位、每轮覆盖六套主题和机身拖动 |
@@ -33,7 +33,7 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 | `hissory-icon` | 在隔离 App 中切换灯仔和 Finder，检查顶部小蛇跟随前台，并使用通用设置选定的图标。 |
 | `hissory-theme` | 在原生使用记录浮窗点按两套主题，检查日期、页签和记录不变、重开保留主题，并导出两页截图 |
 | `answer-book` | 校验 348 条双语答案库与旧记录兼容；用隔离数据点按无标题栏面板，核对封面翻开、按方向翻页、边界不回绕、计次、超额确认、合书后收起、翻页中取消、问题记录、重载、跨天与减少动态效果；截取翻页与合书中间帧。 |
-| `water-drop` | 使用隔离存档打开陪伴鱼缸、独立悬浮窗和水世界，核对窗口与标签布局、快捷饮水配置及落盘，并导出截图。设置 `DENGZAI_WATER_DROP_FRESH_START=1` 检查首次打开水世界时鱼缸为空；设置 `DENGZAI_WATER_DROP_WINDOW_ONLY=1` 检查最小化暂停及恢复、关闭后重开和设置中的沙盒开关。 |
+| `water-drop` | 使用隔离存档打开陪伴鱼缸、独立悬浮窗和水世界，核对窗口、快捷饮水配置及落盘，并导出截图。`DENGZAI_WATER_DROP_FRESH_START=1` 检查初始空鱼缸、记录第一口、孵化和存档，`DENGZAI_WATER_DROP_WINDOW_ONLY=1` 检查窗口暂停和恢复。`DENGZAI_WATER_DROP_GULP_ONLY=1` 检查「一大口」写入 30 mL 并显示倒计时，同时报告按钮动作耗时和主线程最长采样间隔。可加 `DENGZAI_WATER_DROP_LONG_HISTORY=1` 测一万条历史，或用 `DENGZAI_WATER_DROP_MUTE=1` 静音对照。 |
 
 例如：换肤要在独立设置里连续点几种主题，观察整机是否更新，再跑 `clock`；航程要在设置里来回切换自动和定时并看实际状态，再跑 `flight`。如无法安全操作真实状态，用隔离探针并在交付时明确说明。
 
@@ -47,7 +47,7 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 
 ## 自动发布到私有 GitHub Releases
 
-`1xdali/Dengzai` 保持私有。推送 `main` 时，Actions 比较源码版本与最新正式 Release。版本未变时只上传测试附件；要发新版，在 `tools/release-defaults.env` 同时提高 App 版本号和构建号，再推送 `main`。Actions 会生成一个包含全部插件的正式 DMG，并自动发布到[私有 Releases](https://github.com/1xdali/Dengzai/releases)，不用再点 Publish。
+`1xdali/Dengzai` 保持私有。推送 `main` 时，Actions 以构建号最高的正式 Release 为基准。版本未变时只上传测试附件；要发新版，在 `tools/release-defaults.env` 同时提高 App 版本号和构建号，再推送 `main`。从 6.0.3 调整为 1.0 是一次性例外，构建号仍从 603 增至 604，后续版本从 1.0 继续递增。Actions 会生成一个包含全部插件的正式 DMG，并自动发布到[私有 Releases](https://github.com/1xdali/Dengzai/releases)，不用再点 Publish。
 
 没有配置公开更新源时，Release 只包含 DMG 和校验文件，用户通过 DMG 安装或升级。配置公开更新源后，正式 Release 还会附带 Sparkle 更新 ZIP 和签名 `appcast.xml`。之前安装的包若还没有更新源，需要手动装一次带更新源的新版。启用应用内更新时，在私有仓库的 **Settings → Secrets and variables → Actions** 配置：
 
@@ -61,6 +61,6 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 
 ## 手动把正式包放到公开仓库
 
-1. 从私有 Release 下载所有附件，在指定的公开仓库创建**同名 tag**（例如 `v6.0.3`）的正式 Release，把附件原名上传，然后发布并设为 **Latest**。
+1. 从私有 Release 下载所有附件，在指定的公开仓库创建**同名 tag**（例如 `v1.0`）的正式 Release，把附件原名上传，然后发布并设为 **Latest**。
 2. `Dengzai-<版本>-arm64.dmg` 供首次安装；同名 `.zip` 配 `appcast.xml` 供应用内升级，`SHA256SUMS.txt` 供核对。保持附件原名和内容不变。插件随同一个 App 分发，无需上载 `.dzplugin`。
 3. 用户装好后在「设置 → 关于 → 软件更新」检查新版。新版第一次启动时会替换已安装插件的工作进程，保留安装状态和存档。旧安装若没有更新源，或曾使用已停用的轻量更新地址，先手动安装一次新版 DMG。GitHub Actions 的临时 macOS 签名没有 Apple 公证；正式发给用户前，用接收方 Mac 从上一版测试一次下载安装和应用内升级。

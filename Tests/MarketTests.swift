@@ -2,11 +2,14 @@ import Foundation
 
 private actor FakeMarketProvider: MarketDataProviding {
     var requests = 0
+    var activeStreams = 0
     var listeners: [@Sendable (MarketAsset, MarketQuote) -> Void] = []
     var fail = false
     func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
         requests += 1
         if fail { throw MarketDataError.throttled(status: 429, until: Date().addingTimeInterval(120)) }
+        activeStreams += 1
+        defer { activeStreams -= 1 }
         listeners.append(receive)
         for asset in MarketAsset.allCases {
             receive(asset, MarketQuote(price: asset == .btc ? 78000 : 2000, changePercent: 1.2, time: Date(timeIntervalSince1970: 1000)))
@@ -18,6 +21,7 @@ private actor FakeMarketProvider: MarketDataProviding {
     }
     func requestCount() -> Int { requests }
     func hasListener(_ asset: MarketAsset) -> Bool { !listeners.isEmpty }
+    func activeCount() -> Int { activeStreams }
     func setFailure() { fail = true }
 }
 
@@ -161,6 +165,30 @@ final class MarketTests: XCTestCase {
         XCTAssertEqual(MarketRetryPolicy.delay(attempt: 0), 10)
         XCTAssertEqual(MarketRetryPolicy.delay(attempt: 2), 40)
         XCTAssertEqual(MarketRetryPolicy.delay(attempt: 100), 300)
+    }
+
+    @MainActor func testNetworkPrivacyStopsCompanionAndPersistsAcrossRelaunch() async {
+        let domain = "market-privacy-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let provider = FakeMarketProvider()
+        let store = MarketStore(defaults: defaults, provider: provider)
+        store.enabled = false // The clock switch must not disable companion by itself.
+        store.setVisible(true, overrideEnabled: true)
+        for _ in 0..<100 { if await provider.activeCount() == 1 { break }; await Task.yield() }
+        XCTAssertEqual(await provider.activeCount(), 1)
+
+        store.networkAllowed = false
+        XCTAssertEqual(store.connection, .paused)
+        for _ in 0..<100 { if await provider.activeCount() == 0 { break }; await Task.yield() }
+        XCTAssertEqual(await provider.activeCount(), 0)
+
+        let restored = MarketStore(defaults: defaults, provider: provider)
+        XCTAssertFalse(restored.networkAllowed)
+        restored.setVisible(true, overrideEnabled: true)
+        restored.retry()
+        XCTAssertEqual(restored.connection, .paused)
+        XCTAssertEqual(await provider.requestCount(), 1)
     }
 
 }

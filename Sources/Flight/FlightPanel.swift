@@ -24,6 +24,8 @@ struct FlightControlLabel: View {
         HStack(spacing: 4) {
             FlightPlaneIcon(active: active, tint: tint)
             Text(elapsed).font(.system(size: 10, design: .monospaced))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }.padding(.horizontal, 4).frame(minHeight: 28).contentShape(Rectangle())
     }
 }

@@ -110,15 +110,15 @@ enum PlanetPage: String, CaseIterable, Identifiable {
 /// game HUD controls opening floating modal overlays (图鉴、造景、生态、记录、成就、沙盒、孵化).
 struct WaterDropPlanetRootView: View {
     @ObservedObject var navigation: PlanetNavigation
-    @ObservedObject var store: PlanetStore = .shared
-    @ObservedObject var preferences: WaterDropPlanetPreferences = .shared
+    private let store = PlanetStore.shared
+    @State private var sandboxActive = PlanetStore.shared.sandboxActive
     @State private var achievementToast: AchievementDefinition?
     @StateObject private var visibility = WindowVisibilityState()
 
     var body: some View {
         VStack(spacing: 0) {
             // Custom 16-bit Pixel Game Titlebar: draggable across the whole strip + Zen Mode + pixel window controls
-            PlanetWindowTitlebar(sandbox: store.sandboxActive, zenMode: $navigation.zenMode)
+            PlanetWindowTitlebar(sandbox: sandboxActive, zenMode: $navigation.zenMode)
 
             ZStack {
                 // Layer 0: Full-bleed living Aquarium Game World (always alive in background)
@@ -147,6 +147,10 @@ struct WaterDropPlanetRootView: View {
                                 Text("★ 成就解锁 · \(ach.title)").font(PlanetFont.pixel(12)).foregroundStyle(PlanetPalette.gold)
                                 Text("\(ach.detail)（+\(ach.rewardScales) 鱼鳞\(ach.rewardEggs > 0 ? " · +\(ach.rewardEggs) 鱼蛋" : "")）")
                                     .font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.ink)
+                                if ach.achievementID == PlanetCatalog.firstDrinkAchievementID {
+                                    Text("去孵化巢看看你的第一枚鱼蛋")
+                                        .font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.gold)
+                                }
                             }
                         }
                         .padding(12)
@@ -165,8 +169,9 @@ struct WaterDropPlanetRootView: View {
         .foregroundStyle(PlanetPalette.ink)
         .preferredColorScheme(.dark)
         .animation(.easeOut(duration: 0.18), value: navigation.page)
-        .onChange(of: store.sandboxActive) { active in
-            if !active { navigation.sandboxDrawerOpen = false }
+        .onReceive(store.$sandbox.combineLatest(store.preferences.$sandboxActive) { $0 != nil && $1 }.removeDuplicates()) { active in
+            sandboxActive = active
+            if !active && navigation.sandboxDrawerOpen { navigation.sandboxDrawerOpen = false }
         }
         .onExitCommand {
             if navigation.hatching != nil { navigation.hatching = nil }
@@ -205,7 +210,7 @@ struct WaterDropPlanetRootView: View {
                                 Text(tab.rawValue).font(PlanetFont.pixel(12))
                             }
                         }
-                        .buttonStyle(PixelArcadeButtonStyle(tint: active ? (store.sandboxActive ? PlanetPalette.gold : PlanetPalette.water) : PlanetPalette.muted, prominent: active))
+                        .buttonStyle(PixelArcadeButtonStyle(tint: active ? (sandboxActive ? PlanetPalette.gold : PlanetPalette.water) : PlanetPalette.muted, prominent: active))
                         .accessibilityIdentifier("planet-tab-\(tab.rawValue)")
                     }
                     Spacer()
@@ -239,7 +244,7 @@ struct WaterDropPlanetRootView: View {
                 .clipped()
             }
             .frame(maxHeight: .infinity)
-            .pixelPanel(fill: PlanetPalette.deep.opacity(0.95), accent: store.sandboxActive ? PlanetPalette.gold : PlanetPalette.water, notch: 5, rivets: true)
+            .pixelPanel(fill: PlanetPalette.deep.opacity(0.95), accent: sandboxActive ? PlanetPalette.gold : PlanetPalette.water, notch: 5, rivets: true)
             .padding(.top, 18)
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
@@ -258,8 +263,6 @@ private struct PlanetFloater: Identifiable, Equatable {
 struct PlanetGameWorldCanvas: View {
     @ObservedObject var navigation: PlanetNavigation
     @ObservedObject var store: PlanetStore = .shared
-    @State private var banner: String?
-    @State private var floaters: [PlanetFloater] = []
     @State private var customSandboxML = 250
     @State private var customSandboxXP = 1_000
     @State private var customEggCount = 5
@@ -267,7 +270,6 @@ struct PlanetGameWorldCanvas: View {
     @State private var confirmSandboxReset = false
     @State private var editingFavorites = false
     @State private var hoveringWindow = true
-    @State private var nowTick = Date()
     @StateObject private var visibility = WindowVisibilityState()
 
     var body: some View {
@@ -284,36 +286,7 @@ struct PlanetGameWorldCanvas: View {
             AquariumViewport(profile: .full)
                 .ignoresSafeArea()
 
-            // 2. Vertical Rising Floating Feedback Stack (+mL / +XP) & Level-Up Celebration Banner
-            if !floaters.isEmpty {
-                VStack(spacing: 4) {
-                    ForEach(floaters) { item in
-                        Text(item.text)
-                            .font(PlanetFont.pixel(16))
-                            .foregroundStyle(item.tint)
-                            .shadow(color: Color(hex: 0x040912), radius: 0, x: 2, y: 2)
-                            .transition(.asymmetric(
-                                insertion: .move(edge: .bottom).combined(with: .opacity),
-                                removal: .move(edge: .top).combined(with: .opacity)
-                            ))
-                    }
-                }
-                .padding(.top, 74)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .allowsHitTesting(false)
-            }
-
-            if let banner {
-                VStack(spacing: 4) {
-                    Text("★ LEVEL UP ★").font(PlanetFont.pixel(12)).foregroundStyle(Color(hex: 0x08111E))
-                    Text(banner).font(PlanetFont.pixel(18)).foregroundStyle(Color(hex: 0x08111E))
-                    Text("点按继续").font(PlanetFont.body(10)).foregroundStyle(Color(hex: 0x08111E).opacity(0.72))
-                }
-                .padding(.horizontal, 26).padding(.vertical, 12)
-                .pixelPanel(fill: PlanetPalette.gold, accent: Color(hex: 0xFFF2B2), notch: 4, rivets: true)
-                .onTapGesture { self.banner = nil }
-                .accessibilityHint("点按跳过")
-            }
+            PlanetDrinkFeedback(store: store, visible: visibility.visible)
 
             // 3. Four-Corner Game HUD Layout
             VStack(spacing: 0) {
@@ -368,7 +341,9 @@ struct PlanetGameWorldCanvas: View {
 
                 // BOTTOM ROW: Bottom-Left Hydration Dock  |  Bottom-Right 5 Game Menu Corner Buttons
                 HStack(alignment: .bottom, spacing: 12) {
-                    bottomLeftHydrationDock
+                    PlanetHydrationDock(store: store, visible: visibility.visible) {
+                        withAnimation(.easeOut(duration: 0.15)) { editingFavorites.toggle() }
+                    }
                     Spacer(minLength: 0)
                     bottomRightMenuDock(world: world).fixedSize(horizontal: true, vertical: false)
                 }
@@ -407,30 +382,10 @@ struct PlanetGameWorldCanvas: View {
             hoveringWindow = hovering
         }
         .background(WindowVisibilityReader(state: visibility).allowsHitTesting(false))
-        .task(id: visibility.visible) {
-            guard visibility.visible else { return }
-            while !Task.isCancelled {
-                nowTick = Date()
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            }
-        }
         .onReceive(AquariumSceneController.shared.inspectedFish.receive(on: DispatchQueue.main)) { id in
             withAnimation(.easeOut(duration: 0.18)) { navigation.inspectedFishID = id }
         }
-        .onReceive(store.events.receive(on: DispatchQueue.main)) { event in
-            guard visibility.visible else { return }
-            switch event {
-            case .drink(let volume, _): flash("+\(volume) mL", tint: PlanetPalette.water)
-            case .xp(let xp): flash("+\(xp) XP", tint: PlanetPalette.gold)
-            case .levelUp(let level):
-                banner = "容器进化 · \(PlanetCatalog.container(level: level).name)"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { banner = nil }
-            case .biomeUnlocked(let bid):
-                banner = "新生态开放 · \(PlanetCatalog.biome(bid)?.name ?? bid)"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { banner = nil }
-            default: break
-            }
-        }
+
     }
 
     // MARK: - Top-Left Corner HUD (Boxless Floating Tank Title, Level & EXP)
@@ -480,7 +435,9 @@ struct PlanetGameWorldCanvas: View {
     // MARK: - Top-Right Corner HUD (Boxless Floating Resources, Eggs & Settings)
 
     private func topRightHUD(world: AquariumWorldState) -> some View {
-        HStack(spacing: 10) {
+        let eggs = world.pendingEggs
+        let firstEgg = eggs.count == 1 && eggs.first?.source == .welcome
+        return HStack(spacing: 10) {
             hudChip(icon: PlanetIcons.fishIcon(), text: "\(world.displayedFish.count)/\(DisplayArrangement.capacity(world))", tint: .white)
                 .help("当前鱼缸展示鱼数量 / 容量")
             hudChip(icon: PlanetIcons.scaleIcon(), text: "\(world.scales)", tint: Color(hex: 0xFFE68A))
@@ -488,20 +445,20 @@ struct PlanetGameWorldCanvas: View {
 
             // Eggs Nest Button
             Button {
-                if world.pendingEggs.count == 1, let only = world.pendingEggs.first {
+                if eggs.count == 1, let only = eggs.first {
                     navigation.hatching = only
                 } else {
                     withAnimation(.easeOut(duration: 0.16)) { navigation.eggsDrawerOpen.toggle() }
                 }
             } label: {
                 HStack(spacing: 5) {
-                    formalEggThumb(rarity: world.pendingEggs.first?.rarity ?? .common, size: 15)
-                    Text(world.pendingEggs.isEmpty ? "孵化巢" : "×\(world.pendingEggs.count)")
+                    formalEggThumb(rarity: eggs.first?.rarity ?? .common, size: 15)
+                    Text(firstEgg ? "孵化第一枚鱼蛋" : eggs.isEmpty ? "孵化巢" : "×\(eggs.count)")
                         .font(PlanetFont.pixel(11))
                 }
             }
-            .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: !world.pendingEggs.isEmpty))
-            .accessibilityLabel("孵化鱼蛋")
+            .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: !eggs.isEmpty))
+            .accessibilityLabel(firstEgg ? "孵化第一枚鱼蛋" : "孵化鱼蛋")
 
             if store.sandboxActive {
                 Button {
@@ -529,96 +486,6 @@ struct PlanetGameWorldCanvas: View {
             .buttonStyle(.plain)
             .help("水滴星球设置")
             .accessibilityLabel("水滴星球设置")
-        }
-    }
-
-    // MARK: - Bottom-Left Corner HUD (Boxless Floating Hydration Bar)
-
-    private var bottomLeftHydrationDock: some View {
-        let summary = store.todaySummary
-        let goal = store.archive.profile.dailyGoalML
-        let favorites = store.archive.profile.favorites(for: .world)
-        let cooldown = store.drinkCooldownRemaining(at: nowTick)
-        let sinceText = store.sinceLastDrinkText(at: nowTick)
-        let shadowColor = Color(hex: 0x05101F).opacity(0.88)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 7) {
-                PixelArtImage(canvas: PlanetIcons.drink(.water), scale: 1.35)
-                Text(store.sandboxActive ? "虚拟水源" : "今日饮水")
-                    .font(PlanetFont.pixel(11))
-                    .foregroundStyle(Color.white.opacity(0.90))
-                    .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
-                Text((store.sandboxActive ? (store.sandbox?.virtualWaterML ?? 0) : summary.totalML).planetML)
-                    .font(PlanetFont.pixel(13))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                    .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
-                if !store.sandboxActive, let goal {
-                    Text("/ \(goal) mL")
-                        .font(PlanetFont.pixel(10))
-                        .foregroundStyle(Color.white.opacity(0.78))
-                        .monospacedDigit()
-                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
-                }
-                if cooldown > 0 {
-                    PixelTag(text: String(format: "%d:%02d 后可再记", cooldown / 60, cooldown % 60), tint: PlanetPalette.gold, filled: true)
-                } else if let sinceText {
-                    Text("· \(sinceText)")
-                        .font(PlanetFont.body(10, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.84))
-                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
-                } else if !store.sandboxActive {
-                    let xp = store.todayLedger?.grantedXP ?? 0
-                    Text("+\(xp)/\(store.rules.dailyXPCap) XP")
-                        .font(PlanetFont.pixel(10))
-                        .foregroundStyle(Color(hex: 0xB8F5D4))
-                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
-                }
-                Button { withAnimation(.easeOut(duration: 0.15)) { editingFavorites.toggle() } } label: {
-                    PhosphorIcon("gear", size: 12)
-                        .foregroundStyle(Color.white.opacity(0.90))
-                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
-                        .frame(width: 22, height: 20)
-                        .background(Color(hex: 0x091424).opacity(0.55), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("配置常用饮水")
-                .help("配置常用饮水")
-            }
-            if !favorites.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    hydrationButtons(favorites, cooldown: cooldown).fixedSize(horizontal: true, vertical: false)
-                    ScrollView(.horizontal) { hydrationButtons(favorites, cooldown: cooldown) }
-                }
-            }
-        }
-        .frame(maxWidth: 460, alignment: .leading)
-    }
-
-    private func hydrationButtons(_ amounts: [QuickAmount], cooldown: Int) -> some View {
-        HStack(spacing: 6) {
-            ForEach(amounts) { amount in
-                let tint = Color(hex: UInt(amount.drinkType.tint))
-                Button { store.record(amount) } label: {
-                    HStack(spacing: 5) {
-                        PixelArtImage(canvas: PlanetIcons.drink(amount.drinkType), scale: 1.35)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(amount.name).font(PlanetFont.pixel(11)).foregroundStyle(.white).lineLimit(1).fixedSize()
-                            Text("\(amount.volumeML) mL").font(PlanetFont.body(9, weight: .semibold)).foregroundStyle(Color.white.opacity(0.84)).monospacedDigit().lineLimit(1).fixedSize()
-                        }
-                    }
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(Color(hex: 0x081324).opacity(0.72), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(tint.opacity(0.62), lineWidth: 1))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .opacity(cooldown > 0 ? 0.68 : 1)
-                .disabled(!store.canEdit || cooldown > 0)
-                .accessibilityLabel("记录\(amount.name) \(amount.volumeML) 毫升")
-                .accessibilityIdentifier("planet-drink-\(amount.id)")
-            }
         }
     }
 
@@ -842,6 +709,172 @@ struct PlanetGameWorldCanvas: View {
         .shadow(color: Color(hex: 0x05101F).opacity(0.9), radius: 0, x: 1, y: 1)
     }
 
+    private func hatchAll(_ eggs: [FishEgg]) {
+        for egg in eggs { _ = store.hatch(egg.eggID) }
+    }
+}
+
+// Keep timer ticks and feedback animations local to their own overlays.
+private struct PlanetHydrationDock: View {
+    @ObservedObject var store: PlanetStore
+    let visible: Bool
+    let configure: () -> Void
+    @State private var nowTick = Date()
+
+    var body: some View {
+        let summary = store.todaySummary
+        let goal = store.archive.profile.dailyGoalML
+        let favorites = store.archive.profile.favorites(for: .world)
+        let lastDrink = store.lastDrinkTimestamp
+        let displayTime = lastDrink.map { $0 > nowTick ? Date() : nowTick } ?? nowTick
+        let cooldown = store.drinkCooldownRemaining(at: displayTime)
+        let sinceText = store.sinceLastDrinkText(at: displayTime)
+        let shadowColor = Color(hex: 0x05101F).opacity(0.88)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                PixelArtImage(canvas: PlanetIcons.drink(.water), scale: 1.35)
+                Text(store.sandboxActive ? "虚拟水源" : "今日饮水")
+                    .font(PlanetFont.pixel(11))
+                    .foregroundStyle(Color.white.opacity(0.90))
+                    .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
+                Text((store.sandboxActive ? (store.sandbox?.virtualWaterML ?? 0) : summary.totalML).planetML)
+                    .font(PlanetFont.pixel(13))
+                    .foregroundStyle(.white)
+                    .monospacedDigit()
+                    .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
+                if !store.sandboxActive, let goal {
+                    Text("/ \(goal) mL")
+                        .font(PlanetFont.pixel(10))
+                        .foregroundStyle(Color.white.opacity(0.78))
+                        .monospacedDigit()
+                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
+                }
+                if cooldown > 0 {
+                    PixelTag(text: String(format: "%d:%02d 后可再记", cooldown / 60, cooldown % 60), tint: PlanetPalette.gold, filled: true)
+                } else if let sinceText {
+                    Text("· \(sinceText)")
+                        .font(PlanetFont.body(10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.84))
+                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
+                } else if !store.sandboxActive {
+                    let xp = store.todayLedger?.grantedXP ?? 0
+                    Text("+\(xp)/\(store.rules.dailyXPCap) XP")
+                        .font(PlanetFont.pixel(10))
+                        .foregroundStyle(Color(hex: 0xB8F5D4))
+                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
+                }
+                Button(action: configure) {
+                    PhosphorIcon("gear", size: 12)
+                        .foregroundStyle(Color.white.opacity(0.90))
+                        .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
+                        .frame(width: 22, height: 20)
+                        .background(Color(hex: 0x091424).opacity(0.55), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("配置常用饮水")
+                .help("配置常用饮水")
+            }
+            if !favorites.isEmpty {
+                ScrollView(.horizontal) { hydrationButtons(favorites, cooldown: cooldown) }
+                    .scrollIndicators(.hidden)
+            }
+        }
+        .frame(maxWidth: 460, alignment: .leading)
+        .task(id: visible && !store.sandboxActive ? lastDrink : nil) {
+            guard visible, !store.sandboxActive, let lastDrink else { return }
+            while !Task.isCancelled {
+                let now = Date()
+                nowTick = now
+                let elapsed = max(0, now.timeIntervalSince(lastDrink))
+                let remaining = store.rules.drinkCooldownSeconds - elapsed
+                let delay = remaining > 0 ? min(1, remaining) : 60 - elapsed.truncatingRemainder(dividingBy: 60)
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            }
+        }
+    }
+
+    private func hydrationButtons(_ amounts: [QuickAmount], cooldown: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(amounts) { amount in
+                let tint = Color(hex: UInt(amount.drinkType.tint))
+                Button { store.record(amount) } label: {
+                    HStack(spacing: 5) {
+                        PixelArtImage(canvas: PlanetIcons.drink(amount.drinkType), scale: 1.35)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(amount.name).font(PlanetFont.pixel(11)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                            Text("\(amount.volumeML) mL").font(PlanetFont.body(9, weight: .semibold)).foregroundStyle(Color.white.opacity(0.84)).monospacedDigit().lineLimit(1).fixedSize()
+                        }
+                    }
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(Color(hex: 0x081324).opacity(0.72), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(tint.opacity(0.62), lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .opacity(cooldown > 0 ? 0.68 : 1)
+                .disabled(!store.canEdit || cooldown > 0)
+                .accessibilityLabel("记录\(amount.name) \(amount.volumeML) 毫升")
+                .accessibilityIdentifier("planet-drink-\(amount.id)")
+            }
+        }
+    }
+}
+
+private struct PlanetDrinkFeedback: View {
+    let store: PlanetStore
+    let visible: Bool
+    @State private var banner: String?
+    @State private var floaters: [PlanetFloater] = []
+
+    var body: some View {
+        ZStack {
+            if !floaters.isEmpty {
+                VStack(spacing: 4) {
+                    ForEach(floaters) { item in
+                        Text(item.text)
+                            .font(PlanetFont.pixel(16))
+                            .foregroundStyle(item.tint)
+                            .shadow(color: Color(hex: 0x040912), radius: 0, x: 2, y: 2)
+                            .transition(.asymmetric(
+                                insertion: .move(edge: .bottom).combined(with: .opacity),
+                                removal: .move(edge: .top).combined(with: .opacity)
+                            ))
+                    }
+                }
+                .padding(.top, 74)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+            }
+
+            if let banner {
+                VStack(spacing: 4) {
+                    Text("★ LEVEL UP ★").font(PlanetFont.pixel(12)).foregroundStyle(Color(hex: 0x08111E))
+                    Text(banner).font(PlanetFont.pixel(18)).foregroundStyle(Color(hex: 0x08111E))
+                    Text("点按继续").font(PlanetFont.body(10)).foregroundStyle(Color(hex: 0x08111E).opacity(0.72))
+                }
+                .padding(.horizontal, 26).padding(.vertical, 12)
+                .pixelPanel(fill: PlanetPalette.gold, accent: Color(hex: 0xFFF2B2), notch: 4, rivets: true)
+                .onTapGesture { self.banner = nil }
+                .accessibilityHint("点按跳过")
+            }
+        }
+        .onReceive(store.events.receive(on: DispatchQueue.main)) { event in
+            guard visible else { return }
+            switch event {
+            case .drink(let volume, _): flash("+\(volume) mL", tint: PlanetPalette.water)
+            case .xp(let xp): flash("+\(xp) XP", tint: PlanetPalette.gold)
+            case .levelUp(let level):
+                banner = "容器进化 · \(PlanetCatalog.container(level: level).name)"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { banner = nil }
+            case .biomeUnlocked(let bid):
+                banner = "新生态开放 · \(PlanetCatalog.biome(bid)?.name ?? bid)"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { banner = nil }
+            default: break
+            }
+        }
+    }
+
     private func flash(_ text: String, tint: Color = PlanetPalette.gold) {
         let item = PlanetFloater(text: text, tint: tint)
         withAnimation(.easeOut(duration: 0.18)) {
@@ -853,10 +886,6 @@ struct PlanetGameWorldCanvas: View {
                 floaters.removeAll { $0.id == item.id }
             }
         }
-    }
-
-    private func hatchAll(_ eggs: [FishEgg]) {
-        for egg in eggs { _ = store.hatch(egg.eggID) }
     }
 }
 

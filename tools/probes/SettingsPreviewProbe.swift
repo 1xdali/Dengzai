@@ -10,16 +10,41 @@ import ApplicationServices
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
         let checkSidebar = CommandLine.arguments.contains("--check-sidebar")
-        if checkSidebar {
+        let checkPrivacy = CommandLine.arguments.contains("--check-privacy")
+        let fullSidebar = CommandLine.arguments.contains("--full-sidebar")
+        if checkSidebar || checkPrivacy {
             _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
         }
         let out = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".build/previews/settings")
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dz-settings-probe-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
         let store = NoteStore(directory: folder, readToken: { "" })
         if ProcessInfo.processInfo.environment["PROBE_SERVICE"] == "apple" { try? store.setService(.appleNotes) }
-        let controller = PreferencesController(store: store, model: ClockModel(), market: nil, frameAutosaveName: nil)
+        let suite = "settings-preview-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let market = checkPrivacy ? MarketStore(defaults: defaults) : nil
+        let plugins = fullSidebar ? makeSidebarFixture(at: folder.appendingPathComponent("plugins")) : nil
+        let controller = PreferencesController(store: store, model: ClockModel(), market: market, frameAutosaveName: nil, plugins: plugins)
+        let localData = DengzaiData(support: folder.appendingPathComponent("support"))
+        let files = FileManager.default
+        let legacyHistory = localData.support.appendingPathComponent("HissoryPhosphor/sessions.json")
+        var clearedData = false
+        if checkSidebar {
+            for directory in DengzaiData.Folder.allCases {
+                try! files.createDirectory(at: localData.directory(directory), withIntermediateDirectories: true)
+                try! Data("fixture".utf8).write(to: localData.directory(directory).appendingPathComponent("fixture"))
+            }
+            try! files.createDirectory(at: legacyHistory.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try! Data("old history".utf8).write(to: legacyHistory)
+            controller.clearLocalData = {
+                let trashed = try! localData.trashLocalData()
+                if let trashed { try! files.removeItem(at: trashed) }
+                clearedData = true
+            }
+        }
         if CommandLine.arguments.contains("theme") {
             let model = ThemeOrbModel()
             model.availableHeight = 2000
@@ -38,16 +63,25 @@ import ApplicationServices
             print(url.path)
             return
         }
-        let pages = checkSidebar ? [.general] : CommandLine.arguments.count > 1 ? CommandLine.arguments.dropFirst().compactMap { a in PreferencesPage.allCases.first { "\($0)" == a } } : PreferencesPage.allCases
-        let width = Double(ProcessInfo.processInfo.environment["PROBE_W"] ?? "") ?? 900
-        let height = Double(ProcessInfo.processInfo.environment["PROBE_H"] ?? "") ?? 660
+        let pages: [PreferencesPage] = checkPrivacy ? [.networkPrivacy] : checkSidebar ? [.general] : CommandLine.arguments.count > 1 ? CommandLine.arguments.dropFirst().compactMap { a in PreferencesPage.allCases.first { "\($0)" == a } } : PreferencesPage.allCases
+        let width = Double(ProcessInfo.processInfo.environment["PROBE_W"] ?? "") ?? (checkPrivacy ? 800 : 900)
+        let height = Double(ProcessInfo.processInfo.environment["PROBE_H"] ?? "") ?? (checkPrivacy ? 620 : 660)
         for page in pages {
-            controller.show(page: checkSidebar ? .clock : page)
+            controller.show(page: checkPrivacy ? .networkPrivacy : checkSidebar ? .clock : page)
             guard let window = NSApp.windows.first(where: { $0.title == "灯仔设置" }) else { fatalError("no window") }
             window.setFrame(NSRect(x: 80, y: 80, width: width, height: height), display: true)
             for _ in 0..<15 { RunLoop.main.run(until: Date().addingTimeInterval(0.1)); window.displayIfNeeded() }
+            if let plugins { precondition(plugins.installed.count == plugins.catalog.count) }
             if checkSidebar {
-                verifyGeneralSidebar(window, controller: controller)
+                verifyGeneralSidebar(window, controller: controller) {
+                    let dataExists = files.fileExists(atPath: localData.root.path)
+                    let historyExists = files.fileExists(atPath: legacyHistory.path)
+                    precondition(dataExists == historyExists && clearedData != dataExists)
+                    return clearedData
+                }
+            }
+            if let market, checkPrivacy {
+                verifyPrivacy(window, controller: controller, market: market, fullSidebar: fullSidebar)
             }
             guard let frameView = window.contentView?.superview else { fatalError("no frame view") }
             frameView.layoutSubtreeIfNeeded()
@@ -68,14 +102,81 @@ import ApplicationServices
                 image.draw(in: dest)
             }
             NSGraphicsContext.restoreGraphicsState()
-            let url = out.appendingPathComponent("\(page).png")
+            let url = out.appendingPathComponent("\(page)\(fullSidebar ? "-full-sidebar" : "").png")
             try? rep.representation(using: .png, properties: [:])?.write(to: url)
             print(url.path)
         }
-        try? FileManager.default.removeItem(at: folder)
     }
 
-    @MainActor private static func verifyGeneralSidebar(_ window: NSWindow, controller: PreferencesController) {
+    @MainActor private static func makeSidebarFixture(at root: URL) -> PluginManager {
+        let catalog = PreferencesPage.allCases.compactMap { page -> PluginListing? in
+            guard let id = page.pluginID else { return nil }
+            let data = try! JSONEncoder().encode(PluginPackage(id: id, version: "1.0.0", api: 1, executable: Data("fixture".utf8)))
+            let listing = PluginListing(id: id, name: page.rawValue, summary: "隔离预览", version: "1.0.0",
+                                        url: URL(string: "dengzai-bundled:/\(id)-1.0.0.dzplugin")!, sha256: PluginFiles.digest(data), experimental: page == .dispatch)
+            try! PluginFiles.writePackage(data, listing: listing, root: root)
+            return listing
+        }
+        return PluginManager(root: root, catalog: catalog, bundledPackages: nil)
+    }
+
+    @MainActor private static func verifyPrivacy(_ window: NSWindow, controller: PreferencesController, market: MarketStore, fullSidebar: Bool) {
+        func value(_ node: NSObject, _ key: String) -> Any? {
+            node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) : nil
+        }
+        func nodes(_ node: NSObject) -> [NSObject] {
+            [node] + ((value(node, "accessibilityChildren") as? [NSObject]) ?? []).flatMap(nodes)
+        }
+        func label(_ node: NSObject) -> String {
+            (value(node, "accessibilityLabel") ?? value(node, "accessibilityTitle")) as? String ?? ""
+        }
+        func press(_ node: NSObject) {
+            let selector = NSSelectorFromString("accessibilityPerformPress")
+            precondition(node.responds(to: selector), "Cannot press \(label(node))")
+            typealias Press = @convention(c) (AnyObject, Selector) -> Bool
+            precondition(unsafeBitCast(node.method(for: selector), to: Press.self)(node, selector))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        }
+        let sidebar = nodes(window).filter { value($0, "accessibilityRole") as? String == "AXButton" }
+        func button(_ title: String) -> NSObject {
+            guard let node = sidebar.first(where: { label($0) == title }) else { fatalError("Missing sidebar button \(title)") }
+            return node
+        }
+        let general = button("通用"), privacy = button("网络与隐私"), creation = button("创作")
+        let y = [general, privacy, creation].compactMap { (value($0, "accessibilityFrame") as? NSValue)?.rectValue.midY }
+        precondition(y.count == 3 && y[0] > y[1] && y[1] > y[2] && y[0] - y[1] < y[1] - y[2], "Sidebar grouping is wrong: \(y)")
+        if fullSidebar {
+            let frames = PreferencesPage.allCases.map { page in
+                (value(button(page == .about ? "关于灯仔" : page.rawValue), "accessibilityFrame") as? NSValue)?.rectValue ?? .zero
+            }
+            precondition(frames.allSatisfy { !$0.isEmpty && window.frame.contains($0) })
+            precondition(frames.dropLast().allSatisfy { $0.minY > frames.last!.maxY }, "Every settings row must fit above About at 800×620")
+        }
+        press(general)
+        precondition(controller.selectedPage == .general)
+        press(button("网络与隐私"))
+        precondition(controller.selectedPage == .networkPrivacy)
+        func marketSwitch() -> NSObject {
+            guard let node = nodes(window).first(where: { label($0) == "合约行情联网" && $0.responds(to: NSSelectorFromString("accessibilityPerformPress")) && (value($0, "accessibilityRole") as? String) != "AXStaticText" }) else {
+                fatalError("Missing market network switch: \(nodes(window).map(label))")
+            }
+            return node
+        }
+        press(marketSwitch())
+        precondition(!market.networkAllowed)
+        press(marketSwitch())
+        precondition(market.networkAllowed)
+        let serviceText = nodes(window).flatMap { [label($0), value($0, "accessibilityValue") as? String ?? ""] }
+        let expectedDetails = ["fstream.binance.com", "WebSocket", "HTTPS POST", "AppleScript", "macOS 辅助功能",
+                               "Markdown", "HTTPS GET", "MapKit", "i.scdn.co", "Notion", "flomo", "Obsidian", "Apple Music", "Spotify"]
+        for detail in expectedDetails + ForeignExchangeEndpoints.hosts {
+            precondition(serviceText.contains { $0.contains(detail) }, "Missing service detail: \(detail)")
+        }
+        precondition(!serviceText.contains { $0 == "软件更新" || $0 == "自动检查更新" })
+        print("PASS: checked sidebar grouping, toggled contract quote access, verified integration details and no update row")
+    }
+
+    @MainActor private static func verifyGeneralSidebar(_ window: NSWindow, controller: PreferencesController, dataWasCleared: () -> Bool) {
         func values(_ node: NSObject, _ key: String) -> Any? {
             node.responds(to: NSSelectorFromString(key)) ? node.value(forKey: key) : nil
         }
@@ -97,7 +198,7 @@ import ApplicationServices
         let text = nodes(window).flatMap { node in
             ["accessibilityValue","accessibilityLabel","accessibilityTitle"].compactMap { values(node,$0) as? String }
         }
-        precondition(text.contains("本机数据") && text.contains(where: { $0.contains("Dengzai 文件夹") }), "Missing local data location: \(text)")
+        precondition(text.contains("本机数据"), "Missing local data row: \(text)")
         precondition(text.contains("图标显示位置") && text.contains("登录时启动"), "Missing app behavior controls: \(text)")
         precondition(text.contains("应用图标") && !text.contains("图标风格") && !text.contains("启动"), "Unexpected General headings: \(text)")
         if CommandLine.arguments.contains("--check-update") {
@@ -118,14 +219,40 @@ import ApplicationServices
             }
             fatalError("Sparkle did not display the available version")
         }
+        func openClearSheet() -> NSWindow {
+            guard let clear = nodes(window).first(where: { (values($0,"accessibilityLabel") as? String) == "清空数据…" }) else {
+                fatalError("Missing Clear Data button")
+            }
+            let clearPress = unsafeBitCast(clear.method(for: selector), to: Press.self)
+            precondition(clearPress(clear, selector))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+            guard let sheet = window.attachedSheet else { fatalError("Missing clear data sheet") }
+            return sheet
+        }
+        func click(_ title: String, in sheet: NSWindow) {
+            func findButton(in view: NSView) -> NSButton? {
+                if let button = view as? NSButton, button.title == title { return button }
+                return view.subviews.lazy.compactMap(findButton).first
+            }
+            guard let button = sheet.contentView.flatMap(findButton) else { fatalError("Missing \(title) button") }
+            button.performClick(nil)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+            precondition(window.attachedSheet == nil)
+        }
+        click("取消", in: openClearSheet())
+        precondition(!dataWasCleared())
+        click("清空并退出", in: openClearSheet())
+        precondition(dataWasCleared())
+        print("PASS: General → Clear Data sheet; cancel preserved data and confirm trashed temporary saves and legacy history")
         guard let reveal = nodes(window).first(where: { (values($0,"accessibilityLabel") as? String) == "在 Finder 中查看" }) else {
             fatalError("Missing Finder button")
         }
         if CommandLine.arguments.contains("--reveal-local-data") {
-            let revealPress = unsafeBitCast(reveal.method(for:selector), to:Press.self)
-            precondition(revealPress(reveal,selector))
-            RunLoop.main.run(until:Date().addingTimeInterval(0.5))
+            let revealPress = unsafeBitCast(reveal.method(for: selector), to: Press.self)
+            precondition(revealPress(reveal, selector))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            precondition(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder", "Finder did not open")
+            print("PASS: General → Show in Finder opened Finder")
         }
-        print("PASS: clicked General, found app behavior controls, icon gallery and the Dengzai data folder action")
     }
 }

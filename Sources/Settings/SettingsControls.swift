@@ -44,14 +44,14 @@ enum SettingsMetrics {
     static let cardInset:CGFloat=14
     static let cardRadius:CGFloat=14
     static let sectionGap:CGFloat=22
-    static let sidebarIcon:CGFloat=24
-    static let sidebarWidth:CGFloat=224
+    static let sidebarIcon:CGFloat=20
+    static let sidebarWidth:CGFloat=206
     static let ink=Color(hex:0x1D1D1F)
     static let muted=Color(hex:0x66676D)
     static let page=Color(hex:0xFAFAFA)
     static let card=Color(hex:0xF1F1F2)
     static let divider=Color.black.opacity(0.075)
-    static let selection=Color.black.opacity(0.045)
+    static let selection=Color(hex:0xEFF0F1)
     static let accessoryWidth:CGFloat=220
 }
 

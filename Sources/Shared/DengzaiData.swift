@@ -28,6 +28,22 @@ struct DengzaiData {
 
     func directory(_ folder: Folder) -> URL { root.appendingPathComponent(folder.rawValue, isDirectory: true) }
 
+    @discardableResult
+    func trashLocalData() throws -> URL? {
+        try migrateLegacyFolders()
+        let files = FileManager.default
+        // The history loader can still import this file when no current history exists.
+        let legacyHistory = support.appendingPathComponent("HissoryPhosphor/sessions.json")
+        if files.fileExists(atPath: legacyHistory.path) {
+            let backups = root.appendingPathComponent("Legacy", isDirectory: true)
+            try files.createDirectory(at: backups, withIntermediateDirectories: true)
+            try files.moveItem(at: legacyHistory, to: backups.appendingPathComponent("HissoryPhosphor-\(UUID().uuidString).json"))
+        }
+        var trashedURL: NSURL?
+        try files.trashItem(at: root, resultingItemURL: &trashedURL)
+        return trashedURL as URL?
+    }
+
     func migrateLegacyFolders() throws {
         let files = FileManager.default
         try files.createDirectory(at: root, withIntermediateDirectories: true)

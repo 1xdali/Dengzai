@@ -71,7 +71,7 @@ struct PluginArtwork:View {
         }.frame(width:diameter,height:diameter)
     }
 }
-private struct SnakeEmblem:Shape {
+struct SnakeEmblem:Shape {
     func path(in rect:CGRect)->Path {
         var p=Path();p.move(to:CGPoint(x:rect.minX+rect.width*0.12,y:rect.maxY*0.87))
         p.addCurve(to:CGPoint(x:rect.width*0.72,y:rect.height*0.5),control1:CGPoint(x:rect.width*0.9,y:rect.height*1.05),control2:CGPoint(x:rect.width*0.98,y:rect.height*0.56))

@@ -27,6 +27,7 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApplication.shared.finishLaunching()
         _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        checkCreationThemeSwatches()
         checkHissoryUpdates()
         let domain = "dengzai-window-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
@@ -291,6 +292,70 @@ private struct TransitionAppleNotes: AppleNotesSaving {
     @MainActor private static func findEditor(_ view: NSView) -> PaperTextView? {
         if let editor = view as? PaperTextView { return editor }
         return view.subviews.lazy.compactMap { findEditor($0) }.first
+    }
+
+    @MainActor private static func checkCreationThemeSwatches() {
+        let suite = "dengzai-theme-test-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let theme = ThemeStore(defaults: defaults)
+        let model = ThemeOrbModel()
+        model.availableHeight = 720
+        let host = NSHostingView(rootView: ThemePickerPopover(theme: theme, model: model))
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 320, height: 630),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        func refresh() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+        func button(_ name: String) -> NSObject {
+            guard let button = nodes(window).first(where: { named(name, in: $0) && attribute($0, "accessibilityRole") as? String == "AXButton" }) else {
+                fatalError("Missing creation theme button: \(name)")
+            }
+            return button
+        }
+        func lampSwatchBrightness() -> CGFloat {
+            let frame = (attribute(button("主题：灯仔"), "accessibilityFrame") as! NSValue).rectValue
+            let center = host.convert(window.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY)), from: nil)
+            let sample = NSRect(x: center.x + 3, y: center.y - 1, width: 2, height: 2)
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: sample)!
+            host.cacheDisplay(in: sample, to: bitmap)
+            return bitmap.colorAt(x: 0, y: 0)!.usingColorSpace(.sRGB)!.brightnessComponent
+        }
+        refresh()
+        let lamp = ThemePresets.lamp
+        precondition(theme.presetID == lamp.id)
+        precondition(attribute(button("主题：灯仔"), "accessibilityValue") as? String == "已选中")
+        let factorySeed = ThemePalette.lampSeed
+        let factoryColors = ThemeStore.buildColors(hue: Double(factorySeed.hueComponent),
+                                                  radius: (Double(factorySeed.brightnessComponent) - 0.15) / 0.75, count: 1)
+        var brightnessByMode: [CGFloat] = []
+        for mode in [AppearanceMode.light, .dark] {
+            press(button(mode.title)); refresh()
+            let dark = mode == .dark
+            let original = ThemePalette.derive(colors: factoryColors, intensity: 0.5, dark: dark)
+            precondition(theme.night == dark && theme.palette == original && theme.grain == 0.7 && theme.material == .grain)
+            precondition(lamp.swatchColors(dark: dark) == original.stops)
+            let brightness = lampSwatchBrightness()
+            brightnessByMode.append(brightness)
+            press(button("主题：日落")); refresh()
+            precondition(theme.presetID == "sunset" && theme.palette != original)
+            press(button("主题：灯仔")); refresh()
+            precondition(theme.presetID == lamp.id && theme.palette == original && theme.grain == 0.7 && theme.material == .grain)
+            precondition(abs(lampSwatchBrightness() - brightness) < 0.02)
+        }
+        precondition(brightnessByMode[0] - brightnessByMode[1] > 0.25)
+        let reloaded = ThemeStore(defaults: defaults)
+        precondition(reloaded.presetID == lamp.id && reloaded.night && reloaded.palette == theme.palette)
+        defaults.removeObject(forKey: "LearningNotes.Theme.preset")
+        defaults.set(0.33, forKey: "LearningNotes.Theme.hue")
+        let custom = ThemeStore(defaults: defaults)
+        precondition(custom.presetID == nil && custom.hue == 0.33 && custom.palette != theme.palette)
+        print("PASS: fresh creation starts on Lamp; its swatch and preset match the original paper, and custom preferences stay custom")
     }
 
     @MainActor private static func checkSaveTargetSettings(in window: NSWindow, editorWindow: NSWindow, store: NoteStore) throws {

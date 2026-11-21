@@ -1,10 +1,12 @@
 import Foundation
+import Darwin
 
 /// Long-running engines live outside the host. Commands and snapshots are newline-delimited JSON.
 @MainActor final class FeaturePluginSession {
     private var process:Process?
     private var input:FileHandle?
     private var output:FileHandle?
+    private var writer:DispatchQueue?
     private var generation=UUID()
     private let reader=DispatchQueue(label:"dengzai.plugin.read",qos:.utility)
     private var stopping=false
@@ -25,9 +27,14 @@ import Foundation
                 guard let self,self.generation==token,!self.stopping else { return }
                 guard self.manager.installedListing(id)?.sha256 == listing.sha256 else { self.starting=false;self.pending=[];return }
                 let process=Process(),stdin=Pipe(),stdout=Pipe()
+                // A worker can exit while commands are queued. Report EPIPE instead of terminating the host.
+                guard fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
+                    throw NoteError(message:"无法配置插件命令通道。")
+                }
                 process.executableURL=worker;process.standardInput=stdin;process.standardOutput=stdout;process.standardError=FileHandle.nullDevice
                 try process.run()
                 self.starting=false;self.process=process;self.input=stdin.fileHandleForWriting;self.output=stdout.fileHandleForReading
+                self.writer=DispatchQueue(label:"dengzai.plugin.write",qos:.userInitiated)
                 let queued=self.pending;self.pending=[];queued.forEach { self.send($0) }
                 self.reader.async { [weak self] in
                     var buffer=Data()
@@ -44,7 +51,7 @@ import Foundation
                     }
                     DispatchQueue.main.async { [weak self] in
                         guard let self,self.generation==token,!self.stopping else { return }
-                        self.process=nil;self.input=nil;self.output=nil
+                        self.process=nil;self.input=nil;self.output=nil;self.writer=nil
                         self.onError?("插件进程已停止。")
                     }
                 }
@@ -56,15 +63,25 @@ import Foundation
     }
     func send(_ command:FeatureCommand) {
         guard !stopping else { return }
-        guard let input else { if starting { pending.append(command) };return }
+        guard let input, let writer else { if starting { pending.append(command) };return }
         guard let data=try? JSONEncoder().encode(command) else { return }
-        do { try input.write(contentsOf:data+Data([10])) } catch { onError?("插件暂时无法接收操作。") }
+        let token = generation
+        writer.async { [weak self] in
+            do { try input.write(contentsOf:data+Data([10])) }
+            catch {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.generation == token, !self.stopping else { return }
+                    self.onError?("插件暂时无法接收操作。")
+                }
+            }
+        }
     }
     func stop() async throws {
         generation=UUID();starting=false;pending=[]
         guard let process else { return }
         send(FeatureCommand(action:"stop"));stopping=true
-        try? input?.close();input=nil
+        if let input { writer?.async { try? input.close() } }
+        input=nil;writer=nil
         let ended=await Task.detached(priority:.utility) {
             let deadline=Date().addingTimeInterval(4)
             while process.isRunning && Date()<deadline { try? await Task.sleep(nanoseconds:20_000_000) }

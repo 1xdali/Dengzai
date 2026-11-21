@@ -103,6 +103,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try MarketTests().testFuturesSymbolsParsingAndFormatting(); passed("four perpetual contracts, public ticker decoding and precise formatting")
         try await MarketTests().testMarketLifecycleIgnoresLateMessagesAndPreservesSelection(); passed("market lifecycle, one multiplexed stream, local symbol switching, stale events rejected, disable and preference persistence")
         try await MarketTests().testRateLimitCooldownCannotBeBypassedByClicksOrRelaunch(); passed("429/418 cooldown, bounded reconnects, repeated clicks and app relaunch cannot bypass cooldown")
+        await MarketTests().testNetworkPrivacyStopsCompanionAndPersistsAcrossRelaunch(); passed("market network preference stops companion and blocks retries after relaunch")
         MarketTests().testPriceDirectionUsesConsecutivePricesAndResetsOnContractChange(); passed("price pulse direction, unchanged prices, contract switch and missing quote baselines")
         try ForeignExchangeTests().testDailyReferenceDecoding(); passed("Frankfurter/ECB daily reference decoding, USD base, invalid and stale data rejected")
         await ForeignExchangeTests().testFXVisibilityCacheAndRequestBudgetSurviveRelaunch(); passed("text-only FX lifecycle, cached quote and one-minute budget survive repeated appearances and relaunch")

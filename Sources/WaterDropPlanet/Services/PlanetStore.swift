@@ -26,6 +26,8 @@ private struct BoxedRNG: RandomNumberGenerator {
     private var loadTask: Task<Void, Never>?
     private var pending: [(PlanetStore) -> Void] = []
     private var subscriptions = Set<AnyCancellable>()
+    private var cachedTodaySummary: (day: String, value: HydrationSummary)?
+    private var lastDrink: Date?
 
     init(disk: PlanetDisk, preferences: WaterDropPlanetPreferences, now: @escaping () -> Date = Date.init,
          rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
@@ -49,7 +51,7 @@ private struct BoxedRNG: RandomNumberGenerator {
 
     private func apply(_ result: PlanetDisk.Loaded) {
         loadTask = nil
-        archive = result.archive
+        setArchive(result.archive, recordsChanged: true)
         sandbox = result.sandbox
         if !result.recoveredFrom.isEmpty { notice = "部分存档无法读取，原文件已另存为 \(result.recoveredFrom.joined(separator: "、"))。" }
         if !result.blockedFiles.isEmpty {
@@ -77,13 +79,16 @@ private struct BoxedRNG: RandomNumberGenerator {
 
     var sandboxActive: Bool { preferences.sandboxActive && sandbox != nil }
     var world: AquariumWorldState { sandboxActive ? sandbox!.world : archive.world }
-    var todaySummary: HydrationSummary { HydrationStats.summary(archive.records, dateKeys: [today]) }
+    var todaySummary: HydrationSummary {
+        if let cachedTodaySummary, cachedTodaySummary.day == today { return cachedTodaySummary.value }
+        let summary = HydrationStats.summary(archive.records, dateKeys: [today])
+        cachedTodaySummary = (today, summary)
+        return summary
+    }
     var todayLedger: GrowthLedgerEntry? { archive.ledger.first { $0.dateKey == today } }
     var container: ContainerDefinition { PlanetCatalog.container(level: world.containerLevel) }
 
-    var lastDrinkTimestamp: Date? {
-        archive.records.map(\.timestamp).max()
-    }
+    var lastDrinkTimestamp: Date? { lastDrink }
 
     /// Remaining cooldown seconds before the next normal-mode drink record is allowed (0 in sandbox or when ready).
     func drinkCooldownRemaining(at date: Date? = nil) -> Int {
@@ -132,7 +137,7 @@ private struct BoxedRNG: RandomNumberGenerator {
                 store.notice = "刚刚喝过水啦，\(waitStr)后再记下一口（避免短时间连续过量饮水）"
                 return
             }
-            store.notice = nil
+            if store.notice != nil { store.notice = nil }
             let zone = TimeZone.autoupdatingCurrent
             let record = DrinkRecord(id: UUID(), timestamp: date, volumeML: volumeML, drinkType: type, source: source,
                                      localDateKey: PlanetDate.key(date, timeZone: zone), timeZoneIdentifier: zone.identifier)
@@ -140,7 +145,7 @@ private struct BoxedRNG: RandomNumberGenerator {
             next.records.append(record)
             var events = GrowthEngine.settle(dateKey: record.localDateKey, archive: &next, rules: store.rules, now: date, rng: &store.rng)
             events += AchievementEngine.evaluate(world: &next.world, records: next.records, ledger: next.ledger, now: date, rng: &store.rng)
-            store.commit(next)
+            store.commit(next, recordsChanged: true)
             store.publishEvents([.drink(volumeML: volumeML, type: type)] + events)
         }
         return true
@@ -162,7 +167,7 @@ private struct BoxedRNG: RandomNumberGenerator {
         else if let entry = next.ledger.firstIndex(where: { $0.dateKey == key }) {
             next.ledger[entry].targetXP = GrowthEngine.targetXP(volumeML: GrowthEngine.volume(on: key, records: next.records), goalML: next.profile.dailyGoalML, rules: rules)
         }
-        commit(next)
+        commit(next, recordsChanged: true)
         events.forEach(self.events.send)
     }
 
@@ -171,7 +176,7 @@ private struct BoxedRNG: RandomNumberGenerator {
         guard archive.records.contains(where: { $0.id == id }) else { return }
         var next = archive
         next.records.removeAll { $0.id == id }
-        commit(next)
+        commit(next, recordsChanged: true)
     }
 
     func setGoal(_ goal: Int?) {
@@ -473,8 +478,16 @@ private struct BoxedRNG: RandomNumberGenerator {
 
     // MARK: Persistence
 
-    private func commit(_ next: PlanetArchive) {
+    private func setArchive(_ next: PlanetArchive, recordsChanged: Bool) {
+        if recordsChanged {
+            cachedTodaySummary = nil
+            lastDrink = next.records.lazy.map(\.timestamp).max()
+        }
         archive = next
+    }
+
+    private func commit(_ next: PlanetArchive, recordsChanged: Bool = false) {
+        setArchive(next, recordsChanged: recordsChanged)
         disk.write(archive: next) { [weak self] saved in if !saved { self?.notice = "未能保存水滴星球存档，请检查磁盘空间。" } }
     }
 

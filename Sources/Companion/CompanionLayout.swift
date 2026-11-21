@@ -48,7 +48,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .nowPlaying: return 86
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
-        case .flight: return 56
+        case .flight: return 84 // Airplane, padding, and a two-digit hour readout.
         case .hissory: return 24
         case .sound, .settings, .clock, .write, .dispatch, .answerBook, .waterDrop: return 24
         }
@@ -83,6 +83,13 @@ enum CompanionZone: String, Codable, CaseIterable, Identifiable, Sendable {
         case .trayRight: return "展开区右侧"
         }
     }
+}
+
+/// Rendered size of one tray wing: `content` is nil when a flexible item fills the wing; `edgeInset` is the
+/// blank space between the hit area and the glyph on the side facing the divider.
+struct TrayWingMeasure: Equatable, Sendable {
+    var content: CGFloat?
+    var edgeInset: CGFloat
 }
 
 /// Ordered contents of the companion bar. A non-empty tray makes the bar expandable on click.
@@ -134,6 +141,8 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     static let outerPadding: CGFloat = 20
     static let innerPadding: CGFloat = 10
     static let barItemSpacing: CGFloat = 2
+    /// Space between the tray divider and the icons next to it.
+    static let trayDividerGap: CGFloat = 8
     static let leftBase: CGFloat = outerPadding + innerPadding
     static let rightBase: CGFloat = innerPadding + outerPadding
     static let minimumWing: CGFloat = 48
@@ -189,13 +198,28 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         if width > maxWing { throw EditError.wingFull(changed) }
     }
 
-    func trayDivider(width: CGFloat, baseline: CGFloat, fraction: CGFloat?) -> CGFloat {
-        let range = trayDividerRange(width: width)
-        return min(range.upperBound, max(range.lowerBound, fraction.map { $0 * width } ?? baseline))
+    /// Measured tray wings replace the width estimate, so the divider can stop exactly where the visible
+    /// gap to the right icons equals the gap to the left icons. Without a saved position it sits at that limit.
+    func trayDivider(width: CGFloat, fraction: CGFloat?, measured: [CompanionZone: TrayWingMeasure] = [:]) -> CGFloat {
+        let range = trayDividerRange(width: width, measured: measured)
+        return min(range.upperBound, max(range.lowerBound, fraction.map { $0 * width } ?? range.upperBound)).rounded()
     }
 
-    func trayDividerRange(width: CGFloat) -> ClosedRange<CGFloat> {
-        let left = trayWidth(.trayLeft), right = trayWidth(.trayRight)
+    /// Saved fraction for a divider position; the right limit saves as 1 so it keeps following the measured icons.
+    func trayDividerFraction(for position: CGFloat, width: CGFloat, measured: [CompanionZone: TrayWingMeasure] = [:]) -> CGFloat {
+        let range = trayDividerRange(width: width, measured: measured)
+        return position >= range.upperBound - 0.5 ? 1 : max(0, min(1, position / max(width, 1)))
+    }
+
+    func trayDividerRange(width: CGFloat, measured: [CompanionZone: TrayWingMeasure] = [:]) -> ClosedRange<CGFloat> {
+        func extent(_ zone: CompanionZone) -> CGFloat {
+            guard !self[zone].contains(.nowPlaying), let content = measured[zone]?.content else { return trayWidth(zone) }
+            return Self.outerPadding + content + Self.trayDividerGap
+        }
+        let left = extent(.trayLeft)
+        // Glyphs sit inside wider hit areas; shifting the limit by the difference equalises the gaps people see.
+        let optical = (measured[.trayRight]?.edgeInset ?? 0) - (measured[.trayLeft]?.edgeInset ?? 0)
+        let right = extent(.trayRight) - optical
         guard width >= left + right else {
             let split = width * left / (left + right)
             return split...split

@@ -18,6 +18,7 @@ import Combine
     private var heartbeatTimer: Timer?
     private var fullResizeWork: DispatchWorkItem?
     private var subscriptions = Set<AnyCancellable>()
+    private var worldSyncQueued = false
     private var sleeping = false
     private var renderedLevel = 0
     private var renderedBiome = "freshwater"
@@ -25,7 +26,15 @@ import Combine
 
     init(store: PlanetStore) {
         self.store = store
-        store.objectWillChange.sink { [weak self] _ in DispatchQueue.main.async { self?.syncWorld() } }.store(in: &subscriptions)
+        store.objectWillChange.sink { [weak self] _ in
+            guard let self, !self.worldSyncQueued else { return }
+            self.worldSyncQueued = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.worldSyncQueued = false
+                self.syncWorld()
+            }
+        }.store(in: &subscriptions)
         store.events.receive(on: DispatchQueue.main).sink { [weak self] event in self?.handle(event) }.store(in: &subscriptions)
         let center = NSWorkspace.shared.notificationCenter
         center.publisher(for: NSWorkspace.willSleepNotification).sink { [weak self] _ in self?.setSleeping(true) }.store(in: &subscriptions)

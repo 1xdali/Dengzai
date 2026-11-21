@@ -50,6 +50,8 @@ import Combine
     var screenObserver: NSObjectProtocol?
     private var terminationPending = false
     private var terminationReplied = false
+    private var clearDataOnQuit = false
+    private var storesStopped = false
     var noteFrame: NSRect?
     var noteSize = NSSize(width: 360, height: 420)
     var appliedMode: WindowMode?
@@ -230,17 +232,17 @@ import Combine
         Publishers.CombineLatest3(AppShortcutStore.dispatch.$shortcut,AppShortcutStore.dispatch.$recording,PluginManager.shared.$installed)
             .sink { [weak self] shortcut,recording,installed in self?.registerDispatchShortcut(recording || !installed.contains("agent-dispatch") ? nil : shortcut) }
             .store(in:&modeSubscriptions)
-        NotificationCenter.default.publisher(for:.onboardingPresentationChosen).sink { [weak self] notification in
-            guard let self, let choice=notification.object as? Int else { return }
-            if choice == 2 { self.modes.showText() } else { self.modes.showClock(self.store) }
-        }.store(in:&modeSubscriptions)
         if !UserDefaults.standard.bool(forKey:OnboardingController.completionKey) {
             showOnboarding()
         } else { applyMode() }
     }
     @objc func showOnboarding() {
         if let onboarding { onboarding.show(); return }
-        let controller=OnboardingController(initialPresentation:modes.mode == .text ? 2 : (NotchPreferences.shared.enabled ? 0 : 1)) { [weak self] in
+        let controller = OnboardingController(initialPresentation: modes.mode == .text ? 2 : (NotchPreferences.shared.enabled ? 0 : 1), choose: { [weak self] choice in
+            guard let self else { return }
+            NotchPreferences.shared.enabled = choice == 0
+            if choice == 2 { self.modes.showText() } else { self.modes.showClock(self.store) }
+        }) { [weak self] in
             guard let self else { return }
             self.onboarding=nil
             self.applyMode()
@@ -283,6 +285,7 @@ import Combine
     @discardableResult private func makePreferences()->PreferencesController {
         if let preferences { return preferences }
         let controller=PreferencesController(store:store,model:glint.model,market:market,frameAutosaveName:preferencesFrameName)
+        controller.clearLocalData = { [weak self] in self?.clearLocalDataAndQuit() }
         controller.visibilityChanged = { [weak self] in self?.updateDataVisibility() }
         preferences=controller;return controller
     }
@@ -428,11 +431,30 @@ import Combine
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { applyMode(); return true }
+    private func clearLocalDataAndQuit() {
+        guard !terminationPending else { return }
+        if !PluginManager.shared.busy.isEmpty {
+            showClearDataError("插件正在处理，请稍后再试。")
+            return
+        }
+        clearDataOnQuit = true
+        NSApp.terminate(nil)
+    }
+
+    private func showClearDataError(_ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "无法清空本机数据"
+        alert.informativeText = detail
+        alert.runModal()
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending else { return .terminateLater }
         terminationPending = true
         store?.flush(); glint.silence(); glint.soundAllowed = { false }
         Task { [weak self] in
+            var workersStopped = true
             await AnswerBookWindow.shared.finish()
             if self?.waterDropActive == true {
                 WaterDropPlanetFloatingController.shared.hide()
@@ -440,26 +462,55 @@ import Combine
             }
             #if !UNIT_TEST
             let tracker=self?.hissory.tracker
-            await withTaskGroup(of:Void.self) { group in
-                group.addTask { try? await FlightStore.shared.stopPlugin() }
-                group.addTask { try? await tracker?.stopPlugin() }
-                group.addTask { await AppleMusicStore.shared.pauseForTermination() }
+            workersStopped = await withTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    do { try await FlightStore.shared.stopPlugin(); return true }
+                    catch { return false }
+                }
+                group.addTask {
+                    do { try await tracker?.stopPlugin(); return true }
+                    catch { return false }
+                }
+                group.addTask { await AppleMusicStore.shared.pauseForTermination(); return true }
+                var stopped = true
+                for await result in group { stopped = stopped && result }
+                return stopped
             }
             #else
             await AppleMusicStore.shared.pauseForTermination()
             #endif
-            self?.finishTermination(sender)
+            self?.finishTermination(sender, workersStopped: workersStopped)
         }
         // An unresponsive Music process must not indefinitely prevent quitting.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.finishTermination(sender) }
         return .terminateLater
     }
-    private func finishTermination(_ sender: NSApplication) {
+    private func finishTermination(_ sender: NSApplication, workersStopped: Bool = false) {
         guard !terminationReplied else { return }
         terminationReplied = true
+        if clearDataOnQuit {
+            if workersStopped && PluginManager.shared.busy.isEmpty {
+                stopLocalStores()
+                do { try DengzaiData.current.trashLocalData() }
+                catch { showClearDataError(error.localizedDescription) }
+            } else {
+                showClearDataError("本机数据仍在保存。请重新打开灯仔后再试。")
+            }
+        }
         sender.reply(toApplicationShouldTerminate: true)
     }
-    func applicationWillTerminate(_ notification: Notification) { ExchangePluginRunner.stop(); hissory.stop(); FlightStore.shared.stop(); glint.model.setPostureTrackingActive(false); market?.setVisible(false); foreignExchange?.setVisible(false); store?.flush() }
+    private func stopLocalStores() {
+        guard !storesStopped else { return }
+        storesStopped = true
+        ExchangePluginRunner.stop()
+        hissory.stop()
+        FlightStore.shared.stop()
+        glint.model.setPostureTrackingActive(false)
+        market?.setVisible(false)
+        foreignExchange?.setVisible(false)
+        store?.flush()
+    }
+    func applicationWillTerminate(_ notification: Notification) { stopLocalStores() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
     func applicationDidHide(_ notification: Notification) { feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }

@@ -465,7 +465,7 @@ enum AchievementEngine {
 
         func satisfied(_ id: String) -> Bool {
             switch id {
-            case "first-drop": return isSandbox ? virtualWaterML > 0 : !records.isEmpty
+            case PlanetCatalog.firstDrinkAchievementID: return isSandbox ? virtualWaterML > 0 : !records.isEmpty
             case "records-10": return isSandbox ? virtualWaterML >= 2_500 : records.count >= 10
             case "records-50": return isSandbox ? virtualWaterML >= 10_000 : records.count >= 50
             case "days-3": return isSandbox ? virtualWaterML >= 5_000 : uniqueDays >= 3
@@ -496,8 +496,9 @@ enum AchievementEngine {
         for def in PlanetCatalog.achievements where !unlocked.contains(def.achievementID) && satisfied(def.achievementID) {
             world.achievements.append(.init(achievementID: def.achievementID, unlockedAt: now))
             world.scales += def.rewardScales
+            let source: EggSource = def.achievementID == PlanetCatalog.firstDrinkAchievementID && !isSandbox ? .welcome : .achievement
             for _ in 0..<def.rewardEggs {
-                events.append(.egg(RewardEngine.makeEgg(in: &world, source: .achievement, now: now, rng: &rng)))
+                events.append(.egg(RewardEngine.makeEgg(in: &world, source: source, now: now, rng: &rng)))
             }
             events.append(.achievementUnlocked(def))
         }
