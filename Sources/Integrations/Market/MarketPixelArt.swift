@@ -92,17 +92,29 @@ enum MarketPixelArt {
 
     /// Small deterministic k-means: seeds spread across brightness, then merges colours too close to tell apart.
     static func quantize(_ colours: [RGB], limit: Int) -> [RGB] {
-        guard !colours.isEmpty else { return [] }
+        guard !colours.isEmpty, limit > 0 else { return [] }
         let sorted = colours.sorted { $0.luma < $1.luma }
-        let k = min(limit, sorted.count)
-        var centres = (0..<k).map { sorted[min(sorted.count - 1, (2 * $0 + 1) * sorted.count / (2 * k))] }
+        let colourCount = sorted.count
+        let k = min(limit, colourCount)
+        let denominator = 2 * k
+        var centres: [RGB] = (0..<k).map { index in
+            let midpoint = 2 * index + 1
+            let seed = midpoint * colourCount / denominator
+            return sorted[seed]
+        }
         for _ in 0..<8 {
-            var sums = [RGB](repeating: RGB(r: 0, g: 0, b: 0), count: centres.count), counts = [Int](repeating: 0, count: centres.count)
+            var sums = [RGB](repeating: RGB(r: 0, g: 0, b: 0), count: centres.count)
+            var counts = [Int](repeating: 0, count: centres.count)
             for colour in colours {
                 let nearest = centres.indices.min { centres[$0].distance(to: colour) < centres[$1].distance(to: colour) }!
                 sums[nearest].r += colour.r; sums[nearest].g += colour.g; sums[nearest].b += colour.b; counts[nearest] += 1
             }
-            centres = centres.indices.compactMap { counts[$0] == 0 ? nil : RGB(r: sums[$0].r / Double(counts[$0]), g: sums[$0].g / Double(counts[$0]), b: sums[$0].b / Double(counts[$0])) }
+            centres = sums.indices.compactMap { index -> RGB? in
+                guard counts[index] > 0 else { return nil }
+                let count = Double(counts[index])
+                let sum = sums[index]
+                return RGB(r: sum.r / count, g: sum.g / count, b: sum.b / count)
+            }
         }
         var merged: [RGB] = []
         for centre in centres where !merged.contains(where: { $0.distance(to: centre) < 18 * 18 }) { merged.append(centre) }
