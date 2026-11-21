@@ -18,10 +18,13 @@ import SwiftUI
         preferences.setLayout(.standard())
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
         defer { try? FileManager.default.removeItem(at: root) }
-        let package = try JSONEncoder().encode(PluginPackage(id: "hissory", version: "1.0.0", api: PluginFiles.api, executable: Data([0])))
-        let listing = PluginListing(id: "hissory", name: "时间小蛇", summary: "", version: "1.0.0", url: root, sha256: PluginFiles.digest(package))
-        try PluginFiles.writePackage(package, listing: listing, root: root)
-        let plugins = PluginManager(root: root, catalog: [listing], bundledPackages: nil)
+        let listings = try [("hissory", "时间小蛇"), ("answer-book", "答案之书")].map { id, name in
+            let package = try JSONEncoder().encode(PluginPackage(id: id, version: "1.0.0", api: PluginFiles.api, executable: Data([0])))
+            let listing = PluginListing(id: id, name: name, summary: "", version: "1.0.0", url: root, sha256: PluginFiles.digest(package))
+            try PluginFiles.writePackage(package, listing: listing, root: root)
+            return listing
+        }
+        let plugins = PluginManager(root: root, catalog: listings, bundledPackages: nil)
         let host = NSHostingView(rootView: ScrollView {
             CompanionToolbarEditor(preferences: preferences, plugins: plugins, provider: .appleMusic, palette: .mono(.white))
                 .padding(20).frame(width: 540).background(.white)
@@ -99,8 +102,12 @@ import SwiftUI
             pump(0.18)
             post(.mouseMoved, at: cursor)
             pump(0.12)
-            precondition(delivered.isSuperset(of: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]),
-                         "System did not deliver a complete drag to the editor window: \(delivered)")
+            let required: [(NSEvent.EventType, String)] = [
+                (.leftMouseDown, "down"), (.leftMouseDragged, "dragged"), (.leftMouseUp, "up")
+            ]
+            let missing = required.filter { !delivered.contains($0.0) }.map(\.1)
+            precondition(missing.isEmpty,
+                         "System did not deliver \(missing.joined(separator: ", ")) to the editor window for drag from \(source) through \(waypoints)")
             settle()
         }
         func verifyPreview(_ name: String, musicZone: CompanionZone, timeZone: CompanionZone) throws {
@@ -114,7 +121,7 @@ import SwiftUI
                              "Missing \(item.title) in \(zone.title); visible labels: \(all.compactMap(label))")
             }
             precondition(!all.contains { label($0)?.hasPrefix("连接 Apple Music") == true })
-            precondition(!all.contains { label($0) == "专注航程" || label($0) == "随手投递" || label($0) == "答案之书" })
+            precondition(!all.contains { label($0) == "专注航程" || label($0) == "随手投递" })
             precondition(!all.contains { label($0) == "灯仔标志" || label($0) == "陪伴设置" })
             precondition(all.contains { read($0, "accessibilityIdentifier") as? String == "companion-library-settings" && label($0) == "设置" })
         }
@@ -136,10 +143,10 @@ import SwiftUI
         }
 
         settle()
-        precondition(plugins.installed == ["hissory"])
+        precondition(plugins.installed == ["hissory", "answer-book"])
         try verifyPreview("standard", musicZone: .left, timeZone: .left)
         clickPreset()
-        precondition(preferences.layout == .compact)
+        precondition(preferences.layout == .compact, "Preset click did not apply 简洁: \(preferences.layout)")
         try verifyPreview("compact", musicZone: .trayLeft, timeZone: .right)
         clickPreset()
         precondition(preferences.layout == .standard())
@@ -157,8 +164,9 @@ import SwiftUI
             let westSplit = CGPoint(x: handle.midX - 36, y: handle.midY)
             let eastSplit = CGPoint(x: handle.midX + 36, y: handle.midY)
             var heldSplits: [CGFloat] = [], heldControls: [CGFloat] = []
-            drag(from: handle, through: [westSplit, eastSplit, westSplit]) { _ in
-                precondition(preferences.trayDividerFraction == startFraction, "The divider must save only on release")
+            drag(from: handle, through: [westSplit, eastSplit, westSplit]) { step in
+                precondition(preferences.trayDividerFraction == startFraction,
+                             "Divider saved at waypoint \(step + 1) before probe release: \(String(describing: preferences.trayDividerFraction))")
                 precondition(frame(topID) == top, "The top row must not move")
                 heldSplits.append(frame(handleID).midX)
                 heldControls.append(frame(controlsID).midX)
@@ -193,6 +201,21 @@ import SwiftUI
             drag(from: frame("companion-preview-time-trayRight"), to: CGPoint(x: library.midX, y: library.midY))
             precondition(!preferences.layout.contains(.time) && preferences.layout.zone(of: .hissory) == .trayLeft)
             print("PASS: first system drag without a focus click, then all four zones and drag-to-remove")
+
+            let bookLayout = CompanionLayout(left: [.market], right: [.sound, .clock, .write])
+            preferences.setLayout(bookLayout)
+            settle()
+            let bookClock = frame("companion-preview-clock-right")
+            let beforeBookClock = CGPoint(x: bookClock.midX - 7, y: bookClock.midY)
+            let afterBookClock = CGPoint(x: bookClock.midX + 7, y: bookClock.midY)
+            drag(from: frame("companion-library-answerBook"), through: [beforeBookClock, afterBookClock, beforeBookClock]) { step in
+                precondition(preferences.layout == bookLayout)
+                let bookX = frame("companion-preview-answerBook-right").midX
+                let clockX = frame("companion-preview-clock-right").midX
+                precondition(step == 1 ? bookX > clockX : bookX < clockX, "Book insertion did not track the pointer")
+            }
+            precondition(preferences.layout.right == [.sound, .answerBook, .clock, .write])
+            print("PASS: dragging Answer Book up from the library and reversing reorders its neighbours before release")
 
             // Bring Settings in from the library, reverse twice over the Clock's original midpoint,
             // and read the neighbour's actual on-screen position while the button is still down.

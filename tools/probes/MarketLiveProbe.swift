@@ -7,7 +7,7 @@ private actor LiveSamples {
         counts[asset] = count + 1
         if count < 2 { print("WS \(asset.symbol): \(quote.price), \(quote.changePercent)%, event \(quote.time.timeIntervalSince1970)") }
     }
-    func complete() -> Bool { MarketAsset.allCases.allSatisfy { counts[$0, default: 0] >= 2 } }
+    func complete() -> Bool { MarketAsset.presets.allSatisfy { counts[$0, default: 0] >= 2 } }
 }
 
 /// Explicit opt-in smoke check: one socket, no REST polling and no retry loop.
@@ -15,7 +15,7 @@ private actor LiveSamples {
     static func main() async throws {
         let samples = LiveSamples()
         let task = Task {
-            try await BinanceMarketData().stream { asset, quote in
+            try await BinanceMarketData().stream(assets: MarketAsset.presets) { asset, quote in
                 Task { await samples.receive(asset, quote) }
             }
         }

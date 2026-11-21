@@ -14,7 +14,10 @@ swiftc -O -parse-as-library -D WINDOW_TRANSITION_TEST \
 - `WINDOW_TRANSITION_TEST` 保留正式宿主与插件代理，只排除 App 入口。需要注入本地航程或使用记录引擎的探针用 `UNIT_TEST`，例如 `HistoryAsyncProbe`。
 - 同样编译 `SettingsPreviewProbe.swift` 后运行 `--check-sidebar`，可从时钟设置切到通用，点开「清空数据…」并核对取消和确认的行为。探针使用临时存档，随后导出设置截图。附加 `--reveal-local-data` 会点按「在 Finder 中查看」。
 - `SettingsPreviewProbe.swift --check-privacy` 切换「通用」和「网络与隐私」，核对侧栏分组、行情联网开关及服务说明的直接显示，并导出 800 × 620 的截图。
+- `MarketWeatherSettingsProbe.swift` 使用隔离配置和模拟服务，在原生设置中搜索并更换陪伴交易对、添加/移除时钟交易对、搜索和选择天气城市，核对实际时钟显示与插件优先级。用 `zsh tools/verify-preview.sh market-weather` 运行。
 - 附加 `--full-sidebar` 会在临时目录准备六个插件占位包，核对全部侧栏项目在固定窗口内的位置；不会修改实际插件或偏好。
+- `CompanionToolbarDragPerfProbe.swift` 在 `NSApp.run()` 下以 120 Hz 把项目库图标拖过预览，输出主线程 CPU 与事件延迟；`--real` 使用完整设置窗口，`--crowded` 使用满载展开区（曾因测量反馈每帧重排）。
+- `MarketPixelArtPreviewProbe.swift` 把内置币标和传入的 PNG/JPG 按 17、15、12 pt 渲染到 `.build/previews/market-pixel-art.png`；`MarketContractRowProbe.swift` 截取交易对行与时钟胶囊到 `.build/previews/settings/contract-row.png`；`MarketContractPickerProbe.swift`（`--online` 读取币安目录）截取交易对选择器到 `.build/previews/settings/contract-picker.png`。
 - `CompanionTrayDividerProbe.swift` 用隔离偏好和模拟音乐渲染展开区，按像素量分隔线两侧到图形的间距：默认与拖到最右时两侧相同，往左时左侧不变、右侧图标仍贴边。`companion-toolbar` 场景会一并运行。
 - `FeedbackToastProbe.swift` 验证桌面时钟的计时提示与机身等宽，不计摇杆；覆盖两种机身宽度、移动和摇杆显隐。
 - `SpotifyCompanionProbe.swift` 用模拟播放器验证陪伴设置切换、连接、封面和两种陪伴栏的基本控制，不启动真实播放器。

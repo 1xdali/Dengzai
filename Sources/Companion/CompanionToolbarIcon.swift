@@ -18,10 +18,11 @@ struct CompanionItemGlyph: View {
     let asset: MarketAsset
     var size: CGFloat
     var muted = false
+    var artwork: CGImage? = nil
 
     var body: some View {
         switch item {
-        case .market: NotchPixelAssetIcon(asset: asset, size: size + 2)
+        case .market: NotchPixelAssetIcon(asset: asset, size: size + 2, artwork: artwork)
         case .nowPlaying: Image(systemName: "music.note").font(.system(size: size - 1))
         case .musicControls: PhosphorIcon("play", size: size)
         case .time: Text("9:41").font(.system(size: size * 0.7, weight: .semibold, design: .monospaced)).fixedSize()

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import QuartzCore
 
-/// The existing four-contract stream feeds a separate ticker; scrolling never changes selection.
+/// Scrolling presents the configured watchlist without changing the subscription.
 struct ClockMarketMarquee: View {
     @ObservedObject var store: MarketStore
     @Environment(\.clockInstrumentStyle) private var style
@@ -16,9 +16,9 @@ struct ClockMarketMarquee: View {
             Button {
                 openTradingView()
             } label: {
-                ClockMarketStrip(quotes: store.quotes, selected: store.asset,
+                ClockMarketStrip(quotes: store.quotes, assets: store.clockAssets, selected: store.asset,
                     active: visibility.visible && !reduceMotion,
-                    staleAssets: store.staleAssets, style: style)
+                    staleAssets: store.staleAssets, style: style, artworks: store.artworks)
             }.buttonStyle(.plain)
                 .frame(width: width, height: 20)
                 .clockPointerAction(openTradingView)
@@ -26,7 +26,7 @@ struct ClockMarketMarquee: View {
                 .modifier(ClockRecessedScreen(radius: 4))
                 .background(WindowVisibilityReader(state: visibility))
                 .accessibilityLabel("币安 USDT 永续合约行情，" + store.connection.label)
-                .accessibilityValue(MarketAsset.allCases.map { asset in
+                .accessibilityValue(store.clockAssets.map { asset in
                     asset.rawValue + " " + (store.quotes[asset].map {
                         MarketFormat.price($0.price, asset: asset) + "，" + MarketFormat.change($0.changePercent)
                             + (store.staleAssets.contains(asset) ? "，更新延迟" : "")
@@ -51,13 +51,15 @@ struct ClockMarketMarquee: View {
 
 private struct ClockMarketStrip: NSViewRepresentable {
     let quotes: [MarketAsset: MarketQuote]
+    let assets: [MarketAsset]
     let selected: MarketAsset
     let active: Bool
     let staleAssets: Set<MarketAsset>
     let style: ClockInstrumentStyle
+    let artworks: [MarketAsset: CGImage]
     func makeNSView(context: Context) -> ClockMarketStripView { ClockMarketStripView() }
     func updateNSView(_ view: ClockMarketStripView, context: Context) {
-        view.configure(quotes: quotes, selected: selected, active: active, staleAssets: staleAssets, style: style)
+        view.configure(quotes: quotes, assets: assets, selected: selected, active: active, staleAssets: staleAssets, style: style, artworks: artworks)
     }
     static func dismantleNSView(_ view: ClockMarketStripView, coordinator: ()) { view.stop() }
 }
@@ -65,11 +67,12 @@ private struct ClockMarketStrip: NSViewRepresentable {
 /// Native scrolling with intrinsic cell widths and one constant gap. Width changes retain the visible asset anchor.
 final class ClockMarketStripView: NSView {
     private let track = CALayer()
-    private let cells = (0..<8).map { _ in CALayer() }
+    private var cells: [CALayer] = []
+    private var assets = MarketAsset.presets
     private var rendered: [String: [MarketAsset: (String, CGImage, CGFloat)]] = [:]
-    private var widths = Array(repeating: CGFloat(60), count: 4)
+    private var widths = Array(repeating: CGFloat(60), count: MarketAsset.presets.count)
     private let gap: CGFloat = 12
-    private var cycle: CGFloat { widths.reduce(0, +) + gap * 4 }
+    private var cycle: CGFloat { widths.reduce(0, +) + gap * CGFloat(widths.count) }
     private var offsets: [CGFloat] {
         var x: CGFloat = 0
         return widths.map { width in defer { x += width + gap }; return x }
@@ -84,37 +87,61 @@ final class ClockMarketStripView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true; layer?.masksToBounds = true; layer?.addSublayer(track)
-        for cell in cells { cell.contentsScale = NSScreen.main?.backingScaleFactor ?? 2; cell.contentsGravity = .left; cell.magnificationFilter = .nearest; cell.minificationFilter = .nearest; track.addSublayer(cell) }
     }
     required init?(coder: NSCoder) { nil }
-    func configure(quotes: [MarketAsset: MarketQuote], selected: MarketAsset, active: Bool, staleAssets: Set<MarketAsset> = [], style: ClockInstrumentStyle = .metal) {
+    func configure(quotes: [MarketAsset: MarketQuote], assets: [MarketAsset] = MarketAsset.presets, selected: MarketAsset, active: Bool, staleAssets: Set<MarketAsset> = [], style: ClockInstrumentStyle = .metal, artworks: [MarketAsset: CGImage] = [:]) {
         let oldCycle = cycle
         let oldOffsets = offsets
         let currentOffset = max(0, -(track.presentation()?.transform.m41 ?? track.transform.m41)).truncatingRemainder(dividingBy: oldCycle)
-        self.active = active; self.selected = selected
-        var images = rendered[style.id] ?? [:]
+        let oldAssets = self.assets
+        self.active = active && assets.count > 1
+        self.selected = selected
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        for (index, asset) in MarketAsset.allCases.enumerated() {
+        if oldAssets != assets {
+            self.assets = assets
+            for style in Array(rendered.keys) { rendered[style] = rendered[style]?.filter { assets.contains($0.key) } }
+        }
+        let copies = assets.count > 1 ? 2 : 1
+        if cells.count != assets.count * copies {
+            cells.forEach { $0.removeFromSuperlayer() }
+            cells = (0..<(assets.count * copies)).map { _ in
+                let cell = CALayer()
+                cell.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+                cell.contentsGravity = .left
+                cell.magnificationFilter = .nearest
+                cell.minificationFilter = .nearest
+                track.addSublayer(cell)
+                return cell
+            }
+        }
+        var images = rendered[style.id] ?? [:]
+        for (index, asset) in assets.enumerated() {
             let quote = quotes[asset]
             let stale = staleAssets.contains(asset)
             let price = quote.map { MarketFormat.price($0.price, asset: asset) } ?? "—"
             let change = quote.map { MarketFormat.change($0.changePercent) } ?? "—"
-            let signature = price + change + String(stale)
+            let artwork = artworks[asset]
+            let signature = price + change + String(stale) + String(artwork != nil)
             if images[asset]?.0 != signature {
                 let color = quote.map { $0.changePercent < 0 ? Color(hex: style.lossInk) : Color(hex: style.gainInk) } ?? Color(hex: style.marketInk)
                 let content = HStack(spacing: 4) {
-                    if style.isCRT || style.isBlueprint {
+                    if artwork != nil || (NotchPixelAssetIcon.hasArtwork(for: asset) && (style.isPixel || !MarketAsset.presets.contains(asset))) {
+                        NotchPixelAssetIcon(asset: asset, size: 12, artwork: artwork)
+                    } else if MarketAsset.presets.contains(asset) && (style.isCRT || style.isBlueprint) {
                         MonochromeMarketAssetIcon(asset: asset, tint: Color(hex: style.marketInk))
-                    } else if style.isPixel { NotchPixelAssetIcon(asset: asset, size: 12) }
-                    else { MarketAssetIcon(asset: asset, size: 12) }
+                    } else if MarketAsset.presets.contains(asset) { MarketAssetIcon(asset: asset, size: 12) }
+                    if !MarketAsset.presets.contains(asset) {
+                        Text(asset.rawValue).font(style.font(size: 8)).lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: 52).foregroundStyle(Color(hex: style.marketInk))
+                    }
                     if style.isPixel {
                         // The original pixel ticker: 5×7 dot glyphs on whole device pixels.
                         PixelClockText(text: price, pixel: 1.5).foregroundStyle(Color(hex: style.marketInk))
                         PixelClockText(text: change, pixel: 1.5).foregroundStyle(color)
                     } else {
-                    Text(price).font(style.font(size: 10)).monospacedDigit()
-                        .foregroundStyle(Color(hex: style.marketInk))
-                    Text(change).font(style.font(size: 10)).monospacedDigit().foregroundStyle(color)
+                        Text(price).font(style.font(size: 10)).monospacedDigit()
+                            .foregroundStyle(Color(hex: style.marketInk))
+                        Text(change).font(style.font(size: 10)).monospacedDigit().foregroundStyle(color)
                     }
                 }.opacity(stale ? 0.65 : 1).fixedSize().frame(height: 16)
                 let renderer = ImageRenderer(content: content)
@@ -131,16 +158,17 @@ final class ClockMarketStripView: NSView {
                 }
             }
             let image = images[asset]?.1
-            cells[index].contents = image
-            cells[index + MarketAsset.allCases.count].contents = image
+            for copy in 0..<copies { cells[index + copy * assets.count].contents = image }
         }
         rendered[style.id] = images
-        let newWidths = MarketAsset.allCases.map { images[$0]?.2 ?? 60 }
-        if widths != newWidths {
-            let anchor = oldOffsets.lastIndex(where: { $0 <= currentOffset }) ?? 0
-            let within = currentOffset - oldOffsets[anchor]
+        let newWidths = assets.map { images[$0]?.2 ?? 60 }
+        if widths != newWidths || oldAssets != assets {
+            let previousIndex = oldOffsets.lastIndex(where: { $0 <= currentOffset }) ?? 0
+            let within = currentOffset - oldOffsets[previousIndex]
             widths = newWidths
-            resumeOffset = min(cycle - 0.5, offsets[anchor] + min(within, widths[anchor] + gap))
+            if let anchor = assets.firstIndex(of: oldAssets[previousIndex]) {
+                resumeOffset = min(cycle - 0.5, offsets[anchor] + min(within, widths[anchor] + gap))
+            } else { resumeOffset = 0 }
             stop()
         }
         CATransaction.commit()
@@ -151,12 +179,15 @@ final class ClockMarketStripView: NSView {
     override func layout() {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        track.bounds = CGRect(x: 0, y: 0, width: cycle * 2, height: bounds.height)
-        track.position = CGPoint(x: 8 + cycle, y: bounds.height / 2)
+        let trackWidth = cycle * CGFloat(cells.count / assets.count)
+        track.bounds = CGRect(x: 0, y: 0, width: trackWidth, height: bounds.height)
+        track.position = CGPoint(x: 8 + trackWidth / 2, y: bounds.height / 2)
         let positions = offsets
+        let overflows = cycle - gap > bounds.width - 16
         for (index, cell) in cells.enumerated() {
-            let assetIndex = index % 4
-            cell.frame = CGRect(x: positions[assetIndex] + (index >= 4 ? cycle : 0), y: (bounds.height - 16) / 2, width: widths[assetIndex], height: 16)
+            let assetIndex = index % assets.count
+            cell.isHidden = index >= assets.count && !overflows
+            cell.frame = CGRect(x: positions[assetIndex] + CGFloat(index / assets.count) * cycle, y: (bounds.height - 16) / 2, width: widths[assetIndex], height: 16)
         }
         CATransaction.commit()
         updateMotion()
@@ -172,10 +203,11 @@ final class ClockMarketStripView: NSView {
     override func mouseExited(with event: NSEvent) { hovered = false; updateMotion() }
     func stop() { track.removeAllAnimations(); track.speed = 1; track.timeOffset = 0; track.beginTime = 0 }
     private func updateMotion() {
-        guard window != nil, active else {
+        let overflows = cycle - gap > bounds.width - 16
+        guard window != nil, active, overflows else {
             stop()
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            track.transform = CATransform3DMakeTranslation(-offsets[MarketAsset.allCases.firstIndex(of: selected) ?? 0], 0, 0)
+            track.transform = CATransform3DMakeTranslation(overflows ? -offsets[assets.firstIndex(of: selected) ?? 0] : 0, 0, 0)
             CATransaction.commit()
             return
         }

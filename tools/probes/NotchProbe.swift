@@ -151,7 +151,7 @@ private struct ProbeMusic: MusicExecuting {
 }
 
 private struct ProbeMarkets: MarketDataProviding {
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
         receive(.btc, MarketQuote(price: 68432.5, changePercent: 2.41, time: Date()))
         try await Task.sleep(nanoseconds: 60_000_000_000)
     }

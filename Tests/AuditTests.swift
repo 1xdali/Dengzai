@@ -22,7 +22,7 @@ private actor RetryWaits {
 }
 private actor SleepingMarket: MarketDataProviding {
     private var started = false
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
         started = true
         try await Task.sleep(nanoseconds: 60_000_000_000)
     }

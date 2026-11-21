@@ -1,16 +1,31 @@
 import Foundation
+import CoreGraphics
 
-enum MarketAsset: String, CaseIterable, Identifiable, Codable, Sendable {
-    case btc = "BTC", eth = "ETH", hype = "HYPE", xau = "XAU"
+struct MarketAsset: RawRepresentable, Hashable, Identifiable, Codable, Sendable {
+    let rawValue: String
+    static let btc = MarketAsset(rawValue: "BTC")!
+    static let eth = MarketAsset(rawValue: "ETH")!
+    static let hype = MarketAsset(rawValue: "HYPE")!
+    static let xau = MarketAsset(rawValue: "XAU")!
+    static let sol = MarketAsset(rawValue: "SOL")!
+    static let presets: [MarketAsset] = [.btc, .eth, .hype, .xau]
+
+    static let catalogShortcuts = presets + [.sol]
+
+    init?(rawValue: String) {
+        guard (1...24).contains(rawValue.count), rawValue == rawValue.uppercased(),
+              rawValue.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "_" }) else { return nil }
+        self.rawValue = rawValue
+    }
+    init?(symbol: String) {
+        guard symbol.hasSuffix("USDT") else { return nil }
+        self.init(rawValue: String(symbol.dropLast(4)))
+    }
     var id: String { rawValue }
     var symbol: String { rawValue + "USDT" }
     var name: String { self == .xau ? "黄金" : rawValue }
+    var iconLabel: String { String(rawValue.prefix(1)) }
     var precision: Int { self == .hype ? 3 : 2 }
-    func shifted(by offset: Int) -> MarketAsset {
-        let assets = Self.allCases
-        let index = assets.firstIndex(of: self)!
-        return assets[((index + offset) % assets.count + assets.count) % assets.count]
-    }
 }
 
 struct MarketQuote: Equatable, Sendable {
@@ -34,7 +49,14 @@ struct MarketRetryPolicy {
 }
 
 protocol MarketDataProviding: Sendable {
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws
+    func contracts() async throws -> [MarketAsset]
+    func artwork(for asset: MarketAsset) async -> CGImage?
+}
+
+extension MarketDataProviding {
+    func contracts() async throws -> [MarketAsset] { MarketAsset.presets }
+    func artwork(for asset: MarketAsset) async -> CGImage? { nil }
 }
 
 /// Public USD-M futures data only. No credentials, private endpoints or orders.
@@ -53,7 +75,7 @@ struct BinanceMarketData: MarketDataProviding {
         guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw MarketDataError.invalidResponse }
         let json = envelope["data"] as? [String: Any] ?? envelope
         guard let symbol = json["s"] as? String,
-              let asset = MarketAsset.allCases.first(where: { $0.symbol == symbol }),
+              let asset = MarketAsset(symbol: symbol),
               json["e"] as? String == "24hrTicker", let quote = quote(json) else { return nil }
         return (asset, quote)
     }
@@ -67,12 +89,50 @@ struct BinanceMarketData: MarketDataProviding {
         return value
     }
 
-    static var streamURL: URL {
-        let streams = MarketAsset.allCases.map { $0.symbol.lowercased() + "@ticker" }.joined(separator: "/")
-        return URL(string: "wss://fstream.binance.com/market/stream?streams=" + streams)!
+    static let streamEndpoint = URL(string: "wss://fstream.binance.com/market/stream")!
+    static let catalogEndpoint = URL(string: "https://fapi.binance.com/fapi/v1/exchangeInfo")!
+
+    static func streamURL(assets: [MarketAsset]) -> URL {
+        var url = URLComponents(url: streamEndpoint, resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "streams", value: assets.map { $0.symbol.lowercased() + "@ticker" }.joined(separator: "/"))]
+        return url.url!
     }
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
-        let socket = session.webSocketTask(with: Self.streamURL)
+
+    static func decodeContracts(_ data: Data) throws -> [MarketAsset] {
+        struct Catalog: Decodable {
+            struct Contract: Decodable { let symbol, status, contractType, quoteAsset: String }
+            let symbols: [Contract]
+        }
+        let catalog = try JSONDecoder().decode(Catalog.self, from: data)
+        let assets = catalog.symbols.compactMap { item -> MarketAsset? in
+            guard item.status == "TRADING", item.quoteAsset == "USDT",
+                  item.contractType == "PERPETUAL" || item.contractType == "TRADIFI_PERPETUAL" else { return nil }
+            return MarketAsset(symbol: item.symbol)
+        }
+        return Set(assets).sorted { $0.rawValue < $1.rawValue }
+    }
+
+    func artwork(for asset: MarketAsset) async -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        if let image = await TradingViewMarketArtwork.load(asset, session: session) { return image }
+        guard !Task.isCancelled else { return nil }
+        return await BinanceMarketArtwork.load(asset, session: session)
+    }
+
+    func contracts() async throws -> [MarketAsset] {
+        let request = URLRequest(url: Self.catalogEndpoint, timeoutInterval: 12)
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw MarketDataError.invalidResponse }
+        if http.statusCode == 429 || http.statusCode == 418 {
+            throw MarketDataError.throttled(status: http.statusCode, until: MarketRetryPolicy.cooldown(status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After")))
+        }
+        guard http.statusCode == 200 else { throw MarketDataError.unavailable(http.statusCode) }
+        return try Self.decodeContracts(data)
+    }
+
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+        let subscribed = Set(assets)
+        let socket = session.webSocketTask(with: Self.streamURL(assets: assets))
         socket.maximumMessageSize = 64 * 1024
         try await withTaskCancellationHandler(operation: {
             socket.resume()
@@ -101,7 +161,7 @@ struct BinanceMarketData: MarketDataProviding {
                 case .string(let value): data = Data(value.utf8)
                 @unknown default: continue
                 }
-                if let (asset, quote) = try Self.decodeStreamEvent(data) { receive(asset, quote) }
+                if let (asset, quote) = try Self.decodeStreamEvent(data), subscribed.contains(asset) { receive(asset, quote) }
             }
             try Task.checkCancellation()
         }, onCancel: { socket.cancel(with: .goingAway, reason: nil) })
@@ -110,7 +170,10 @@ struct BinanceMarketData: MarketDataProviding {
 
 enum MarketFormat {
     static func price(_ value: Double, asset: MarketAsset) -> String {
-        value.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(asset.precision)))
+        guard value.isFinite else { return "—" }
+        let precision = MarketAsset.presets.contains(asset) || value >= 1
+            ? asset.precision : min(12, max(3, 2 - Int(floor(log10(max(value, 0.000000000001))))))
+        return value.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(precision)))
     }
     static func change(_ value: Double) -> String {
         String(format: "%@%.2f%%", locale: Locale(identifier: "en_US_POSIX"), value > 0 ? "+" : "", value == 0 ? 0 : value)

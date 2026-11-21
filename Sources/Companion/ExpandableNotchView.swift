@@ -152,7 +152,7 @@ struct NotchExpandedPanel: View {
     }
 
     private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View {
-        CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if contentWidths[zone] != $0 { contentWidths[zone] = $0 } }) { item, _ in
+        CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if $0.differs(from: contentWidths[zone]) { contentWidths[zone] = $0 } }) { item, _ in
             CompanionItemView(item: item, context: .tray, model: model, preferences: preferences, music: music, market: market,
                               showsSession: false, write: write, settings: settings, close: close, toggleWaterDrop: toggleWaterDrop)
         }

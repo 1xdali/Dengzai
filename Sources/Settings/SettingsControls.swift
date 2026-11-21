@@ -16,11 +16,12 @@ struct SettingsMenuPicker<Selection:Hashable,Content:View>:View {
 /// Capsule buttons matching native macOS settings: neutral grey, blue primary, pink destructive.
 struct SettingsActionStyle:ButtonStyle {
     var role:SettingsActionRole = .normal
+    var horizontalPadding:CGFloat=14
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration:Configuration)->some View {
         configuration.label.font(.system(size:13,weight:role == .prominent ? .semibold : .regular))
             .foregroundStyle(foreground.opacity(enabled ? 1 : 0.45))
-            .padding(.horizontal,14).frame(minHeight:28)
+            .padding(.horizontal,horizontalPadding).frame(minHeight:28)
             .background(background.opacity(enabled ? 1 : 0.6),in:Capsule())
             .opacity(configuration.isPressed ? 0.72 : 1)
             .contentShape(Capsule())

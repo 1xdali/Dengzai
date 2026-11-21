@@ -51,31 +51,48 @@ enum ClockFontStyle: Int, CaseIterable {
     var label: String { self == .rounded ? "圆润" : "电子数码" }
 }
 
-/// Which live readout fills the clock's left screen, and whether the two rotate.
+/// Which live readout fills the clock's left screen, or rotates through it.
 enum ClockScreenContent: String, CaseIterable, Identifiable {
-    case flight, snake, alternate
+    case flight, snake, weather, alternate
     var id: String { rawValue }
     var label: String {
-        [.flight: "专注航程", .snake: "时间小蛇", .alternate: "轮动"][self]!
+        [.flight: "专注航程", .snake: "时间小蛇", .weather: "天气", .alternate: "轮动"][self]!
     }
     var detail: String {
         [.flight: "显示本轮航程计时与航线",
          .snake: "显示小蛇与今天的使用时长",
-         .alternate: "同时显示，每分钟切换下一个"][self]!
+         .weather: "显示所选城市的天气和温度",
+         .alternate: "每分钟切换一个小屏内容"][self]!
     }
     /// Screens the rotation cycles through; single choices hold one still picture.
     var panels: [ClockScreenPanel] {
         switch self {
         case .flight: return [.flight]
         case .snake: return [.snake]
-        case .alternate: return [.flight, .snake]
+        case .weather: return [.weather]
+        case .alternate: return [.flight, .snake, .weather]
         }
     }
     var rotates: Bool { self == .alternate }
+
+    static func choices(installed: [ClockScreenPanel]) -> [Self] {
+        allCases.filter { $0 == .weather || ($0.rotates ? !installed.isEmpty : $0.panels.contains(where: installed.contains)) }
+    }
+
+    func displayPanels(installed: [ClockScreenPanel], weatherConfigured: Bool) -> [ClockScreenPanel] {
+        if self == .weather { return [.weather] }
+        let available = installed + (weatherConfigured || installed.isEmpty ? [.weather] : [])
+        let preferred = panels.filter(available.contains)
+        if !preferred.isEmpty { return preferred }
+        return [available.first ?? .weather]
+    }
 }
 
 enum ClockScreenPanel: String, CaseIterable {
-    case flight, snake
+    case flight, snake, weather
+    static func installed(in plugins: Set<String>) -> [ClockScreenPanel] {
+        [plugins.contains("flight") ? .flight : nil, plugins.contains("hissory") ? .snake : nil].compactMap { $0 }
+    }
     /// The panel that holds the screen during `minute`, so both a rotation and a
     /// single choice are a pure function of the clock's current minute.
     static func active(choice: ClockScreenContent, minute: Int) -> ClockScreenPanel {
@@ -84,7 +101,7 @@ enum ClockScreenPanel: String, CaseIterable {
     /// `panels` is the rotation's live face list: a face whose plugin is missing
     /// is left out rather than shown as an install prompt.
     static func active(panels: [ClockScreenPanel], minute: Int) -> ClockScreenPanel {
-        guard !panels.isEmpty else { return .flight }
+        guard !panels.isEmpty else { return .weather }
         return panels[((minute % panels.count) + panels.count) % panels.count]
     }
 }
@@ -127,10 +144,9 @@ final class ClockModel: ObservableObject {
     /// The panel the left screen shows right now. Rotation is tied to the clock's
     /// own minute, so it changes exactly when the minute readout does and never
     /// needs a second timer of its own.
-    func screenPanel(at date: Date? = nil, available: [ClockScreenPanel]? = nil) -> ClockScreenPanel {
+    func screenPanel(at date: Date? = nil, installed: [ClockScreenPanel], weatherConfigured: Bool = false) -> ClockScreenPanel {
         let minute = Calendar.current.component(.minute, from: date ?? self.date)
-        let panels = screenContent.panels.filter { available?.contains($0) ?? true }
-        return ClockScreenPanel.active(panels: panels.isEmpty ? [screenContent.panels.first ?? .flight] : panels, minute: minute)
+        return ClockScreenPanel.active(panels: screenContent.displayPanels(installed: installed, weatherConfigured: weatherConfigured), minute: minute)
     }
 
     // MARK: Animation triggers (view watches these)

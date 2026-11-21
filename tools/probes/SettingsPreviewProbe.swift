@@ -167,7 +167,7 @@ import ApplicationServices
         press(marketSwitch())
         precondition(market.networkAllowed)
         let serviceText = nodes(window).flatMap { [label($0), value($0, "accessibilityValue") as? String ?? ""] }
-        let expectedDetails = ["fstream.binance.com", "WebSocket", "HTTPS POST", "AppleScript", "macOS 辅助功能",
+        let expectedDetails = ["fstream.binance.com", "fapi.binance.com", "WebSocket", "geocoding-api.open-meteo.com", "api.open-meteo.com", "HTTPS POST", "AppleScript", "macOS 辅助功能",
                                "Markdown", "HTTPS GET", "MapKit", "i.scdn.co", "Notion", "flomo", "Obsidian", "Apple Music", "Spotify"]
         for detail in expectedDetails + ForeignExchangeEndpoints.hosts {
             precondition(serviceText.contains { $0.contains(detail) }, "Missing service detail: \(detail)")

@@ -56,15 +56,6 @@ final class NotchPreferences: ObservableObject {
         set { guard newValue != layout.expandable else { return }; setLayout(newValue ? .compact : .standard()) }
     }
 
-    @Published private(set) var marketAssets:[MarketAsset]
-    func setMarketAsset(_ asset:MarketAsset,included:Bool) {
-        var next=marketAssets
-        if included { if !next.contains(asset) { next.append(asset) } }
-        else { next.removeAll { $0 == asset } }
-        guard !next.isEmpty else { return }
-        marketAssets=next;defaults.set(next.map(\.rawValue),forKey:"marketAssets")
-        if !next.contains(marketAsset) { marketAsset=next[0] }
-    }
     @Published var marketAsset:MarketAsset {
         didSet { defaults.set(marketAsset.rawValue,forKey:"marketAsset") }
     }
@@ -104,12 +95,7 @@ final class NotchPreferences: ObservableObject {
         if let saved = defaults.object(forKey: Self.trayDividerKey) as? Double, (0...1).contains(saved) {
             trayDividerFraction = CGFloat(saved)
         }
-        let saved=(defaults.stringArray(forKey:"marketAssets") ?? ["BTC"]).compactMap(MarketAsset.init(rawValue:))
-        let filtered=MarketAsset.allCases.filter { saved.contains($0) }
-        let initialAssets:[MarketAsset]=filtered.isEmpty ? [.btc] : filtered
-        marketAssets=initialAssets
-        let preferred=MarketAsset(rawValue:defaults.string(forKey:"marketAsset") ?? "") ?? .btc
-        marketAsset=preferred
+        marketAsset = MarketAsset(rawValue: defaults.string(forKey: "marketAsset") ?? "") ?? .btc
         enabled = defaults.bool(forKey: "enabled")
         if let stored = Self.loadLayout(defaults, key: Self.layoutKey) {
             layout = stored

@@ -7,8 +7,8 @@ import SwiftUI
 
 private struct TransitionMarket: MarketDataProviding {
     func quote(asset: MarketAsset) async throws -> MarketQuote { throw CancellationError() }
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
-        for (index, asset) in MarketAsset.allCases.enumerated() {
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+        for (index, asset) in MarketAsset.presets.enumerated() {
             receive(asset, MarketQuote(price: [98_233.1, 3_811.4, 47.23, 4_010.2][index], changePercent: Double(index) - 1.35, time: Date()))
         }
         try await Task.sleep(nanoseconds: 60_000_000_000)
@@ -167,8 +167,8 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         market.enabled = true; app.applyMode(); wait()
         market.setVisible(true)
         let quoteDeadline = Date().addingTimeInterval(MarketRetryPolicy.minimumSpacing + 2)
-        while market.quotes.count < MarketAsset.allCases.count && Date() < quoteDeadline { wait(0.02) }
-        precondition(market.quotes.count == MarketAsset.allCases.count, "Synthetic ticker quotes did not arrive")
+        while market.quotes.count < MarketAsset.presets.count && Date() < quoteDeadline { wait(0.02) }
+        precondition(market.quotes.count == MarketAsset.presets.count, "Synthetic ticker quotes did not arrive")
         func findTicker(in view: NSView) -> ClockMarketStripView? {
             (view as? ClockMarketStripView) ?? view.subviews.lazy.compactMap { findTicker(in: $0) }.first
         }

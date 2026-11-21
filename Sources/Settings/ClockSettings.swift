@@ -3,6 +3,8 @@ import SwiftUI
 struct ClockSettingsView: View {
     @ObservedObject var model: ClockModel
     var market: MarketStore? = nil
+    var weather: WeatherStore? = nil
+    var installedPluginsOverride: Set<String>? = nil
     let palette: ThemePalette
     @ObservedObject private var plugins = PluginManager.shared
     var body: some View {
@@ -13,7 +15,7 @@ struct ClockSettingsView: View {
                 screenSection
                 if let market {
                     section("合约行情", detail: "在桌面时钟顶部显示 Binance 永续合约价格") {
-                        ClockMarketToggle(store: market)
+                        ClockContractSettings(store: market)
                     }
                 }
             }.padding(SettingsMetrics.pageInset).frame(maxWidth:.infinity,alignment:.leading)
@@ -34,25 +36,29 @@ struct ClockSettingsView: View {
     }
     /// Everything about the square screen on the clock's left lives together.
     private var screenSection: some View {
-        section("左侧小屏", detail: "时钟左边这块方形屏幕显示什么", footer: screenFooter) {
-            SettingsToggleRow(title: "显示小屏", detail: "关闭后时钟收窄；航程与使用记录仍在后台记录", value: $model.showsFlightDisplay)
-            ClockScreenContentChoice(model: model, palette: palette)
-                .disabled(!model.showsFlightDisplay)
-                .opacity(model.showsFlightDisplay ? 1 : 0.45)
+        section("左侧小屏", footer: screenFooter) {
+            SettingsToggleRow(title: "显示小屏", value: $model.showsFlightDisplay)
+            let choices = ClockScreenContent.choices(installed: installedScreens)
+            if choices.count > 1 {
+                ClockScreenContentChoice(model: model, choices: choices, palette: palette)
+                    .disabled(!model.showsFlightDisplay).opacity(model.showsFlightDisplay ? 1 : 0.45)
+            }
+            if installedScreens.isEmpty || model.screenContent == .weather || model.screenContent.rotates {
+                ClockWeatherSettings(store: weather ?? .shared)
+                    .disabled(!model.showsFlightDisplay).opacity(model.showsFlightDisplay ? 1 : 0.45)
+            }
         }
     }
+    private var installedScreens: [ClockScreenPanel] { ClockScreenPanel.installed(in: installedPluginsOverride ?? plugins.installed) }
     private var screenFooter: String? {
         guard model.showsFlightDisplay else { return nil }
-        let carriesSnake = model.screenContent.panels.contains(.snake) && plugins.installed.contains("hissory")
+        if installedScreens.isEmpty || model.screenContent == .weather { return nil }
         if model.screenContent.rotates {
-            return carriesSnake
-                ? "每分钟向上轮换一次。显示小蛇时，点击小屏打开使用记录。"
-                : "每分钟向上轮换一次；未安装的插件不参与轮换。"
+            return "每分钟轮换；天气选好城市后加入。"
         }
-        if model.screenContent == .snake {
-            return carriesSnake ? "点击小屏打开使用记录，再点一次收起。" : "安装时间小蛇后才能显示。"
-        }
-        return "点击小屏打开航程面板。"
+        return model.screenPanel(installed: installedScreens) == .snake
+            ? "点击小屏打开使用记录。"
+            : "点击小屏打开航程面板。"
     }
 
     private func section<Content: View>(_ title: String, detail: String? = nil, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
@@ -60,22 +66,14 @@ struct ClockSettingsView: View {
     }
 }
 
-private struct ClockMarketToggle: View {
-    @ObservedObject var store: MarketStore
-    var body: some View {
-        SettingsToggleRow(title: "显示合约行情", detail: "点击行情可跳转 TradingView", value: $store.enabled)
-    }
-}
-
-/// Three ways to fill the left screen. Each carries its own explanation, which a
-/// segmented control has no room for.
 struct ClockScreenContentChoice: View {
     @ObservedObject var model: ClockModel
+    let choices: [ClockScreenContent]
     let palette: ThemePalette
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(ClockScreenContent.allCases) { item in
-                let selected = model.screenContent == item
+            ForEach(choices) { item in
+                let selected = (choices.contains(model.screenContent) ? model.screenContent : choices[0]) == item
                 Button { model.screenContentRaw = item.rawValue } label: {
                     HStack(spacing: 10) {
                         Image(systemName: selected ? "largecircle.fill.circle" : "circle")
@@ -92,7 +90,7 @@ struct ClockScreenContentChoice: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityLabel(item.label)
                     .accessibilityValue(item.detail)
-                if item != ClockScreenContent.allCases.last {
+                if item != choices.last {
                     Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
                 }
             }

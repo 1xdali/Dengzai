@@ -90,6 +90,18 @@ enum CompanionZone: String, Codable, CaseIterable, Identifiable, Sendable {
 struct TrayWingMeasure: Equatable, Sendable {
     var content: CGFloat?
     var edgeInset: CGFloat
+
+    /// Ink bounds move by sub-point amounts as the divider shifts and pixels snap; the divider moves with them.
+    /// Ignoring changes under a point stops that feedback from re-laying out the tray on every frame.
+    func differs(from other: TrayWingMeasure?) -> Bool {
+        guard let other else { return true }
+        switch (content, other.content) {
+        case (nil, nil): break
+        case let (a?, b?) where abs(a - b) < 1: break
+        default: return true
+        }
+        return abs(edgeInset - other.edgeInset) >= 1
+    }
 }
 
 /// Ordered contents of the companion bar. A non-empty tray makes the bar expandable on click.

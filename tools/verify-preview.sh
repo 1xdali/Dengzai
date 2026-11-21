@@ -3,13 +3,13 @@ set -eu
 cd "${0:A:h:h}"
 
 if (( $# == 0 )); then
-    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|companion-toolbar|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop] ...'
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|companion-toolbar|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather] ...'
     exit 2
 fi
 
 for scenario in "$@"; do
     case "$scenario" in
-        logic|window|clock|companion-toolbar|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop) ;;
+        logic|window|clock|companion-toolbar|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather) ;;
         *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
     esac
 done
@@ -35,6 +35,14 @@ for scenario in "$@"; do
                 Sources/**/*.swift tools/probes/CompanionTrayDividerProbe.swift \
                 -o .build/companion-tray-divider-probe
             .build/companion-tray-divider-probe
+            ;;
+        market-weather)
+            mkdir -p .build/clang .build/custom-market-weather
+            swiftc -whole-module-optimization -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/MarketWeatherSettingsProbe.swift \
+                -o .build/custom-market-weather/ui-probe
+            .build/custom-market-weather/ui-probe
             ;;
         answer-book)
             mkdir -p .build/clang

@@ -8,8 +8,8 @@ private struct PreviewMarket: MarketDataProviding {
         let value = values[asset]!
         return MarketQuote(price: value.0, changePercent: value.1, time: Date())
     }
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
-        for asset in MarketAsset.allCases { receive(asset, try await quote(asset: asset)) }
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+        for asset in MarketAsset.presets { receive(asset, try await quote(asset: asset)) }
         while !Task.isCancelled { try await Task.sleep(nanoseconds: 10_000_000_000) }
     }
 }
@@ -127,7 +127,7 @@ private struct PreviewMarket: MarketDataProviding {
         }
         print("PASS: real host blank gaps drag; all seven action regions click once, suppress on drag and recover; sound retains native ownership")
 
-        for asset in MarketAsset.allCases {
+        for asset in MarketAsset.presets {
             market.asset = asset; wait()
             let current = fit()
             precondition(abs(current.width - reference.width) < 1 && abs(current.height - reference.height) < 1)

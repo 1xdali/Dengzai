@@ -45,8 +45,8 @@ struct MarketAssetIcon: View {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
             } else {
                 // A missing resource remains identifiable, rather than blank.
-                Circle().fill(Color.white.opacity(0.12))
-                    .overlay(Text(String(asset.rawValue.prefix(1))).font(.system(size: size * 0.6, weight: .bold)))
+                Circle().fill(Color(hex: 0x526989))
+                    .overlay(Text(asset.iconLabel).font(.system(size: size * 0.6, weight: .bold)).foregroundStyle(.white))
             }
         }.frame(width: size, height: size).accessibilityHidden(true)
     }
@@ -60,12 +60,12 @@ struct MonochromeMarketAssetIcon: View {
             if let image = Self.symbols[asset] {
                 Image(decorative: image, scale: 3).renderingMode(.template).foregroundStyle(tint)
             } else {
-                Text(String(asset.rawValue.prefix(1))).font(.system(size: 8, weight: .bold)).foregroundStyle(tint)
+                Text(asset.iconLabel).font(.system(size: 8, weight: .bold)).foregroundStyle(tint)
             }
         }.frame(width: 12, height: 12).accessibilityHidden(true)
     }
 
-    @MainActor private static let symbols = Dictionary(uniqueKeysWithValues: MarketAsset.allCases.compactMap { asset -> (MarketAsset, CGImage)? in
+    @MainActor private static let symbols = Dictionary(uniqueKeysWithValues: MarketAsset.presets.compactMap { asset -> (MarketAsset, CGImage)? in
         let width = 36, height = 36
         guard let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),

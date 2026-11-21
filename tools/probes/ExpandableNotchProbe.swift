@@ -86,7 +86,7 @@ private struct ExpansionMusic: MusicExecuting {
 }
 
 private struct ExpansionMarket: MarketDataProviding {
-    func stream(receive: @escaping @Sendable (MarketAsset,MarketQuote)->Void) async throws {
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset,MarketQuote)->Void) async throws {
         receive(.btc,MarketQuote(price:78646,changePercent:0.5,time:Date()))
         try await Task.sleep(nanoseconds:60_000_000_000)
     }

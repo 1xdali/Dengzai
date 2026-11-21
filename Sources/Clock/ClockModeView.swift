@@ -8,6 +8,8 @@ struct ClockModeView: View {
     // Runtime time/flight/quote data remains live.
     var flightDisplayOverride: Bool? = nil
     var marketDisplayOverride: Bool? = nil
+    var weather: WeatherStore = .shared
+    var installedPluginsOverride: Set<String>? = nil
     @ObservedObject private var plugins = PluginManager.shared
     @ObservedObject private var flights = FlightStore.shared
     /// Same tracker that drives the edge companion; the snake face reads it, never its own sampler.
@@ -21,10 +23,11 @@ struct ClockModeView: View {
             if let market { ClockMarketMarquee(store: market, width: displayWidth - 4, enabledOverride: marketDisplayOverride) }
             HStack(alignment: .center, spacing: ClockInstrumentLayout.screenGap * scale) {
                 if showsFlight {
-                    ClockScreenRotator(panel: screenPanel, rotates: rotates) { panel, visible in
+                    ClockAuxiliaryScreen(model: model, weather: weather, installed: installedScreens) { panel, visible in
                         switch panel {
                         case .flight: flightScreen(active: visible)
                         case .snake: snakeScreen(active: visible)
+                        case .weather: ClockWeatherScreen(store: weather, settings: settings)
                         }
                     }
                 }
@@ -44,17 +47,9 @@ struct ClockModeView: View {
         showsFlight ? ClockInstrumentLayout.contentWidth : ClockInstrumentLayout.mainWidth
     }
     private var showsFlight: Bool { flightDisplayOverride ?? model.showsFlightDisplay }
-    /// Rotation follows the clock's own minute, so the screen turns over exactly
-    /// when the minute readout does and no separate timer is needed.
-    private var screenPanel: ClockScreenPanel { model.screenPanel(available: installedScreens) }
-    /// Rotating needs two faces; with one plugin installed the screen holds it still
-    /// instead of turning to an install prompt.
-    private var rotates: Bool { model.screenContent.rotates && installedScreens.count > 1 }
     /// Faces whose plugin is missing are left out of the rotation entirely.
     private var installedScreens: [ClockScreenPanel] {
-        ClockScreenPanel.allCases.filter { panel in
-            panel == .flight ? plugins.installed.contains("flight") : plugins.installed.contains("hissory")
-        }
+        ClockScreenPanel.installed(in: installedPluginsOverride ?? plugins.installed)
     }
     private func flightScreen(active visible: Bool) -> some View {
         Button(action: openFlight) {
@@ -70,13 +65,13 @@ struct ClockModeView: View {
     }
     private func snakeScreen(active visible: Bool) -> some View {
         Button(action: openSnake) {
-            ClockSnakeDisplay(tracker: hissory, scale: scale, animating: visible)
+            ClockSnakeDisplay(tracker: hissory, installed: installedScreens.contains(.snake), scale: scale, animating: visible)
         }.buttonStyle(.plain).clockPointerAction(openSnake, enabled: visible)
             .accessibilityLabel("时间小蛇")
             .accessibilityValue(snakeValue)
     }
     private var snakeValue: String {
-        guard plugins.installed.contains("hissory") else { return "未安装，点击打开插件设置" }
+        guard installedScreens.contains(.snake) else { return "未安装，点击打开插件设置" }
         guard let hissory else { return "正在加载" }
         if hissory.isLoading { return "正在加载" }
         if hissory.storageError != nil { return "记录暂不可用" }
@@ -90,6 +85,20 @@ struct ClockModeView: View {
     private func openSnake() { (NSApp.delegate as? AppDelegate)?.toggleHissoryRecords() }
     private func showCompanion() { NotchPreferences.shared.enabled = true }
 
+}
+
+private struct ClockAuxiliaryScreen<Content: View>: View {
+    let model: ClockModel
+    @ObservedObject var weather: WeatherStore
+    let installed: [ClockScreenPanel]
+    @ViewBuilder let content: (ClockScreenPanel, Bool) -> Content
+
+    var body: some View {
+        let configured = weather.city != nil
+        let rotates = model.screenContent.rotates
+            && model.screenContent.displayPanels(installed: installed, weatherConfigured: configured).count > 1
+        ClockScreenRotator(panel: model.screenPanel(installed: installed, weatherConfigured: configured), rotates: rotates, content: content)
+    }
 }
 
 struct ClockControlDeck: View {

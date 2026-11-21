@@ -4,8 +4,8 @@ import QuartzCore
 
 private struct ThemeProbeMarket: MarketDataProviding {
     func quote(asset: MarketAsset) async throws -> MarketQuote { throw CancellationError() }
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
-        for (index, asset) in MarketAsset.allCases.enumerated() {
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+        for (index, asset) in MarketAsset.presets.enumerated() {
             receive(asset, MarketQuote(price: [98_233.1, 3_811.4, 47.23, 4_010.2][index], changePercent: Double(index) - 1.35, time: Date()))
         }
         try await Task.sleep(nanoseconds: 60_000_000_000)
@@ -47,10 +47,10 @@ private struct ThemeProbeMarket: MarketDataProviding {
         if settingsMode { preferences.show(page: .clock) }
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         let quoteDeadline = Date().addingTimeInterval(3)
-        while hasMarket && market.quotes.count < MarketAsset.allCases.count && Date() < quoteDeadline {
+        while hasMarket && market.quotes.count < MarketAsset.presets.count && Date() < quoteDeadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         }
-        precondition(!hasMarket || market.quotes.count == MarketAsset.allCases.count, "Synthetic ticker quotes did not arrive")
+        precondition(!hasMarket || market.quotes.count == MarketAsset.presets.count, "Synthetic ticker quotes did not arrive")
         if settingsMode { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
 
         func find<Native: NSView>(_ type: Native.Type, in view: NSView) -> Native? {

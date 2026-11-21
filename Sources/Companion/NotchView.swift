@@ -260,7 +260,8 @@ struct NotchMarketView: View {
         Button {
             Task { notice = await open() }
         } label: {
-            CompanionMarketLabel(asset: preferences.marketAsset, price: store.companionQuote?.price)
+            CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price,
+                artwork: store.artworks[preferences.marketAsset])
         }.buttonStyle(.plain)
             .accessibilityLabel(preferences.marketAsset.name+" 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView")
 
@@ -271,10 +272,11 @@ struct NotchMarketView: View {
 struct CompanionMarketLabel: View {
     let asset: MarketAsset
     let price: Double?
+    var artwork: CGImage? = nil
 
     var body: some View {
         HStack(spacing: 7) {
-            NotchPixelAssetIcon(asset: asset, size: 17)
+            NotchPixelAssetIcon(asset: asset, size: 17, artwork: artwork)
             PixelClockText(text: price.map { MarketFormat.price($0, asset: asset) } ?? "—", pixel: 1.5)
                 .fixedSize()
         }.padding(.horizontal, 3).frame(minHeight: 26).contentShape(Rectangle())

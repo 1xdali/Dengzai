@@ -261,25 +261,25 @@ final class GlintTests: XCTestCase {
     // Each choice reduces to the faces it cycles through.
     XCTAssertEqual(ClockScreenContent.flight.panels, [.flight])
     XCTAssertEqual(ClockScreenContent.snake.panels, [.snake])
-    XCTAssertEqual(ClockScreenContent.alternate.panels, [.flight, .snake])
+    XCTAssertEqual(ClockScreenContent.alternate.panels, [.flight, .snake, .weather])
     XCTAssertFalse(ClockScreenContent.flight.rotates)
     XCTAssertTrue(ClockScreenContent.alternate.rotates)
 
     // Rotation is a pure function of the minute, so it needs no timer of its own.
     XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 0), .flight)
     XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 1), .snake)
-    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 2), .flight)
-    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 59), .snake)
+    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 2), .weather)
+    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 59), .weather)
     XCTAssertEqual(ClockScreenPanel.active(choice: .flight, minute: 59), .flight)
     XCTAssertEqual(ClockScreenPanel.active(choice: .snake, minute: 0), .snake)
 
     // A face whose plugin is missing never joins the rotation.
     XCTAssertEqual(ClockScreenPanel.active(panels: [.snake], minute: 0), .snake)
     XCTAssertEqual(ClockScreenPanel.active(panels: [.snake], minute: 7), .snake)
-    XCTAssertEqual(fresh.screenPanel(at: Date(), available: [.snake]), .snake)
-    XCTAssertEqual(fresh.screenPanel(at: Date(), available: [.flight]), .flight)
+    XCTAssertEqual(fresh.screenPanel(at: Date(), installed: [.snake]), .snake)
+    XCTAssertEqual(fresh.screenPanel(at: Date(), installed: [.flight]), .flight)
     // Without any usable face the screen falls back instead of rotating to nothing.
-    XCTAssertEqual(ClockScreenPanel.active(panels: [], minute: 3), .flight)
+    XCTAssertEqual(ClockScreenPanel.active(panels: [], minute: 3), .weather)
 
     fresh.screenContentRaw = ClockScreenContent.snake.rawValue
     XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .snake)

@@ -47,22 +47,17 @@ API 结构参考：[按名称搜索](https://developers.notion.com/reference/pos
 
 ## 合约行情
 
-BTC、ETH、HYPE、XAU 分别对应 `BINANCE:BTCUSDT.P`、`BINANCE:ETHUSDT.P`、`BINANCE:HYPEUSDT.P`、`BINANCE:XAUUSDT.P`。价格是 USDT 永续合约的最新成交价，不是标记价、指数价或黄金现货。桌面时钟独立行情条自动横向播报四个品种，陪伴按其设置显示当前品种。
+默认轮播 BTC、ETH、HYPE、XAU；陪伴单选一个交易对，桌面时钟最多六个，按添加顺序轮播。价格来自币安 USDT 永续合约 ticker 的最新成交价和滚动 24 小时涨跌幅，不使用标记价、指数价或现货。
 
 ### 数据与 IP 请求控制
 
-[币安官方 USD-M 合约市场推送文档](https://developers.binance.info/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market)提供单标的 ticker 和多路复用连接。每个 ticker 给出最新价与滚动 24 小时涨跌幅。
+- 行情使用 `wss://fstream.binance.com/market/stream`：一条公开 WebSocket 多路复用，只订阅当前界面需要的 `symbol@ticker`。切换界面或改变订阅集合时重连，继续遵守连接预算，不为目录中的其余交易对取报价。
+- 打开选择器才请求 [`fapi.binance.com/fapi/v1/exchangeInfo`](https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Exchange-Information)，筛选正在交易的 USDT 永续合约（`PERPETUAL` 和 `TRADIFI_PERPETUAL`，包含币安提供的股票和 ETF 合约）。关掉再打开选择器可复用正在加载的目录，成功后在本次运行中缓存六小时，搜索在本地完成。关闭联网或目录取不到时，可输入完整符号保存为待报价的交易对。不会请求账户、订单或 K 线。
+- 已选交易对先向 `symbol-search.tradingview.com` 查询该币安永续在 TradingView 上的标志编号，再从 `s3-symbol-logo.tradingview.com` 读取小尺寸 SVG 标志（与 TradingView 图表一致，覆盖 MU、SPCX、SKHYNIX、SNDK 等币安资产目录没有的标的）。中文名合约在 TradingView 用拼音代码（如「我踏马来了」→ `WOTAMALAILIAOUSDT.P`），因此按中文名搜索，并匹配描述以「中文名 (」开头的永续合约；查不到时回退到 `bin.bnbstatic.com` 的币安公开资产原图。两者都缩成 15 格像素图；币安没有公开的合约图标接口。列表浏览和搜索不取图。图像在当前配置中复用，关闭行情联网会取消下载。少数预绘图标直接使用本地资源。QQQ 选中后将本地的蓝色 Invesco 矢量标志转成像素图，龙虾选中后使用币安 Alpha 的原图；缺图时使用可核实的本地品牌标志或交易代码。
+- 行情内存表只保留当前两个界面的配置。两种模式的选择分别存在本机偏好。
 
-实际连接为一条公开 WebSocket，订阅四个 `symbol@ticker`：
-
-```
-wss://fstream.binance.com/market/stream?streams=btcusdt@ticker/ethusdt@ticker/hypeusdt@ticker/xauusdt@ticker
-```
-
-正常运行没有 REST 请求，没有 K 线订阅，没有账户密钥、订单接口或全市场扫描。切换合约只切本地选择，不重建连接或发订阅指令。四个品种进入固定容量的内存报价表，桌面滚动条直接读取；陪伴仍只显示当前品种。
-
-- 进入文本/设置页、窗口不可见或关闭行情开关时取消订阅。
-- 「网络与隐私」中的行情联网开关同时限制时钟和陪伴；关闭时取消连接和重试，保留标的选择与本次运行的缓存报价。
+- 进入创作、行情窗口不可见或关闭行情联网时取消订阅。
+- 「网络与隐私」中的行情联网开关同时限制时钟和陪伴；关闭时取消连接和重试，保留标的选择与本次运行的缓存报价；同时停止加载交易对目录。
 - 重新连接最少间隔 10 秒，普通失败后按 10 / 20 / 40 / 80 / 160 / 300 秒退避。
 - 收到握手 HTTP 429 / 418 时保留 Retry-After 等待期限；429 默认至少暂停 120 秒，418 默认至少暂停 1800 秒，更长的服务器等待值完整保留。
 - 连接预算和限流截止时间落入本机偏好，手动重试、切换开关、反复切页或重启应用都不能跳过期限。已取消的旧连接若仍返回限流，也记录其期限。
@@ -74,7 +69,7 @@ wss://fstream.binance.com/market/stream?streams=btcusdt@ticker/ethusdt@ticker/hy
 
 点击行情主体打开 Mac 版 TradingView；若应用已运行，则复用现有进程并明确激活到前台，不传入图表链接、不切换标的、不修改剪贴板。桌面行情自动滚动，不再提供“下一个”按钮。若没有安装桌面版，则显示提示，不自动改用网页。
 
-币种图标在构建时打包：BTC、ETH、HYPE 使用本地 SVG，XAU 使用原生金条图形，行情切换不下载图标。图标来源列在 `Resources/MarketIcons/ATTRIBUTION.md`。
+选择器仅预先显示 BTC、ETH、HYPE、XAU、SOL 的点阵图标。其他标的选中后才准备图标。图标来源见 [素材署名](../../Resources/MarketIcons/ATTRIBUTION.md)。
 
 ### 代码职责
 
@@ -82,6 +77,11 @@ wss://fstream.binance.com/market/stream?streams=btcusdt@ticker/ethusdt@ticker/hy
 - `Sources/Clock/ClockMarketMarquee.swift`：桌面时钟滚动行情及点击反馈。超过 20 秒的缓存报价单独淡显；停连时所有缓存报价淡显。
 
 时钟每秒刷新与行情状态相互独立，行情更新不通知文本编辑页面。不将网络逻辑放进时钟视图或全局秒级定时器。
+
+
+## 时钟天气
+
+天气可单独显示，或在选好城市后与已安装的小屏插件每分钟轮动。没有小屏插件时默认显示天气。像素和终端主题使用点阵图案与读数。城市手动选择，保存在本机，不读取设备位置。只有明确提交搜索才向 `geocoding-api.open-meteo.com` 发送城市关键字，结果来源为 [GeoNames](https://www.geonames.org/)。小屏可见时向 `api.open-meteo.com` 请求所选城市中心坐标的摄氏温度、WMO 天气代码和昼夜信息，正常每 15 分钟最多一次。窗口隐藏、切换模式、关闭小屏或关闭「天气联网」时暂停；断线保留同城缓存并标记延迟。数据来源：[Open-Meteo](https://open-meteo.com/)。Apple 的公开天气接口是 [WeatherKit](https://developer.apple.com/weatherkit/)，须开通开发者会员并启用对应 App ID 的能力；现有临时签名的 GitHub 打包未配置该服务。
 
 
 ## 外币汇率

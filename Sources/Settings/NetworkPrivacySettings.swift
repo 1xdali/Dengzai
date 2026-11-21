@@ -13,6 +13,7 @@ struct NetworkPrivacySettingsView: View {
                 } else {
                     NetworkOverview(marketAllowed: nil)
                 }
+                WeatherNetworkControls(store: .shared)
             }
             exchangeSources
             VStack(alignment: .leading, spacing: 7) {
@@ -139,12 +140,27 @@ private struct MarketNetworkControls: View {
             NetworkOverview(marketAllowed: market.networkAllowed)
                 .padding(.bottom, 10)
             HStack(spacing: 12) {
-                PrivacyServiceRow(title: "币安 · 合约行情", detail: "\(BinanceMarketData.streamURL.host ?? "") · WebSocket") {
+                PrivacyServiceRow(title: "币安 · 合约行情", detail: "\(BinanceMarketData.streamEndpoint.host ?? "") · WebSocket  /  \(BinanceMarketData.catalogEndpoint.host ?? "") · 目录 / \(TradingViewMarketArtwork.searchHost)、\(TradingViewMarketArtwork.logoHost)、\(BinanceMarketArtwork.host) · 已选图标") {
                     BinanceMark().fill(Color(hex: 0xBC8200)).frame(width: 18, height: 18)
                 }
                 Toggle("合约行情联网", isOn: $market.networkAllowed).labelsHidden()
                     .toggleStyle(.switch).fixedSize()
             }
+        }
+    }
+}
+
+private struct WeatherNetworkControls: View {
+    @ObservedObject var store: WeatherStore
+
+    var body: some View {
+        HStack(spacing: 12) {
+            PrivacyServiceRow(title: "Open-Meteo · 天气", detail: "\(OpenMeteoWeather.geocodingHost) · 城市  /  \(OpenMeteoWeather.forecastHost) · 天气") {
+                Image(systemName: "cloud.sun.fill").font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color(hex: 0x3875A4))
+            }
+            Toggle("天气联网", isOn: $store.networkAllowed).labelsHidden()
+                .toggleStyle(.switch).fixedSize()
         }
     }
 }

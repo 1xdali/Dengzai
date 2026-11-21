@@ -1,17 +1,47 @@
 import Foundation
+import CoreGraphics
+
+private actor SlowMarketCatalog: MarketDataProviding {
+    private var response: CheckedContinuation<[MarketAsset], Never>?
+    private(set) var requests = 0
+
+    func contracts() async throws -> [MarketAsset] {
+        requests += 1
+        return await withCheckedContinuation { response = $0 }
+    }
+
+    func complete() {
+        response?.resume(returning: [.btc, .sol])
+        response = nil
+    }
+
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {}
+}
 
 private actor FakeMarketProvider: MarketDataProviding {
     var requests = 0
     var activeStreams = 0
     var listeners: [@Sendable (MarketAsset, MarketQuote) -> Void] = []
     var fail = false
-    func stream(receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
+    var requestedAssets: [MarketAsset] = []
+    var artworkRequests: [MarketAsset] = []
+    var cancelledArtwork: [MarketAsset] = []
+    func artwork(for asset: MarketAsset) async -> CGImage? {
+        artworkRequests.append(asset)
+        do { try await Task.sleep(nanoseconds: 40_000_000) }
+        catch { cancelledArtwork.append(asset); return nil }
+        // One opaque orange pixel: a fully transparent logo has nothing to pixelate and yields no artwork.
+        let data = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4pM8AAAKoAPIuTf5YAAAAAElFTkSuQmCC")!
+        return BinanceMarketArtwork.pixelImage(data)
+    }
+    func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws {
         requests += 1
+        requestedAssets = assets
         if fail { throw MarketDataError.throttled(status: 429, until: Date().addingTimeInterval(120)) }
         activeStreams += 1
         defer { activeStreams -= 1 }
         listeners.append(receive)
-        for asset in MarketAsset.allCases {
+        for asset in assets {
             receive(asset, MarketQuote(price: asset == .btc ? 78000 : 2000, changePercent: 1.2, time: Date(timeIntervalSince1970: 1000)))
         }
         while !Task.isCancelled { try await Task.sleep(nanoseconds: 10_000_000_000) }
@@ -26,6 +56,28 @@ private actor FakeMarketProvider: MarketDataProviding {
 }
 
 final class MarketTests: XCTestCase {
+    @MainActor func testReopeningPickerSharesInFlightCatalog() async throws {
+        let domain = "market-catalog-\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let provider = SlowMarketCatalog()
+        let store = MarketStore(defaults: defaults, provider: provider)
+
+        let firstPicker = Task { try await store.loadContracts() }
+        while await provider.requests == 0 { await Task.yield() }
+        firstPicker.cancel()
+        let secondPicker = Task { try await store.loadContracts() }
+        await Task.yield()
+        await provider.complete()
+        XCTAssertEqual(try await secondPicker.value, [.btc, .sol])
+        do {
+            _ = try await firstPicker.value
+            fatalError("Closed picker must discard the result")
+        } catch is CancellationError {}
+        XCTAssertEqual(try await store.loadContracts(), [.btc, .sol])
+        XCTAssertEqual(await provider.requests, 1)
+    }
+
     func testPriceDirectionUsesConsecutivePricesAndResetsOnContractChange() {
         var tracker = MarketPriceTracker()
         XCTAssertEqual(tracker.update(.init(asset: .btc, price: 78000)), .unchanged)
@@ -40,16 +92,13 @@ final class MarketTests: XCTestCase {
     }
 
     func testFuturesSymbolsParsingAndFormatting() throws {
-        XCTAssertEqual(MarketAsset.btc.shifted(by: -1), .xau)
-        XCTAssertEqual(MarketAsset.xau.shifted(by: 1), .btc)
-        XCTAssertEqual(MarketAsset.hype.shifted(by: 8), .hype)
-        for asset in MarketAsset.allCases {
+        for asset in MarketAsset.presets {
             let raw = Data("{\"e\":\"24hrTicker\",\"s\":\"\(asset.symbol)\",\"c\":\"1234.50\",\"P\":\"-1.25\",\"E\":1000000}".utf8)
             let quote = try XCTUnwrap(BinanceMarketData.decodeEvent(raw, asset: asset))
             XCTAssertEqual(quote.price, 1234.5)
             XCTAssertEqual(quote.changePercent, -1.25)
             XCTAssertEqual(quote.time, Date(timeIntervalSince1970: 1000))
-            XCTAssertTrue(BinanceMarketData.streamURL.absoluteString.contains(asset.symbol.lowercased() + "@ticker"))
+            XCTAssertTrue(BinanceMarketData.streamURL(assets: MarketAsset.presets).absoluteString.contains(asset.symbol.lowercased() + "@ticker"))
         }
         XCTAssertTrue(try BinanceMarketData.decodeEvent(Data(#"{"e":"24hrTicker","s":"BTCUSDT","c":"NaN","P":"1","E":1000}"#.utf8), asset: .btc) == nil)
         XCTAssertTrue(try BinanceMarketData.decodeEvent(Data(#"{"e":"24hrTicker","s":"BTCUSDT","c":"-1","P":"1","E":1000}"#.utf8), asset: .btc) == nil)
@@ -61,6 +110,99 @@ final class MarketTests: XCTestCase {
         XCTAssertEqual(MarketFormat.change(1.04), "+1.04%")
         XCTAssertEqual(MarketFormat.change(-0.06), "-0.06%")
         XCTAssertEqual(MarketFormat.change(0), "0.00%")
+    }
+
+    func testTradingViewLogoLookupMatchesChineseNamedContracts() throws {
+        let response = Data(#"{"symbols":[{"symbol":"<em>WOTAMA</em>LAILIAOUSDT","type":"spot","description":"我踏马来了 (WOTAMALAILIAO) / TetherUS","logoid":"crypto/WRONG"},{"symbol":"WOTAMALAILIAOUSDT.P","type":"swap","description":"<em>我踏马来了</em> (WOTAMALAILIAO) / TetherUS PERPETUAL CONTRACT","logo":{"logoid":"crypto/XTVCWOTAMALAILIAO"}},{"symbol":"<em>1000PEPE</em>USDT.P","type":"swap","logoid":"crypto/XTVCPEPE"}]}"#.utf8)
+        let chinese = try XCTUnwrap(MarketAsset(symbol: "我踏马来了USDT"))
+        XCTAssertEqual(TradingViewMarketArtwork.searchText(for: chinese), "我踏马来了")
+        XCTAssertEqual(TradingViewMarketArtwork.decodeLogoID(response, for: chinese), "crypto/XTVCWOTAMALAILIAO")
+        let pepe = try XCTUnwrap(MarketAsset(symbol: "1000PEPEUSDT"))
+        XCTAssertEqual(TradingViewMarketArtwork.searchText(for: pepe), "1000PEPEUSDT.P")
+        XCTAssertEqual(TradingViewMarketArtwork.decodeLogoID(response, for: pepe), "crypto/XTVCPEPE")
+        XCTAssertTrue(TradingViewMarketArtwork.decodeLogoID(response, for: try XCTUnwrap(MarketAsset(symbol: "龙虾USDT"))) == nil)
+    }
+
+    @MainActor func testCustomContractsAndVisibleSubscriptions() async throws {
+        let sol = try XCTUnwrap(MarketAsset(symbol: "SOLUSDT"))
+        let shib = try XCTUnwrap(MarketAsset(symbol: "1000SHIBUSDT"))
+        let nvda = try XCTUnwrap(MarketAsset(symbol: "NVDAUSDT"))
+        let qqq = try XCTUnwrap(MarketAsset(symbol: "QQQUSDT"))
+        let json = Data(#"""
+        {"symbols":[
+          {"symbol":"SOLUSDT","status":"TRADING","contractType":"PERPETUAL","quoteAsset":"USDT"},
+          {"symbol":"1000SHIBUSDT","status":"TRADING","contractType":"PERPETUAL","quoteAsset":"USDT"},
+          {"symbol":"NVDAUSDT","status":"TRADING","contractType":"TRADIFI_PERPETUAL","quoteAsset":"USDT"},
+          {"symbol":"QQQUSDT","status":"TRADING","contractType":"TRADIFI_PERPETUAL","quoteAsset":"USDT"},
+          {"symbol":"SOLUSDC","status":"TRADING","contractType":"PERPETUAL","quoteAsset":"USDC"},
+          {"symbol":"ETHUSDT_261225","status":"TRADING","contractType":"CURRENT_QUARTER","quoteAsset":"USDT"},
+          {"symbol":"ABCUSDT","status":"SETTLING","contractType":"TRADIFI_PERPETUAL","quoteAsset":"USDT"}
+        ]}
+        """#.utf8)
+        XCTAssertEqual(try BinanceMarketData.decodeContracts(json), [shib, nvda, qqq, sol])
+        XCTAssertEqual(BinanceMarketData.streamURL(assets: [sol]).query, "streams=solusdt@ticker")
+        XCTAssertEqual(MarketFormat.price(0.00000416, asset: shib), "0.00000416")
+        let event = Data(#"{"e":"24hrTicker","s":"SOLUSDT","c":"139.12","P":"2.4","E":1000000}"#.utf8)
+        XCTAssertEqual(try BinanceMarketData.decodeEvent(event, asset: sol)?.price, 139.12)
+
+        let domain = "market-custom-\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let companion = NotchPreferences(defaults: defaults)
+        companion.marketAsset = shib
+        XCTAssertEqual(NotchPreferences(defaults: defaults).marketAsset, shib)
+        let provider = FakeMarketProvider()
+        let store = MarketStore(defaults: defaults, provider: provider)
+        store.setClockAssets([sol, sol, .btc])
+        store.setClockAssets([])
+        XCTAssertEqual(store.clockAssets, [sol, .btc])
+        XCTAssertEqual(MarketStore(defaults: defaults, provider: provider).clockAssets, [sol, .btc])
+        store.companionAsset = companion.marketAsset
+        store.setVisible(true, overrideEnabled: true)
+        for _ in 0..<100 { if store.quotes[shib] != nil { break }; await Task.yield() }
+        XCTAssertEqual(await provider.requestedAssets, [shib])
+        await provider.emit(sol, price: 1, time: 1005)
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(Set(store.quotes.keys), [shib])
+        let nextConnectionAt = store.nextConnectionAt
+        store.companionAsset = sol
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(await provider.requestCount(), 1)
+        XCTAssertEqual(store.nextConnectionAt, nextConnectionAt)
+        store.setVisible(false)
+
+        defaults.removeObject(forKey: "nextConnectAfter")
+        let clock = MarketStore(defaults: defaults, provider: provider)
+        clock.setVisible(true)
+        for _ in 0..<100 { if clock.quotes[sol] != nil { break }; await Task.yield() }
+        XCTAssertEqual(await provider.requestedAssets, [sol, .btc])
+        clock.setVisible(false)
+    }
+
+    @MainActor func testSelectedArtworkRespectsNetworkPreference() async throws {
+        let domain = "market-artwork-\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let provider = FakeMarketProvider()
+        let store = MarketStore(defaults: defaults, provider: provider)
+        _ = try await store.loadContracts()
+        XCTAssertEqual(await provider.artworkRequests, [])
+        let doge = try XCTUnwrap(MarketAsset(rawValue: "DOGE"))
+        store.companionAsset = doge
+        for _ in 0..<100 { if !(await provider.artworkRequests).isEmpty { break }; await Task.yield() }
+        XCTAssertEqual(await provider.artworkRequests, [doge])
+        store.networkAllowed = false
+        for _ in 0..<100 { if !(await provider.cancelledArtwork).isEmpty { break }; await Task.yield() }
+        XCTAssertEqual(await provider.cancelledArtwork, [doge])
+        store.setClockAssets([.btc, doge])
+        XCTAssertEqual(await provider.artworkRequests, [doge])
+        store.networkAllowed = true
+        for _ in 0..<20 { if store.artworks[doge] != nil { break }; try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(store.artworks[doge]?.width, MarketPixelArt.side)
+        XCTAssertEqual(await provider.artworkRequests, [doge, doge])
+        store.companionAsset = .btc
+        store.setClockAssets([.btc])
+        XCTAssertTrue(store.artworks.isEmpty)
     }
 
     @MainActor func testMarketLifecycleIgnoresLateMessagesAndPreservesSelection() async throws {
@@ -83,7 +225,7 @@ final class MarketTests: XCTestCase {
         XCTAssertEqual(store.connection, .live)
         store.refreshFreshness(at: Date().addingTimeInterval(21))
         XCTAssertEqual(store.connection, .delayed)
-        XCTAssertEqual(store.staleAssets, Set(MarketAsset.allCases))
+        XCTAssertEqual(store.staleAssets, Set(MarketAsset.presets))
         await provider.emit(.btc, price: 79000, time: 1002)
         for _ in 0..<100 {
             if store.connection == .live { break }
@@ -121,7 +263,7 @@ final class MarketTests: XCTestCase {
         for _ in 0..<20 { await Task.yield() }
         XCTAssertEqual(store.quote, previous)
         XCTAssertEqual(store.connection, .paused)
-        XCTAssertEqual(store.staleAssets, Set(MarketAsset.allCases))
+        XCTAssertEqual(store.staleAssets, Set(MarketAsset.presets))
         let count = await provider.requestCount()
         store.enabled = false
         store.setVisible(true)

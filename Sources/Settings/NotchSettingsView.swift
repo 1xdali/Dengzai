@@ -1,12 +1,16 @@
 import SwiftUI
+import Combine
 
 struct NotchDisplaySettingsCard: View {
     let palette: ThemePalette
+    var market: MarketStore? = nil
+    @State private var artworks: [MarketAsset: CGImage] = [:]
     @ObservedObject private var preferences = NotchPreferences.shared
     @ObservedObject var music: AppleMusicStore = .shared
     var body: some View {
         SettingsSection(title: "陪伴栏", detail: "预览使用示例数据。拖动展开区的分隔线可调整左右空间。拖回项目库即可移除，也可以右键选择位置。", divided: false, palette: palette) {
-            CompanionToolbarEditor(provider: music.provider, palette: palette)
+            CompanionToolbarEditor(provider: music.provider, palette: palette, marketArtwork: artworks[preferences.marketAsset])
+                .onReceive(market?.$artworks.eraseToAnyPublisher() ?? Just([:]).eraseToAnyPublisher()) { artworks = $0 }
         }.font(SettingsMetrics.body).tint(palette.accent).toggleStyle(.switch).controlSize(.regular)
         SettingsSection(title: "音乐", palette: palette) {
             SettingsRow(title: "音乐播放器") {

@@ -310,8 +310,8 @@ private struct PreferencesView:View {
     }
     private var companionPage:some View {
         page {
-            NotchDisplaySettingsCard(palette:palette)
-            CompanionMarketSettings(palette:palette)
+            NotchDisplaySettingsCard(palette: palette, market: market)
+            if let market { CompanionMarketSettings(palette: palette, store: market) }
             CompanionTimeSettings(model:model,palette:palette)
         }
     }
@@ -566,17 +566,6 @@ private enum SettingsAppearance {
     }
 }
 
-struct CompanionMarketSettings:View {
-    let palette:ThemePalette
-    @ObservedObject private var preferences=NotchPreferences.shared
-    var body:some View {
-        SettingsSection(title:"行情数据",footer:"数据来自 Binance 币安 USDT 永续合约。",palette:palette) {
-            SettingsRow(title:"交易对") {
-                MarketAssetPicker(selection:$preferences.marketAsset).frame(width:SettingsMetrics.accessoryWidth,height:28)
-            }
-        }
-    }
-}
 private struct CompanionTimeSettings:View {
     @ObservedObject var model:ClockModel
     let palette:ThemePalette

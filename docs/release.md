@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 1.0（构建 604），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 1.1（构建 605），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 ## 本地开发
 
@@ -25,6 +25,7 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 | --- | --- |
 | `logic` | 逻辑与持久化回归（`test.sh`） |
 | `plugins` | 使用隔离的内置包验证离线安装与卸载、侧栏显隐，以及「答案之书」设置页的打开入口、简繁同步、清除记录确认与保留计次，不接触用户的插件或数据。 |
+| `market-weather` | 用隔离设置与模拟网络操作陪伴、时钟的交易对选择和天气城市搜索，核对实际小屏读数及插件优先级。 |
 | `onboarding` | 单页引导的三种启动方式、完整按钮点击区域、跳过和关窗；使用隔离偏好并导出截图 |
 | `window` | 原生主窗、小屏和独立设置切换（`test-window.sh`） |
 | `companion-toolbar` | 隔离偏好下核对旧标志项迁移、预设、时间与小蛇的位置及插件显隐；检查两排单图标的可见轮廓和居中，并截图；设置 `DENGZAI_VERIFY_POINTER=1` 额外通过系统鼠标事件验收窗口未获焦时的首次拖拽、四区拖放，以及按住项目来回拖动时相邻图标实时让位 |

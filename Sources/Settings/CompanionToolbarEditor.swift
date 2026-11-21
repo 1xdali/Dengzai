@@ -8,7 +8,8 @@ struct CompanionToolbarEditor: View {
     @ObservedObject var plugins = PluginManager.shared
     let provider: MusicProvider
     let palette: ThemePalette
-    @State private var cursor = DragCursor()
+    var marketArtwork: CGImage? = nil
+    @State private var drag = DragSession()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var insertion: Insertion?
     @State private var hovered: CompanionItem?
@@ -16,23 +17,22 @@ struct CompanionToolbarEditor: View {
     @GestureState private var dividerDrag: CGFloat?
     @State private var dividerHovered = false
     @State private var trayContentWidths: [CompanionZone: TrayWingMeasure] = [:]
-    @State private var dropFrames: [DropTarget: CGRect] = [:]
 
     private enum Payload { case item(CompanionItem), preset(Int) }
-    private struct DragPreview { let title: String; let location: CGPoint }
     private struct Insertion: Equatable {
         let item: CompanionItem
         let zone: CompanionZone
         let layout: CompanionLayout
     }
-    private struct Landing {
+    private struct Landing: Equatable {
         let zone: CompanionZone
         let before: CompanionItem?
     }
-    private final class DragCursor: ObservableObject {
-        @Published var preview: DragPreview?
-        // Hold the original slot midpoints for this gesture. Animated positions must not move the hit thresholds.
+    private final class DragSession {
+        // Pointer geometry is not UI state. Hold the original slots and only publish a new preview on crossing one.
+        var frames: [DropTarget: CGRect] = [:]
         var hitFrames: [DropTarget: CGRect]?
+        var landing: Landing?
     }
 
     private var layout: CompanionLayout { preferences.layout }
@@ -44,7 +44,7 @@ struct CompanionToolbarEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            well
+            well.animation(reduceMotion ? nil : .interactiveSpring(response: 0.20, dampingFraction: 1), value: insertion)
             if let message {
                 Label(message, systemImage: "exclamationmark.circle").font(SettingsMetrics.caption)
                     .foregroundStyle(Color(hex: 0xC4314B)).transition(.opacity)
@@ -70,12 +70,12 @@ struct CompanionToolbarEditor: View {
                 Color.clear.preference(key: DropFrames.self, value: anchors.mapValues { bounds[$0] })
             }.allowsHitTesting(false).accessibilityHidden(true)
         }
-        .onPreferenceChange(DropFrames.self) { dropFrames = $0 }
+        .onPreferenceChange(DropFrames.self) { drag.frames = $0 }
         .overlay {
-            PointerSurface(payloadAt: payload(at:), moved: moveDrag, ended: finishDrag)
+            PointerSurface(ink: NSColor(palette.ink), paper: NSColor(palette.paper), title: title(for:),
+                           payloadAt: payload(at:), moved: moveDrag, ended: finishDrag)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
-        .overlay(alignment: .topLeading) { DragBadge(cursor: cursor, palette: palette) }
         .animation(.easeOut(duration: 0.15), value: message)
     }
 
@@ -181,7 +181,7 @@ struct CompanionToolbarEditor: View {
     private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View {
         Group {
             if layout.expandable {
-                CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if trayContentWidths[zone] != $0 { trayContentWidths[zone] = $0 } }) { item, _ in chip(item, context: .tray, zone: zone) }
+                CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if $0.differs(from: trayContentWidths[zone]) { trayContentWidths[zone] = $0 } }) { item, _ in chip(item, context: .tray, zone: zone) }
                     .background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear)
                     .overlay { if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) } }
             } else {
@@ -205,12 +205,16 @@ struct CompanionToolbarEditor: View {
 
     private func chip(_ item: CompanionItem, context: CompanionItemView.Context, zone: CompanionZone, timeLeading: Bool = false) -> some View {
         let reserved = insertion?.item == item
-        return CompanionSampleItem(item: item, context: context, asset: preferences.marketAsset, provider: provider, timeLeading: timeLeading)
+        return CompanionSampleItem(item: item, context: context, asset: preferences.marketAsset, provider: provider, timeLeading: timeLeading, marketArtwork: marketArtwork)
             .opacity(reserved ? 0.35 : 1)
             .background(reserved || hovered == item ? Color.white.opacity(0.14) : .clear,
                         in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
-            .onHover { hovered = $0 ? item : (hovered == item ? nil : hovered) }
+            .onHover { inside in
+                guard drag.hitFrames == nil else { return }
+                let next = inside ? item : (hovered == item ? nil : hovered)
+                if hovered != next { hovered = next }
+            }
             .help(item.title)
             .anchorPreference(key: DropAnchors.self, value: .bounds) { [.item(item): $0] }
             .contextMenu { menu(for: item) }
@@ -231,7 +235,7 @@ struct CompanionToolbarEditor: View {
                 if let id = item.pluginID {
                     PluginArtwork(id: id, size: 32)
                 } else {
-                    CompanionItemGlyph(item: item, asset: preferences.marketAsset, size: 17)
+                    CompanionItemGlyph(item: item, asset: preferences.marketAsset, size: 17, artwork: marketArtwork)
                         .foregroundStyle(palette.ink.opacity(0.8))
                         .frame(width: 32, height: 32)
                         .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -296,7 +300,7 @@ struct CompanionToolbarEditor: View {
     private func apply(_ next: CompanionLayout) { message = nil; preferences.setLayout(next) }
 
     private func payload(at point: CGPoint) -> Payload? {
-        for (target, frame) in dropFrames where frame.contains(point) {
+        for (target, frame) in drag.frames where frame.contains(point) {
             switch target {
             case .item(let item), .tile(let item): return .item(item)
             case .preset(let index): return .preset(index)
@@ -310,21 +314,6 @@ struct CompanionToolbarEditor: View {
         switch payload {
         case .item(let item): return item.title
         case .preset(let index): return CompanionLayout.presets[index].name
-        }
-    }
-
-    private struct DragBadge: View {
-        @ObservedObject var cursor: DragCursor
-        let palette: ThemePalette
-
-        var body: some View {
-            if let preview = cursor.preview {
-                Text(preview.title).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.ink)
-                    .padding(.horizontal, 8).padding(.vertical, 4).background(palette.paper, in: Capsule())
-                    .shadow(color: .black.opacity(0.14), radius: 3, y: 1)
-                    .fixedSize().offset(x: preview.location.x + 8, y: preview.location.y + 8)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
         }
     }
 
@@ -349,37 +338,33 @@ struct CompanionToolbarEditor: View {
     }
 
     private func moveDrag(_ payload: Payload, _ point: CGPoint) {
-        if cursor.hitFrames == nil { cursor.hitFrames = dropFrames }
-        cursor.preview = DragPreview(title: title(for: payload), location: point)
-        let next: Insertion?
-        if case .item(let item) = payload, let frames = cursor.hitFrames,
-           let drop = landing(at: point, for: item, frames: frames), let proposal = try? proposedLayout(for: item, at: drop) {
-            next = Insertion(item: item, zone: drop.zone, layout: proposal)
-        } else {
-            next = nil
+        guard case .item(let item) = payload else { return }
+        if drag.hitFrames == nil { drag.hitFrames = drag.frames; hovered = nil }
+        guard let frames = drag.hitFrames else { return }
+        let slot = landing(at: point, for: item, frames: frames)
+        guard slot != drag.landing else { return }
+        drag.landing = slot
+        let next = slot.flatMap { drop in
+            (try? proposedLayout(for: item, at: drop)).map { Insertion(item: item, zone: drop.zone, layout: $0) }
         }
-        if insertion != next {
-            withAnimation(reduceMotion ? nil : .interactiveSpring(response: 0.24, dampingFraction: 1)) { insertion = next }
-        }
+        if insertion != next { insertion = next }
     }
 
     private func finishDrag(_ payload: Payload, _ point: CGPoint) {
-        let frames = cursor.hitFrames ?? dropFrames
-        cursor.preview = nil
-        cursor.hitFrames = nil
-        withAnimation(reduceMotion ? nil : .interactiveSpring(response: 0.24, dampingFraction: 1)) {
-            switch payload {
-            case .item(let item):
-                if frames[.library]?.contains(point) == true {
-                    if layout.contains(item) { remove(item) }
-                } else if let drop = landing(at: point, for: item, frames: frames) {
-                    commit { try proposedLayout(for: item, at: drop) }
-                }
-            case .preset(let index):
-                if frames[.well]?.contains(point) == true { apply(CompanionLayout.presets[index].layout) }
+        let frames = drag.hitFrames ?? drag.frames
+        drag.hitFrames = nil
+        drag.landing = nil
+        switch payload {
+        case .item(let item):
+            if frames[.library]?.contains(point) == true {
+                if layout.contains(item) { remove(item) }
+            } else if let drop = landing(at: point, for: item, frames: frames) {
+                commit { try proposedLayout(for: item, at: drop) }
             }
-            insertion = nil
+        case .preset(let index):
+            if frames[.well]?.contains(point) == true { apply(CompanionLayout.presets[index].layout) }
         }
+        insertion = nil
     }
 
     private func commit(_ change: () throws -> CompanionLayout) {
@@ -389,23 +374,65 @@ struct CompanionToolbarEditor: View {
     }
 
     private struct PointerSurface: NSViewRepresentable {
+        let ink: NSColor
+        let paper: NSColor
+        let title: (Payload) -> String
         let payloadAt: (CGPoint) -> Payload?
         let moved: (Payload, CGPoint) -> Void
         let ended: (Payload, CGPoint) -> Void
 
         func makeNSView(context: Context) -> SurfaceView { SurfaceView() }
         func updateNSView(_ view: SurfaceView, context: Context) {
+            view.ink = ink; view.paper = paper; view.title = title
             view.payloadAt = payloadAt; view.moved = moved; view.ended = ended
         }
         static func dismantleNSView(_ view: SurfaceView, coordinator: ()) { view.stopTracking() }
 
         final class SurfaceView: NSView {
+            var ink: NSColor = .labelColor
+            var paper: NSColor = .windowBackgroundColor
+            var title: (Payload) -> String = { _ in "" }
             var payloadAt: (CGPoint) -> Payload? = { _ in nil }
             var moved: (Payload, CGPoint) -> Void = { _, _ in }
             var ended: (Payload, CGPoint) -> Void = { _, _ in }
             private var press: (payload: Payload, origin: CGPoint)?
             private var dragging = false
             private var monitor: Any?
+            private var badge: CALayer?
+
+            // A layer, not a subview: inserting an NSView here makes AppKit relayout the whole settings window on the first drag event.
+            private func showBadge(for payload: Payload, at point: CGPoint) {
+                wantsLayer = true
+                if badge == nil, let host = layer {
+                    let scale = window?.backingScaleFactor ?? 2
+                    let text = NSAttributedString(string: title(payload), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: ink])
+                    let size = text.size()
+                    let label = CATextLayer()
+                    label.string = text
+                    label.contentsScale = scale
+                    label.frame = CGRect(x: 8, y: 4, width: ceil(size.width), height: ceil(size.height))
+                    let pill = CALayer()
+                    pill.bounds = CGRect(x: 0, y: 0, width: ceil(size.width) + 16, height: ceil(size.height) + 8)
+                    pill.anchorPoint = .zero
+                    pill.backgroundColor = paper.cgColor
+                    pill.cornerRadius = pill.bounds.height / 2
+                    pill.borderWidth = 1
+                    pill.borderColor = ink.withAlphaComponent(0.12).cgColor
+                    pill.contentsScale = scale
+                    pill.addSublayer(label)
+                    host.addSublayer(pill)
+                    badge = pill
+                }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                badge?.position = CGPoint(x: point.x + 8, y: point.y + 8)
+                CATransaction.commit()
+            }
+
+            private func removeBadge() {
+                badge?.removeFromSuperlayer()
+                badge = nil
+            }
 
             override var isFlipped: Bool { true }
 
@@ -422,6 +449,7 @@ struct CompanionToolbarEditor: View {
             func stopTracking() {
                 if let monitor { NSEvent.removeMonitor(monitor) }
                 monitor = nil; press = nil; dragging = false
+                removeBadge()
             }
 
             private func handle(_ event: NSEvent) -> NSEvent? {
@@ -436,12 +464,13 @@ struct CompanionToolbarEditor: View {
                     guard let press else { return event }
                     if dragging || hypot(point.x - press.origin.x, point.y - press.origin.y) >= 3 {
                         dragging = true
+                        showBadge(for: press.payload, at: point)
                         moved(press.payload, point)
                     }
                 case .leftMouseUp:
                     guard let press else { return event }
                     self.press = nil
-                    if dragging { dragging = false; ended(press.payload, point) }
+                    if dragging { dragging = false; removeBadge(); ended(press.payload, point) }
                 default: return event
                 }
                 return nil
@@ -503,6 +532,7 @@ struct CompanionSampleItem: View {
     let asset: MarketAsset
     let provider: MusicProvider
     var timeLeading = false
+    var marketArtwork: CGImage? = nil
     private var bar: Bool { context == .bar }
     private var samplePrice: Double {
         switch asset {
@@ -510,12 +540,13 @@ struct CompanionSampleItem: View {
         case .eth: return 3_128.45
         case .hype: return 38.621
         case .xau: return 2_651.30
+        default: return 128.45
         }
     }
     var body: some View {
         switch item {
         case .market:
-            CompanionMarketLabel(asset: asset, price: samplePrice)
+            CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork)
         case .nowPlaying:
             CompanionNowPlaying(image: HissoryHorizonMark.artwork, title: "星航", artist: "灯仔", context: context, scrollsOnHover: false)
                 .companionMusicSlot(context)

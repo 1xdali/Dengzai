@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CoreGraphics
 
 enum MarketConnection: Equatable {
     case paused, connecting, live, reconnecting, delayed, limited
@@ -15,16 +16,23 @@ enum MarketConnection: Equatable {
     }
 }
 
-/// A single multiplexed stream for four contracts. Selection is local only.
+/// One stream for the contracts shown on the active surface.
 @MainActor final class MarketStore: ObservableObject {
+    static let maxClockAssets = 6
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled"); if enabled != oldValue { restart() } } }
     @Published var networkAllowed: Bool {
         didSet {
             guard networkAllowed != oldValue else { return }
             defaults.set(networkAllowed, forKey: "networkAllowed")
+            if !networkAllowed {
+                catalogRequest?.task.cancel()
+                catalogRequest = nil
+            }
+            syncArtwork()
             restart()
         }
     }
+    @Published private(set) var clockAssets: [MarketAsset]
     @Published var asset: MarketAsset {
         didSet {
             defaults.set(asset.rawValue, forKey: "asset")
@@ -33,11 +41,15 @@ enum MarketConnection: Equatable {
             refreshFreshness()
         }
     }
-    @Published private(set) var companionQuote:MarketQuote?
-    var companionAsset:MarketAsset = .btc {
-        didSet { guard oldValue != companionAsset else { return };companionQuote=quotes[companionAsset] }
+    var companionAsset: MarketAsset = .btc {
+        didSet {
+            guard oldValue != companionAsset else { return }
+            pruneQuotes()
+            syncArtwork()
+            if visible && overrideEnabled { restart() }
+        }
     }
-    @Published private(set) var btcQuote: MarketQuote?
+    @Published private(set) var artworks: [MarketAsset: CGImage] = [:]
     @Published private(set) var quote: MarketQuote?
     @Published private(set) var connection: MarketConnection = .paused
     @Published private(set) var lastReceived: Date?
@@ -50,6 +62,11 @@ enum MarketConnection: Equatable {
     private var task: Task<Void, Never>?
     private var freshnessTask: Task<Void, Never>?
     private var generation = UUID()
+    private var artworkTasks: [MarketAsset: (id: UUID, task: Task<Void, Never>)] = [:]
+    private var artworkAttempted: Set<MarketAsset> = []
+    private var catalog: [MarketAsset] = []
+    private var catalogFetchedAt = Date.distantPast
+    private var catalogRequest: (id: UUID, task: Task<[MarketAsset], Error>)?
     @Published private(set) var quotes: [MarketAsset: MarketQuote] = [:]
     @Published private(set) var delayedAssets: Set<MarketAsset> = []
     private var received: [MarketAsset: Date] = [:]
@@ -66,11 +83,104 @@ enum MarketConnection: Equatable {
         enabled = defaults.object(forKey: "enabled") as? Bool ?? true
         networkAllowed = defaults.object(forKey: "networkAllowed") as? Bool ?? true
         asset = MarketAsset(rawValue: defaults.string(forKey: "asset") ?? "") ?? .btc
+        let saved = Self.normalizedAssets((defaults.stringArray(forKey: "clockAssets") ?? []).compactMap(MarketAsset.init(rawValue:)))
+        clockAssets = saved.isEmpty ? MarketAsset.presets : saved
         nextConnectionAt = Date(timeIntervalSince1970: defaults.double(forKey: "nextConnectAfter"))
         limitedUntil = Date(timeIntervalSince1970: defaults.double(forKey: "limitedUntil"))
+        syncArtwork()
     }
-    deinit { task?.cancel(); freshnessTask?.cancel() }
-    func step(_ offset: Int) { asset = asset.shifted(by: offset) }
+    deinit {
+        task?.cancel()
+        freshnessTask?.cancel()
+        artworkTasks.values.forEach { $0.task.cancel() }
+        catalogRequest?.task.cancel()
+    }
+    func step(_ offset: Int) {
+        let index = clockAssets.firstIndex(of: asset) ?? 0
+        let count = clockAssets.count
+        asset = clockAssets[(index + offset % count + count) % count]
+    }
+    func setClockAssets(_ assets: [MarketAsset]) {
+        let next = Self.normalizedAssets(assets)
+        guard !next.isEmpty, next != clockAssets else { return }
+        let changedSubscription = Set(next) != Set(clockAssets)
+        clockAssets = next
+        defaults.set(next.map(\.rawValue), forKey: "clockAssets")
+        if !next.contains(asset) { asset = next[0] }
+        pruneQuotes()
+        syncArtwork()
+        if visible && !overrideEnabled && changedSubscription { restart() }
+    }
+    private static func normalizedAssets(_ assets: [MarketAsset]) -> [MarketAsset] {
+        var seen = Set<MarketAsset>()
+        return Array(assets.filter { seen.insert($0).inserted }.prefix(maxClockAssets))
+    }
+    private func syncArtwork() {
+        let selected = Set(clockAssets + [companionAsset]).subtracting(MarketAsset.catalogShortcuts)
+        let retained = artworks.filter { selected.contains($0.key) }
+        if retained.count != artworks.count { artworks = retained }
+        artworkAttempted.formIntersection(selected)
+        for asset in Array(artworkTasks.keys) where !networkAllowed || !selected.contains(asset) {
+            artworkTasks.removeValue(forKey: asset)?.task.cancel()
+        }
+        guard networkAllowed else { return }
+        for asset in selected where artworks[asset] == nil && artworkTasks[asset] == nil && !artworkAttempted.contains(asset) {
+            let id = UUID()
+            let task = Task { [weak self, provider] in
+                let image = await provider.artwork(for: asset)
+                guard let self, self.artworkTasks[asset]?.id == id else { return }
+                self.artworkTasks[asset] = nil
+                self.artworkAttempted.insert(asset)
+                if let image { self.artworks[asset] = image }
+            }
+            artworkTasks[asset] = (id, task)
+        }
+    }
+
+    private func pruneQuotes() {
+        let retained = Set(clockAssets + [companionAsset])
+        let next = quotes.filter { retained.contains($0.key) }
+        if next.count != quotes.count { quotes = next }
+        received = received.filter { retained.contains($0.key) }
+        let delayed = delayedAssets.intersection(retained)
+        if delayedAssets != delayed { delayedAssets = delayed }
+    }
+
+    func loadContracts() async throws -> [MarketAsset] {
+        try Task.checkCancellation()
+        guard networkAllowed else { throw CancellationError() }
+        let now = Date()
+        if now.timeIntervalSince(catalogFetchedAt) < 6 * 3600 { return catalog }
+        if catalogRequest == nil {
+            let nextLookup = Date(timeIntervalSince1970: defaults.double(forKey: "nextCatalogLookup"))
+            guard max(limitedUntil, nextLookup) <= now else { throw MarketDataError.unavailable(429) }
+            defaults.set(now.addingTimeInterval(15).timeIntervalSince1970, forKey: "nextCatalogLookup")
+            let id = UUID()
+            let request = Task { [weak self, provider] in
+                defer {
+                    if self?.catalogRequest?.id == id { self?.catalogRequest = nil }
+                }
+                do {
+                    try Task.checkCancellation()
+                    let contracts = try await provider.contracts()
+                    try Task.checkCancellation()
+                    guard let self, self.catalogRequest?.id == id else { throw CancellationError() }
+                    self.catalog = contracts
+                    self.catalogFetchedAt = Date()
+                    return contracts
+                } catch {
+                    if case MarketDataError.throttled(_, let until) = error { self?.recordCooldown(until) }
+                    throw error
+                }
+            }
+            catalogRequest = (id, request)
+        }
+        guard let request = catalogRequest else { throw CancellationError() }
+        let contracts = try await request.task.value
+        try Task.checkCancellation()
+        guard networkAllowed else { throw CancellationError() }
+        return contracts
+    }
     func setVisible(_ value: Bool, overrideEnabled: Bool = false) {
         guard visible != value || self.overrideEnabled != overrideEnabled else { return }
         self.overrideEnabled = overrideEnabled
@@ -83,13 +193,23 @@ enum MarketConnection: Equatable {
         nextConnectionAt = max(nextConnectionAt, date)
         defaults.set(nextConnectionAt.timeIntervalSince1970, forKey: "nextConnectAfter")
     }
+    private func recordCooldown(_ until: Date) {
+        limitedUntil = max(limitedUntil, until)
+        defaults.set(limitedUntil.timeIntervalSince1970, forKey: "limitedUntil")
+        reserve(until: until)
+    }
+    private var visibleAssets: [MarketAsset] { overrideEnabled ? [companionAsset] : clockAssets }
+    private var focusedAsset: MarketAsset {
+        if overrideEnabled { return companionAsset }
+        return clockAssets.contains(asset) ? asset : clockAssets[0]
+    }
     private func restart() {
         task?.cancel(); task = nil
         freshnessTask?.cancel(); freshnessTask = nil
         generation = UUID()
         guard networkAllowed && visible && (enabled || overrideEnabled) else { connection = .paused; return }
         connection = limitedUntil > Date() ? .limited : .connecting
-        let token = generation, provider = provider
+        let token = generation, provider = provider, subscribed = visibleAssets
         task = Task { [weak self] in
             var attempt = 0
             while !Task.isCancelled {
@@ -104,9 +224,9 @@ enum MarketConnection: Equatable {
                 self?.connection = .connecting
                 let started = Date()
                 do {
-                    try await provider.stream { [weak self] asset, quote in
+                    try await provider.stream(assets: subscribed) { [weak self] asset, quote in
                         Task { @MainActor [weak self] in
-                            guard let self, self.generation == token else { return }
+                            guard let self, self.generation == token, subscribed.contains(asset) else { return }
                             self.receive(asset, quote)
                         }
                     }
@@ -115,9 +235,7 @@ enum MarketConnection: Equatable {
                     // A retiring connection can still receive a limit response.
                     // Preserve that shared cooldown even after a surface switch.
                     if case MarketDataError.throttled(_, let until) = error {
-                        self.limitedUntil = max(self.limitedUntil, until)
-                        self.defaults.set(self.limitedUntil.timeIntervalSince1970, forKey: "limitedUntil")
-                        self.reserve(until: until)
+                        self.recordCooldown(until)
                     }
                     guard self.generation == token, !Task.isCancelled else { return }
                     if case MarketDataError.throttled = error {
@@ -145,7 +263,7 @@ enum MarketConnection: Equatable {
         })
         if delayedAssets != delayed { delayedAssets = delayed }
         guard connection == .live || connection == .delayed else { return }
-        let fresh = lastReceived != nil && !delayed.contains(asset)
+        let fresh = received[focusedAsset] != nil && !delayed.contains(focusedAsset)
         let state: MarketConnection = fresh ? .live : .delayed
         if connection != state { connection = state }
     }
@@ -154,13 +272,11 @@ enum MarketConnection: Equatable {
         if quotes[asset] != next { quotes[asset] = next }
         received[asset] = Date()
         if delayedAssets.contains(asset) { delayedAssets.remove(asset) }
-        if asset == .btc, btcQuote != next { btcQuote = next }
-        if asset == companionAsset,companionQuote != next { companionQuote=next }
         if asset == self.asset {
             if quote != next { quote = next }
             lastReceived = received[asset]
         }
-        let state: MarketConnection = lastReceived != nil && !delayedAssets.contains(self.asset) ? .live : .delayed
+        let state: MarketConnection = received[focusedAsset] != nil && !delayedAssets.contains(focusedAsset) ? .live : .delayed
         if connection != state { connection = state }
     }
 }
