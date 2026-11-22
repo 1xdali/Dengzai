@@ -3,6 +3,21 @@ import Foundation
 struct DengzaiData {
     static let current = DengzaiData(support: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
 
+    static func migratePreferences(in defaults: UserDefaults, domain: String) {
+        guard let saved = defaults.persistentDomain(forName: domain) else { return }
+        var migrated = saved
+        var changed = false
+        for (old, new) in [("LearningNotes.", "Dengzai."), ("NSWindow Frame LearningNotes.", "NSWindow Frame Dengzai.")] {
+            for (key, value) in saved where key.hasPrefix(old) {
+                let destination = new + key.dropFirst(old.count)
+                if migrated[destination] == nil { migrated[destination] = value }
+                migrated.removeValue(forKey: key)
+                changed = true
+            }
+        }
+        if changed { defaults.setPersistentDomain(migrated, forName: domain) }
+    }
+
     enum Folder: String, CaseIterable {
         case drafts = "Drafts"
         case flight = "Flight"
@@ -48,20 +63,21 @@ struct DengzaiData {
         let files = FileManager.default
         try files.createDirectory(at: root, withIntermediateDirectories: true)
         let backups = root.appendingPathComponent("Legacy", isDirectory: true)
-        func move(_ name: String, to destination: URL) throws {
+        func move(_ name: String, to destination: URL, archiveAs: String? = nil) throws {
             let source = support.appendingPathComponent(name, isDirectory: true)
             guard files.fileExists(atPath: source.path) else { return }
             if files.fileExists(atPath: destination.path) {
                 try files.createDirectory(at: backups, withIntermediateDirectories: true)
-                let backup = backups.appendingPathComponent(name, isDirectory: true)
+                let archiveName = archiveAs ?? name
+                let backup = backups.appendingPathComponent(archiveName, isDirectory: true)
                 let target = files.fileExists(atPath: backup.path)
-                    ? backups.appendingPathComponent("\(name)-\(UUID().uuidString)", isDirectory: true) : backup
+                    ? backups.appendingPathComponent("\(archiveName)-\(UUID().uuidString)", isDirectory: true) : backup
                 try files.moveItem(at: source, to: target)
             } else {
                 try files.moveItem(at: source, to: destination)
             }
         }
-        for folder in Folder.allCases { try move(folder.legacyName, to: directory(folder)) }
+        for folder in Folder.allCases { try move(folder.legacyName, to: directory(folder), archiveAs: folder == .drafts ? "Drafts" : nil) }
         let preview = "DengzaiAnswerBookPreview"
         if files.fileExists(atPath: support.appendingPathComponent(preview).path) {
             try files.createDirectory(at: backups, withIntermediateDirectories: true)

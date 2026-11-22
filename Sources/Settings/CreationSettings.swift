@@ -36,7 +36,7 @@ final class ConnectionForm: ObservableObject {
 
 /// 设置页：紧凑分组列表，默认窗口内一屏放下；连接步骤只在需要时展开。
 struct CreationSettingsView: View {
-    @AppStorage("LearningNotes.Text.notebookLines") private var notebookLines = false
+    @AppStorage("Dengzai.Text.notebookLines") private var notebookLines = false
     let palette: ThemePalette
     @ObservedObject var store: NoteStore
     @StateObject private var form = ConnectionForm()

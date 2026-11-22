@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import SQLite3
 import SwiftUI
 
 @main struct SpotifyCompanionProbe {
@@ -12,9 +13,22 @@ import SwiftUI
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
         let executor = ProbeSpotifyExecutor()
+        let mygo = ProbeMyGoExecutor()
+        let live = CommandLine.arguments.contains("--live-accessibility")
         var opened = 0
+        var installed: Set<MusicProvider> = [.appleMusic, .podcasts]
+        defaults.set(MusicProvider.mygoMusic.rawValue, forKey: "musicProvider")
         let music = AppleMusicStore(openMusic: { fatalError("Spotify controls must not open Music") },
-                                    defaults: defaults, spotifyExecutor: executor, openSpotify: { _ in opened += 1; return true })
+                                    defaults: defaults, spotifyExecutor: executor,
+                                    mygoExecutor: live ? AccessibilityMusicExecutor(provider: .mygoMusic) : mygo,
+                                    openPlayer: { provider, activate in
+            if live { return await provider.open(activate: activate) }
+            if provider == .spotify { opened += 1 }
+            return true
+        }, requestAccessibilityAccess: { !live || AXIsProcessTrusted() },
+                                    installedURL: { provider in
+            installed.contains(provider) ? provider.installedURL() ?? URL(fileURLWithPath: "/Applications/\(provider.name).app") : nil
+        })
         let model = ClockModel(defaults: defaults)
         let prefs = NotchPreferences(defaults: defaults)
         let geometry = NotchGeometry.metrics(width: 1200, cameraGap: 0, safeTop: 0, menuHeight: 32, showsMusic: true, showsMarket: false)
@@ -69,6 +83,51 @@ import SwiftUI
         let settings = NotchDisplaySettingsCard(palette: .mono(.white), music: music)
         let settingsSize = NSSize(width: 490, height: 270)
         mount(settings, size: settingsSize)
+        if live {
+            precondition(AXIsProcessTrusted(), "Live playback verification requires Accessibility access")
+            installed.formUnion([.mygoMusic, .podcasts])
+            music.refreshInstalledApplications()
+            settle()
+            for provider in [MusicProvider.mygoMusic, .podcasts] {
+                press(provider.name)
+                precondition(music.provider == provider && !music.connected && music.artwork == nil)
+                music.setVisible(true)
+                mount(NotchView(model: model, preferences: prefs, music: music, market: nil, geometry: geometry,
+                                write: {}, settings: {}), size: geometry.size)
+                press("连接 \(provider.name)")
+                precondition(music.connected && !music.snapshot.title.isEmpty, "\(provider.name): missing current title")
+                if provider == .mygoMusic {
+                    precondition(!music.snapshot.artist.isEmpty, "MyGo: missing current artist")
+                }
+                let deadline = Date().addingTimeInterval(16)
+                while music.artwork == nil, Date() < deadline {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                }
+                precondition(music.artwork != nil, "\(provider.name): missing decoded cover")
+                settle()
+                precondition(elements(window).map(label).contains("在 \(provider.name) 中打开当前音乐"))
+                print("PASS: \(provider.name) connects in the companion and displays current metadata and decoded artwork")
+                mount(settings, size: settingsSize)
+            }
+            return
+        }
+        verifyAccessibilityMetadata()
+        verifyMyGoSessionWatcher()
+        func visibleProviders() -> Set<String> {
+            let labels = Set((elements(window) + (window.contentView.map(elements) ?? [])).map(label))
+            return labels.intersection(MusicProvider.allCases.map(\.name))
+        }
+        precondition(music.provider == .appleMusic && visibleProviders() == ["Apple Music", "播客"], "Uninstalled options must not appear")
+        music.selectProvider(.mygoMusic)
+        precondition(music.provider == .appleMusic, "Cannot select an uninstalled app")
+        press("播客")
+        precondition(music.provider == .podcasts && !music.connected)
+        installed.formUnion([.spotify, .mygoMusic]); music.refreshInstalledApplications(); settle()
+        precondition(visibleProviders() == Set(MusicProvider.allCases.map(\.name)))
+        press("MyGo Music")
+        precondition(music.provider == .mygoMusic && !music.connected)
+        installed.remove(.mygoMusic); music.refreshInstalledApplications(); settle()
+        precondition(music.provider == .appleMusic && !visibleProviders().contains("MyGo Music"))
         press("Spotify")
         precondition(music.provider == .spotify && opened == 0 && !music.connected)
         music.setVisible(true)
@@ -101,7 +160,125 @@ import SwiftUI
         mount(settings, size: settingsSize)
         press("Apple Music")
         precondition(music.provider == .appleMusic && !music.connected && music.artwork == nil)
-        print("PASS: native settings switch, explicit Spotify connect, artwork reuse after hiding, transport in both companion layouts, no Spotify playlist menu")
+        print("PASS: native icon options reflect installations, selection falls back after removal, explicit Spotify connect, artwork reuse and both companion layouts")
+
+        installed.insert(.mygoMusic)
+        music.refreshInstalledApplications(); settle()
+        press("MyGo Music")
+        mount(NotchView(model: model, preferences: prefs, music: music, market: nil, geometry: geometry,
+                        write: {}, settings: {}), size: geometry.size)
+        press("连接 MyGo Music")
+        precondition(music.artwork != nil && music.snapshot.trackID == "old")
+        press("下一首")
+        precondition(music.artwork == nil, "A stale MyGo session must not bring back the previous cover")
+        precondition(elements(window).map(label).contains("等待 MyGo 数据"))
+        press("上一首")
+        precondition(music.artwork == nil && elements(window).map(label).contains("等待 MyGo 数据"))
+        mygo.trackID = "new"
+        press("播放或暂停")
+        precondition(music.artwork != nil && music.snapshot.trackID == "new")
+        precondition(!elements(window).map(label).contains("等待 MyGo 数据"))
+        mount(NotchExpandedPanel(model: model, preferences: prefs, music: music, market: nil, activity: {},
+                                 write: {}, settings: {}, close: {}), size: NSSize(width: 440, height: 32))
+        press("下一首")
+        precondition(music.artwork == nil && elements(window).map(label).contains("等待 MyGo 数据"))
+        mount(settings, size: settingsSize)
+        press("Apple Music")
+        precondition(!music.connected && music.artwork == nil)
+        print("PASS: both companion layouts hide stale MyGo artwork after skipping, keep waiting across repeats, and show the newly identified track")
+    }
+
+    private static func verifyAccessibilityMetadata() {
+        let queue = """
+            [{"id":"a","name":"Other","source":"a"},
+             {"id":"b","name":"Current","source":"b","artists":[{"name":"One"},{"name":"Two"}],
+              "album":{"imageUrl":"https://images.example.com/%7Bsize%7D.jpg"}}]
+            """
+        func track(order: String, at: Int) -> MyGoTrack? {
+            MyGoTrack.current(in: Data("{\"queue\":\(queue),\"order\":\(order),\"at\":\(at)}".utf8))
+        }
+        let current = track(order: "[1,0]", at: 0)
+        precondition(current?.name == "Current" && current?.artist == "One, Two")
+        precondition(current?.cover?.absoluteString == "https://images.example.com/120.jpg")
+        precondition(track(order: "[1,0]", at: 1)?.identity != current?.identity)
+        precondition(track(order: "[9,0]", at: 0) == nil && track(order: "[]", at: -1) == nil)
+        precondition(MyGoTrack.current(in: Data("{".utf8)) == nil)
+        for url in ["file:///tmp/x", "http://example.com/x", "https://127.0.0.1/x", "https://p.local/x", "https://u:p@example.com/x"] {
+            precondition(AccessibleMusicCover.webURL(url) == nil)
+        }
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var database: OpaquePointer?
+        precondition(sqlite3_open(url.path, &database) == SQLITE_OK)
+        let sql = """
+            CREATE TABLE ZMTPODCAST (Z_PK INTEGER, ZTITLE TEXT, ZARTWORKTEMPLATEURL TEXT, ZIMAGEURL TEXT);
+            CREATE TABLE ZMTEPISODE (ZPODCAST INTEGER, ZTITLE TEXT, ZCLEANEDTITLE TEXT, ZARTWORKTEMPLATEURL TEXT);
+            INSERT INTO ZMTPODCAST VALUES (1,'Show','https://is1-ssl.mzstatic.com/show/{w}x{h}bb.{f}',NULL),
+              (2,'Other Show',NULL,'https://is2-ssl.mzstatic.com/other.jpg');
+            INSERT INTO ZMTEPISODE VALUES (1,'It''s live','Live','https://is1-ssl.mzstatic.com/episode/{w}x{h}bb.{f}'),
+              (2,'Repeated',NULL,NULL),(1,'Repeated',NULL,NULL),
+              (2,'Untrusted',NULL,'https://mzstatic.com.example.com/wrong.jpg');
+            """
+        precondition(sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(database)
+        let expected = ["https://is1-ssl.mzstatic.com/episode/120x120bb.jpg", "https://is1-ssl.mzstatic.com/show/120x120bb.jpg"]
+        precondition(PodcastArtwork.covers(title: "It's live", subtitle: "42 分钟", in: url).map(\.absoluteString) == expected)
+        precondition(PodcastArtwork.covers(title: "Live", subtitle: "", in: url).map(\.absoluteString) == expected)
+        precondition(PodcastArtwork.covers(title: "Repeated", subtitle: "", in: url).isEmpty)
+        precondition(PodcastArtwork.covers(title: "Repeated", subtitle: "Other Show", in: url).map(\.absoluteString) == ["https://is2-ssl.mzstatic.com/other.jpg"])
+        precondition(PodcastArtwork.covers(title: "Untrusted", subtitle: "", in: url).count == 1)
+        precondition(PodcastArtwork.covers(title: "Missing", subtitle: "", in: url).isEmpty)
+        print("PASS: MyGo shuffled session and cover URL; Podcasts episode/show covers and ambiguous or missing matches")
+    }
+
+    @MainActor private static func verifyMyGoSessionWatcher() {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try! manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("session.json")
+        let partial = directory.appendingPathComponent("session.json.part")
+        var received: [String] = []
+        var watcher = MyGoSessionWatcher(url: file) {
+            if let title = MyGoTrack.current(in: file)?.name { received.append(title) }
+        }
+        precondition(watcher != nil)
+        for title in ["First", "Second"] {
+            let session = Data(#"{"queue":[{"id":"id","name":"\#(title)"}],"order":[0],"at":0}"#.utf8)
+            try! session.write(to: partial)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            precondition(!received.contains(title), "A partial write must not publish a track")
+            let start = ProcessInfo.processInfo.systemUptime
+            precondition(rename(partial.path, file.path) == 0)
+            while received.last != title, ProcessInfo.processInfo.systemUptime - start < 1 {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            precondition(received.last == title, "Atomic session replacement was missed")
+            print("PASS: MyGo session replacement observed in \(Int((ProcessInfo.processInfo.systemUptime - start) * 1000)) ms")
+        }
+        precondition(received == ["First", "Second"])
+        watcher = nil
+        let third = Data(#"{"queue":[{"id":"id","name":"Third"}],"order":[0],"at":0}"#.utf8)
+        try! third.write(to: file, options: .atomic)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        precondition(received.count == 2)
+    }
+}
+
+@MainActor private final class ProbeMyGoExecutor: MusicExecuting {
+    var trackID = "old"
+
+    func execute(_ command: MusicCommand) async throws -> Data {
+        switch command {
+        case .status:
+            return try JSONEncoder().encode(MusicSnapshot(running: true, playing: true,
+                title: "同名歌曲", artist: "测试歌手", trackID: trackID))
+        case .artwork:
+            return Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4GlP9HwAGYgKsCcIPNAAAAABJRU5ErkJggg==")!
+        default:
+            return Data()
+        }
     }
 }
 

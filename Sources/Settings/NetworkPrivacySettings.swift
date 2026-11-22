@@ -7,17 +7,12 @@ struct NetworkPrivacySettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            MCPPrivacySettings(palette: palette)
             SettingsSection(title: "联网控制", palette: palette) {
-                VStack(alignment: .leading, spacing: 11) {
-                    if let market {
-                        MarketNetworkControls(market: market)
-                        Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
-                    } else {
-                        NetworkOverview(marketAllowed: nil)
-                    }
-                    WeatherNetworkControls(store: .shared)
+                if let market {
+                    MarketNetworkControls(market: market)
                 }
-                .padding(.vertical, 2)
+                WeatherNetworkControls(store: .shared)
             }
             exchangeSources
             VStack(alignment: .leading, spacing: 7) {
@@ -59,19 +54,37 @@ struct NetworkPrivacySettingsView: View {
 
     private var exchangeSources: some View {
         SettingsSection(title: "汇率来源", palette: palette) {
-            VStack(alignment: .leading, spacing: 8) {
-                PrivacyServiceRow(title: "公开参考汇率", detail: "HTTPS GET · 主源失败时尝试备用") {
-                    PluginArtwork(id: "exchange", size: 24)
-                }
+            PrivacySourceDisclosure(title: "公开参考汇率", detail: "HTTPS GET · 主源失败时尝试备用", sourceLabel: "汇率数据来源") {
+                PluginArtwork(id: "exchange", size: 24)
+            } accessory: {
+                EmptyView()
+            } sources: {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8, alignment: .leading),
                                     GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 5) {
                     ForEach(ForeignExchangeEndpoints.hosts, id: \.self) { host in
                         PrivacyHostText(host: host)
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
                     }
-                }.padding(.leading, 34)
-            }.padding(.vertical, 3)
+                }
+            }
+        }
+    }
+}
+
+private struct MCPPrivacySettings: View {
+    let palette: ThemePalette
+    @State private var copied = false
+
+    var body: some View {
+        SettingsSection(title: "AI 访问", footer: "同一 macOS 用户下的本地客户端可调用这些功能。客户端可能把查询结果发送给所用模型。", palette: palette) {
+            MCPConnectionOverview()
+            SettingsRow(title: "连接 AI 客户端", detail: "把提示词粘贴给 AI，按它的提示完成连接") {
+                Button(copied ? "已复制" : "复制接入提示词") {
+                    guard let executable = Bundle.main.executableURL,
+                          let text = DengzaiMCP.connectionPrompt(executable: executable) else { return }
+                    NSPasteboard.general.clearContents()
+                    copied = NSPasteboard.general.setString(text, forType: .string)
+                }.buttonStyle(SettingsActionStyle())
+            }
         }
     }
 }
@@ -136,23 +149,21 @@ private struct SpotifyMark: View {
     }
 }
 
-
 private struct MarketNetworkControls: View {
     let market: MarketStore
     @State private var allowed: Bool?
 
     var body: some View {
         let enabled = allowed ?? market.networkAllowed
-        VStack(alignment: .leading, spacing: 10) {
-            NetworkOverview(marketAllowed: enabled)
-            PrivacyNetworkAccess(title: "币安 · 合约行情", detail: "获取实时价格、交易对目录和已选标的图标",
-                                 toggleLabel: "合约行情联网", enabled: Binding(get: { enabled }, set: { market.networkAllowed = $0 })) {
-                    BinanceMark().fill(Color(hex: 0xBC8200)).frame(width: 18, height: 18)
-            } sources: {
-                PrivacySourceLine(title: "报价", hosts: ["\(BinanceMarketData.streamEndpoint.host ?? "") · WebSocket"])
-                PrivacySourceLine(title: "目录", hosts: [BinanceMarketData.catalogEndpoint.host ?? ""])
-                PrivacySourceLine(title: "图标", hosts: [BinanceMarketArtwork.host, TradingViewMarketArtwork.searchHost, TradingViewMarketArtwork.logoHost])
-            }
+        PrivacySourceDisclosure(title: "币安 · 合约行情", detail: "获取实时价格、交易对目录和已选标的图标", sourceLabel: "币安数据来源") {
+            BinanceMark().fill(Color(hex: 0xBC8200)).frame(width: 18, height: 18)
+        } accessory: {
+            Toggle("合约行情联网", isOn: Binding(get: { enabled }, set: { market.networkAllowed = $0 }))
+                .labelsHidden().toggleStyle(.switch).fixedSize()
+        } sources: {
+            PrivacySourceLine(title: "报价", hosts: ["\(BinanceMarketData.streamEndpoint.host ?? "") · WebSocket"])
+            PrivacySourceLine(title: "目录", hosts: [BinanceMarketData.catalogEndpoint.host ?? ""])
+            PrivacySourceLine(title: "图标", hosts: [BinanceMarketArtwork.host, TradingViewMarketArtwork.searchHost, TradingViewMarketArtwork.logoHost])
         }
         .onReceive(market.$networkAllowed.removeDuplicates()) { allowed = $0 }
     }
@@ -163,10 +174,12 @@ private struct WeatherNetworkControls: View {
     @State private var allowed: Bool?
 
     var body: some View {
-        PrivacyNetworkAccess(title: "Open-Meteo · 天气", detail: "搜索城市并获取天气", toggleLabel: "天气联网",
-                             enabled: Binding(get: { allowed ?? store.networkAllowed }, set: { store.networkAllowed = $0 })) {
+        PrivacySourceDisclosure(title: "Open-Meteo · 天气", detail: "搜索城市并获取天气", sourceLabel: "天气数据来源") {
             Image(systemName: "cloud.sun.fill").font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Color(hex: 0x3875A4))
+        } accessory: {
+            Toggle("天气联网", isOn: Binding(get: { allowed ?? store.networkAllowed }, set: { store.networkAllowed = $0 }))
+                .labelsHidden().toggleStyle(.switch).fixedSize()
         } sources: {
             PrivacySourceLine(title: "城市", hosts: [OpenMeteoWeather.geocodingHost])
             PrivacySourceLine(title: "天气", hosts: [OpenMeteoWeather.forecastHost])
@@ -175,22 +188,43 @@ private struct WeatherNetworkControls: View {
     }
 }
 
-private struct PrivacyNetworkAccess<Icon: View, Sources: View>: View {
+private struct PrivacySourceDisclosure<Icon: View, Accessory: View, Sources: View>: View {
     let title: String
     let detail: String
-    let toggleLabel: String
-    @Binding var enabled: Bool
+    let sourceLabel: String
     @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let accessory: () -> Accessory
     @ViewBuilder let sources: () -> Sources
+    @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                PrivacyServiceRow(title: title, detail: detail, icon: icon)
-                Toggle(toggleLabel, isOn: $enabled).labelsHidden().toggleStyle(.switch).fixedSize()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
+                Button {
+                    expanded.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        PrivacyServiceRow(title: title, detail: detail, icon: icon)
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(SettingsMetrics.muted)
+                            .frame(width: 16, height: 30)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("查看\(sourceLabel)")
+                .accessibilityLabel(sourceLabel)
+                .accessibilityValue(expanded ? "已展开" : "已折叠")
+                accessory()
             }
-            VStack(alignment: .leading, spacing: 4, content: sources)
-                .padding(.leading, 34)
+            if expanded {
+                VStack(alignment: .leading, spacing: 4, content: sources)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 7))
+                    .padding(.leading, 34)
+            }
         }
     }
 }
@@ -223,82 +257,69 @@ private struct PrivacyHostText: View {
     }
 }
 
-private struct NetworkOverview: View {
-    let marketAllowed: Bool?
-
+private struct MCPConnectionOverview: View {
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("可以离线使用")
-                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(SettingsMetrics.ink)
-                Text("时钟、计时和本机草稿无需联网。")
-                    .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+                Text("用本机 AI 连接灯仔")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.ink)
+                Text("连一次，就能让 AI 换主题、切模式或查用时。")
+                    .font(SettingsMetrics.caption)
+                    .foregroundStyle(SettingsMetrics.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            if let marketAllowed { MarketConnectionDiagram(allowed: marketAllowed) }
+            connectionDiagram
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .frame(minHeight: 80)
-        .background(Color(hex: 0xE7EAF0), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.72)))
+        .padding(12)
+        .background(Color(hex: 0xE7EBF3), in: RoundedRectangle(cornerRadius: 11))
+        .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(.white.opacity(0.8)) }
     }
-}
 
-private struct MarketConnectionDiagram: View {
-    let allowed: Bool
-    private let light = Color(hex: 0xA7D5F5)
-    private let dim = Color(hex: 0x8694A7)
-
-    var body: some View {
-        HStack(spacing: 7) {
-            node("本机", icon: "laptopcomputer", color: light)
-            HStack(spacing: 4) {
-                track
-                Image(systemName: allowed ? "arrow.left.arrow.right" : "lock.fill")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(allowed ? light : dim)
-                    .frame(width: 17)
-                track
+    private var connectionDiagram: some View {
+        HStack(spacing: 8) {
+            node("AI 客户端") {
+                Image(systemName: "laptopcomputer")
+                    .font(.system(size: 20, weight: .medium))
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: "sparkle").font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(Color(hex: 0xF6CF86)).offset(x: 4, y: -3)
+                    }
             }
-            VStack(spacing: 5) {
-                BinanceMark().fill(allowed ? Color(hex: 0xF7C75D) : dim).frame(width: 17, height: 18)
-                Text("币安").font(.system(size: 9, weight: .medium)).tracking(0.8)
-            }.foregroundStyle(allowed ? light : dim).frame(width: 34)
+            VStack(spacing: 4) {
+                HStack(spacing: 5) {
+                    track
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 9, weight: .semibold))
+                    track
+                }
+                Text("本机连接").font(.system(size: 9, weight: .medium))
+            }
+            node("灯仔") {
+                Image(nsImage: AppIconStore.shared.image(for: .classic))
+                    .resizable().scaledToFit().frame(width: 27, height: 27)
+            }
         }
-        .padding(.horizontal, 10).frame(width: 174, height: 60)
-        .background {
-            RoundedRectangle(cornerRadius: 9)
-                .fill(LinearGradient(colors: [Color(hex: 0x273647), Color(hex: 0x141E2C)], startPoint: .top, endPoint: .bottom))
-        }
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.12)))
+        .foregroundStyle(Color(hex: 0xB5D6F1))
+        .padding(.horizontal, 9)
+        .frame(width: 185, height: 62)
+        .background(Color(hex: 0x202D3F), in: RoundedRectangle(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.13)) }
         .padding(3)
-        .background {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(LinearGradient(colors: [Color(hex: 0xC5CDDA), Color(hex: 0x8D9BAC)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .shadow(color: Color(hex: 0x3B526C).opacity(0.18), radius: 3, y: 2)
+        .background(Color(hex: 0xA3AFC1), in: RoundedRectangle(cornerRadius: 11))
+        .shadow(color: Color(hex: 0x3B526C).opacity(0.14), radius: 3, y: 2)
         .accessibilityHidden(true)
     }
 
     private var track: some View {
-        Line().stroke(allowed ? light.opacity(0.7) : dim.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: allowed ? [] : [2, 2]))
-            .frame(height: 1)
+        Capsule().fill(Color(hex: 0x7898B8)).frame(width: 15, height: 1)
     }
 
-    private func node(_ title: String, icon: String, color: Color) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: icon).font(.system(size: 16, weight: .medium)).frame(height: 18)
-            Text(title).font(.system(size: 9, weight: .medium)).tracking(0.8)
-        }.foregroundStyle(color).frame(width: 34)
-    }
-
-    private struct Line: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path { path in
-                path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-                path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-            }
+    private func node(_ title: String, @ViewBuilder artwork: () -> some View) -> some View {
+        VStack(spacing: 3) {
+            artwork().frame(height: 27)
+            Text(title).font(.system(size: 10, weight: .medium))
         }
+        .frame(width: 51)
     }
 }

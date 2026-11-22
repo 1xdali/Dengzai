@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 enum ObsidianExport {
-    static let preferenceKey = "LearningNotes.ObsidianDirectory"
+    static let preferenceKey = "Dengzai.ObsidianDirectory"
 
     static func directory(_ url: URL, draftDirectory: URL) throws -> URL {
         let target = url.standardizedFileURL.resolvingSymlinksInPath()

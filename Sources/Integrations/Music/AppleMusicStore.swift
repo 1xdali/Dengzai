@@ -22,6 +22,7 @@ struct MusicSnapshot: Codable, Equatable {
     var artist = ""
     var shuffle: Bool? = nil
     var repeatMode: String? = nil
+    var trackID: String? = nil
 }
 
 struct MusicOptionsState: Decodable { let shuffle: Bool; let repeatMode: String }
@@ -90,7 +91,14 @@ enum MusicCommand: Sendable, Equatable {
     }
 }
 
-protocol MusicExecuting: Sendable { func execute(_ command: MusicCommand) async throws -> Data }
+protocol MusicExecuting: Sendable {
+    func execute(_ command: MusicCommand) async throws -> Data
+    func artwork(for snapshot: MusicSnapshot) async throws -> Data
+}
+
+extension MusicExecuting {
+    func artwork(for snapshot: MusicSnapshot) async throws -> Data { try await execute(.artwork) }
+}
 struct SystemMusicExecutor: MusicExecuting {
     private static let optionsQueue = DispatchQueue(label: "dengzai.music.options", qos: .userInitiated)
     private static func nativeOptions(_ command: MusicCommand) throws -> Data {
@@ -126,7 +134,7 @@ struct SystemMusicExecutor: MusicExecuting {
         return try JSONSerialization.data(withJSONObject:["shuffle":shuffle.booleanValue,"repeatMode":mode])
     }
 
-    @MainActor static func canPauseWithoutPrompt(_ provider: MusicProvider) -> Bool {
+    @MainActor static func canAutomateWithoutPrompt(_ provider: MusicProvider) -> Bool {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: provider.bundleID).isEmpty else { return false }
         let target = NSAppleEventDescriptor(bundleIdentifier: provider.bundleID)
         return AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, false) == noErr
@@ -178,21 +186,38 @@ struct SystemMusicExecutor: MusicExecuting {
 @MainActor final class AppleMusicStore: ObservableObject {
     static let shared = AppleMusicStore(defaults: .standard)
     @Published private(set) var provider: MusicProvider
+    @Published private(set) var installedApplications: [MusicProvider: URL]
     @Published private(set) var snapshot = MusicSnapshot()
     @Published private(set) var artwork: NSImage?
     @Published private(set) var playlists: [MusicPlaylist] = []
     @Published private(set) var busy = false
     @Published private(set) var connected = false
     @Published private(set) var message: String?
+    @Published private var myGoTrackBeforeSkip: ArtworkKey?
+    var waitingForMyGoTrack: Bool { myGoTrackBeforeSkip != nil }
     private let defaults: UserDefaults?
+    private let installedURL: @MainActor (MusicProvider) -> URL?
     private let appleMusicExecutor: any MusicExecuting
     private let spotifyExecutor: any MusicExecuting
-    private var executor: any MusicExecuting { provider == .appleMusic ? appleMusicExecutor : spotifyExecutor }
+    private let podcastsExecutor = AccessibilityMusicExecutor(provider: .podcasts)
+    private let mygoExecutor: any MusicExecuting
+    private var executor: any MusicExecuting {
+        switch provider {
+        case .appleMusic: return appleMusicExecutor
+        case .spotify: return spotifyExecutor
+        case .podcasts: return podcastsExecutor
+        case .mygoMusic: return mygoExecutor
+        }
+    }
     private weak var clock: ClockModel?
     func bindClock(_ clock: ClockModel) { self.clock = clock }
     private let openMusic: () -> Void
-    private let openSpotify: (Bool) async -> Bool
+    private let openPlayer: (MusicProvider, Bool) async -> Bool
+    private let requestAccessibilityAccess: @MainActor () -> Bool
     private var polling: Task<Void, Never>?
+    private var myGoSessionWatcher: MyGoSessionWatcher?
+    private var myGoRefreshPending = false
+    private var myGoRefreshInFlight = false
     private var commandTask: Task<Void, Never>?
     private var pendingOptions: [MusicCommand] = []
     private var activeOption: MusicCommand?
@@ -201,23 +226,53 @@ struct SystemMusicExecutor: MusicExecuting {
     private var shuttingDown = false
     private var visible = false
     private var artworkTask: Task<Void, Never>?
-    private var artworkKey: String?
+    private var artworkKey: ArtworkKey?
     private var artworkGeneration = UUID()
+    private var artworkRetryAfter: TimeInterval?
     private var statusGeneration = UUID()
     private var playbackObserver: NSObjectProtocol?
     private var optionsQuery: Task<Void, Never>?
     init(executor: any MusicExecuting = SystemMusicExecutor(),
          openMusic: @escaping () -> Void = { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Music.app")) },
          defaults: UserDefaults? = nil, spotifyExecutor: any MusicExecuting = SpotifyMusicExecutor(),
-         openSpotify: @escaping (Bool) async -> Bool = { await SpotifyMusicExecutor.open(activate: $0) }) {
+         mygoExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .mygoMusic),
+         openPlayer: @escaping (MusicProvider, Bool) async -> Bool = { await $0.open(activate: $1) },
+         requestAccessibilityAccess: @escaping @MainActor () -> Bool = { AccessibilityMusicExecutor.requestAccess() },
+         installedURL: @escaping @MainActor (MusicProvider) -> URL? = { $0.installedURL() }) {
         appleMusicExecutor = executor
         self.spotifyExecutor = spotifyExecutor
         self.openMusic = openMusic
-        self.openSpotify = openSpotify
+        self.mygoExecutor = mygoExecutor
+        self.openPlayer = openPlayer
+        self.requestAccessibilityAccess = requestAccessibilityAccess
         self.defaults = defaults
-        provider = defaults?.string(forKey: "musicProvider").flatMap(MusicProvider.init(rawValue:)) ?? .appleMusic
+        self.installedURL = installedURL
+        let applications = Self.installedApplications(using: installedURL)
+        installedApplications = applications
+        let preferred = defaults?.string(forKey: "musicProvider").flatMap(MusicProvider.init(rawValue:)) ?? .appleMusic
+        provider = applications[preferred] == nil ? Self.fallbackProvider(in: applications) : preferred
     }
     deinit { optionsQuery?.cancel(); polling?.cancel(); artworkTask?.cancel(); if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) } }
+    private static func installedApplications(using lookup: @MainActor (MusicProvider) -> URL?) -> [MusicProvider: URL] {
+        MusicProvider.allCases.reduce(into: [:]) { $0[$1] = lookup($1) }
+    }
+    private static func fallbackProvider(in applications: [MusicProvider: URL]) -> MusicProvider {
+        MusicProvider.allCases.first { applications[$0] != nil } ?? .appleMusic
+    }
+    func refreshInstalledApplications() {
+        let applications = Self.installedApplications(using: installedURL)
+        if applications != installedApplications { installedApplications = applications }
+        reconcileProvider()
+    }
+    private func reconcileProvider() {
+        guard installedApplications[provider] == nil, !busy, !shuttingDown else { return }
+        let fallback = Self.fallbackProvider(in: installedApplications)
+        // With no players installed, Apple Music remains the disconnected placeholder.
+        guard fallback != provider || connected else { return }
+        resetConnection()
+        if provider != fallback { provider = fallback }
+        if message != nil { message = nil }
+    }
     func setVisible(_ value: Bool) {
         guard visible != value else { return }; visible = value
         if value { refreshArtwork() }
@@ -225,15 +280,16 @@ struct SystemMusicExecutor: MusicExecuting {
         schedulePolling()
     }
     func selectProvider(_ next: MusicProvider) {
-        guard next != provider, !busy, !shuttingDown else { return }
+        guard installedApplications[next] != nil, !busy, !shuttingDown else { return }
+        defaults?.set(next.rawValue, forKey: "musicProvider")
+        guard next != provider else { return }
         resetConnection()
         message = nil
         provider = next
-        defaults?.set(next.rawValue, forKey: "musicProvider")
     }
     private func observePlayback() {
-        guard playbackObserver == nil else { return }
-        playbackObserver = DistributedNotificationCenter.default().addObserver(forName: provider.playbackNotification, object: nil, queue: .main) { [weak self] notification in
+        guard playbackObserver == nil, let notificationName = provider.playbackNotification else { return }
+        playbackObserver = DistributedNotificationCenter.default().addObserver(forName: notificationName, object: nil, queue: .main) { [weak self] notification in
             MainActor.assumeIsolated {
                 guard let self, self.connected, notification.name == self.provider.playbackNotification,
                       let info = notification.userInfo else { return }
@@ -254,13 +310,29 @@ struct SystemMusicExecutor: MusicExecuting {
         refreshArtwork()
     }
     func openApplication() {
-        if provider == .appleMusic { openMusic(); return }
+        let player = provider
+        if player == .appleMusic { openMusic(); return }
         Task {
-            if !(await openSpotify(true)), provider == .spotify { message = "请先安装 Spotify 桌面版，再连接。" }
+            if !(await openPlayer(player, true)), provider == player {
+                message = "请先安装 \(player.name)，再连接。"
+            }
         }
+    }
+    /// An explicit read of the connected player; never starts a player or downloads artwork.
+    func currentTrackForQuery() async throws -> (MusicProvider, MusicSnapshot)? {
+        guard connected, !shuttingDown else { return nil }
+        let player = provider
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).isEmpty else { return (player, MusicSnapshot()) }
+        if player.playbackNotification != nil, !SystemMusicExecutor.canAutomateWithoutPrompt(player) {
+            throw NoteError(message: "未获播放器自动化授权。")
+        }
+        let next = try JSONDecoder().decode(MusicSnapshot.self, from: await executor.execute(.status))
+        guard connected, provider == player, !shuttingDown else { return nil }
+        return (player, next)
     }
     func connect() {
         guard !connected, !busy, !shuttingDown else { return }
+        guard installedApplications[provider] != nil else { return }
         statusGeneration = UUID()
         busy = true
         commandTask = Task {
@@ -273,18 +345,32 @@ struct SystemMusicExecutor: MusicExecuting {
                     connected = true; message = nil; observePlayback()
                     await refresh()
                 } else {
-                    guard await openSpotify(false) else {
-                        message = "请先安装 Spotify 桌面版，再连接。"
+                    if provider.playbackNotification == nil, !requestAccessibilityAccess() {
+                        throw MusicAccessibilityError.permission
+                    }
+                    guard await openPlayer(provider, false) else {
+                        message = "请先安装 \(provider.name)，再连接。"
                         return
                     }
-                    let next = try JSONDecoder().decode(MusicSnapshot.self, from: await executor.execute(.status))
-                    guard next.running else { throw SpotifyMusicExecutor.unavailable }
+                    let next = try await readConnectionStatus()
+                    guard next.running else { throw MusicAccessibilityError.controlsUnavailable }
                     connected = true; message = nil; observePlayback()
                     applyStatus(next)
                 }
                 schedulePolling()
             } catch { fail(error) }
         }
+    }
+    private func readConnectionStatus() async throws -> MusicSnapshot {
+        let statusExecutor = executor
+        let attempts = provider.playbackNotification == nil ? 6 : 1
+        for attempt in 1...attempts {
+            do { return try JSONDecoder().decode(MusicSnapshot.self, from: await statusExecutor.execute(.status)) }
+            catch MusicAccessibilityError.controlsUnavailable where attempt < attempts {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+        throw MusicAccessibilityError.controlsUnavailable
     }
     func refreshPlaylists() {
         guard provider.supportsPlaylists else { return }
@@ -313,6 +399,10 @@ struct SystemMusicExecutor: MusicExecuting {
         }
         statusGeneration = UUID()
         busy = true
+        if provider == .mygoMusic, command == .previous || command == .next {
+            if myGoTrackBeforeSkip == nil { myGoTrackBeforeSkip = ArtworkKey(snapshot) }
+            clearArtwork()
+        }
         commandTask = Task {
             defer {
                 activeOption = nil
@@ -348,14 +438,33 @@ struct SystemMusicExecutor: MusicExecuting {
     }
     private func finishCommand() {
         busy = false
+        reconcileProvider()
+        if myGoRefreshPending { refreshMyGoSession() }
         if !pendingOptions.isEmpty, !shuttingDown { perform(pendingOptions.removeFirst()) }
+    }
+    private func refreshMyGoSession() {
+        myGoRefreshPending = false
+        guard provider == .mygoMusic, connected, visible, !shuttingDown else { return }
+        guard !busy, !myGoRefreshInFlight else { myGoRefreshPending = true; return }
+        statusGeneration = UUID()
+        let generation = statusGeneration
+        myGoRefreshInFlight = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.myGoRefreshInFlight = false
+                if self.myGoRefreshPending { self.refreshMyGoSession() }
+            }
+            guard self.statusGeneration == generation, self.visible else { return }
+            await self.refresh()
+        }
     }
     private func refresh() async {
         let generation = statusGeneration
         do {
             let next = try JSONDecoder().decode(MusicSnapshot.self, from: await executor.execute(.status))
             guard generation == statusGeneration, !shuttingDown else { return }
-            if provider == .spotify && !next.running { resetConnection(); return }
+            if !provider.supportsPlaylists && !next.running { resetConnection(); return }
             applyStatus(next)
         } catch { if generation == statusGeneration && !shuttingDown { fail(error) } }
     }
@@ -365,6 +474,9 @@ struct SystemMusicExecutor: MusicExecuting {
         activeOption?.applyOption(to: &resolved)
         pendingOptions.forEach { $0.applyOption(to: &resolved) }
         if snapshot != resolved { snapshot = resolved }
+        if let previous = myGoTrackBeforeSkip, !next.title.isEmpty, ArtworkKey(next) != previous {
+            myGoTrackBeforeSkip = nil
+        }
         enforceAudioPriority()
         refreshArtwork()
     }
@@ -394,44 +506,71 @@ struct SystemMusicExecutor: MusicExecuting {
         shuttingDown = true
         statusGeneration = UUID(); pendingOptions.removeAll()
         polling?.cancel(); artworkTask?.cancel(); optionsQuery?.cancel()
+        myGoSessionWatcher = nil
         await commandTask?.value
-        guard connected || (provider == .appleMusic && SystemMusicExecutor.canPauseWithoutPrompt(provider)) else { return }
+        guard connected || (provider == .appleMusic && SystemMusicExecutor.canAutomateWithoutPrompt(provider)) else { return }
         _ = try? await executor.execute(.pause)
     }
+    private struct ArtworkKey: Equatable {
+        let title: String
+        let artist: String
+        let trackID: String?
+
+        init(_ snapshot: MusicSnapshot) {
+            title = snapshot.title
+            artist = snapshot.artist
+            trackID = snapshot.trackID
+        }
+    }
+
     private func refreshArtwork() {
         guard !shuttingDown else { return }
-        let key = snapshot.title + "\u{0}" + snapshot.artist
-        guard connected, !snapshot.title.isEmpty else { clearArtwork(); return }
-        guard artworkKey != key else { return }
+        let key = ArtworkKey(snapshot)
+        guard connected, !waitingForMyGoTrack, !snapshot.title.isEmpty else { clearArtwork(); return }
+        if artworkKey == key {
+            guard let artworkRetryAfter, ProcessInfo.processInfo.systemUptime >= artworkRetryAfter else { return }
+        }
         clearArtwork()
         guard visible else { return }
         artworkKey = key
         let generation = artworkGeneration
-        artworkTask = Task { [weak self, executor = executor] in
+        artworkTask = Task { [weak self, executor = executor, snapshot = snapshot] in
             do {
-                let data = try await executor.execute(.artwork)
+                let data = try await executor.artwork(for: snapshot)
                 guard let self, !Task.isCancelled, self.artworkGeneration == generation else { return }
                 self.artwork = MusicArtwork.decode(data)
+                if self.artwork == nil { self.artworkRetryAfter = ProcessInfo.processInfo.systemUptime + 60 }
             } catch {
                 // Missing artwork never disconnects playback controls.
                 guard let self, self.artworkGeneration == generation else { return }
-                self.artwork = nil
+                self.artworkRetryAfter = ProcessInfo.processInfo.systemUptime + 60
             }
         }
     }
     private func clearArtwork() {
         guard artworkTask != nil || artworkKey != nil || artwork != nil else { return }
         artworkTask?.cancel(); artworkTask = nil; artworkKey = nil; artworkGeneration = UUID()
+        artworkRetryAfter = nil
         if artwork != nil { artwork = nil }
     }
     private func fail(_ error: Error) {
         let text = error.localizedDescription
         resetConnection()
+        if case MusicAccessibilityError.permission = error {
+            message = "请在系统设置 → 隐私与安全性 → 辅助功能中允许灯仔控制 \(provider.name)，然后重试连接。"
+            return
+        }
+        if case MusicAccessibilityError.controlsUnavailable = error, provider.playbackNotification == nil {
+            message = "找不到 \(provider.name) 的播放控制，请打开播放器主窗口后重试。"
+            return
+        }
         message = text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized") ? "请在系统设置 → 隐私与安全性 → 自动化中允许灯仔控制 \(provider.name)。" : "无法读取音乐，请确认 \(provider.name) 已打开，再重试连接。"
     }
     private func resetConnection() {
         statusGeneration = UUID()
         polling?.cancel(); polling = nil
+        myGoSessionWatcher = nil; myGoRefreshPending = false
+        myGoTrackBeforeSkip = nil
         clearArtwork()
         optionsQuery?.cancel(); optionsQuery = nil
         if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) }
@@ -442,12 +581,20 @@ struct SystemMusicExecutor: MusicExecuting {
     }
     private func schedulePolling() {
         polling?.cancel(); polling = nil
-        guard visible, connected, !shuttingDown else { return }
+        guard visible, connected, !shuttingDown else {
+            myGoSessionWatcher = nil; myGoRefreshPending = false
+            return
+        }
+        if provider == .mygoMusic, myGoSessionWatcher == nil {
+            myGoSessionWatcher = MyGoSessionWatcher { [weak self] in self?.refreshMyGoSession() }
+            refreshMyGoSession()
+        }
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 10_000_000_000) } catch { return }
                 guard let self, !Task.isCancelled else { return }
-                if !self.busy { await self.refresh() }
+                if self.provider == .mygoMusic { self.refreshMyGoSession() }
+                else if !self.busy { await self.refresh() }
             }
         }
     }

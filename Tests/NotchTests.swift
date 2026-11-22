@@ -2,6 +2,29 @@ import AppKit
 import Combine
 
 final class NotchTests: XCTestCase {
+    @MainActor func testRefreshingUnchangedPlayerInstallationsDoesNotPublish() {
+        var installed: Set<MusicProvider> = [.spotify]
+        let music = AppleMusicStore(installedURL: { provider in
+            installed.contains(provider) ? URL(fileURLWithPath: "/Applications/\(provider.name).app") : nil
+        })
+        XCTAssertEqual(music.provider, .spotify)
+        var changes = 0
+        let observation = music.objectWillChange.sink { changes += 1 }
+        withExtendedLifetime(observation) {
+            music.refreshInstalledApplications()
+            XCTAssertEqual(changes, 0)
+            installed.removeAll()
+            music.refreshInstalledApplications()
+            XCTAssertEqual(music.provider, .appleMusic)
+            XCTAssertFalse(music.connected)
+            XCTAssertTrue(music.installedApplications.isEmpty)
+            XCTAssertTrue(changes > 0)
+            changes = 0
+            for _ in 0..<5 { music.refreshInstalledApplications() }
+            XCTAssertEqual(changes, 0)
+        }
+    }
+
     @MainActor func testPreferencesAndGeometry() {
         for text in ["起来活动","继续工作","回到工作"] {
             for character in text {
@@ -89,10 +112,12 @@ final class NotchTests: XCTestCase {
         var appleOpened = 0
         var spotifyOpened: [Bool] = []
         var spotifyInstalled = false
+        let installedURL: (MusicProvider) -> URL? = { URL(fileURLWithPath: "/Applications/\($0.name).app") }
         let music = AppleMusicStore(executor: apple, openMusic: { appleOpened += 1 }, defaults: defaults,
-                                    spotifyExecutor: spotify, openSpotify: { activate in
+                                    spotifyExecutor: spotify, openPlayer: { provider, activate in
+            XCTAssertEqual(provider, .spotify)
             spotifyOpened.append(activate); return spotifyInstalled
-        })
+        }, installedURL: installedURL)
         func settle() async throws {
             for _ in 0..<200 {
                 if !music.busy { return }
@@ -108,7 +133,7 @@ final class NotchTests: XCTestCase {
         music.selectProvider(.spotify)
         XCTAssertFalse(music.connected)
         XCTAssertTrue(music.playlists.isEmpty && music.snapshot.title.isEmpty && music.artwork == nil)
-        XCTAssertEqual(AppleMusicStore(defaults: defaults).provider, .spotify)
+        XCTAssertEqual(AppleMusicStore(defaults: defaults, installedURL: installedURL).provider, .spotify)
         XCTAssertTrue(spotifyOpened.isEmpty)
         XCTAssertEqual(await spotify.history(), [])
 

@@ -12,9 +12,9 @@ enum ForeignExchangeStatus { case paused, updating, available, offline, limited 
     private let defaults: UserDefaults
     private let provider: any ForeignExchangeProviding
     private var task: Task<Void, Never>?
-    private var generation = UUID()
     private var visible = false
-    private var requestInFlight = false
+    private var request: Task<Void, Never>?
+    private var failures = 0
     private var limitedUntil: Date
     private var lastFetchFailed: Bool
 
@@ -41,61 +41,75 @@ enum ForeignExchangeStatus { case paused, updating, available, offline, limited 
             quote = cached
         }
     }
-    deinit { task?.cancel() }
+    deinit { task?.cancel(); request?.cancel() }
     func setVisible(_ value: Bool) {
         guard value != visible else { return }
         visible = value
-        if requestInFlight {
-            status = value ? (quote == nil ? .updating : .available) : .paused
-            return
-        }
         task?.cancel(); task = nil
-        generation = UUID()
         guard value else { status = .paused; return }
-        status = limitedUntil > Date() ? .limited : lastFetchFailed ? .offline : quote == nil ? .updating : .available
-        let token = generation, provider = provider
+        status = restingStatus
         task = Task { [weak self] in
-            var failures = 0
             while !Task.isCancelled {
-                guard self?.generation == token, self?.visible == true, let delay = self?.nextRequestAt.timeIntervalSinceNow else { return }
-                if delay > 0 {
+                guard let delay = self?.nextRequestAt.timeIntervalSinceNow else { return }
+                if let request = self?.request ?? self?.startRefreshIfDue() {
+                    await request.value
+                } else if delay > 0 {
                     do { try await Task.sleep(nanoseconds: UInt64(min(60, delay) * 1_000_000_000)) } catch { return }
-                    continue
-                }
-                self?.reserve(until: Date().addingTimeInterval(60))
-                self?.status = .updating
-                self?.requestInFlight = true
-                do {
-                    let quote = try await provider.fetch()
-                    self?.requestInFlight = false
-                    guard let self, self.generation == token, !Task.isCancelled else { return }
-                    guard quote.valid else { throw ForeignExchangeError.invalidResponse }
-                    if self.quote != quote { self.quote = quote }
-                    self.status = self.visible ? .available : .paused; failures = 0
-                    if quote.isReference { self.reserve(until: Date().addingTimeInterval(6 * 3600)) }
-                    self.lastFetchFailed = false
-                    self.defaults.set(false, forKey: "lastFetchFailed")
-                    if let data = try? JSONEncoder().encode(quote) { self.defaults.set(data, forKey: "quote") }
-                    self.defaults.set(Date().timeIntervalSince1970, forKey: "lastSuccessAt")
-                } catch {
-                    self?.requestInFlight = false
-                    guard let self else { return }
-                    if case ForeignExchangeError.throttled(let until) = error {
-                        self.limitedUntil = max(self.limitedUntil, until)
-                        self.defaults.set(self.limitedUntil.timeIntervalSince1970, forKey: "limitedUntil")
-                        self.reserve(until: until)
-                    }
-                    guard self.generation == token, !Task.isCancelled else { return }
-                    self.lastFetchFailed = true
-                    self.defaults.set(true, forKey: "lastFetchFailed")
-                    if self.limitedUntil > Date() { self.status = .limited }
-                    else { self.status = .offline }
-                    if !self.visible { self.status = .paused }
-                    failures = min(4, failures + 1)
-                    self.reserve(until: Date().addingTimeInterval(min(900, 60 * pow(2, Double(failures)))))
                 }
             }
         }
+    }
+
+    /// A single refresh, shared with the visible capsule and guarded by the same persisted budget.
+    func refreshForQuery() async {
+        await (request ?? startRefreshIfDue())?.value
+    }
+
+    var lastRefreshFailed: Bool { lastFetchFailed }
+    var queryLimited: Bool { limitedUntil > Date() }
+
+    private var restingStatus: ForeignExchangeStatus {
+        if !visible { return .paused }
+        if queryLimited { return .limited }
+        if request != nil { return .updating }
+        if lastFetchFailed { return .offline }
+        return quote == nil ? .updating : .available
+    }
+
+    private func startRefreshIfDue() -> Task<Void, Never>? {
+        guard nextRequestAt <= Date() else { return nil }
+        reserve(until: Date().addingTimeInterval(60))
+        if visible { status = .updating }
+        let work = Task { [weak self, provider] in
+            do {
+                let quote = try await provider.fetch()
+                try Task.checkCancellation()
+                guard quote.valid else { throw ForeignExchangeError.invalidResponse }
+                guard let self else { return }
+                if self.quote != quote { self.quote = quote }
+                self.failures = 0
+                if quote.isReference { self.reserve(until: Date().addingTimeInterval(6 * 3600)) }
+                self.lastFetchFailed = false
+                self.defaults.set(false, forKey: "lastFetchFailed")
+                if let data = try? JSONEncoder().encode(quote) { self.defaults.set(data, forKey: "quote") }
+                self.defaults.set(Date().timeIntervalSince1970, forKey: "lastSuccessAt")
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                if case ForeignExchangeError.throttled(let until) = error {
+                    self.limitedUntil = max(self.limitedUntil, until)
+                    self.defaults.set(self.limitedUntil.timeIntervalSince1970, forKey: "limitedUntil")
+                    self.reserve(until: until)
+                }
+                self.lastFetchFailed = true
+                self.defaults.set(true, forKey: "lastFetchFailed")
+                self.failures = min(4, self.failures + 1)
+                self.reserve(until: Date().addingTimeInterval(min(900, 60 * pow(2, Double(self.failures)))))
+            }
+            self?.request = nil
+            if let self { self.status = self.restingStatus }
+        }
+        request = work
+        return work
     }
     private func reserve(until date: Date) {
         nextRequestAt = max(nextRequestAt, date)

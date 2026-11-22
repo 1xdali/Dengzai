@@ -3,13 +3,13 @@ set -eu
 cd "${0:A:h:h}"
 
 if (( $# == 0 )); then
-    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|companion-toolbar|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather] ...'
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather] ...'
     exit 2
 fi
 
 for scenario in "$@"; do
     case "$scenario" in
-        logic|window|clock|companion-toolbar|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather) ;;
+        logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather) ;;
         *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
     esac
 done
@@ -19,6 +19,14 @@ for scenario in "$@"; do
     case "$scenario" in
         logic) zsh test.sh ;;
         window) zsh test-window.sh ;;
+        companion-music)
+            mkdir -p .build/clang
+            swiftc -whole-module-optimization -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/SpotifyCompanionProbe.swift \
+                -o .build/companion-music-probe
+            .build/companion-music-probe
+            ;;
         companion-toolbar)
             mkdir -p .build/clang
             swiftc -parse-as-library -D WINDOW_TRANSITION_TEST \

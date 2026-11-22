@@ -34,8 +34,8 @@ struct ClockSurfaceLayout: Equatable {
         (window as? DengzaiPanel)?.recordClockWindowMove()
         if !modeTransitioning, appliedMode == .text, modes.mode == .text, window.contentView === noteHost {
             noteFrame = window.frame
-            window.saveFrame(usingName: "LearningNotes.EditorWindow")
-            window.saveFrame(usingName: "LearningNotes.CompactWindow")
+            window.saveFrame(usingName: "Dengzai.EditorWindow")
+            window.saveFrame(usingName: "Dengzai.CompactWindow")
         }
         if let window, !modeTransitioning { feedbackToast.reposition(below: window) }
     }
@@ -56,7 +56,7 @@ struct ClockSurfaceLayout: Equatable {
         modes.mode == .clock && sender.inLiveResize ? sender.frame.size : frameSize
     }
     func windowDidResize(_ notification: Notification) {
-        if !modeTransitioning && modes.mode == .text && appliedMode == .text { noteSize = window.frame.size; if window.contentView === noteHost { noteFrame = window.frame; window.saveFrame(usingName: "LearningNotes.EditorWindow") }; window.saveFrame(usingName: "LearningNotes.CompactWindow") }
+        if !modeTransitioning && modes.mode == .text && appliedMode == .text { noteSize = window.frame.size; if window.contentView === noteHost { noteFrame = window.frame; window.saveFrame(usingName: "Dengzai.EditorWindow") }; window.saveFrame(usingName: "Dengzai.CompactWindow") }
         hideWindowControls(window)
         if let window, !modeTransitioning { feedbackToast.reposition(below: window) }
     }

@@ -32,6 +32,7 @@ struct MarketQuote: Equatable, Sendable {
     let price: Double
     let changePercent: Double
     let time: Date
+    func isFresh(at now: Date) -> Bool { now.timeIntervalSince(time) <= 20 }
 }
 
 enum MarketDataError: Error {
@@ -51,11 +52,13 @@ struct MarketRetryPolicy {
 protocol MarketDataProviding: Sendable {
     func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws
     func contracts() async throws -> [MarketAsset]
+    func price(for asset: MarketAsset) async throws -> MarketQuote
     func artwork(for asset: MarketAsset) async -> CGImage?
 }
 
 extension MarketDataProviding {
     func contracts() async throws -> [MarketAsset] { MarketAsset.presets }
+    func price(for asset: MarketAsset) async throws -> MarketQuote { throw MarketDataError.invalidResponse }
     func artwork(for asset: MarketAsset) async -> CGImage? { nil }
 }
 
@@ -91,6 +94,30 @@ struct BinanceMarketData: MarketDataProviding {
 
     static let streamEndpoint = URL(string: "wss://fstream.binance.com/market/stream")!
     static let catalogEndpoint = URL(string: "https://fapi.binance.com/fapi/v1/exchangeInfo")!
+    static let tickerEndpoint = URL(string: "https://fapi.binance.com/fapi/v1/ticker/24hr")!
+
+    static func decodeTicker(_ data: Data, asset: MarketAsset, now: Date = Date()) throws -> MarketQuote {
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["symbol"] as? String == asset.symbol,
+              let price = number(json["lastPrice"]), price > 0, let change = number(json["priceChangePercent"]),
+              let close = number(json["closeTime"]), close > 0, close / 1000 <= now.timeIntervalSince1970 + 300 else {
+            throw MarketDataError.invalidResponse
+        }
+        return MarketQuote(price: price, changePercent: change, time: Date(timeIntervalSince1970: close / 1000))
+    }
+
+    func price(for asset: MarketAsset) async throws -> MarketQuote {
+        var url = URLComponents(url: Self.tickerEndpoint, resolvingAgainstBaseURL: false)!
+        url.queryItems = [URLQueryItem(name: "symbol", value: asset.symbol)]
+        let request = URLRequest(url: url.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw MarketDataError.invalidResponse }
+        if http.statusCode == 429 || http.statusCode == 418 {
+            throw MarketDataError.throttled(status: http.statusCode, until: MarketRetryPolicy.cooldown(status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After")))
+        }
+        guard http.statusCode == 200 else { throw MarketDataError.unavailable(http.statusCode) }
+        return try Self.decodeTicker(data, asset: asset)
+    }
 
     static func streamURL(assets: [MarketAsset]) -> URL {
         var url = URLComponents(url: streamEndpoint, resolvingAgainstBaseURL: false)!

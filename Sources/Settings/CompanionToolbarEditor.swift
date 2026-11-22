@@ -585,7 +585,13 @@ struct CompanionSampleItem: View {
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
                     ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
-                        PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)).frame(width: bar ? 22 : 24, height: bar ? 24 : 26)
+                        Group {
+                            if provider == .podcasts && name != "pause" {
+                                Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 13))
+                            } else {
+                                PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15))
+                            }
+                        }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26)
                     }
                 }.foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
                 if provider.supportsPlaylists {

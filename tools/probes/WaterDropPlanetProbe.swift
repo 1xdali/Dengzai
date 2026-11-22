@@ -86,7 +86,7 @@ import SpriteKit
         let listing = official[4]
         let plugins = PluginManager(root: URL(fileURLWithPath: root).appendingPathComponent("plugins"), catalog: catalog,
                                     bundledPackages: URL(fileURLWithPath: ".build/plugins/packages"))
-        let navigation = PreferencesNavigation()
+        let navigation = PreferencesNavigation(catalog: plugins.catalog)
         plugins.registerRemoval(for: "water-drop") { await WaterDropPlanetWindow.shared.unload() }
         let layout = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: prefs.layout)
         let screen = NSScreen.main!.frame

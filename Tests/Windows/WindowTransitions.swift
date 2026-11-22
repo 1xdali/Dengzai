@@ -74,17 +74,28 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         func containsPlane(_ view: NSView) -> Bool {
             view is EfficientFlightIconView || view.subviews.contains(where: containsPlane)
         }
-        let readoutHost = app.clockHost!
-        let readoutFrame = window.frame
+        // The test executable has no bundled plugin catalog. Supply the two installed faces
+        // through the clock view's existing override instead of reading the user's plugins.
+        let readoutModel = ClockModel(defaults: defaults)
+        let readoutHost = NSHostingView(rootView: ClockModeView(model: readoutModel,
+            installedPluginsOverride: ["flight", "hissory"], write: {}, settings: {}))
+        readoutHost.sizingOptions = []
+        let readoutWindow = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 420, height: 180),
+                                     styleMask: [.titled], backing: .buffered, defer: false)
+        readoutWindow.isReleasedWhenClosed = false
+        readoutWindow.contentView = readoutHost
+        readoutWindow.orderFront(nil)
+        let readoutFrame = readoutWindow.frame
         for previous in [ClockScreenContent.snake, .alternate] {
-            model.screenContentRaw = previous.rawValue
+            readoutModel.screenContentRaw = previous.rawValue
             wait(0.08)
             if previous == .snake { precondition(!containsPlane(readoutHost)) }
-            model.screenContentRaw = ClockScreenContent.flight.rawValue
+            readoutModel.screenContentRaw = ClockScreenContent.flight.rawValue
             wait(0.08)
             precondition(containsPlane(readoutHost), "The flight face must update without waiting for the next minute")
-            precondition(window.contentView === readoutHost && window.frame == readoutFrame)
+            precondition(readoutWindow.contentView === readoutHost && readoutWindow.frame == readoutFrame)
         }
+        readoutWindow.close()
         precondition(EfficientFlightIconView.siliconeArtwork != nil)
         print("PASS: fixed flight selection takes effect immediately in the retained clock host")
         // Visibility changes use the same fixed-geometry staging path as modes.
@@ -351,8 +362,8 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         precondition(brightnessByMode[0] - brightnessByMode[1] > 0.25)
         let reloaded = ThemeStore(defaults: defaults)
         precondition(reloaded.presetID == lamp.id && reloaded.night && reloaded.palette == theme.palette)
-        defaults.removeObject(forKey: "LearningNotes.Theme.preset")
-        defaults.set(0.33, forKey: "LearningNotes.Theme.hue")
+        defaults.removeObject(forKey: "Dengzai.Theme.preset")
+        defaults.set(0.33, forKey: "Dengzai.Theme.hue")
         let custom = ThemeStore(defaults: defaults)
         precondition(custom.presetID == nil && custom.hue == 0.33 && custom.palette != theme.palette)
         print("PASS: fresh creation starts on Lamp; its swatch and preset match the original paper, and custom preferences stay custom")

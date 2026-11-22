@@ -29,7 +29,7 @@ import Combine
         let manager=plugins ?? .shared
         self.plugins=manager
         self.answerBook=answerBook ?? .shared
-        navigation=PreferencesNavigation(installed:manager.installed)
+        navigation=PreferencesNavigation(installed:manager.installed,catalog:manager.catalog)
         super.init()
         pluginObservation=manager.$installed.removeDuplicates().sink { [weak navigation] installed in
             navigation?.updateInstalled(installed)
@@ -147,16 +147,35 @@ enum PreferencesPage:String,CaseIterable {
     /// Also matched by sidebar search, so it names the settings each page holds.
     var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
+private struct SettingsPluginCatalog {
+    let official: [PluginListing]
+    let experimental: [PluginListing]
+
+    init(_ catalog: [PluginListing]) {
+        official = catalog.filter { !$0.isExperimental }
+        experimental = catalog.filter(\.isExperimental)
+    }
+
+    var ordered: [PluginListing] { official + experimental }
+}
 @MainActor final class PreferencesNavigation:ObservableObject {
     @Published private(set) var page:PreferencesPage = .general
     /// The arrows step through pages in sidebar order rather than browsing history.
     @Published private(set) var order:[PreferencesPage]
-    init(installed:Set<String>=[]) { order=Self.visiblePages(installed) }
-    private static func visiblePages(_ installed:Set<String>)->[PreferencesPage] {
-        PreferencesPage.allCases.filter { $0.pluginID.map(installed.contains) ?? true }
+    private let pluginPages: [PreferencesPage]
+    init(installed:Set<String>=[],catalog:[PluginListing]) {
+        let pages = SettingsPluginCatalog(catalog).ordered.compactMap { listing in
+            PreferencesPage.allCases.first { $0.pluginID == listing.id }
+        }
+        pluginPages = pages
+        order = Self.visiblePages(installed,pluginPages:pages)
+    }
+    private static func visiblePages(_ installed:Set<String>,pluginPages:[PreferencesPage])->[PreferencesPage] {
+        let pages = pluginPages.filter { $0.pluginID.map(installed.contains) == true }
+        return PreferencesPage.allCases.filter { $0.pluginID == nil }.flatMap { $0 == .plugins ? [$0] + pages : [$0] }
     }
     func updateInstalled(_ installed:Set<String>) {
-        let visible=Self.visiblePages(installed)
+        let visible=Self.visiblePages(installed,pluginPages:pluginPages)
         if visible != order { order=visible }
         select(page)
     }
@@ -253,7 +272,7 @@ private struct PreferencesView:View {
     private var sidebarGap:some View { Color.clear.frame(height:10) }
     @ViewBuilder private func sidebar(_ page:PreferencesPage)->some View {
         if search.isEmpty || (page.rawValue+" "+page.detail).localizedCaseInsensitiveContains(search) {
-            let experimental=page == .dispatch && (plugins.catalog.first(where:{$0.id == "agent-dispatch"})?.isExperimental ?? true)
+            let experimental=plugins.catalog.contains { $0.id == page.pluginID && $0.isExperimental }
             sidebarButton(page,title:page.rawValue,experimental:experimental) { SettingsSidebarArtwork(page:page) }
         }
     }
@@ -500,8 +519,9 @@ struct PluginCenterView:View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 Text("所有插件均已内置，可按需离线安装，随灯仔一起更新。卸载插件会保留已有数据。").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).padding(.horizontal,SettingsMetrics.cardInset)
-                catalogSection(experimental:false)
-                catalogSection(experimental:true)
+                let catalog = SettingsPluginCatalog(plugins.catalog)
+                catalogSection(catalog.official, experimental:false)
+                catalogSection(catalog.experimental, experimental:true)
                 if plugins.catalog.isEmpty {
                     SettingsCard { SettingsRow(title:"未找到内置插件",detail:"请重新安装灯仔。") { EmptyView() } }
                 }
@@ -514,8 +534,7 @@ struct PluginCenterView:View {
         } message:{Text("功能和入口会被移除，历史数据保留，之后可随时重新安装。")}
     }
 
-    @ViewBuilder private func catalogSection(experimental:Bool)->some View {
-        let listings=plugins.catalog.filter { $0.isExperimental == experimental }
+    @ViewBuilder private func catalogSection(_ listings:[PluginListing],experimental:Bool)->some View {
         if !listings.isEmpty {
             VStack(alignment:.leading,spacing:8) {
                 VStack(alignment:.leading,spacing:3) {

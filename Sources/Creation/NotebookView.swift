@@ -333,7 +333,7 @@ extension View {
     }
 }
 
-extension Notification.Name { static let pinNote = Notification.Name("LearningNotes.Pin") }
+extension Notification.Name { static let pinNote = Notification.Name("Dengzai.Pin") }
 
 struct PhosphorScreenTexture: View {
     var body: some View {

@@ -20,7 +20,7 @@ swiftc -O -parse-as-library -D WINDOW_TRANSITION_TEST \
 - `MarketPixelArtPreviewProbe.swift` 把内置币标和传入的 PNG/JPG 按 17、15、12 pt 渲染到 `.build/previews/market-pixel-art.png`；`MarketContractRowProbe.swift` 截取交易对行与时钟胶囊到 `.build/previews/settings/contract-row.png`；`MarketContractPickerProbe.swift`（`--online` 读取币安目录）截取交易对选择器到 `.build/previews/settings/contract-picker.png`。
 - `CompanionTrayDividerProbe.swift` 用隔离偏好和模拟音乐渲染展开区，按像素量分隔线两侧到图形的间距：默认与拖到最右时两侧相同，往左时左侧不变、右侧图标仍贴边。`companion-toolbar` 场景会一并运行。
 - `FeedbackToastProbe.swift` 验证桌面时钟的计时提示与机身等宽，不计摇杆；覆盖两种机身宽度、移动和摇杆显隐。
-- `SpotifyCompanionProbe.swift` 用模拟播放器验证陪伴设置切换、连接、封面和两种陪伴栏的基本控制，不启动真实播放器。
+- `SpotifyCompanionProbe.swift`（`zsh tools/verify-preview.sh companion-music`）验证 App 图标选项的显隐、切换和回退，以及模拟 Spotify 的连接、封面和两种陪伴栏的基本控制；另用隔离数据核对 MyGo 播放顺序和播客封面匹配。若真实播放器已打开并载入有封面的内容，可运行 `.build/companion-music-probe --live-accessibility`，点按陪伴栏连接 MyGo Music 和播客，核对真实元数据及封面解码，不切歌。
 - `CompanionToolbarPreviewProbe.swift` 用隔离偏好来回切换标准／简洁，检查时间与小蛇的位置、未安装插件隐藏并导出截图。带 `--drag` 再经 WindowServer 发送合成鼠标事件，覆盖上下两行的四个落点及拖回移除；需要系统允许发送辅助功能事件。
 - `FlightMapMotionProbe.swift` 使用合成航班和原生 MapKit 底图，采样地图位移、航迹与飞机接点，并检查刷新与暂停。用 `UNIT_TEST` 编译还会操纵航程浮窗的页签绑定和 Esc 路由，检查切页复用、收起卸载和重开，并各采样 3 秒进程 CPU 和物理内存。需要底图能加载；读数不含 WindowServer、GPU 和瓦片服务进程。
 - `HistoryAsyncProbe.swift` 用 `UNIT_TEST` 检查历史加载时合并新片段、退出落盘和损坏保护，并打印 0／1 万／10 万条旧历史时的 200 次前台采样耗时。不写实际记录目录。

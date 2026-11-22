@@ -20,7 +20,7 @@ func testDengzaiDataMigration() throws {
 
     for folder in DengzaiData.Folder.allCases {
         precondition(!files.fileExists(atPath: support.appendingPathComponent(folder.legacyName).path))
-        let destination = folder == .drafts ? paths.root.appendingPathComponent("Legacy/LearningNotes") : paths.directory(folder)
+        let destination = folder == .drafts ? paths.root.appendingPathComponent("Legacy/Drafts") : paths.directory(folder)
         let migrated = try Data(contentsOf: destination.appendingPathComponent("nested/saved"))
         precondition(migrated == Data(folder.legacyName.utf8))
     }
@@ -28,4 +28,27 @@ func testDengzaiDataMigration() throws {
     precondition(current == Data("current".utf8))
     precondition(!files.fileExists(atPath: preview.path))
     precondition(files.fileExists(atPath: paths.root.appendingPathComponent("Legacy/DengzaiAnswerBookPreview").path))
+}
+
+func testDengzaiPreferenceMigration() throws {
+    let domain = "dengzai-migration-\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    defaults.setPersistentDomain([
+        "LearningNotes.Theme.preset": "pixel",
+        "LearningNotes.TitleIncludesDate": true,
+        "LearningNotes.NoteService": "notion",
+        "Dengzai.NoteService": "flomo",
+        "NSWindow Frame LearningNotes.EditorWindow": "100 100 300 400 0 0 1000 800",
+        "unrelated": "keep"
+    ], forName: domain)
+    DengzaiData.migratePreferences(in: defaults, domain: domain)
+    DengzaiData.migratePreferences(in: defaults, domain: domain)
+    let migrated = try XCTUnwrap(defaults.persistentDomain(forName: domain))
+    XCTAssertEqual(migrated["Dengzai.Theme.preset"] as? String, "pixel")
+    XCTAssertEqual(migrated["Dengzai.TitleIncludesDate"] as? Bool, true)
+    XCTAssertEqual(migrated["Dengzai.NoteService"] as? String, "flomo")
+    XCTAssertEqual(migrated["NSWindow Frame Dengzai.EditorWindow"] as? String, "100 100 300 400 0 0 1000 800")
+    XCTAssertEqual(migrated["unrelated"] as? String, "keep")
+    XCTAssertTrue(migrated.keys.allSatisfy { !$0.contains("LearningNotes") })
 }

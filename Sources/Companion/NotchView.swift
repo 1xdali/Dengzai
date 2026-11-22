@@ -148,27 +148,47 @@ struct CompanionItemView: View {
         case .nowPlaying:
             Group {
                 if music.connected || !bar {
+                    let waiting = music.waitingForMyGoTrack
+                    let waitingLabel = "等待 MyGo 数据"
+                    let myGoIcon = waiting ? music.installedApplications[.mygoMusic].map {
+                        NSWorkspace.shared.icon(forFile: $0.path)
+                    } : nil
                     Button { music.openApplication() } label: {
-                        CompanionNowPlaying(image: music.artwork, title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title,
-                                            artist: music.snapshot.artist, context: context)
-                    }.buttonStyle(.plain).accessibilityLabel("在 \(music.provider.name) 中打开当前音乐")
+                        if waiting {
+                            HStack(spacing: bar ? 6 : 7) {
+                                MusicArtworkView(image: myGoIcon).accessibilityHidden(true)
+                                Text(waitingLabel).font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.8)
+                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        } else {
+                            CompanionNowPlaying(image: music.artwork,
+                                title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title,
+                                artist: music.snapshot.artist, context: context)
+                        }
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(waiting ? waitingLabel : "在 \(music.provider.name) 中打开当前音乐")
                 } else {
                     Button { music.connect() } label: {
                         Label(music.busy ? "连接中" : "连接 \(music.provider.name)", systemImage: "music.note")
                             .lineLimit(1).minimumScaleFactor(0.85)
                     }
                         .buttonStyle(.plain).font(.system(size: 10)).disabled(music.busy)
+                        .help(music.message ?? "连接 \(music.provider.name)")
                 }
             }.companionMusicSlot(context)
         case .musicControls:
             if !bar && !music.connected {
-                Button(music.busy ? "连接中" : "连接 \(music.provider.name)") { music.connect() }.buttonStyle(.plain).font(.system(size: 11)).disabled(music.busy)
+                Button(music.busy ? "连接中" : "连接 \(music.provider.name)") { music.connect() }
+                    .buttonStyle(.plain).font(.system(size: 11)).disabled(music.busy)
+                    .help(music.message ?? "连接 \(music.provider.name)")
             } else {
                 HStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        musicTool("skip-back", "上一首") { music.perform(.previous) }
+                        musicTool("skip-back", music.provider == .podcasts ? "后退" : "上一首",
+                                  systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
                         musicTool(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
-                        musicTool("skip-forward", "下一首") { music.perform(.next) }
+                        musicTool("skip-forward", music.provider == .podcasts ? "快进" : "下一首",
+                                  systemIcon: music.provider == .podcasts ? "goforward" : nil) { music.perform(.next) }
                     }.disabled(!music.connected).foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
                     if music.provider.supportsPlaylists {
                         MusicPlaylistButton(music: music, iconSize: bar ? 17 : 16).frame(width: 24, height: bar ? 24 : 26)
@@ -200,10 +220,12 @@ struct CompanionItemView: View {
             iconButton { close(); write() }
         }
     }
-    private func musicTool(_ name: String, _ title: String, action: @escaping () -> Void) -> some View {
+    private func musicTool(_ name: String, _ title: String, systemIcon: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15))
-                .frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle())
+            Group {
+                if let systemIcon { Image(systemName: systemIcon).font(.system(size: 13)) }
+                else { PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)) }
+            }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle())
         }
             .buttonStyle(.plain).accessibilityLabel(title)
     }

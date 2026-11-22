@@ -156,6 +156,72 @@ import ApplicationServices
         precondition(controller.selectedPage == .general)
         press(button("网络与隐私"))
         precondition(controller.selectedPage == .networkPrivacy)
+        func serviceText() -> [String] {
+            nodes(window).flatMap { [label($0), value($0, "accessibilityValue") as? String ?? ""] }
+        }
+        func headingY(_ title: String) -> CGFloat {
+            guard let node = nodes(window).first(where: {
+                (value($0, "accessibilityRole") as? String) == "AXStaticText"
+                    && (label($0) == title || value($0, "accessibilityValue") as? String == title)
+            }), let frame = (value(node, "accessibilityFrame") as? NSValue)?.rectValue else {
+                fatalError("Missing privacy heading: \(title)")
+            }
+            return frame.midY
+        }
+        let ai = headingY("AI 访问"), network = headingY("联网控制"), exchange = headingY("汇率来源")
+        let notes = headingY("笔记写入"), media = headingY("系统与媒体")
+        precondition(ai > network && network > exchange && exchange > max(notes, media) && abs(notes - media) < 1,
+                     "Unexpected privacy section order: \([ai, network, exchange, notes, media])")
+        precondition(serviceText().contains("用本机 AI 连接灯仔"))
+        precondition(!serviceText().contains { $0.contains("可以离线使用") })
+        precondition(!serviceText().contains { $0 == "允许切换模式与主题" || $0 == "允许读取用时汇总" })
+        precondition(serviceText().contains("复制接入提示词"))
+
+        let sources = [
+            ("币安数据来源", ["fstream.binance.com · WebSocket", "fapi.binance.com", BinanceMarketArtwork.host,
+                          TradingViewMarketArtwork.searchHost, TradingViewMarketArtwork.logoHost]),
+            ("天气数据来源", [OpenMeteoWeather.geocodingHost, OpenMeteoWeather.forecastHost]),
+            ("汇率数据来源", ForeignExchangeEndpoints.hosts)
+        ]
+        func disclosure(_ title: String) -> NSObject {
+            guard let node = nodes(window).first(where: { label($0) == title && value($0, "accessibilityRole") as? String == "AXButton" }) else {
+                fatalError("Missing disclosure button: \(title)")
+            }
+            return node
+        }
+        func verifySources(open title: String? = nil) {
+            let shown = Set(serviceText())
+            for (label, details) in sources {
+                for detail in details {
+                    precondition(shown.contains(detail) == (title == label), "Unexpected visibility for \(detail), open: \(title ?? "none")")
+                }
+            }
+        }
+        func scrollPrivacy(toEnd: Bool) {
+            func scrollViews(in view: NSView) -> [NSScrollView] {
+                let descendants = view.subviews.flatMap { scrollViews(in: $0) }
+                guard let scroll = view as? NSScrollView else { return descendants }
+                return [scroll] + descendants
+            }
+            guard let scroll = window.contentView.flatMap({ scrollViews(in: $0).max { $0.frame.width < $1.frame.width } }),
+                  let document = scroll.documentView else { fatalError("Missing privacy scroll view") }
+            let bottom = max(0, document.frame.height - scroll.contentView.bounds.height)
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: toEnd == document.isFlipped ? bottom : 0))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        }
+        verifySources()
+        let originalPermission = market.networkAllowed
+        for (title, _) in sources {
+            press(disclosure(title))
+            if title == "汇率数据来源" { scrollPrivacy(toEnd: true) }
+            verifySources(open: title)
+            press(disclosure(title))
+            verifySources()
+            precondition(market.networkAllowed == originalPermission)
+        }
+        scrollPrivacy(toEnd: false)
+
         func marketSwitch() -> NSObject {
             guard let node = nodes(window).first(where: { label($0) == "合约行情联网" && $0.responds(to: NSSelectorFromString("accessibilityPerformPress")) && (value($0, "accessibilityRole") as? String) != "AXStaticText" }) else {
                 fatalError("Missing market network switch: \(nodes(window).map(label))")
@@ -164,16 +230,18 @@ import ApplicationServices
         }
         press(marketSwitch())
         precondition(!market.networkAllowed)
+        verifySources()
         press(marketSwitch())
         precondition(market.networkAllowed)
-        let serviceText = nodes(window).flatMap { [label($0), value($0, "accessibilityValue") as? String ?? ""] }
-        let expectedDetails = ["fstream.binance.com", "fapi.binance.com", "WebSocket", "geocoding-api.open-meteo.com", "api.open-meteo.com", "HTTPS POST", "AppleScript", "macOS 辅助功能",
-                               "Markdown", "HTTPS GET", "MapKit", "i.scdn.co", "Notion", "flomo", "Obsidian", "Apple Music", "Spotify"]
-        for detail in expectedDetails + ForeignExchangeEndpoints.hosts {
-            precondition(serviceText.contains { $0.contains(detail) }, "Missing service detail: \(detail)")
+        verifySources()
+        let text = serviceText()
+        let expectedDetails = ["HTTPS POST", "AppleScript", "macOS 辅助功能",
+                               "Markdown", "MapKit", "i.scdn.co", "Notion", "flomo", "Obsidian", "Apple Music", "Spotify"]
+        for detail in expectedDetails {
+            precondition(text.contains { $0.contains(detail) }, "Missing service detail: \(detail)")
         }
-        precondition(!serviceText.contains { $0 == "软件更新" || $0 == "自动检查更新" })
-        print("PASS: checked sidebar grouping, toggled contract quote access, verified integration details and no update row")
+        precondition(!text.contains { $0 == "软件更新" || $0 == "自动检查更新" })
+        print("PASS: privacy section order, independent source disclosures and market switch, integration details and sidebar grouping")
     }
 
     @MainActor private static func verifyGeneralSidebar(_ window: NSWindow, controller: PreferencesController, dataWasCleared: () -> Bool) {

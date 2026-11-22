@@ -25,8 +25,8 @@ struct Draft: Codable, Equatable {
         title = datedTitle ? Self.datePrefix(now, pattern: dateFormat) : ""
     }
 
-    static let titleDateKey = "LearningNotes.TitleIncludesDate"
-    static let titleDateFormatKey = "LearningNotes.TitleDateFormat"
+    static let titleDateKey = "Dengzai.TitleIncludesDate"
+    static let titleDateFormatKey = "Dengzai.TitleDateFormat"
     static let defaultDateFormat = "yyyy-MM-dd · "
 
     /// 设置项：新篇标题是否自动带日期（默认开启）

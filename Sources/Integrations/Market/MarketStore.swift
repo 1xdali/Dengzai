@@ -27,6 +27,9 @@ enum MarketConnection: Equatable {
             if !networkAllowed {
                 catalogRequest?.task.cancel()
                 catalogRequest = nil
+                priceRequest?.task.cancel()
+                priceRequest = nil
+                lastLookup = nil
             }
             syncArtwork()
             restart()
@@ -67,6 +70,8 @@ enum MarketConnection: Equatable {
     private var catalog: [MarketAsset] = []
     private var catalogFetchedAt = Date.distantPast
     private var catalogRequest: (id: UUID, task: Task<[MarketAsset], Error>)?
+    private var priceRequest: (id: UUID, asset: MarketAsset, task: Task<MarketQuote, Error>)?
+    private var lastLookup: (asset: MarketAsset, quote: MarketQuote)?
     @Published private(set) var quotes: [MarketAsset: MarketQuote] = [:]
     @Published private(set) var delayedAssets: Set<MarketAsset> = []
     private var received: [MarketAsset: Date] = [:]
@@ -94,6 +99,7 @@ enum MarketConnection: Equatable {
         freshnessTask?.cancel()
         artworkTasks.values.forEach { $0.task.cancel() }
         catalogRequest?.task.cancel()
+        priceRequest?.task.cancel()
     }
     func step(_ offset: Int) {
         let index = clockAssets.firstIndex(of: asset) ?? 0
@@ -180,6 +186,37 @@ enum MarketConnection: Equatable {
         try Task.checkCancellation()
         guard networkAllowed else { throw CancellationError() }
         return contracts
+    }
+
+    /// Reuse a fresh stream value; otherwise request only the specified contract, without altering the UI subscription.
+    func priceForQuery(_ asset: MarketAsset) async throws -> MarketQuote {
+        guard networkAllowed else { throw CancellationError() }
+        let now = Date()
+        if let quote = quotes[asset], quote.isFresh(at: now) { return quote }
+        if let lastLookup, lastLookup.asset == asset, lastLookup.quote.isFresh(at: now) { return lastLookup.quote }
+        if let priceRequest {
+            guard priceRequest.asset == asset else { throw MarketDataError.unavailable(429) }
+            return try await priceRequest.task.value
+        }
+        let nextLookup = Date(timeIntervalSince1970: defaults.double(forKey: "nextPriceLookup"))
+        guard max(limitedUntil, nextLookup) <= now else { throw MarketDataError.unavailable(429) }
+        defaults.set(now.addingTimeInterval(3).timeIntervalSince1970, forKey: "nextPriceLookup")
+        let id = UUID()
+        let request = Task { [weak self, provider] in
+            defer { if self?.priceRequest?.id == id { self?.priceRequest = nil } }
+            do {
+                let quote = try await provider.price(for: asset)
+                try Task.checkCancellation()
+                guard let self, self.networkAllowed else { throw CancellationError() }
+                self.lastLookup = (asset, quote)
+                return quote
+            } catch {
+                if case MarketDataError.throttled(_, let until) = error { self?.recordCooldown(until) }
+                throw error
+            }
+        }
+        priceRequest = (id, asset, request)
+        return try await request.value
     }
     func setVisible(_ value: Bool, overrideEnabled: Bool = false) {
         guard visible != value || self.overrideEnabled != overrideEnabled else { return }

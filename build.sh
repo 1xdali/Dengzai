@@ -7,6 +7,7 @@ mkdir -p .build/release dist
 stage=$(mktemp -d "$PWD/.build/app-stage.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 APP="$stage/灯仔.app"
+EXECUTABLE="Dengzai"
 source tools/release-defaults.env
 VERSION="${DENGZAI_VERSION:-$DEFAULT_DENGZAI_VERSION}"
 BUILD_NUMBER="${DENGZAI_BUILD_NUMBER:-$DEFAULT_DENGZAI_BUILD_NUMBER}"
@@ -33,16 +34,15 @@ PY
 fi
 APP_SOURCES=(Sources/**/*.swift)
 APP_SOURCES=("${(@)APP_SOURCES:#Sources/Integrations/Exchange/ForeignExchangeFallback.swift}")
-swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o .build/release/LearningNotes
+swiftc -O -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o ".build/release/$EXECUTABLE"
 # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
-xcrun strip -S -x .build/release/LearningNotes 2> .build/release/strip.log
+xcrun strip -S -x ".build/release/$EXECUTABLE" 2> .build/release/strip.log
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/LearningNotes "$APP/Contents/MacOS/LearningNotes"
+cp ".build/release/$EXECUTABLE" "$APP/Contents/MacOS/$EXECUTABLE"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>LearningNotes</string>
 <key>CFBundleIdentifier</key><string>local.dali.dengzai</string>
 <key>CFBundleName</key><string>灯仔</string>
 <key>CFBundleDisplayName</key><string>灯仔</string>
@@ -56,6 +56,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 INFO="$APP/Contents/Info.plist"
+plutil -insert CFBundleExecutable -string "$EXECUTABLE" "$INFO"
 plutil -insert CFBundleShortVersionString -string "$VERSION" "$INFO"
 plutil -insert CFBundleVersion -string "$BUILD_NUMBER" "$INFO"
 rm -rf "$APP/Contents/Frameworks/Sparkle.framework"

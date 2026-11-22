@@ -12,7 +12,8 @@ trap 'rm -rf "$stage"' EXIT
 env -u DENGZAI_SPARKLE_PRIVATE_KEY zsh build.sh
 app="$PWD/dist/灯仔.app"
 codesign --verify --deep --strict "$app"
-[[ $(lipo -archs "$app/Contents/MacOS/LearningNotes") == arm64 ]]
+executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
+[[ $(lipo -archs "$app/Contents/MacOS/$executable") == arm64 ]]
 [[ $(plutil -extract SUFeedURL raw "$app/Contents/Info.plist") == "$DENGZAI_UPDATE_FEED_URL" ]]
 python3 tools/check-bundled-plugins.py "$app"
 zip_name="Dengzai-$DENGZAI_VERSION-arm64.zip"

@@ -195,7 +195,7 @@ final class GlintTests: XCTestCase {
             XCTAssertTrue(ThemePalette.contrast(restored.palette.nsInk, restored.palette.nsPaper) >= 7)
         }
         for old in ["indigo", "midnight", "forest", "slate", "crimson", "phosphor"] {
-            defaults.set("glint-" + old, forKey: "LearningNotes.Theme.preset")
+            defaults.set("glint-" + old, forKey: "Dengzai.Theme.preset")
             let restored = ThemeStore(defaults: defaults)
             XCTAssertEqual(restored.presetID, old == "phosphor" ? "terminal" : "lamp")
         }

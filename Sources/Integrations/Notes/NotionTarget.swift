@@ -9,7 +9,7 @@ struct NotionTarget: Codable, Equatable {
     var legacyMetadata = false
 
     static let legacy = NotionTarget(dataSource: Notebook.dataSource, name: "学习笔记", titleProperty: "标题", linkProperty: "来源链接", legacyMetadata: true)
-    static let preferenceKey = "LearningNotes.NotionTarget"
+    static let preferenceKey = "Dengzai.NotionTarget"
     static func load(defaults: UserDefaults = .standard) -> Self {
         guard let data = defaults.data(forKey: preferenceKey), let target = try? JSONDecoder().decode(Self.self, from: data) else {
             return NotionTarget(dataSource: Notebook.dataSource, name: "学习笔记", titleProperty: "标题", linkProperty: nil)

@@ -218,7 +218,7 @@ final class NoteTests: XCTestCase {
     }
 
     func folder() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("LearningNotesTests-" + UUID().uuidString)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("DengzaiTests-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url

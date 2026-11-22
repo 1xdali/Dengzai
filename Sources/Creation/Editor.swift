@@ -10,9 +10,9 @@ private let listContinuation = try! NSRegularExpression(pattern: #"^([ \t]*)([-+
 
 extension NSAttributedString.Key {
     /// 图片行：值为相对路径（如 media/x.png），绘制缩略图代替源码
-    static let paperImage = NSAttributedString.Key("LearningNotes.image")
+    static let paperImage = NSAttributedString.Key("Dengzai.image")
     /// 分割线行：绘制整行横线代替 `---`
-    static let paperDivider = NSAttributedString.Key("LearningNotes.divider")
+    static let paperDivider = NSAttributedString.Key("Dengzai.divider")
 }
 
 /// Markdown 轻排版：源码一字不改（保存时照常解析），只用字体、字色、行高呈现层级。
@@ -618,7 +618,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
 }
 
 struct PaperEditor: NSViewRepresentable {
-    @AppStorage("LearningNotes.Text.notebookLines") private var notebookLines = false
+    @AppStorage("Dengzai.Text.notebookLines") private var notebookLines = false
     @Binding var text: String
     var editable: Bool
     var mediaDirectory: URL

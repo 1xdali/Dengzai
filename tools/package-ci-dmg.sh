@@ -9,7 +9,8 @@ trap 'rm -rf "$stage"' EXIT
 env -u DENGZAI_UPDATE_FEED_URL -u DENGZAI_UPDATE_PUBLIC_KEY zsh build.sh
 app="$PWD/dist/灯仔.app"
 codesign --verify --deep --strict "$app"
-[[ $(lipo -archs "$app/Contents/MacOS/LearningNotes") == arm64 ]]
+executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
+[[ $(lipo -archs "$app/Contents/MacOS/$executable") == arm64 ]]
 python3 tools/check-bundled-plugins.py "$app"
 mkdir "$stage/image"
 ditto "$app" "$stage/image/灯仔.app"

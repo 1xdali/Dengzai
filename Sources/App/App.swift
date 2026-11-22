@@ -5,8 +5,15 @@ import Darwin
 import Combine
 
 #if !WINDOW_TRANSITION_TEST && !UNIT_TEST
-@main struct LearningNotesMain {
+@main struct DengzaiMain {
     static func main() {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--mcp"]) {
+            DengzaiMCP.run()
+            return
+        }
+        if let domain = Bundle.main.bundleIdentifier {
+            DengzaiData.migratePreferences(in: .standard, domain: domain)
+        }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -52,6 +59,8 @@ import Combine
     private var terminationReplied = false
     private var clearDataOnQuit = false
     private var storesStopped = false
+    private var mcpSocket: MCPUnixSocket?
+    var isStoppingMCP: Bool { terminationPending || storesStopped }
     var noteFrame: NSRect?
     var noteSize = NSSize(width: 360, height: 420)
     var appliedMode: WindowMode?
@@ -137,7 +146,7 @@ import Combine
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.delegate = self
-        if !window.setFrameUsingName("LearningNotes.EditorWindow") && !window.setFrameUsingName("LearningNotes.CompactWindow") { window.center() }
+        if !window.setFrameUsingName("Dengzai.EditorWindow") && !window.setFrameUsingName("Dengzai.CompactWindow") { window.center() }
         noteSize = window.frame.size
         noteFrame = window.frame
         market?.companionAsset=NotchPreferences.shared.marketAsset
@@ -239,6 +248,9 @@ import Combine
         if !UserDefaults.standard.bool(forKey:OnboardingController.completionKey) {
             showOnboarding()
         } else { applyMode() }
+        mcpSocket = MCPUnixSocket { [weak self] call in
+            await self?.handleMCP(call) ?? .init(status: "unavailable", message: "灯仔未运行。")
+        }
     }
     @objc func showOnboarding() {
         if let onboarding { onboarding.show(); return }
@@ -393,7 +405,8 @@ import Combine
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = menu
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = PhosphorIcon.image("lamp", size: 18)
+        item.button?.image = DengzaiStatusIcon.image
+        item.button?.setAccessibilityLabel("灯仔")
         let statusMenu = NSMenu()
         for (title, action) in [
             ("开始创作", #selector(show)),
@@ -518,6 +531,7 @@ import Combine
     private func stopLocalStores() {
         guard !storesStopped else { return }
         storesStopped = true
+        mcpSocket = nil
         ExchangePluginRunner.stop()
         hissory.stop()
         FlightStore.shared.stop()

@@ -351,38 +351,38 @@ enum ThemePresets {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        companionColorMode = CompanionColorMode(rawValue: defaults.string(forKey: "LearningNotes.Theme.companionColorMode") ?? "") ?? .contrast
+        companionColorMode = CompanionColorMode(rawValue: defaults.string(forKey: "Dengzai.Theme.companionColorMode") ?? "") ?? .contrast
         let ud = defaults
         let lamp = ThemePresets.lamp
-        let oldPreset = ud.string(forKey: "LearningNotes.Theme.preset")
+        let oldPreset = ud.string(forKey: "Dengzai.Theme.preset")
         let migratedPreset = oldPreset?.hasPrefix("glint-") == true ? (oldPreset == "glint-phosphor" ? "terminal" : lamp.id) : oldPreset
         let hasCustomTheme = ["seed", "hue", "radius", "colorCount", "intensity", "grain", "material", "mono"].contains {
-            ud.object(forKey: "LearningNotes.Theme.\($0)") != nil
+            ud.object(forKey: "Dengzai.Theme.\($0)") != nil
         }
         let savedPreset = migratedPreset ?? (hasCustomTheme ? nil : lamp.id)
         let usesLamp = savedPreset == lamp.id
         let factory = lamp.colorField
         var fallbackHue = factory.hue, fallbackRadius = factory.radius
-        if !usesLamp, let data = ud.data(forKey: "LearningNotes.Theme.seed"),
+        if !usesLamp, let data = ud.data(forKey: "Dengzai.Theme.seed"),
            let color = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSColor.self, from: data) {
             var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
             (color.usingColorSpace(.sRGB) ?? color).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
             fallbackHue = Double(h)
             fallbackRadius = min(1, max(0.2, (Double(b) - 0.15) / 0.75))
         }
-        let savedHue = usesLamp ? factory.hue : (ud.object(forKey: "LearningNotes.Theme.hue") as? Double ?? fallbackHue)
-        let savedRadius = usesLamp ? factory.radius : (ud.object(forKey: "LearningNotes.Theme.radius") as? Double ?? fallbackRadius)
-        let savedCount = usesLamp ? factory.count : min(3, max(1, ud.object(forKey: "LearningNotes.Theme.colorCount") as? Int ?? factory.count))
-        let savedIntensity = usesLamp ? lamp.intensity : (ud.object(forKey: "LearningNotes.Theme.intensity") as? Double ?? lamp.intensity)
-        let savedGrain = usesLamp ? lamp.grain : (ud.object(forKey: "LearningNotes.Theme.grain") as? Double ?? lamp.grain)
-        let savedMaterial = usesLamp ? lamp.material : (ThemeMaterial(rawValue: ud.string(forKey: "LearningNotes.Theme.material") ?? "") ?? lamp.material)
+        let savedHue = usesLamp ? factory.hue : (ud.object(forKey: "Dengzai.Theme.hue") as? Double ?? fallbackHue)
+        let savedRadius = usesLamp ? factory.radius : (ud.object(forKey: "Dengzai.Theme.radius") as? Double ?? fallbackRadius)
+        let savedCount = usesLamp ? factory.count : min(3, max(1, ud.object(forKey: "Dengzai.Theme.colorCount") as? Int ?? factory.count))
+        let savedIntensity = usesLamp ? lamp.intensity : (ud.object(forKey: "Dengzai.Theme.intensity") as? Double ?? lamp.intensity)
+        let savedGrain = usesLamp ? lamp.grain : (ud.object(forKey: "Dengzai.Theme.grain") as? Double ?? lamp.grain)
+        let savedMaterial = usesLamp ? lamp.material : (ThemeMaterial(rawValue: ud.string(forKey: "Dengzai.Theme.material") ?? "") ?? lamp.material)
         if migratedPreset != oldPreset {
-            ud.set(migratedPreset, forKey: "LearningNotes.Theme.preset")
-            ud.set(migratedPreset == "terminal" ? "terminal" : nil, forKey: "LearningNotes.Theme.mono")
+            ud.set(migratedPreset, forKey: "Dengzai.Theme.preset")
+            ud.set(migratedPreset == "terminal" ? "terminal" : nil, forKey: "Dengzai.Theme.mono")
         }
         presetID = savedPreset
-        let savedMono = usesLamp ? nil : MonoTheme(rawValue: ud.string(forKey: "LearningNotes.Theme.mono") ?? "")
-        let savedAppearance = AppearanceMode(rawValue: ud.string(forKey: "LearningNotes.Theme.appearance") ?? "") ?? .system
+        let savedMono = usesLamp ? nil : MonoTheme(rawValue: ud.string(forKey: "Dengzai.Theme.mono") ?? "")
+        let savedAppearance = AppearanceMode(rawValue: ud.string(forKey: "Dengzai.Theme.appearance") ?? "") ?? .system
         let savedNight = Self.resolveNight(savedAppearance)
         mono = savedMono
         appearance = savedAppearance
@@ -409,7 +409,7 @@ enum ThemePresets {
     func setCompanionColorMode(_ mode: CompanionColorMode) {
         guard companionColorMode != mode else { return }
         companionColorMode = mode
-        defaults.set(mode.rawValue, forKey: "LearningNotes.Theme.companionColorMode")
+        defaults.set(mode.rawValue, forKey: "Dengzai.Theme.companionColorMode")
     }
 
     func beginLiveEdit() {
@@ -603,18 +603,18 @@ enum ThemePresets {
 
     private func persistNow() {
         persistWork?.cancel()
-        defaults.set(hue, forKey: "LearningNotes.Theme.hue")
-        defaults.set(radius, forKey: "LearningNotes.Theme.radius")
-        defaults.set(colorCount, forKey: "LearningNotes.Theme.colorCount")
-        defaults.set(intensity, forKey: "LearningNotes.Theme.intensity")
-        defaults.set(rawGrain, forKey: "LearningNotes.Theme.grain")
-        defaults.set(material.rawValue, forKey: "LearningNotes.Theme.material")
-        defaults.set(presetID, forKey: "LearningNotes.Theme.preset")
-        defaults.set(mono?.rawValue, forKey: "LearningNotes.Theme.mono")
-        defaults.set(appearance.rawValue, forKey: "LearningNotes.Theme.appearance")
+        defaults.set(hue, forKey: "Dengzai.Theme.hue")
+        defaults.set(radius, forKey: "Dengzai.Theme.radius")
+        defaults.set(colorCount, forKey: "Dengzai.Theme.colorCount")
+        defaults.set(intensity, forKey: "Dengzai.Theme.intensity")
+        defaults.set(rawGrain, forKey: "Dengzai.Theme.grain")
+        defaults.set(material.rawValue, forKey: "Dengzai.Theme.material")
+        defaults.set(presetID, forKey: "Dengzai.Theme.preset")
+        defaults.set(mono?.rawValue, forKey: "Dengzai.Theme.mono")
+        defaults.set(appearance.rawValue, forKey: "Dengzai.Theme.appearance")
         // 只归档主色，避免每帧整组 colors 归档
         if let data = try? NSKeyedArchiver.archivedData(withRootObject: seed, requiringSecureCoding: true) {
-            defaults.set(data, forKey: "LearningNotes.Theme.seed")
+            defaults.set(data, forKey: "Dengzai.Theme.seed")
         }
     }
 
@@ -656,5 +656,5 @@ enum ThemePresets {
 }
 
 extension Notification.Name {
-    static let themeDidChange = Notification.Name("LearningNotes.ThemeDidChange")
+    static let themeDidChange = Notification.Name("Dengzai.ThemeDidChange")
 }

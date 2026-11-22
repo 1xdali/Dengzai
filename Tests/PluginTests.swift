@@ -109,7 +109,11 @@ final class PluginTests:XCTestCase {
         XCTAssertEqual(AgentDispatchStore(defaults:defaults,plugins:plugins,discoversApps:false).pending,nil)
     }
     @MainActor func testPreferencesNavigationDoesNotMutateWorkingMode() {
-        let navigation=PreferencesNavigation(installed:["agent-dispatch"])
+        func listing(_ id:String,experimental:Bool=false)->PluginListing {
+            .init(id:id,name:id,summary:"",version:"1.0.0",url:URL(fileURLWithPath:"/fixture"),sha256:"",experimental:experimental)
+        }
+        let navigation=PreferencesNavigation(installed:["agent-dispatch"],
+            catalog:[listing("agent-dispatch",experimental:true),listing("water-drop"),listing("answer-book")])
         navigation.select(.creation);navigation.select(.plugins)
         navigation.previous();XCTAssertEqual(navigation.page,.clock)
         navigation.next();XCTAssertEqual(navigation.page,.plugins)
@@ -122,7 +126,10 @@ final class PluginTests:XCTestCase {
         navigation.next();XCTAssertEqual(navigation.page,.clock)
         navigation.next();XCTAssertEqual(navigation.page,.plugins)
         navigation.next();XCTAssertEqual(navigation.page,.dispatch)
-        navigation.updateInstalled(["agent-dispatch","answer-book"])
+        navigation.updateInstalled(["agent-dispatch","answer-book","water-drop"])
+        XCTAssertEqual(navigation.page,.dispatch)
+        navigation.previous();XCTAssertEqual(navigation.page,.answerBook)
+        navigation.previous();XCTAssertEqual(navigation.page,.waterDrop)
         navigation.next();XCTAssertEqual(navigation.page,.answerBook)
         navigation.updateInstalled(["agent-dispatch"])
         XCTAssertEqual(navigation.page,.plugins)

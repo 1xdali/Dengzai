@@ -20,7 +20,7 @@ struct AppleNotesTarget: Codable, Equatable {
     var folderName: String
     var accountName: String
 
-    static let preferenceKey = "LearningNotes.AppleNotesTarget"
+    static let preferenceKey = "Dengzai.AppleNotesTarget"
     static let `default` = AppleNotesTarget(folderID: "", folderName: "默认备忘录", accountName: "")
 
     var isDefault: Bool { folderID.isEmpty }
@@ -51,7 +51,7 @@ enum NoteService: String, Codable, CaseIterable {
     case flomo
     case obsidian
 
-    static let preferenceKey = "LearningNotes.NoteService"
+    static let preferenceKey = "Dengzai.NoteService"
 
     var displayName: String {
         switch self {

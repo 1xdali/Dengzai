@@ -10,19 +10,19 @@ import SwiftUI
         _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("dz-plugin-preview-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let dispatch = PluginListing(id: "agent-dispatch", name: "随手投递", summary: "隔离预览", version: "0.2.0", url: URL(string: "dengzai-bundled:/agent-dispatch-0.2.0.dzplugin")!, sha256: String(repeating: "0", count: 64), experimental: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        func fixture(_ id: String, name: String) throws -> PluginListing {
+        func fixture(_ id: String, name: String, experimental: Bool = false) throws -> PluginListing {
             let version = "1.0.0"
             let package = try JSONEncoder().encode(PluginPackage(id: id, version: version, api: 1, executable: Data("fixture".utf8)))
             let filename = "\(id)-\(version).dzplugin"
             try package.write(to: directory.appendingPathComponent(filename))
             return PluginListing(id: id, name: name, summary: "隔离预览", version: version,
-                                 url: URL(string: "dengzai-bundled:/\(filename)")!, sha256: PluginFiles.digest(package))
+                                 url: URL(string: "dengzai-bundled:/\(filename)")!, sha256: PluginFiles.digest(package), experimental: experimental)
         }
+        let dispatch = try fixture("agent-dispatch", name: "随手投递", experimental: true)
         let answerBook = try fixture("answer-book", name: "答案之书")
         let waterDrop = try fixture("water-drop", name: "水滴星球")
-        let manager = PluginManager(root: directory.appendingPathComponent("installed"), catalog: [answerBook, waterDrop, dispatch], bundledPackages: directory)
+        let manager = PluginManager(root: directory.appendingPathComponent("installed"), catalog: [dispatch, answerBook, waterDrop], bundledPackages: directory)
         let store = NoteStore(directory: directory.appendingPathComponent("notes"), readToken: { "" })
         let bookFile = directory.appendingPathComponent("book.json")
         let bookAnswer = BookAnswer(id: "fixture", page: 9, text: "测试样页")
@@ -148,5 +148,17 @@ import SwiftUI
         }
         precondition(!buttons().map(label).contains { ["打开", "前往设置"].contains($0) })
         print("PASS: installed Water Drop card shows uninstall without open or settings shortcuts")
+        await manager.install(dispatch)
+        try await wait("sidebar matches catalog order") {
+            let expected = ["答案之书", "水滴星球", "随手投递"]
+            let sidebar = buttons().filter { expected.contains(label($0)) }.sorted { lhs, rhs in
+                func y(_ item: NSObject) -> CGFloat {
+                    (item.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue.midY ?? 0
+                }
+                return y(lhs) > y(rhs)
+            }.map(label)
+            return sidebar == expected
+        }
+        print("PASS: settings sidebar follows official and lab catalog order")
     }
 }
