@@ -58,6 +58,7 @@ import Combine
     var modeTransitioning = false
     var pendingModeUpdate = false
     private var modeUpdateScheduled = false
+    private var compactResizeScheduled = false
     let feedbackToast = FeedbackToastPresenter()
     lazy var hissory = HissorySidebarController(model:glint.model)
     var modeSubscriptions = Set<AnyCancellable>()
@@ -174,6 +175,9 @@ import Combine
             }
         }.store(in: &modeSubscriptions)
         notchExpansion.objectWillChange.sink { [weak self] _ in self?.scheduleModeUpdate(clockOnly: true) }.store(in: &modeSubscriptions)
+        NotchPreferences.shared.compactWidth.$fraction.dropFirst().sink { [weak self] _ in
+            self?.scheduleCompactBarResize()
+        }.store(in: &modeSubscriptions)
         NotchPreferences.shared.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -310,6 +314,18 @@ import Combine
             guard let self else { return }
             self.modeUpdateScheduled = false
             self.applyMode()
+        }
+    }
+    private func scheduleCompactBarResize() {
+        guard !compactResizeScheduled else { return }
+        compactResizeScheduled = true
+        // Include native slider tracking so the pending size is applied while the mouse is held.
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.compactResizeScheduled = false
+                self.resizeCompactBar()
+            }
         }
     }
     @objc func showAgentDispatch() {

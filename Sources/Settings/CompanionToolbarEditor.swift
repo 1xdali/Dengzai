@@ -12,7 +12,6 @@ struct CompanionToolbarEditor: View {
     @State private var drag = DragSession()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var insertion: Insertion?
-    @State private var hovered: CompanionItem?
     @State private var message: String?
     @GestureState private var dividerDrag: CGFloat?
     @State private var dividerHovered = false
@@ -45,6 +44,9 @@ struct CompanionToolbarEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             well.animation(reduceMotion ? nil : .interactiveSpring(response: 0.20, dampingFraction: 1), value: insertion)
+            if shownLayout.expandable {
+                CompactBarWidthSlider(width: preferences.compactWidth, muted: palette.muted)
+            }
             if let message {
                 Label(message, systemImage: "exclamationmark.circle").font(SettingsMetrics.caption)
                     .foregroundStyle(Color(hex: 0xC4314B)).transition(.opacity)
@@ -207,14 +209,8 @@ struct CompanionToolbarEditor: View {
         let reserved = insertion?.item == item
         return CompanionSampleItem(item: item, context: context, asset: preferences.marketAsset, provider: provider, timeLeading: timeLeading, marketArtwork: marketArtwork)
             .opacity(reserved ? 0.35 : 1)
-            .background(reserved || hovered == item ? Color.white.opacity(0.14) : .clear,
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
-            .onHover { inside in
-                guard drag.hitFrames == nil else { return }
-                let next = inside ? item : (hovered == item ? nil : hovered)
-                if hovered != next { hovered = next }
-            }
+            .modifier(PreviewChipHighlight(reserved: reserved))
             .help(item.title)
             .anchorPreference(key: DropAnchors.self, value: .bounds) { [.item(item): $0] }
             .contextMenu { menu(for: item) }
@@ -339,7 +335,7 @@ struct CompanionToolbarEditor: View {
 
     private func moveDrag(_ payload: Payload, _ point: CGPoint) {
         guard case .item(let item) = payload else { return }
-        if drag.hitFrames == nil { drag.hitFrames = drag.frames; hovered = nil }
+        if drag.hitFrames == nil { drag.hitFrames = drag.frames }
         guard let frames = drag.hitFrames else { return }
         let slot = landing(at: point, for: item, frames: frames)
         guard slot != drag.landing else { return }
@@ -494,6 +490,41 @@ struct CompanionToolbarEditor: View {
         }
     }
 
+}
+
+private struct PreviewChipHighlight: ViewModifier {
+    let reserved: Bool
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(reserved || hovered ? Color.white.opacity(0.14) : .clear,
+                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .onHover { hovered = $0 }
+    }
+}
+
+private struct CompactBarWidthSlider: View {
+    @ObservedObject var width: CompactBarWidth
+    let muted: Color
+    @State private var editing = false
+
+    var body: some View {
+        Slider(value: Binding(get: { width.fraction }, set: { value in
+            width.fraction = value
+            if !editing { width.save() }
+        }), in: 0...1) {
+            Text("收起宽度")
+        } minimumValueLabel: {
+            Text("窄").foregroundStyle(muted)
+        } maximumValueLabel: {
+            Text("宽").foregroundStyle(muted)
+        } onEditingChanged: { active in
+            editing = active
+            if !active { width.save() }
+        }
+        .accessibilityIdentifier("companion-compact-width")
+    }
 }
 
 /// Minimal schematic: a rounded bar with soft pills for each side, plus the tray row when used.

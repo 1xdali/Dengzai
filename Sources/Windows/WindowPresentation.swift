@@ -89,7 +89,9 @@ struct ClockSurfaceLayout: Equatable {
         let installed = PluginManager.shared.installed
         let layout = NotchPreferences.shared.layout.visible(installed: installed)
         let hasPlanet = installed.contains("water-drop")
-        let base = NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, layout: layout, use24Hour: glint.model.use24Hour)
+        let base = NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, layout: layout,
+            use24Hour: glint.model.use24Hour,
+            compactWidth: notchExpansion.mode == .collapsed ? NotchPreferences.shared.compactWidth.fraction : 0)
         switch notchExpansion.mode {
         case .collapsed:
             return base
@@ -101,6 +103,22 @@ struct ClockSurfaceLayout: Equatable {
         case .waterDrop:
             return base.expanded(hasPlanet, layout: layout, panelHeight: WaterDropPlanetCompactView.panelHeight)
         }
+    }
+    func resizeCompactBar() {
+        guard let window, let screen = window.screen ?? NSScreen.main,
+              modes.mode == .clock, appliedMode == .clock, renderedNotch, NotchPreferences.shared.enabled,
+              !modeTransitioning, onboarding == nil, notchExpansion.mode == .collapsed,
+              renderedNotchGeometry?.expansionHeight == 0,
+              let host = clockHost as? NotchHostingView<NotchPresentationView>,
+              window.contentView === host else { return }
+        let geometry = currentNotchGeometry()
+        guard geometry != renderedNotchGeometry else { return }
+        var content = host.rootView
+        content.geometry = geometry
+        host.rootView = content
+        renderedNotchGeometry = geometry
+        // The host lays out at the next display pass. Avoid forcing a draw for every mouse event.
+        window.setFrame(geometry.frame(on: screen.frame), display: false)
     }
     private var desktopClockLayout: ClockSurfaceLayout {
         ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)
@@ -115,7 +133,7 @@ struct ClockSurfaceLayout: Equatable {
                 self?.modes.showText()
             }, settings: { [weak self] in
                 self?.modes.openPreferences(.companion)
-            }).ignoresSafeArea())
+            }))
             host.sizingOptions = []
             if #available(macOS 13.3, *) { host.safeAreaRegions = [] }
             return host
@@ -191,7 +209,7 @@ struct ClockSurfaceLayout: Equatable {
         appliedMode = modes.mode
         var target = NSRect(origin: origin, size: size)
         if notch, let screen {
-            target = currentNotchGeometry().frame(on: screen.frame)
+            target = expectedNotchGeometry.frame(on: screen.frame)
         } else if !clock && wasNotch && modeChanged, let saved = noteFrame {
             target = NSRect(origin: saved.origin, size: size)
             let area = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: saved.midX, y: saved.midY)) })?.visibleFrame ?? screen?.visibleFrame

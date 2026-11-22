@@ -567,11 +567,12 @@ private enum SettingsAppearance {
 }
 
 private struct CompanionTimeSettings:View {
-    @ObservedObject var model:ClockModel
+    let model:ClockModel
     let palette:ThemePalette
+    @State private var use24Hour: Bool?
     var body:some View {
         SettingsSection(title:"时间显示",footer:"时间制式与桌面时钟共用，仅显示小时和分钟。",divided:false,palette:palette) {
-            SettingsToggleRow(title:"24 小时制",value:$model.use24Hour)
-        }.toggleStyle(.switch)
+            SettingsToggleRow(title:"24 小时制",value:Binding(get: { use24Hour ?? model.use24Hour }, set: { model.use24Hour = $0 }))
+        }.toggleStyle(.switch).onReceive(model.$use24Hour.removeDuplicates()) { use24Hour = $0 }
     }
 }

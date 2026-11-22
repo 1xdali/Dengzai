@@ -6,25 +6,29 @@ struct NetworkPrivacySettingsView: View {
     let palette: ThemePalette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             SettingsSection(title: "联网控制", palette: palette) {
-                if let market {
-                    MarketNetworkControls(market: market)
-                } else {
-                    NetworkOverview(marketAllowed: nil)
+                VStack(alignment: .leading, spacing: 11) {
+                    if let market {
+                        MarketNetworkControls(market: market)
+                        Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
+                    } else {
+                        NetworkOverview(marketAllowed: nil)
+                    }
+                    WeatherNetworkControls(store: .shared)
                 }
-                WeatherNetworkControls(store: .shared)
+                .padding(.vertical, 2)
             }
             exchangeSources
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .top, spacing: 12) {
-                    SettingsSection(title: "笔记", divided: false, palette: palette) {
+                    SettingsSection(title: "笔记写入", divided: false, palette: palette) {
                         note(.notion, title: "Notion", detail: "HTTPS POST · 笔记与链接")
                         note(.flomo, title: "flomo", detail: "HTTPS POST · 正文")
                         note(.appleNotes, title: "Apple 备忘录", detail: "AppleScript · 写入备忘录")
                         note(.obsidian, title: "Obsidian", detail: "写入本地 Markdown")
                     }
-                    SettingsSection(title: "投递、地图与音乐", divided: false, palette: palette) {
+                    SettingsSection(title: "系统与媒体", divided: false, palette: palette) {
                         PrivacyServiceRow(title: "随手投递", detail: "macOS 辅助功能 · 代发") {
                             PluginArtwork(id: "agent-dispatch", size: 24)
                         }
@@ -35,12 +39,12 @@ struct NetworkPrivacySettingsView: View {
                             Image(nsImage: Self.musicIcon).resizable().scaledToFit()
                         }
                         PrivacyServiceRow(title: "Spotify", detail: "JXA · 封面来自 i.scdn.co") {
-                            SpotifyMark()
+                            SpotifyMark().frame(width: 20, height: 20)
                         }
                     }
                 }
-                Text("联网服务可看到连接的 IP 地址。")
-                    .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+                Label("联网服务可看到连接的 IP 地址。", systemImage: "info.circle")
+                    .font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted)
                     .padding(.horizontal, SettingsMetrics.cardInset)
             }
         }
@@ -55,15 +59,16 @@ struct NetworkPrivacySettingsView: View {
 
     private var exchangeSources: some View {
         SettingsSection(title: "汇率来源", palette: palette) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 PrivacyServiceRow(title: "公开参考汇率", detail: "HTTPS GET · 主源失败时尝试备用") {
                     PluginArtwork(id: "exchange", size: 24)
                 }
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
-                          alignment: .leading, spacing: 4) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8, alignment: .leading),
+                                    GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 5) {
                     ForEach(ForeignExchangeEndpoints.hosts, id: \.self) { host in
-                        Text(host).font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(SettingsMetrics.ink).textSelection(.enabled)
+                        PrivacyHostText(host: host)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 5))
                     }
                 }.padding(.leading, 34)
             }.padding(.vertical, 3)
@@ -80,7 +85,7 @@ private struct PrivacyServiceRow<Icon: View>: View {
         HStack(spacing: 10) {
             icon.frame(width: 24, height: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(SettingsMetrics.ink)
                 Text(detail).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -90,7 +95,7 @@ private struct PrivacyServiceRow<Icon: View>: View {
     }
 }
 
-private struct BinanceMark: Shape {
+struct BinanceMark: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             let pieces = [
@@ -133,35 +138,88 @@ private struct SpotifyMark: View {
 
 
 private struct MarketNetworkControls: View {
-    @ObservedObject var market: MarketStore
+    let market: MarketStore
+    @State private var allowed: Bool?
 
     var body: some View {
-        VStack(spacing: 0) {
-            NetworkOverview(marketAllowed: market.networkAllowed)
-                .padding(.bottom, 10)
-            HStack(spacing: 12) {
-                PrivacyServiceRow(title: "币安 · 合约行情", detail: "\(BinanceMarketData.streamEndpoint.host ?? "") · WebSocket  /  \(BinanceMarketData.catalogEndpoint.host ?? "") · 目录 / \(TradingViewMarketArtwork.searchHost)、\(TradingViewMarketArtwork.logoHost)、\(BinanceMarketArtwork.host) · 已选图标") {
+        let enabled = allowed ?? market.networkAllowed
+        VStack(alignment: .leading, spacing: 10) {
+            NetworkOverview(marketAllowed: enabled)
+            PrivacyNetworkAccess(title: "币安 · 合约行情", detail: "获取实时价格、交易对目录和已选标的图标",
+                                 toggleLabel: "合约行情联网", enabled: Binding(get: { enabled }, set: { market.networkAllowed = $0 })) {
                     BinanceMark().fill(Color(hex: 0xBC8200)).frame(width: 18, height: 18)
+            } sources: {
+                PrivacySourceLine(title: "报价", hosts: ["\(BinanceMarketData.streamEndpoint.host ?? "") · WebSocket"])
+                PrivacySourceLine(title: "目录", hosts: [BinanceMarketData.catalogEndpoint.host ?? ""])
+                PrivacySourceLine(title: "图标", hosts: [BinanceMarketArtwork.host, TradingViewMarketArtwork.searchHost, TradingViewMarketArtwork.logoHost])
+            }
+        }
+        .onReceive(market.$networkAllowed.removeDuplicates()) { allowed = $0 }
+    }
+}
+
+private struct WeatherNetworkControls: View {
+    let store: WeatherStore
+    @State private var allowed: Bool?
+
+    var body: some View {
+        PrivacyNetworkAccess(title: "Open-Meteo · 天气", detail: "搜索城市并获取天气", toggleLabel: "天气联网",
+                             enabled: Binding(get: { allowed ?? store.networkAllowed }, set: { store.networkAllowed = $0 })) {
+            Image(systemName: "cloud.sun.fill").font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color(hex: 0x3875A4))
+        } sources: {
+            PrivacySourceLine(title: "城市", hosts: [OpenMeteoWeather.geocodingHost])
+            PrivacySourceLine(title: "天气", hosts: [OpenMeteoWeather.forecastHost])
+        }
+        .onReceive(store.$networkAllowed.removeDuplicates()) { allowed = $0 }
+    }
+}
+
+private struct PrivacyNetworkAccess<Icon: View, Sources: View>: View {
+    let title: String
+    let detail: String
+    let toggleLabel: String
+    @Binding var enabled: Bool
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let sources: () -> Sources
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                PrivacyServiceRow(title: title, detail: detail, icon: icon)
+                Toggle(toggleLabel, isOn: $enabled).labelsHidden().toggleStyle(.switch).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4, content: sources)
+                .padding(.leading, 34)
+        }
+    }
+}
+
+private struct PrivacySourceLine: View {
+    let title: String
+    let hosts: [String]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted)
+                .frame(width: 27, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(hosts, id: \.self) { host in
+                    PrivacyHostText(host: host)
                 }
-                Toggle("合约行情联网", isOn: $market.networkAllowed).labelsHidden()
-                    .toggleStyle(.switch).fixedSize()
             }
         }
     }
 }
 
-private struct WeatherNetworkControls: View {
-    @ObservedObject var store: WeatherStore
+private struct PrivacyHostText: View {
+    let host: String
 
     var body: some View {
-        HStack(spacing: 12) {
-            PrivacyServiceRow(title: "Open-Meteo · 天气", detail: "\(OpenMeteoWeather.geocodingHost) · 城市  /  \(OpenMeteoWeather.forecastHost) · 天气") {
-                Image(systemName: "cloud.sun.fill").font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color(hex: 0x3875A4))
-            }
-            Toggle("天气联网", isOn: $store.networkAllowed).labelsHidden()
-                .toggleStyle(.switch).fixedSize()
-        }
+        Text(host).font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(SettingsMetrics.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
     }
 }
 

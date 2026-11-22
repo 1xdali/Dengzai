@@ -39,6 +39,18 @@ import SwiftUI
         let output = URL(fileURLWithPath: ".build/previews/companion-toolbar", isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         try verifyIconSizing(output: output)
+        let disconnectedMusic = CompanionItemView(item: .nowPlaying, context: .bar, model: ClockModel(defaults: defaults),
+            preferences: preferences, music: AppleMusicStore(), market: nil, write: {}, settings: {}, close: {})
+            .frame(width: CompanionItem.nowPlaying.slotWidth())
+            .foregroundStyle(.white)
+        let connectHost = NSHostingView(rootView: disconnectedMusic)
+        precondition(connectHost.fittingSize.height > 0 && connectHost.fittingSize.height < 20,
+                     "The disconnected Apple Music button must fit on one line: \(connectHost.fittingSize)")
+        let connection = ImageRenderer(content: disconnectedMusic.frame(height: 32).background(.black))
+        connection.scale = 2
+        let connectionBitmap = NSBitmapImageRep(cgImage: connection.cgImage!)
+        try connectionBitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent("music-connect.png"))
+        print("PASS: disconnected Apple Music fits on one line at the standard bar slot width")
 
         func settle() {
             RunLoop.main.run(until: Date().addingTimeInterval(0.25))
@@ -148,6 +160,28 @@ import SwiftUI
         clickPreset()
         precondition(preferences.layout == .compact, "Preset click did not apply 简洁: \(preferences.layout)")
         try verifyPreview("compact", musicZone: .trayLeft, timeZone: .right)
+        let topID = "companion-preview-market-left"
+        _ = frame("companion-compact-width")
+        let originalMarket = frame(topID)
+        let trayID = "companion-preview-nowPlaying-trayLeft"
+        let originalTray = frame(trayID)
+        preferences.compactWidth.fraction = 0.75
+        preferences.compactWidth.save()
+        settle()
+        precondition(frame(topID) == originalMarket)
+        precondition(frame(trayID) == originalTray)
+        precondition(NotchPreferences(defaults: defaults).compactWidth.fraction == 0.75)
+        preferences.compactWidth.fraction = 0
+        settle()
+        precondition(frame(topID) == originalMarket && frame(trayID) == originalTray)
+        let narrow = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 32, layout: .compact)
+        let wide = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 32, layout: .compact, compactWidth: 1)
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        precondition(wide.size.width - narrow.size.width == 200 && wide.frame(on: screen).midX == narrow.frame(on: screen).midX)
+        precondition(wide.gap == narrow.gap && wide.height == narrow.height)
+        let small = NotchGeometry.metrics(width: 330, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: .compact, compactWidth: 1)
+        precondition(small.size.width == 306)
+        print("PASS: compact width persists, preserves the fixed editor preview, and keeps the native top bar centered")
         clickPreset()
         precondition(preferences.layout == .standard())
         if CommandLine.arguments.contains("--drag") {

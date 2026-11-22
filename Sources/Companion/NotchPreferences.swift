@@ -1,6 +1,22 @@
 import Foundation
 import Combine
 
+final class CompactBarWidth: ObservableObject {
+    private static let key = "compactBarWidth"
+    private let defaults: UserDefaults
+    @Published var fraction: Double
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        let saved = defaults.double(forKey: Self.key)
+        fraction = (0...1).contains(saved) ? saved : 0
+    }
+
+    func save() {
+        defaults.set(fraction, forKey: Self.key)
+    }
+}
+
 /// Independent presentation preferences; classic clock settings stay intact.
 /// The bar layout is the source of truth; `allowsExpansion`, `showsMusic` and `showsMarket` remain as
 /// compatibility views over it (older builds, onboarding and probes still use them).
@@ -15,6 +31,7 @@ final class NotchPreferences: ObservableObject {
     @Published private(set) var layout: CompanionLayout
 
     @Published private(set) var trayDividerFraction: CGFloat?
+    let compactWidth: CompactBarWidth
 
     func setTrayDividerFraction(_ fraction: CGFloat) {
         guard fraction.isFinite, (0...1).contains(fraction), fraction != trayDividerFraction else { return }
@@ -92,6 +109,7 @@ final class NotchPreferences: ObservableObject {
 
     init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.Notch")!) {
         self.defaults = defaults
+        compactWidth = CompactBarWidth(defaults: defaults)
         if let saved = defaults.object(forKey: Self.trayDividerKey) as? Double, (0...1).contains(saved) {
             trayDividerFraction = CGFloat(saved)
         }

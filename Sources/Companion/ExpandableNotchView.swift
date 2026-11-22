@@ -35,7 +35,7 @@ struct NotchPresentationView: View {
     @ObservedObject var preferences: NotchPreferences
     @ObservedObject var music: AppleMusicStore
     let market: MarketStore?
-    let geometry: NotchGeometry
+    var geometry: NotchGeometry
     @ObservedObject var expansion = NotchExpansionState()
     let write: () -> Void
     let settings: () -> Void
@@ -44,12 +44,14 @@ struct NotchPresentationView: View {
     var body: some View {
         let shown = preferences.layout.visible(installed: plugins.installed)
         let hasPlanet = plugins.installed.contains("water-drop")
-        if shown.expandable || (hasPlanet && (planetPrefs.enabled || expansion.mode == .waterDrop)) || shown.contains(.waterDrop) {
-            ExpandableNotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, expansion: expansion, write: write, settings: settings, plugins: plugins)
-        } else {
-            NotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, write: write, settings: settings,
-                      toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
-        }
+        Group {
+            if shown.expandable || (hasPlanet && (planetPrefs.enabled || expansion.mode == .waterDrop)) || shown.contains(.waterDrop) {
+                ExpandableNotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, expansion: expansion, write: write, settings: settings, plugins: plugins)
+            } else {
+                NotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, write: write, settings: settings,
+                          toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
+            }
+        }.ignoresSafeArea()
     }
 }
 

@@ -21,19 +21,21 @@ struct NotchGeometry: Equatable {
         metrics(width: width, cameraGap: cameraGap, safeTop: safeTop, menuHeight: menuHeight,
                 layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
     }
-    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true) -> Self {
+    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0) -> Self {
         let gap = safeTop > 0 ? cameraGap : 0
         let height = safeTop > 0 ? safeTop : max(32, menuHeight)
         let wings = layout.wingWidths(showsSeconds: showsSeconds, use24Hour: use24Hour)
-        let limit = (width - gap - 24) / 2
-        return .init(gap: gap, height: height, wing: min(wings.left, limit), rightWing: min(wings.right, limit))
+        let limit = max(0, (width - gap - 24) / 2)
+        let left = min(wings.left, limit), right = min(wings.right, limit)
+        let extra = layout.expandable ? min(100, limit - max(left, right)) * compactWidth : 0
+        return .init(gap: gap, height: height, wing: left + extra, rightWing: right + extra)
     }
     static func resolve(screen: NSScreen?, showsMusic: Bool = true, showsMarket: Bool = true, showsSeconds: Bool = false, expandable: Bool = false, use24Hour: Bool = true) -> Self {
         resolve(screen: screen, layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
     }
-    static func resolve(screen: NSScreen?, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true) -> Self {
-        guard let screen else { return metrics(width: 1440, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour) }
-        return metrics(width: screen.frame.width, cameraGap: cameraGap(screen), safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour)
+    static func resolve(screen: NSScreen?, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0) -> Self {
+        guard let screen else { return metrics(width: 1440, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth) }
+        return metrics(width: screen.frame.width, cameraGap: cameraGap(screen), safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth)
     }
     static func cameraGap(_ screen: NSScreen) -> CGFloat {
         let left = screen.auxiliaryTopLeftArea, right = screen.auxiliaryTopRightArea
@@ -151,7 +153,10 @@ struct CompanionItemView: View {
                                             artist: music.snapshot.artist, context: context)
                     }.buttonStyle(.plain).accessibilityLabel("在 \(music.provider.name) 中打开当前音乐")
                 } else {
-                    Button { music.connect() } label: { Label(music.busy ? "连接中" : "连接 \(music.provider.name)", systemImage: "music.note") }
+                    Button { music.connect() } label: {
+                        Label(music.busy ? "连接中" : "连接 \(music.provider.name)", systemImage: "music.note")
+                            .lineLimit(1).minimumScaleFactor(0.85)
+                    }
                         .buttonStyle(.plain).font(.system(size: 10)).disabled(music.busy)
                 }
             }.companionMusicSlot(context)

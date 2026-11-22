@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 1.1（构建 605），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 1.2（构建 606），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 ## 本地开发
 

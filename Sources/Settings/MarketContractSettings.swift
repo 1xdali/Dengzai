@@ -2,9 +2,10 @@ import SwiftUI
 
 struct CompanionMarketSettings: View {
     let palette: ThemePalette
-    @ObservedObject var store: MarketStore
+    let store: MarketStore
     @ObservedObject var preferences = NotchPreferences.shared
     @State private var choosing = false
+    @State private var artwork: CGImage?
 
     var body: some View {
         SettingsSection(title: "行情数据", footer: "币安 USDT 永续合约 · 陪伴显示一个交易对", palette: palette) {
@@ -12,7 +13,7 @@ struct CompanionMarketSettings: View {
                 // The current pair is the control itself, like the menu pickers on other pages.
                 Button { choosing = true } label: {
                     HStack(spacing: 6) {
-                        ContractLabel(asset: preferences.marketAsset, artwork: store.artworks[preferences.marketAsset])
+                        ContractLabel(asset: preferences.marketAsset, artwork: artwork)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(SettingsMetrics.muted)
                     }
@@ -21,6 +22,8 @@ struct CompanionMarketSettings: View {
                 .accessibilityLabel("交易对 \(preferences.marketAsset.symbol)，更换")
             }
         }
+        .onReceive(store.$artworks.combineLatest(preferences.$marketAsset)
+            .map { $0[$1] }.removeDuplicates()) { artwork = $0 }
         .sheet(isPresented: $choosing) {
             MarketContractPicker(store: store, excluding: [preferences.marketAsset]) { preferences.marketAsset = $0 }
         }
@@ -111,26 +114,30 @@ private struct ContractLabel: View {
 
 /// Only the five ready-made pixel marks appear before selection.
 private struct PickerRow: View {
+    static let height: CGFloat = 31
     let asset: MarketAsset
+    let alignsMarks: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 7) {
                 if MarketAsset.catalogShortcuts.contains(asset) {
-                    NotchPixelAssetIcon(asset: asset, size: 18).frame(width: 20, height: 20)
-                } else {
-                    Color.clear.frame(width: 20, height: 20).accessibilityHidden(true)
+                    NotchPixelAssetIcon(asset: asset, size: 15).frame(width: 17, height: 17)
+                } else if alignsMarks {
+                    Color.clear.frame(width: 17, height: 17).accessibilityHidden(true)
                 }
-                HStack(spacing: 0) {
-                    Text(asset.rawValue).font(.system(size: 14, weight: .semibold))
-                    Text(" / USDT").font(.system(size: 12)).foregroundStyle(SettingsMetrics.muted)
-                }.lineLimit(1)
+                Text(asset.rawValue).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.muted)
+                    .opacity(hovering ? 1 : 0)
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, 9).frame(height: 38)
-            .background(hovering ? SettingsMetrics.selection : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.horizontal, 8).frame(height: Self.height)
+            .background(hovering ? SettingsMetrics.selection : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hovering = $0 }
@@ -183,30 +190,29 @@ struct MarketContractPicker: View {
 
     var body: some View {
         let results = matching
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("选择交易对").font(.system(size: 17, weight: .semibold))
-                    Text("币安 · USDT 永续合约").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
-                }
-                Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(SettingsActionStyle())
-            }
+        let alignsMarks = results.contains { MarketAsset.catalogShortcuts.contains($0) }
+        VStack(alignment: .leading, spacing: 11) {
+            header
             searchField(results)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {
                 if let status {
                     HStack {
                         Text(status).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                         Spacer()
                         if networkAllowed { Button("重试") { attempt += 1 }.buttonStyle(SettingsActionStyle()) }
-                    }
+                    }.padding(.horizontal, 12).padding(.vertical, 5)
                 } else if !isLoading {
-                    Text(search.isEmpty ? "热门交易对" : "\(results.count) 个匹配结果")
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(SettingsMetrics.muted).padding(.leading, 4)
+                    HStack(spacing: 5) {
+                        Image(systemName: search.isEmpty ? "chart.line.uptrend.xyaxis" : "line.3.horizontal.decrease")
+                            .accessibilityHidden(true)
+                        Text(search.isEmpty ? "热门交易对" : "\(results.count) 个匹配结果")
+                    }
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(SettingsMetrics.muted)
+                    .padding(.horizontal, 12).frame(height: 27)
                 }
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
-                        ForEach(results) { asset in PickerRow(asset: asset) { choose(asset) } }
+                        ForEach(results) { asset in PickerRow(asset: asset, alignsMarks: alignsMarks) { choose(asset) } }
                         if let manualContract {
                             Button("使用 \(manualContract.symbol)") { choose(manualContract) }
                                 .buttonStyle(SettingsActionStyle()).padding(.vertical, 16)
@@ -215,12 +221,17 @@ struct MarketContractPicker: View {
                                 .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                                 .frame(maxWidth: .infinity).padding(.vertical, 28)
                         }
-                    }.padding(5)
+                    }.padding(4)
                 }
-                .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SettingsMetrics.divider))
+                .background(alignment: .top) {
+                    if !isLoading {
+                        Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5).padding(.horizontal, 12)
+                    }
+                }
             }
-        }.padding(20).frame(width: 400, height: 400)
+            .background(.white, in: RoundedRectangle(cornerRadius: 11))
+            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(SettingsMetrics.divider))
+        }.padding(14).frame(width: 318, height: 337)
             .font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
             .background(SettingsMetrics.page).preferredColorScheme(.light)
             .onAppear { focused = true }
@@ -228,11 +239,36 @@ struct MarketContractPicker: View {
             .task(id: "\(attempt)-\(networkAllowed)") { await load() }
     }
 
+    private var header: some View {
+        HStack(spacing: 9) {
+            BinanceMark().fill(Color(hex: 0x9E6C03)).frame(width: 17, height: 17)
+                .frame(width: 34, height: 34)
+                .background(Color(hex: 0xFFF1D3), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("选择交易对").font(.system(size: 15, weight: .semibold))
+                Text("币安 · USDT 永续合约").font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted)
+            }
+            Spacer()
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.muted)
+                    .frame(width: 26, height: 26)
+                    .background(SettingsMetrics.selection, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel("取消")
+            .help("取消")
+        }
+    }
+
     private func searchField(_ results: [MarketAsset]) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium))
                 .foregroundStyle(SettingsMetrics.muted).accessibilityHidden(true)
-            TextField("搜索，例如 SOL、QQQ 或英伟达", text: $query).textFieldStyle(.plain).focused($focused)
+            TextField("搜索 SOL、QQQ 或英伟达", text: $query).textFieldStyle(.plain).focused($focused)
                 .onSubmit {
                     if !search.isEmpty, results.count == 1, let asset = results.first { choose(asset) }
                     else if let manualContract { choose(manualContract) }
@@ -243,10 +279,10 @@ struct MarketContractPicker: View {
                     .buttonStyle(.plain).accessibilityLabel("清除搜索")
             }
         }
-        .padding(.horizontal, 11).frame(height: 34)
-        .background(.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(focused ? Color.accentColor.opacity(0.55) : SettingsMetrics.divider, lineWidth: focused ? 1.5 : 1))
+        .padding(.horizontal, 10).frame(height: 33)
+        .background(.white, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9)
+            .strokeBorder(focused ? Color(hex: 0xC29546).opacity(0.65) : SettingsMetrics.divider))
     }
     private func choose(_ asset: MarketAsset) {
         select(asset)

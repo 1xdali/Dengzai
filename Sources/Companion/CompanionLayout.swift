@@ -45,7 +45,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
     func slotWidth(showsSeconds: Bool = false, use24Hour: Bool = true) -> CGFloat {
         switch self {
         case .market: return 98
-        case .nowPlaying: return 86
+        case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
         case .flight: return 84 // Airplane, padding, and a two-digit hour readout.
