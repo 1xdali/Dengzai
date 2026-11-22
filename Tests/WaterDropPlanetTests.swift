@@ -12,16 +12,24 @@ private func record(_ ml: Int, _ day: String, _ type: DrinkType = .water) -> Dri
 }
 
 func testPlanetXPCurve() {
-    let goal = 2000
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 500, goalML: goal), 15)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 1000, goalML: goal), 30)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 1500, goalML: goal), 45)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 2000, goalML: goal), 80)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 9000, goalML: goal), 80)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 1999, goalML: goal), 59)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 1500, goalML: nil), 10)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 0, goalML: nil), 0)
-    XCTAssertEqual(GrowthEngine.targetXP(volumeML: 0, goalML: goal), 0)
+    let day = "2026-11-19"
+    func xp(_ volumeML: Int, _ type: DrinkType = .water) -> Int {
+        GrowthEngine.dailyTotals(on: day, records: [record(volumeML, day, type)]).targetXP
+    }
+    XCTAssertEqual(xp(0), 0)
+    XCTAssertEqual(xp(19), 0)
+    XCTAssertEqual(xp(20), 1)
+    XCTAssertEqual(xp(1199), 59)
+    XCTAssertEqual(xp(1200), 60)
+    XCTAssertEqual(xp(9000), 60)
+    XCTAssertEqual(DrinkType.allCases.map { xp(200, $0) }, [10, 9, 8, 6, 8, 7, 7])
+
+    let entries = [record(30, day), record(5, day, .milkTea), record(5, day, .milkTea),
+                   record(5, day, .milkTea), record(5, day, .milkTea), record(500, "2026-11-20")]
+    let totals = GrowthEngine.dailyTotals(on: day, records: entries)
+    XCTAssertEqual(totals.volumeML, 50)
+    XCTAssertEqual(totals.targetXP, 2)
+    XCTAssertEqual(totals.targetXP, GrowthEngine.dailyTotals(on: day, records: [record(30, day), record(20, day, .milkTea)]).targetXP)
 }
 
 func testPlanetLedgerCannotBeFarmed() {
@@ -29,56 +37,83 @@ func testPlanetLedgerCannotBeFarmed() {
     var archive = PlanetArchive()
     archive.profile.dailyGoalML = 1000
     let day = "2026-11-19"
-    // Ten split records reach exactly the same XP as one big record.
+    // One split day earns the same XP as the day's aggregate volume.
     var granted = 0
-    for _ in 0..<10 {
-        archive.records.append(record(100, day))
+    for _ in 0..<20 {
+        archive.records.append(record(60, day))
         for case .xp(let xp) in GrowthEngine.settle(dateKey: day, archive: &archive, now: Date(), rng: &rng) { granted += xp }
     }
-    XCTAssertEqual(granted, 80)
-    XCTAssertEqual(archive.world.totalXP, 80)
-    // Drinking more beyond the goal grants nothing.
+    XCTAssertEqual(granted, 60)
+    XCTAssertEqual(archive.world.totalXP, 60)
     archive.records.append(record(2000, day))
     XCTAssertTrue(GrowthEngine.settle(dateKey: day, archive: &archive, now: Date(), rng: &rng).isEmpty)
-    XCTAssertEqual(archive.ledger.first { $0.dateKey == day }?.grantedXP, 80)
-    // Exactly one goal egg per day.
-    XCTAssertEqual(archive.world.eggs.filter { $0.source == .dailyGoal }.count, 1)
+    XCTAssertEqual(archive.ledger.first { $0.dateKey == day }?.grantedXP, 60)
+    XCTAssertTrue(archive.world.eggs.isEmpty)
     // Deleting history never takes XP back, and re-adding cannot re-grant.
     archive.records.removeAll()
     _ = GrowthEngine.settle(dateKey: day, archive: &archive, now: Date(), rng: &rng)
-    XCTAssertEqual(archive.world.totalXP, 80)
-    archive.records.append(record(1000, day))
+    archive.records.append(record(1200, day))
+    XCTAssertTrue(GrowthEngine.settle(dateKey: day, archive: &archive, now: Date(), rng: &rng).isEmpty)
+    XCTAssertEqual(archive.world.totalXP, 60)
+    XCTAssertTrue(archive.world.eggs.isEmpty)
+
+    var noGoal = PlanetArchive()
+    noGoal.records = [record(30, day)]
+    _ = GrowthEngine.settle(dateKey: day, archive: &noGoal, now: Date(), rng: &rng)
+    XCTAssertEqual(noGoal.world.totalXP, 1)
+    noGoal.records.append(record(30, day))
+    _ = GrowthEngine.settle(dateKey: day, archive: &noGoal, now: Date(), rng: &rng)
+    XCTAssertEqual(noGoal.world.totalXP, 3)
+    XCTAssertTrue(noGoal.world.eggs.isEmpty)
+
+    // An existing same-day award above the new cap is kept, with no duplicate award.
+    archive.ledger[0].grantedXP = 80
+    archive.ledger[0].rewardVersion = 2
+    archive.world.totalXP = 80
     XCTAssertTrue(GrowthEngine.settle(dateKey: day, archive: &archive, now: Date(), rng: &rng).isEmpty)
     XCTAssertEqual(archive.world.totalXP, 80)
-    XCTAssertEqual(archive.world.eggs.filter { $0.source == .dailyGoal }.count, 1)
-    // Without a goal, the first valid drink grants flat participation XP (10 XP) once per day and no goal egg.
-    var noGoal = PlanetArchive()
-    noGoal.records.append(record(250, day))
-    _ = GrowthEngine.settle(dateKey: day, archive: &noGoal, now: Date(), rng: &rng)
-    XCTAssertEqual(noGoal.world.totalXP, 10)
-    XCTAssertTrue(noGoal.world.eggs.isEmpty)
-    noGoal.records.append(record(3000, day))
-    XCTAssertTrue(GrowthEngine.settle(dateKey: day, archive: &noGoal, now: Date(), rng: &rng).isEmpty)
-    XCTAssertEqual(noGoal.world.totalXP, 10)
+    XCTAssertEqual(archive.ledger[0].grantedXP, 80)
+
 }
 
 func testPlanetContainerProgression() {
     var rng = SplitMix64(seed: 2)
     var world = AquariumWorldState.fresh(mode: .normal, now: Date())
-    let events = GrowthEngine.addXP(560, to: &world, now: Date(), rng: &rng)
+    let events = GrowthEngine.addXP(420, to: &world, now: Date(), rng: &rng)
     XCTAssertEqual(world.containerLevel, 5)
     XCTAssertEqual(world.activeAquarium.containerLevel, 5)
     XCTAssertEqual(events.filter { if case .levelUp = $0 { return true }; return false }.count, 4)
-    XCTAssertEqual(world.eggs.filter { $0.source == .levelUp }.count, 1)
-    XCTAssertEqual(PlanetCatalog.level(forXP: 79), 1)
-    XCTAssertEqual(PlanetCatalog.level(forXP: 80), 2)
-    XCTAssertEqual(PlanetCatalog.level(forXP: 8000), 13)
+    XCTAssertEqual(world.eggs.filter { $0.source == .levelUp }.count, 3)
+    XCTAssertEqual(PlanetCatalog.level(forXP: 14), 1)
+    XCTAssertEqual(PlanetCatalog.level(forXP: 15), 2)
+    XCTAssertEqual(PlanetCatalog.level(forXP: 2520), 13)
     XCTAssertEqual(PlanetCatalog.level(forXP: 999_999), 13)
     XCTAssertEqual(PlanetCatalog.containers.map(\.fishCapacity), [3, 4, 5, 6, 7, 8, 10, 14, 16, 20, 24, 28, 32])
-    _ = GrowthEngine.addXP(100_000, to: &world, now: Date(), rng: &rng)
+    _ = GrowthEngine.addXP(4_200, to: &world, now: Date(), rng: &rng)
     XCTAssertEqual(world.containerLevel, 13)
-    XCTAssertTrue(GrowthEngine.expansionTier(xp: world.totalXP) > 1)
-    XCTAssertEqual(GrowthEngine.expansionTier(xp: 7999), 0)
+    XCTAssertEqual(GrowthEngine.expansionTier(xp: 2520), 0)
+    XCTAssertEqual(GrowthEngine.expansionTier(xp: 4519), 0)
+    XCTAssertEqual(GrowthEngine.expansionTier(xp: 4520), 1)
+    XCTAssertEqual(GrowthEngine.expansionTier(xp: world.totalXP), 1)
+
+    var sixWeeks = PlanetArchive()
+    let start = Date(timeIntervalSince1970: 0)
+    let utc = TimeZone(secondsFromGMT: 0)!
+    for day in 1...42 {
+        let date = start.addingTimeInterval(Double(day) * 86_400)
+        let key = PlanetDate.key(date, timeZone: utc)
+        sixWeeks.records.append(record(1200, key))
+        _ = GrowthEngine.settle(dateKey: key, archive: &sixWeeks, now: date, rng: &rng)
+        if day < 42 {
+            XCTAssertTrue(sixWeeks.world.containerLevel < 13)
+            XCTAssertEqual(sixWeeks.world.unlockedBiomes, ["freshwater"])
+        }
+    }
+    XCTAssertEqual(sixWeeks.world.totalXP, 2520)
+    XCTAssertEqual(sixWeeks.world.activeAquarium.containerLevel, 13)
+    XCTAssertEqual(sixWeeks.world.unlockedBiomes, ["freshwater", "coral"])
+    XCTAssertEqual(sixWeeks.world.eggs.filter { $0.source == .biomeUnlock }.compactMap(\.biomeID), ["coral"])
+    XCTAssertEqual(sixWeeks.world.eggs.last?.biomeID, "coral")
 }
 
 func testPlanetPityAndRarity() {
@@ -191,22 +226,24 @@ func testPlanetDuplicatesAndDisplay() {
     XCTAssertEqual(store.todaySummary.totalML, 765)
     XCTAssertEqual(store.todaySummary.waterML, 15)
     XCTAssertEqual(store.todaySummary.byType[.tea], 250)
-    XCTAssertEqual(store.world.totalXP, 45)
-    // Editing today's record can complete the goal once; editing it down never deducts.
+    XCTAssertEqual(store.world.totalXP, 32)
+    // Editing today's record can earn XP; reaching the goal does not issue an egg.
     let coffee = store.archive.records.last!.id
     store.updateRecord(coffee, volumeML: 800, type: .coffee)
-    XCTAssertEqual(store.world.totalXP, 80)
+    XCTAssertEqual(store.world.totalXP, 44)
+    XCTAssertTrue(store.todayLedger?.goalEggGranted == false)
+    XCTAssertFalse(store.world.eggs.contains { $0.source == .dailyGoal })
     store.updateRecord(coffee, volumeML: 100, type: .milk)
-    XCTAssertEqual(store.world.totalXP, 80)
+    XCTAssertEqual(store.world.totalXP, 44)
     XCTAssertEqual(store.todaySummary.byType[.milk], 100)
     // Next day: editing yesterday never grants XP.
     now = now.addingTimeInterval(86_400)
     store.refreshDay()
     XCTAssertEqual(store.todaySummary.totalML, 0)
     store.updateRecord(coffee, volumeML: 4000, type: .coffee)
-    XCTAssertEqual(store.world.totalXP, 80)
+    XCTAssertEqual(store.world.totalXP, 44)
     store.record(volumeML: 500, type: .water)
-    XCTAssertEqual(store.world.totalXP, 110)
+    XCTAssertEqual(store.world.totalXP, 69)
     let normalWorld = store.archive.world
     let normalRecords = store.archive.records
     // Sandbox: wrong code refused, right code unlocks; worlds stay separate.
@@ -272,6 +309,31 @@ func testPlanetDuplicatesAndDisplay() {
     archive.records.append(record(250, "2026-11-19"))
     XCTAssertTrue(disk.writeSync(archive: archive, sandbox: nil))
     XCTAssertEqual(disk.loadSync().archive.world.fishCollection.map(\.instanceID), [oldGift.instanceID])
+}
+
+func testPlanetRestoresMissingFirstDrinkEggOnce() throws {
+    let disk = planetTempDisk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
+    var archive = PlanetArchive()
+    archive.records = [record(30, "2026-11-20")]
+    archive.world.totalXP = 30
+    archive.world.scales = 8
+    archive.world.achievements = [.init(achievementID: PlanetCatalog.firstDrinkAchievementID, unlockedAt: Date())]
+    XCTAssertTrue(disk.writeSync(archive: archive, sandbox: nil))
+
+    var repaired = disk.loadSync().archive
+    XCTAssertEqual(repaired.records, archive.records)
+    XCTAssertEqual(repaired.world.totalXP, 30)
+    XCTAssertEqual(repaired.world.containerLevel, 2)
+    XCTAssertEqual(repaired.world.activeAquarium.containerLevel, 2)
+    XCTAssertEqual(repaired.world.scales, 8)
+    XCTAssertEqual(repaired.world.pendingEggs.map(\.source), [.welcome])
+    XCTAssertEqual(disk.loadSync().archive.world.eggs.map(\.eggID), repaired.world.eggs.map(\.eggID))
+    let egg = try XCTUnwrap(repaired.world.pendingEggs.first)
+    let hatch = RewardEngine.hatch(eggID: egg.eggID, in: &repaired.world, now: Date())
+    XCTAssertTrue(hatch?.1 != nil)
+    XCTAssertTrue(disk.writeSync(archive: repaired, sandbox: nil))
+    XCTAssertEqual(disk.loadSync().archive.world.eggs.map(\.state), [.hatched])
 }
 
 @MainActor func testPlanetEditsBeforeLoadAndReadOnlyRecovery() async throws {
@@ -411,9 +473,8 @@ func testPlanetV2CatalogMultiTankAquascapeAndAchievements() throws {
     // Biome progression unlocks, multi-aquarium CRUD, fish transfer, and safe delete.
     var rng = SplitMix64(seed: 77)
     var world = AquariumWorldState.fresh(mode: .normal, now: Date())
-    _ = GrowthEngine.addXP(8000, to: &world, now: Date(), rng: &rng)
-    XCTAssertTrue(world.unlockedBiomes.contains("coral"))
-    XCTAssertTrue(world.unlockedBiomes.contains("deep"))
+    _ = GrowthEngine.addXP(3_420, to: &world, now: Date(), rng: &rng)
+    XCTAssertEqual(world.unlockedBiomes, ["freshwater", "coral", "deep"])
     let second = try XCTUnwrap(AquariumManager.create(name: "珊瑚副缸", biomeID: "coral", in: &world, now: Date()))
     XCTAssertEqual(world.aquariums.count, 2)
     AquariumManager.rename(second.aquariumID, to: "珊瑚礁窗", in: &world)
@@ -439,12 +500,159 @@ func testPlanetV2CatalogMultiTankAquascapeAndAchievements() throws {
     XCTAssertTrue(world.fishCollection.contains { $0.instanceID == fishID })
 
     // Achievements persist and grant rewards once.
-    let unlockedEvents = AchievementEngine.evaluate(world: &world, records: [record(250, "2026-11-19")], ledger: [], now: Date(), rng: &rng)
+    let unlockedEvents = AchievementEngine.evaluate(world: &world, records: [record(250, "2026-11-19")], now: Date(), rng: &rng)
     XCTAssertFalse(unlockedEvents.isEmpty)
     XCTAssertEqual(world.eggs.filter { $0.source == .welcome }.count, 1)
     let countAfter = world.achievements.count
-    let repeatEvents = AchievementEngine.evaluate(world: &world, records: [record(250, "2026-11-19")], ledger: [], now: Date(), rng: &rng)
+    let repeatEvents = AchievementEngine.evaluate(world: &world, records: [record(250, "2026-11-19")], now: Date(), rng: &rng)
     XCTAssertTrue(repeatEvents.isEmpty)
     XCTAssertEqual(world.achievements.count, countAfter)
     XCTAssertEqual(world.eggs.filter { $0.source == .welcome }.count, 1)
+}
+
+func testPlanetEcologyCollectionCompletesWithoutGoal() throws {
+    let disk = planetTempDisk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
+    var rng = SplitMix64(seed: 13)
+    let start = Date(timeIntervalSince1970: 0)
+    var archive = PlanetArchive(now: start)
+    let expectedDays = [1, 42, 50, 58]
+    let allSpecies = Set(PlanetCatalog.species.map(\.speciesID))
+    let starter = Set(PlanetCatalog.starterSpecies.map(\.speciesID))
+    let freshwater = Set(PlanetCatalog.species(in: "freshwater").map(\.speciesID))
+    var completedDay: Int?
+    var decorations = Set<String>()
+    for day in 1...500 {
+        let date = start.addingTimeInterval(Double(day) * 86_400)
+        let key = PlanetDate.key(date, timeZone: TimeZone(secondsFromGMT: 0)!)
+        archive.records.append(record(1200, key))
+        let existing = Set(archive.world.eggs.map(\.eggID))
+        let targetBefore = GrowthEngine.eggBiome(in: archive.world)?.biomeID
+        let events = GrowthEngine.settle(dateKey: key, archive: &archive, now: date, rng: &rng)
+        let expectedBiomes = zip(expectedDays, PlanetCatalog.biomes).filter { $0.0 <= day }.map { $0.1.biomeID }
+        XCTAssertEqual(archive.world.unlockedBiomes, expectedBiomes)
+        for case .biomeUnlocked(let id) in events {
+            let gifts = archive.world.eggs.filter { !existing.contains($0.eggID) && $0.source == .biomeUnlock }
+            XCTAssertEqual(gifts.map(\.biomeID), [id])
+        }
+        if day < 42 {
+            XCTAssertTrue(archive.world.eggs.allSatisfy { freshwater.contains($0.predeterminedSpeciesID) })
+            XCTAssertTrue(archive.world.eggs.filter { $0.source == .welcome }.allSatisfy { starter.contains($0.predeterminedSpeciesID) })
+        }
+        let growthEggs = archive.world.eggs.filter { !existing.contains($0.eggID) && $0.source == .xpMilestone }
+        XCTAssertEqual(growthEggs.count, day > 42 && (day - 42).isMultiple(of: 3) ? 1 : 0)
+        for egg in growthEggs {
+            if !expectedDays.contains(day) { XCTAssertEqual(egg.biomeID, targetBefore) }
+            if let biome = egg.biomeID {
+                let missing = Set(PlanetCatalog.species(in: biome).map(\.speciesID)).subtracting(archive.world.discoveredSpecies)
+                if !missing.isEmpty { XCTAssertTrue(missing.contains(egg.predeterminedSpeciesID)) }
+            }
+        }
+        _ = AchievementEngine.evaluate(world: &archive.world, records: archive.records, now: date, rng: &rng)
+        for egg in archive.world.pendingEggs { _ = RewardEngine.hatch(eggID: egg.eggID, in: &archive.world, now: date) }
+        _ = AchievementEngine.evaluate(world: &archive.world, records: archive.records, now: date, rng: &rng)
+        if day == 58 {
+            XCTAssertTrue(disk.writeSync(archive: archive, sandbox: nil))
+            XCTAssertEqual(disk.loadSync().archive, archive)
+        }
+        if Set(archive.world.discoveredSpecies) == allSpecies {
+            if completedDay == nil {
+                completedDay = day
+                // Once all species are found, repeated eggs supply scales for every decoration.
+                for biome in PlanetCatalog.biomes.dropFirst() {
+                    XCTAssertTrue(AquariumManager.create(name: "", biomeID: biome.biomeID, in: &archive.world, now: date) != nil)
+                }
+            }
+            for decoration in PlanetCatalog.decorations where !decorations.contains(decoration.decorationID) {
+                if AquascapeEngine.unlock(decoration.decorationID, in: &archive.world) { decorations.insert(decoration.decorationID) }
+            }
+            if decorations.count == PlanetCatalog.decorations.count {
+                for decoration in PlanetCatalog.decorations(in: "freshwater").prefix(5) {
+                    _ = AquascapeEngine.place(decoration.decorationID, in: &archive.world)
+                }
+                _ = AchievementEngine.evaluate(world: &archive.world, records: archive.records, now: date, rng: &rng)
+                break
+            }
+        }
+    }
+    XCTAssertTrue(try XCTUnwrap(completedDay) <= 150)
+    XCTAssertEqual(archive.world.discoveredSpecies.count, 48)
+    XCTAssertEqual(decorations.count, 32)
+    XCTAssertEqual(Set(archive.world.achievements.map(\.achievementID)), Set(PlanetCatalog.achievements.map(\.achievementID)))
+    XCTAssertFalse(archive.world.eggs.contains { $0.source == .dailyGoal })
+}
+
+@MainActor func testPlanetLegacyEcologySaveResetsProgress() async throws {
+    let disk = planetTempDisk()
+    defer { try? FileManager.default.removeItem(at: disk.root) }
+    let date = Date()
+    var rng = SplitMix64(seed: 39)
+    var old = PlanetArchive(now: date)
+    old.schemaVersion = 3
+    old.profile.dailyGoalML = 1800
+    old.profile.defaultDrinkType = .tea
+    old.world.totalXP = 3_000
+    old.world.containerLevel = 13
+    old.world.expansionLevel = 1
+    old.world.unlockedBiomes = PlanetCatalog.biomes.map(\.biomeID)
+    _ = try XCTUnwrap(AquariumManager.create(name: "旧深海缸", biomeID: "deep", in: &old.world, now: date))
+    _ = RewardEngine.makeEgg(in: &old.world, source: .dailyGoal, biomeID: "deep", now: date, rng: &rng)
+    var oldSandbox = SandboxProfile.copying(old.world, now: date)
+    oldSandbox.schemaVersion = 3
+    oldSandbox.virtualWaterML = 900
+    XCTAssertTrue(disk.writeSync(archive: old, sandbox: oldSandbox))
+
+    let suite = "water-drop-migration-test-" + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(true, forKey: "sandboxUnlocked")
+    defaults.set(true, forKey: "sandboxActive")
+    let store = PlanetStore(disk: disk, preferences: WaterDropPlanetPreferences(defaults: defaults), now: { date })
+    store.prepareNow()
+
+    // Legacy archives reset progression cleanly while preserving hydration profile preferences.
+    let reset = store.archive
+    XCTAssertEqual(reset.schemaVersion, PlanetArchive.currentSchema)
+    XCTAssertEqual(reset.profile, old.profile)
+    XCTAssertEqual(reset.world.totalXP, 0)
+    XCTAssertEqual(reset.world.containerLevel, 1)
+    XCTAssertEqual(reset.world.unlockedBiomes, ["freshwater"])
+    XCTAssertTrue(reset.world.eggs.isEmpty)
+    XCTAssertTrue(reset.records.isEmpty)
+    let sandbox = try XCTUnwrap(store.sandbox)
+    XCTAssertEqual(sandbox.schemaVersion, SandboxProfile.currentSchema)
+    XCTAssertEqual(sandbox.virtualWaterML, 0)
+    XCTAssertEqual(sandbox.world.totalXP, 0)
+    XCTAssertTrue(sandbox.world.eggs.isEmpty)
+    let reloaded = disk.loadSync()
+    XCTAssertEqual(reloaded.archive, reset)
+    XCTAssertEqual(reloaded.sandbox, sandbox)
+    XCTAssertFalse(reloaded.resetLegacySave)
+    XCTAssertFalse(store.sandboxActive)
+    XCTAssertFalse(defaults.bool(forKey: "sandboxActive"))
+    XCTAssertTrue(store.record(volumeML: 250, type: .water))
+    await disk.flush()
+    let afterDrink = disk.loadSync()
+    XCTAssertEqual(afterDrink.archive.records.map(\.volumeML), [250])
+    XCTAssertEqual(afterDrink.archive.world.eggs.map(\.source), [.welcome])
+    XCTAssertEqual(afterDrink.sandbox, sandbox)
+
+    // Expansion achievement evaluates strictly from current XP (4,520 XP), ignoring stale expansionLevel.
+    var checkWorld = AquariumWorldState.fresh(mode: .normal, now: date)
+    _ = GrowthEngine.addXP(2_520, to: &checkWorld, now: date, rng: &rng)
+    checkWorld.expansionLevel = 1
+    _ = AchievementEngine.evaluate(world: &checkWorld, records: [], now: date, rng: &rng)
+    XCTAssertFalse(checkWorld.achievements.contains { $0.achievementID == "expansion-1" })
+    _ = GrowthEngine.addXP(2_000, to: &checkWorld, now: date, rng: &rng)
+    _ = AchievementEngine.evaluate(world: &checkWorld, records: [], now: date, rng: &rng)
+    XCTAssertTrue(checkWorld.achievements.contains { $0.achievementID == "expansion-1" })
+
+    // Preferred egg biome routes growth eggs and auto-switches away once completed (including pending eggs).
+    checkWorld.preferredEggBiomeID = "freshwater"
+    _ = GrowthEngine.addXP(180, to: &checkWorld, now: date, rng: &rng)
+    XCTAssertEqual(checkWorld.eggs.last?.source, .xpMilestone)
+    XCTAssertEqual(checkWorld.eggs.last?.biomeID, "freshwater")
+    // Auto-switches away from freshwater (12/12 discovered) and fantasy (all 12 already in pending eggs) to deep.
+    checkWorld.discoveredSpecies = PlanetCatalog.species(in: "freshwater").map(\.speciesID)
+    XCTAssertEqual(GrowthEngine.eggBiome(in: checkWorld)?.biomeID, "deep")
 }

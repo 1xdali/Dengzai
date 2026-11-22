@@ -26,52 +26,58 @@ enum PlanetEvent: Equatable, Sendable {
 // MARK: - Growth
 
 enum GrowthEngine {
-    /// baseXP = floor(60 × min(V/G, 1)); +20 once the goal is reached; never above the daily cap.
-    /// Without a goal, the first valid drink of the day grants flat participation XP (no goal bonus).
-    static func targetXP(volumeML: Int, goalML: Int?, rules: PlanetRules = .standard) -> Int {
-        guard volumeML > 0 else { return 0 }
-        guard let goal = goalML, goal > 0 else { return rules.noGoalParticipationXP }
-        let ratio = min(Double(volumeML) / Double(goal), 1)
-        let base = Int((Double(rules.baseXP) * ratio).rounded(.down))
-        let bonus = volumeML >= goal ? rules.goalBonusXP : 0
-        return min(rules.dailyXPCap, base + bonus)
-    }
-
-    static func volume(on dateKey: String, records: [DrinkRecord]) -> Int {
-        records.lazy.filter { $0.localDateKey == dateKey }.reduce(0) { $0 + $1.volumeML }
+    /// Sum the weighted volume before rounding so split entries earn the same XP.
+    static func dailyTotals(on dateKey: String, records: [DrinkRecord], rules: PlanetRules = .standard)
+        -> (volumeML: Int, targetXP: Int) {
+        var volumeML = 0
+        var weightedHundredths = 0
+        for record in records where record.localDateKey == dateKey && record.volumeML > 0 {
+            volumeML += record.volumeML
+            weightedHundredths += record.volumeML * record.drinkType.experiencePercent
+        }
+        let xp = min(rules.dailyXPCap, weightedHundredths / (100 * rules.millilitersPerXP))
+        return (volumeML, xp)
     }
 
     /// Re-evaluates one day and grants only the difference to what was already granted.
     /// Granted XP is never taken back when history is edited or deleted.
     static func settle(dateKey: String, archive: inout PlanetArchive, rules: PlanetRules = .standard,
                        now: Date, rng: inout some RandomNumberGenerator) -> [PlanetEvent] {
-        let volume = volume(on: dateKey, records: archive.records)
-        let target = targetXP(volumeML: volume, goalML: archive.profile.dailyGoalML, rules: rules)
+        let totals = dailyTotals(on: dateKey, records: archive.records, rules: rules)
         var entry = archive.ledger.first { $0.dateKey == dateKey }
             ?? GrowthLedgerEntry(dateKey: dateKey, targetXP: 0, grantedXP: 0, rewardVersion: rules.rewardVersion)
-        entry.targetXP = target
-        let delta = max(0, min(rules.dailyXPCap, target) - entry.grantedXP)
+        entry.targetXP = totals.targetXP
+        entry.rewardVersion = rules.rewardVersion
+        let delta = max(0, entry.targetXP - entry.grantedXP)
         entry.grantedXP += delta
-        var events: [PlanetEvent] = []
-        let goalReached = archive.profile.dailyGoalML.map { $0 > 0 && volume >= $0 } ?? false
-        let grantEgg = rules.eggOnDailyGoal && goalReached && !entry.goalEggGranted
-        if grantEgg { entry.goalEggGranted = true }
         if let index = archive.ledger.firstIndex(where: { $0.dateKey == dateKey }) { archive.ledger[index] = entry }
         else { archive.ledger.append(entry) }
-        if delta > 0 { events += addXP(delta, to: &archive.world, rules: rules, now: now, rng: &rng) }
-        if grantEgg { events.append(.egg(RewardEngine.makeEgg(in: &archive.world, source: .dailyGoal, now: now, rng: &rng))) }
-        return events
+        return addXP(delta, to: &archive.world, rules: rules, now: now, rng: &rng)
     }
 
     /// Adds XP (safely clamped), upgrades containers (never downgrades), unlocks biomes and grants level-up eggs.
     static func addXP(_ amount: Int, to world: inout AquariumWorldState, rules: PlanetRules = .standard,
                       now: Date, rng: inout some RandomNumberGenerator) -> [PlanetEvent] {
         guard amount > 0 else { return [] }
+        let previousXP = world.totalXP
         let sum = Int64(world.totalXP) + Int64(amount)
         world.totalXP = Int(min(Int64(rules.maxSafeXP), sum))
-        world.expansionLevel = max(world.expansionLevel, expansionTier(xp: world.totalXP))
         world.lastUpdatedAt = now
-        var events: [PlanetEvent] = [.xp(amount)]
+        guard world.totalXP > previousXP else { return [] }
+        var events = [.xp(world.totalXP - previousXP)] + syncProgression(in: &world, rules: rules, now: now, rng: &rng)
+        if world.mode == .normal {
+            let count = growthEggMilestones(at: world.totalXP) - growthEggMilestones(at: previousXP)
+            for _ in 0..<count {
+                events.append(.egg(RewardEngine.makeEgg(in: &world, source: .xpMilestone, rules: rules, now: now, rng: &rng)))
+            }
+        }
+        return events
+    }
+
+    static func syncProgression(in world: inout AquariumWorldState, rules: PlanetRules = .standard,
+                                now: Date, rng: inout some RandomNumberGenerator) -> [PlanetEvent] {
+        world.expansionLevel = expansionTier(xp: world.totalXP)
+        var events = unlockReachedBiomes(in: &world, rules: rules, now: now, rng: &rng)
         let reached = PlanetCatalog.level(forXP: world.totalXP)
         while world.containerLevel < reached {
             world.containerLevel += 1
@@ -80,43 +86,65 @@ enum GrowthEngine {
             }
             events.append(.levelUp(world.containerLevel))
             if world.containerLevel >= rules.eggOnLevelUpFromLevel {
-                events.append(.egg(RewardEngine.makeEgg(in: &world, source: .levelUp, now: now, rng: &rng)))
+                events.append(.egg(RewardEngine.makeEgg(in: &world, source: .levelUp, rules: rules, now: now, rng: &rng)))
             }
         }
-        events += syncBiomeUnlocks(&world)
         DisplayArrangement.fill(&world)
         return events
     }
 
-    /// Normal-mode progression unlocks: Coral at Lv.10, Deep Sea at Lv.13, Fantasy at 24+ discovered species.
-    @discardableResult
-    static func syncBiomeUnlocks(_ world: inout AquariumWorldState) -> [PlanetEvent] {
+    private static func unlockReachedBiomes(in world: inout AquariumWorldState, rules: PlanetRules,
+                                           now: Date, rng: inout some RandomNumberGenerator) -> [PlanetEvent] {
+        guard world.mode == .normal else { return [] }
         var events: [PlanetEvent] = []
-        func unlock(_ id: String) {
-            guard !world.unlockedBiomes.contains(id) else { return }
-            world.unlockedBiomes.append(id)
-            events.append(.biomeUnlocked(id))
+        for biome in PlanetCatalog.biomes where world.totalXP >= biome.requiredXP && !world.unlockedBiomes.contains(biome.biomeID) {
+            world.unlockedBiomes.append(biome.biomeID)
+            if biome.requiredXP > 0 {
+                events.append(.biomeUnlocked(biome.biomeID))
+                events.append(.egg(RewardEngine.makeEgg(in: &world, source: .biomeUnlock, biomeID: biome.biomeID,
+                                                        rules: rules, now: now, rng: &rng)))
+            }
         }
-        if world.mode == .sandbox {
-            for b in PlanetCatalog.biomes { unlock(b.biomeID) }
-            return events
-        }
-        if world.containerLevel >= 10 { unlock("coral") }
-        if world.containerLevel >= 13 { unlock("deep") }
-        if world.discoveredSpecies.count >= 24 { unlock("fantasy") }
         return events
     }
 
-    /// Growth beyond the 13 base containers continues as ecosystem expansion tiers.
+    private static func growthEggMilestones(at xp: Int) -> Int {
+        max(0, xp - PlanetCatalog.panoramaXP) / PlanetCatalog.growthEggInterval
+    }
+
+    static func nextEggXP(after xp: Int) -> Int {
+        PlanetCatalog.panoramaXP + (growthEggMilestones(at: xp) + 1) * PlanetCatalog.growthEggInterval
+    }
+
+    static func nextLevelEggContainer(after xp: Int, rules: PlanetRules = .standard) -> ContainerDefinition? {
+        PlanetCatalog.containers.first { $0.level >= rules.eggOnLevelUpFromLevel && $0.requiredXP > xp }
+    }
+
+    static func hasUncollectedSpecies(in biomeID: String, world: AquariumWorldState) -> Bool {
+        let reserved = Set(world.discoveredSpecies)
+            .union(world.eggs.lazy.filter { $0.state != .hatched }.map(\.predeterminedSpeciesID))
+        return PlanetCatalog.species(in: biomeID).contains { !reserved.contains($0.speciesID) }
+    }
+
+    static func eggBiome(in world: AquariumWorldState) -> BiomeDefinition? {
+        let unlocked = PlanetCatalog.biomes.filter { world.unlockedBiomes.contains($0.biomeID) }
+        let incomplete = unlocked.filter { hasUncollectedSpecies(in: $0.biomeID, world: world) }
+        if let preferred = incomplete.first(where: { $0.biomeID == world.preferredEggBiomeID }) { return preferred }
+        if let fallback = incomplete.last { return fallback }
+        if let preferred = unlocked.first(where: { $0.biomeID == world.preferredEggBiomeID }) { return preferred }
+        return unlocked.last
+    }
+
+    /// Growth beyond the 13 base containers continues as ecosystem expansion tiers (2,000 XP per tier).
     static func expansionTier(xp: Int) -> Int {
         let last = PlanetCatalog.containers.last!.requiredXP
-        return xp < last ? 0 : (xp - last) / 2_000 + 1
+        return xp < last + 2_000 ? 0 : (xp - last) / 2_000
     }
 
     static func progress(xp: Int) -> (current: ContainerDefinition, next: ContainerDefinition?, fraction: Double) {
         let current = PlanetCatalog.container(level: PlanetCatalog.level(forXP: xp))
         guard current.level < PlanetCatalog.containers.count else {
-            let tierStart = PlanetCatalog.containers.last!.requiredXP + (expansionTier(xp: xp) - 1) * 2_000
+            let tierStart = PlanetCatalog.containers.last!.requiredXP + expansionTier(xp: xp) * 2_000
             return (current, nil, Double(xp - tierStart) / 2_000)
         }
         let next = PlanetCatalog.container(level: current.level + 1)
@@ -128,15 +156,15 @@ enum GrowthEngine {
 
 enum RewardEngine {
     /// Legendary pity takes precedence over rare pity; both counters are persisted with the world.
-    static func drawRarity(pity: inout RewardPityState, rules: PlanetRules = .standard, rng: inout some RandomNumberGenerator) -> FishRarity {
+    static func drawRarity(pity: inout RewardPityState, rules: PlanetRules = .standard, rng: inout some RandomNumberGenerator, eligible: [FishRarity] = FishRarity.allCases) -> FishRarity {
         pity.drawCount += 1
         let rarity: FishRarity
-        if pity.legendaryMissCount >= rules.legendaryPity {
+        if pity.legendaryMissCount >= rules.legendaryPity && eligible.contains(.legendary) {
             rarity = .legendary
-        } else if pity.rareMissCount >= rules.rarePity {
-            rarity = roll(from: [.rare, .epic, .legendary], rules: rules, rng: &rng)
+        } else if pity.rareMissCount >= rules.rarePity && eligible.contains(where: { $0 >= .rare }) {
+            rarity = roll(from: eligible.filter { $0 >= .rare }, rules: rules, rng: &rng)
         } else {
-            rarity = roll(from: FishRarity.allCases, rules: rules, rng: &rng)
+            rarity = roll(from: eligible, rules: rules, rng: &rng)
         }
         if rarity == .legendary { pity.legendaryMissCount = 0; pity.rareMissCount = 0 }
         else {
@@ -156,26 +184,23 @@ enum RewardEngine {
         return pool.last!
     }
 
-    static func pickSpecies(rarity: FishRarity, biomes: [String], discovered: Set<String> = [], rng: inout some RandomNumberGenerator) -> FishSpeciesDefinition {
-        let pool = PlanetCatalog.species.filter { $0.rarity == rarity && !Set($0.biomeTags).isDisjoint(with: biomes) }
-        let undiscovered = pool.filter { !discovered.contains($0.speciesID) }
-        let candidates = undiscovered.isEmpty ? pool : undiscovered
-        return candidates.randomElement(using: &rng) ?? PlanetCatalog.species.first { $0.rarity == rarity } ?? PlanetCatalog.species[0]
-    }
-
-    /// The species, individual ID and motion seed are fixed at creation and stored with the egg.
-    /// Pass `biomeID` to draw from one specific biome; nil draws from all unlocked biomes.
+    /// The species, individual ID and motion seed are fixed at creation, never re-rolled during hatch.
     @discardableResult
     static func makeEgg(in world: inout AquariumWorldState, source: EggSource, biomeID: String? = nil,
                         rules: PlanetRules = .standard, now: Date, rng: inout some RandomNumberGenerator) -> FishEgg {
-        let rarity = drawRarity(pity: &world.pity, rules: rules, rng: &rng)
-        let poolBiomes: [String]
-        if let biomeID, world.unlockedBiomes.contains(biomeID) || world.mode == .sandbox {
-            poolBiomes = [biomeID]
-        } else {
-            poolBiomes = world.unlockedBiomes
-        }
-        let species = pickSpecies(rarity: rarity, biomes: poolBiomes, discovered: Set(world.discoveredSpecies), rng: &rng)
+        let selected = biomeID.flatMap { world.unlockedBiomes.contains($0) ? PlanetCatalog.biome($0) : nil }
+        let pool: [FishSpeciesDefinition]
+        if let selected { pool = PlanetCatalog.species(in: selected.biomeID) }
+        else if world.mode == .sandbox { pool = PlanetCatalog.species }
+        else if let biome = GrowthEngine.eggBiome(in: world), source != .welcome {
+            pool = PlanetCatalog.species(in: biome.biomeID)
+        } else { pool = PlanetCatalog.starterSpecies }
+        let reserved = Set(world.discoveredSpecies).union(world.eggs.lazy.filter { $0.state != .hatched }.map(\.predeterminedSpeciesID))
+        let missing = pool.filter { !reserved.contains($0.speciesID) }
+        let candidates = missing.isEmpty ? pool : missing
+        let eligible = FishRarity.allCases.filter { rarity in candidates.contains { $0.rarity == rarity } }
+        let rarity = drawRarity(pity: &world.pity, rules: rules, rng: &rng, eligible: eligible)
+        let species = candidates.filter { $0.rarity == rarity }.randomElement(using: &rng)!
         let egg = FishEgg(eggID: UUID(), predeterminedSpeciesID: species.speciesID, predeterminedInstanceID: UUID(),
                           predeterminedSeed: rng.next(), state: .pending, source: source, createdAt: now, hatchedAt: nil,
                           biomeID: species.biomeTags.first)
@@ -446,7 +471,7 @@ enum AchievementEngine {
     /// Evaluates all 24 achievements for either normal or sandbox world independently,
     /// persisting unlock dates and granting scale/egg rewards once.
     @discardableResult
-    static func evaluate(world: inout AquariumWorldState, records: [DrinkRecord], ledger: [GrowthLedgerEntry],
+    static func evaluate(world: inout AquariumWorldState, records: [DrinkRecord],
                          virtualWaterML: Int = 0, now: Date, rng: inout some RandomNumberGenerator) -> [PlanetEvent] {
         var events: [PlanetEvent] = []
         let unlocked = Set(world.achievements.map(\.achievementID))
@@ -458,7 +483,6 @@ enum AchievementEngine {
         })
         let freshwaterFull = PlanetCatalog.species(in: "freshwater").allSatisfy { world.discoveredSpecies.contains($0.speciesID) }
         let uniqueDays = Set(records.map(\.localDateKey)).count
-        let goalDays = ledger.filter(\.goalEggGranted).count
         let totalDecos = world.aquariums.reduce(0) { $0 + $1.placedDecorations.count }
         let maxTankDecos = world.aquariums.map(\.placedDecorations.count).max() ?? 0
         let isSandbox = world.mode == .sandbox
@@ -469,7 +493,7 @@ enum AchievementEngine {
             case "records-10": return isSandbox ? virtualWaterML >= 2_500 : records.count >= 10
             case "records-50": return isSandbox ? virtualWaterML >= 10_000 : records.count >= 50
             case "days-3": return isSandbox ? virtualWaterML >= 5_000 : uniqueDays >= 3
-            case "goal-7": return isSandbox ? hatchedCount >= 7 : goalDays >= 7
+            case "goal-7": return isSandbox ? hatchedCount >= 7 : uniqueDays >= 7
             case "first-upgrade": return world.containerLevel >= 2
             case "nano-tank": return world.containerLevel >= 5
             case "large-tank": return world.containerLevel >= 9
@@ -488,7 +512,7 @@ enum AchievementEngine {
             case "deco-5": return maxTankDecos >= 5
             case "multi-tank-2": return world.aquariums.count >= 2
             case "multi-tank-4": return world.aquariums.count >= 4
-            case "expansion-1": return world.expansionLevel >= 1 || GrowthEngine.expansionTier(xp: world.totalXP) >= 1
+            case "expansion-1": return GrowthEngine.expansionTier(xp: world.totalXP) >= 1
             default: return false
             }
         }

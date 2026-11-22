@@ -161,15 +161,9 @@ struct WaterDropPlanetCompactView: View {
                                 .monospacedDigit()
                         }
                     }
-                    if store.sandboxActive || store.archive.profile.dailyGoalML != nil {
-                        PixelProgressBar(fraction: progress.fraction, tint: store.sandboxActive ? PlanetPalette.gold : PlanetPalette.xp, segments: 20)
-                            .frame(width: 146, height: 7)
-                            .help(progress.next.map { "距离「\($0.name)」还需 \($0.requiredXP - world.totalXP) XP" } ?? "生态扩张中")
-                    } else {
-                        Text(store.sinceLastDrinkText(at: nowTick) ?? "未设目标 · 首饮 +\(store.rules.noGoalParticipationXP) XP")
-                            .font(PlanetFont.body(9))
-                            .foregroundStyle(PlanetPalette.muted)
-                    }
+                    PixelProgressBar(fraction: progress.fraction, tint: store.sandboxActive ? PlanetPalette.gold : PlanetPalette.xp, segments: 20)
+                        .frame(width: 146, height: 7)
+                        .help(progress.next.map { "距离「\($0.name)」还需 \($0.requiredXP - world.totalXP) XP" } ?? "生态扩张中")
                 }
                 .frame(minWidth: 148, alignment: .leading)
 
@@ -233,7 +227,7 @@ struct WaterDropPlanetCompactView: View {
 
     private var intro: some View {
         HStack(alignment: .top, spacing: 8) {
-            Text("从一滴水开始：点下方按钮记录饮水，设定目标后积累经验，玻璃杯会逐步长成鱼缸。")
+            Text("点下方按钮记录饮水，积累经验，让玻璃杯慢慢长成鱼缸。")
                 .font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.ink).fixedSize(horizontal: false, vertical: true)
             Button("知道了") { preferences.introDismissed = true; store.markWelcomed() }.buttonStyle(PixelButtonStyle(prominent: true))
         }.padding(8).pixelPanel(fill: Color(hex: 0x0C1322).opacity(0.92), accent: PlanetPalette.water, notch: 3)

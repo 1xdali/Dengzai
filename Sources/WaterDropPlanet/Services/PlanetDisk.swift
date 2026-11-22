@@ -20,6 +20,7 @@ final class PlanetDisk: @unchecked Sendable {
     struct Loaded: Sendable {
         var archive: PlanetArchive
         var sandbox: SandboxProfile?
+        var resetLegacySave: Bool
         /// Set when an unreadable file was moved aside instead of being overwritten.
         var recoveredFrom: [String]
         var blockedFiles: [String]
@@ -34,11 +35,30 @@ final class PlanetDisk: @unchecked Sendable {
     func loadSync() -> Loaded {
         var recovered: [String] = [], blocked: [String] = []
         var archive: PlanetArchive = read(planetFile, recovered: &recovered, blocked: &blocked, migrate: Self.migrateArchive) ?? PlanetArchive()
-        if Self.removeUnusedStarterFish(from: &archive) {
-            _ = writeSync(archive: archive, sandbox: nil)
+        var sandbox: SandboxProfile? = read(sandboxFile, recovered: &recovered, blocked: &blocked, migrate: Self.migrateSandbox)
+        let upgradedArchive = archive.schemaVersion < PlanetArchive.currentSchema
+        let upgradedSandbox = sandbox.map { $0.schemaVersion < SandboxProfile.currentSchema } ?? false
+        if blocked.isEmpty {
+            var repaired = archive
+            let removedStarter = Self.removeUnusedStarterFish(from: &repaired)
+            let restoredEgg = Self.restoreMissingFirstDrinkEgg(in: &repaired)
+            let advanced = Self.applyContainerThresholds(to: &repaired.world)
+            repaired.schemaVersion = PlanetArchive.currentSchema
+            if removedStarter || restoredEgg || advanced || upgradedArchive {
+                if writeSync(archive: repaired, sandbox: nil) { archive = repaired }
+                else { blocked.append(planetFile.lastPathComponent) }
+            }
+            if blocked.isEmpty, var updatedSandbox = sandbox {
+                let advancedSandbox = Self.applyContainerThresholds(to: &updatedSandbox.world)
+                if upgradedSandbox || advancedSandbox {
+                    updatedSandbox.schemaVersion = SandboxProfile.currentSchema
+                    if writeSync(archive: nil, sandbox: updatedSandbox) { sandbox = updatedSandbox }
+                    else { blocked.append(sandboxFile.lastPathComponent) }
+                }
+            }
         }
-        let sandbox: SandboxProfile? = read(sandboxFile, recovered: &recovered, blocked: &blocked, migrate: Self.migrateSandbox)
-        return .init(archive: archive, sandbox: sandbox, recoveredFrom: recovered, blockedFiles: blocked)
+        return .init(archive: archive, sandbox: sandbox, resetLegacySave: upgradedArchive || upgradedSandbox,
+                     recoveredFrom: recovered, blockedFiles: blocked)
     }
 
     private func read<T: Decodable>(_ file: URL, recovered: inout [String], blocked: inout [String], migrate: (Data) throws -> T) -> T? {
@@ -66,16 +86,16 @@ final class PlanetDisk: @unchecked Sendable {
     static func migrateArchive(_ data: Data) throws -> PlanetArchive {
         let version = (try? JSONDecoder.planet.decode(SchemaProbe.self, from: data).schemaVersion) ?? 1
         guard version <= PlanetArchive.currentSchema else { throw CocoaError(.fileReadUnsupportedScheme) }
-        var archive = try JSONDecoder.planet.decode(PlanetArchive.self, from: data)
-        if version < 2 {
-            let defaults = ["fw-vallisneria", "co-staghorn", "dp-glow-kelp", "fn-aurora-crystal"]
-            for id in defaults where !archive.world.unlockedDecorations.contains(id) {
-                archive.world.unlockedDecorations.append(id)
-            }
-            archive.world.expansionLevel = GrowthEngine.expansionTier(xp: archive.world.totalXP)
-            _ = GrowthEngine.syncBiomeUnlocks(&archive.world)
+        let decoded = try JSONDecoder.planet.decode(PlanetArchive.self, from: data)
+        if version < PlanetArchive.currentSchema {
+            // Reset legacy progression directly under the new rules while retaining hydration preferences.
+            var reset = PlanetArchive()
+            reset.profile = decoded.profile
+            reset.schemaVersion = version
+            return reset
         }
-        archive.schemaVersion = PlanetArchive.currentSchema
+        var archive = decoded
+        archive.schemaVersion = version
         return archive
     }
 
@@ -94,16 +114,37 @@ final class PlanetDisk: @unchecked Sendable {
         return true
     }
 
+    private static func restoreMissingFirstDrinkEgg(in archive: inout PlanetArchive) -> Bool {
+        // Older builds unlocked First Drop without awarding an egg.
+        guard archive.world.mode == .normal,
+              archive.world.fishCollection.isEmpty, archive.world.discoveredSpecies.isEmpty,
+              !archive.world.eggs.contains(where: { $0.source == .welcome || $0.state == .hatched }),
+              archive.world.achievements.contains(where: { $0.achievementID == PlanetCatalog.firstDrinkAchievementID }),
+              !archive.world.achievements.contains(where: { $0.achievementID == "first-hatch" })
+        else { return false }
+        var rng = SystemRandomNumberGenerator()
+        RewardEngine.makeEgg(in: &archive.world, source: .welcome, now: Date(), rng: &rng)
+        return true
+    }
+
+    private static func applyContainerThresholds(to world: inout AquariumWorldState) -> Bool {
+        guard world.containerLevel < PlanetCatalog.level(forXP: world.totalXP) ||
+                world.expansionLevel < GrowthEngine.expansionTier(xp: world.totalXP) ||
+                (world.mode == .normal && PlanetCatalog.biomes.contains { world.totalXP >= $0.requiredXP && !world.unlockedBiomes.contains($0.biomeID) })
+        else { return false }
+        var rng = SystemRandomNumberGenerator()
+        _ = GrowthEngine.syncProgression(in: &world, now: Date(), rng: &rng)
+        return true
+    }
+
     static func migrateSandbox(_ data: Data) throws -> SandboxProfile {
         let version = (try? JSONDecoder.planet.decode(SchemaProbe.self, from: data).schemaVersion) ?? 1
         guard version <= SandboxProfile.currentSchema else { throw CocoaError(.fileReadUnsupportedScheme) }
         var sandbox = try JSONDecoder.planet.decode(SandboxProfile.self, from: data)
-        if version < 2 {
-            sandbox.world.unlockedBiomes = PlanetCatalog.biomes.map(\.biomeID)
-            sandbox.world.unlockedDecorations = PlanetCatalog.decorations.map(\.decorationID)
-            sandbox.world.expansionLevel = GrowthEngine.expansionTier(xp: sandbox.world.totalXP)
+        if version < SandboxProfile.currentSchema {
+            sandbox = SandboxProfile.copying(nil, now: Date())
         }
-        sandbox.schemaVersion = SandboxProfile.currentSchema
+        sandbox.schemaVersion = version
         return sandbox
     }
 
@@ -112,6 +153,33 @@ final class PlanetDisk: @unchecked Sendable {
             let saved = writeSync(archive: archive, sandbox: sandbox)
             if let completion { DispatchQueue.main.async { completion(saved) } }
         }
+    }
+
+    enum ResetResult { case saved, failed, sandboxRestoreFailed }
+
+    func reset(archive: PlanetArchive, completion: @escaping @MainActor @Sendable (ResetResult) -> Void) {
+        queue.async { [self] in
+            let result = resetSync(archive: archive)
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
+
+    private func resetSync(archive: PlanetArchive) -> ResetResult {
+        let sandboxData: Data?
+        do { sandboxData = try Data(contentsOf: sandboxFile) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            sandboxData = nil
+        } catch { return .failed }
+        if sandboxData != nil {
+            do { try FileManager.default.removeItem(at: sandboxFile) }
+            catch { return .failed }
+        }
+        if writeSync(archive: archive, sandbox: nil) { return .saved }
+        if let sandboxData {
+            do { try sandboxData.write(to: sandboxFile, options: .atomic) }
+            catch { return .sandboxRestoreFailed }
+        }
+        return .failed
     }
 
     @discardableResult

@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 1.3（构建 607），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 1.4（构建 608），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 升级到 1.3 会迁移旧版的创作偏好和部分窗口位置到新键名。降级时，旧版不会读取新键名；如需保留旧版设置，升级前请备份偏好。
 
@@ -37,7 +37,7 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 | `hissory-icon` | 在隔离 App 中切换灯仔和 Finder，检查顶部小蛇跟随前台，并使用通用设置选定的图标。 |
 | `hissory-theme` | 在原生使用记录浮窗点按两套主题，检查日期、页签和记录不变、重开保留主题，并导出两页截图 |
 | `answer-book` | 校验 348 条双语答案库与旧记录兼容；用隔离数据点按无标题栏面板，核对封面翻开、按方向翻页、边界不回绕、计次、超额确认、合书后收起、翻页中取消、问题记录、重载、跨天与减少动态效果；截取翻页与合书中间帧。 |
-| `water-drop` | 使用隔离存档打开陪伴鱼缸、独立悬浮窗和水世界，核对窗口、快捷饮水配置及落盘，并导出截图。`DENGZAI_WATER_DROP_FRESH_START=1` 检查初始空鱼缸、记录第一口、孵化和存档，`DENGZAI_WATER_DROP_WINDOW_ONLY=1` 检查窗口暂停和恢复。`DENGZAI_WATER_DROP_GULP_ONLY=1` 检查「一大口」写入 30 mL 并显示倒计时，同时报告按钮动作耗时和主线程最长采样间隔。可加 `DENGZAI_WATER_DROP_LONG_HISTORY=1` 测一万条历史，或用 `DENGZAI_WATER_DROP_MUTE=1` 静音对照。 |
+| `water-drop` | 使用隔离存档打开陪伴鱼缸、独立悬浮窗和水世界，核对窗口、快捷饮水配置及落盘，并导出截图。`DENGZAI_WATER_DROP_FRESH_START=1` 检查初始空鱼缸、记录第一口、孵化和存档。`DENGZAI_WATER_DROP_ECOLOGY_ONLY=1` 检查生态解锁与鱼蛋交互。`DENGZAI_WATER_DROP_WINDOW_ONLY=1` 检查窗口暂停和恢复。`DENGZAI_WATER_DROP_GULP_ONLY=1` 检查「一大口」写入 30 mL 并显示倒计时，同时报告按钮动作耗时和主线程最长采样间隔。可加 `DENGZAI_WATER_DROP_LONG_HISTORY=1` 测一万条历史，或用 `DENGZAI_WATER_DROP_MUTE=1` 静音对照。 |
 
 例如：换肤要在独立设置里连续点几种主题，观察整机是否更新，再跑 `clock`；航程要在设置里来回切换自动和定时并看实际状态，再跑 `flight`。如无法安全操作真实状态，用隔离探针并在交付时明确说明。
 
@@ -67,4 +67,4 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 
 1. 从私有 Release 下载所有附件，在指定的公开仓库创建**同名 tag**（例如 `v1.0`）的正式 Release，把附件原名上传，然后发布并设为 **Latest**。
 2. `Dengzai-<版本>-arm64.dmg` 供首次安装；同名 `.zip` 配 `appcast.xml` 供应用内升级，`SHA256SUMS.txt` 供核对。保持附件原名和内容不变。插件随同一个 App 分发，无需上载 `.dzplugin`。
-3. 用户装好后在「设置 → 关于 → 软件更新」检查新版。新版第一次启动时会替换已安装插件的工作进程，保留安装状态和存档。旧安装若没有更新源，或曾使用已停用的轻量更新地址，先手动安装一次新版 DMG。GitHub Actions 的临时 macOS 签名没有 Apple 公证；正式发给用户前，用接收方 Mac 从上一版测试一次下载安装和应用内升级。
+3. 用户装好后在「设置 → 关于 → 软件更新」检查新版。新版第一次启动时会替换已安装插件的工作进程，保留安装状态。各插件按自己的存档格式处理升级。水滴星球从格式 1–3 升到格式 4 时会重置旧进度，范围见[水滴星球使用说明](usage.md#水滴星球)。旧安装若没有更新源，或曾使用已停用的轻量更新地址，先手动安装一次新版 DMG。GitHub Actions 的临时 macOS 签名没有 Apple 公证；正式发给用户前，用接收方 Mac 从上一版测试一次下载安装和应用内升级。

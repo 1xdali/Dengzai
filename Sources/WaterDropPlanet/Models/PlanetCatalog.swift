@@ -2,20 +2,15 @@ import Foundation
 
 /// All tunable game values live here so balancing never touches engine code.
 struct PlanetRules: Sendable {
-    var baseXP = 60
-    var goalBonusXP = 20
-    var dailyXPCap = 80
-    /// Daily participation XP granted on the first valid drink when the user skips setting a daily goal.
-    var noGoalParticipationXP = 10
-    var rewardVersion = 2
+    var millilitersPerXP = 20
+    var dailyXPCap = 60
+    var rewardVersion = 4
     var rarityWeights: [FishRarity: Double] = [.common: 0.65, .rare: 0.25, .epic: 0.09, .legendary: 0.01]
     var rarePity = 10
     var legendaryPity = 30
     var maxInstancesPerSpecies = 3
-    /// One egg the first time each day's goal is completed.
-    var eggOnDailyGoal = true
-    /// One egg on each level-up once the container can display fish.
-    var eggOnLevelUpFromLevel = 5
+    /// One egg on each level-up starting from Lv.3 so the first week has steady fish growth.
+    var eggOnLevelUpFromLevel = 3
     var sandboxDrinkML = 1_000
     var sandboxXPGrant = 500
     /// Safe upper cap for totalXP to prevent integer overflow during infinite sandbox growth.
@@ -27,11 +22,11 @@ struct PlanetRules: Sendable {
 
 enum PlanetCatalog {
     static let containers: [ContainerDefinition] = [
-        ("glass", "玻璃杯", 0, 3), ("ceramic-cup", "陶瓷杯", 80, 4), ("ceramic-bowl", "陶瓷碗", 200, 5),
-        ("clear-jar", "透明水罐", 360, 6), ("nano-cube", "纳米方缸", 560, 7), ("desk-tank", "桌面鱼缸", 850, 8),
-        ("small-eco", "小型生态缸", 1250, 10), ("medium-eco", "中型生态缸", 1800, 14), ("large-tank", "大型鱼缸", 2500, 16),
-        ("aquascape", "造景鱼缸", 3400, 20), ("theme-eco", "主题生态缸", 4500, 24), ("multi-tank", "多缸组合", 6000, 28),
-        ("panorama-wall", "全景水族墙", 8000, 32)
+        ("glass", "玻璃杯", 0, 3), ("ceramic-cup", "陶瓷杯", 15, 4), ("ceramic-bowl", "陶瓷碗", 120, 5),
+        ("clear-jar", "透明水罐", 240, 6), ("nano-cube", "纳米方缸", 420, 7), ("desk-tank", "桌面鱼缸", 600, 8),
+        ("small-eco", "小型生态缸", 840, 10), ("medium-eco", "中型生态缸", 1080, 14), ("large-tank", "大型鱼缸", 1320, 16),
+        ("aquascape", "造景鱼缸", 1620, 20), ("theme-eco", "主题生态缸", 1920, 24), ("multi-tank", "多缸组合", 2220, 28),
+        ("panorama-wall", "全景水族墙", 2520, 32)
     ].enumerated().map { index, entry in
         ContainerDefinition(containerID: entry.0, level: index + 1, name: entry.1, requiredXP: entry.2, fishCapacity: entry.3,
                             assetID: "container." + entry.0, biomeCompatibility: ["freshwater", "coral", "deep", "fantasy"])
@@ -109,13 +104,21 @@ enum PlanetCatalog {
     static func species(_ id: String) -> FishSpeciesDefinition? { species.first { $0.speciesID == id } }
     static func species(in biomeID: String) -> [FishSpeciesDefinition] { species.filter { $0.biomeTags.contains(biomeID) } }
 
+    static let starterSpecies = species(in: "freshwater").filter {
+        ["blue-dot-tetra", "orange-moonfish", "gold-bubble", "violet-butterfly",
+         "red-crown", "silver-koi"].contains($0.speciesID)
+    }
+
     // MARK: - 4 Full Ecosystems
 
+    static let panoramaXP = containers.last!.requiredXP
+    static let growthEggInterval = 180
+
     static let biomes: [BiomeDefinition] = [
-        .init(biomeID: "freshwater", name: "淡水世界", summary: "清澈溪流、沉木水草与淡水观赏／食肉鱼群。", unlockHint: "初始开放", phase: 1, available: true),
-        .init(biomeID: "coral", name: "珊瑚世界", summary: "暖色热带珊瑚礁、海葵岩洞与礁区掠食者。", unlockHint: "容器达到 Lv.10 造景鱼缸解锁", phase: 2, available: true),
-        .init(biomeID: "deep", name: "深海世界", summary: "幽蓝深渊、发光生物与奇异深海猛兽。", unlockHint: "容器达到 Lv.13 全景水族墙解锁", phase: 3, available: true),
-        .init(biomeID: "fantasy", name: "传奇秘境", summary: "极光水幕、古老活化石与海洋顶级巨兽。", unlockHint: "发现至少 24 种鱼类解锁", phase: 3, available: true)
+        .init(biomeID: "freshwater", name: "淡水世界", summary: "清澈溪流、沉木水草与淡水观赏／食肉鱼群。", requiredXP: 0, phase: 1, available: true),
+        .init(biomeID: "coral", name: "珊瑚世界", summary: "暖色热带珊瑚礁、海葵岩洞与礁区掠食者。", requiredXP: panoramaXP, phase: 2, available: true),
+        .init(biomeID: "deep", name: "深海世界", summary: "幽蓝深渊、发光生物与奇异深海猛兽。", requiredXP: panoramaXP + 480, phase: 3, available: true),
+        .init(biomeID: "fantasy", name: "传奇秘境", summary: "极光水幕、古老活化石与海洋顶级巨兽。", requiredXP: panoramaXP + 960, phase: 3, available: true)
     ]
 
     static func biome(_ id: String) -> BiomeDefinition? { biomes.first { $0.biomeID == id } }
@@ -174,7 +177,7 @@ enum PlanetCatalog {
         ach("records-10", "细水长流", "累计记录 10 次饮水", .hydration, scales: 5, eggs: 0),
         ach("records-50", "滴水穿石", "累计记录 50 次饮水", .hydration, scales: 12, eggs: 1),
         ach("days-3", "三日同行", "累计 3 天有饮水记录", .hydration, scales: 6, eggs: 0),
-        ach("goal-7", "七日目标", "累计 7 天完成每日目标", .hydration, scales: 15, eggs: 1),
+        ach("goal-7", "七日同行", "累计 7 天有饮水记录", .hydration, scales: 15, eggs: 1),
         // Growth (6)
         ach("first-upgrade", "初见蜕变", "完成第一次容器升级", .growth, scales: 3, eggs: 0),
         ach("nano-tank", "鱼缸诞生", "容器升级到 Lv.05 纳米方缸", .growth, scales: 5, eggs: 0),

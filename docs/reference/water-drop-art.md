@@ -1,4 +1,4 @@
-# 《水滴星球》美术规范（Art Bible V2.0）
+# 水滴星球美术与资源导入
 
 ## 1. 全局像素风格
 - **定位**：现代高清 16-bit Pixel Art（SNES / GBA 后期精致像素风格）。
@@ -41,3 +41,12 @@
 ## 8. Sprite Sheet 与资源清单规范
 - 鱼类采用单行 8 帧水平图集：`[swim0, swim1, swim2, swim3, turn0, turn1, idle0, special0]`。
 - 所有正式资源登记于 `Resources/WaterDropPlanet/art-manifest.json`，并通过 `tools/verify-water-drop-art.py` 校验文件存在性、尺寸、透明通道与帧数一致性。
+
+## 9. 定向替换素材
+
+把原图放到 `tools/art-sources/WaterDropPlanet/`。导入器接受 PNG、JPG 和 JPEG，目标路径、尺寸和帧数以资源清单为准。
+
+- `fantasy_fish_sheet` 使用 4 列 × 3 行布局，物种顺序见生成器的 `FANTASY_GRID`。留出透明边距，鱼头统一朝右。用 `python3 tools/generate-water-drop-art.py --import-fantasy` 导入。若有鱼头朝左，可重复传入 `--flip-cell 3`，格号从左上角按行从 1 开始。
+- `bg_freshwater`、`bg_coral`、`bg_deep`、`bg_fantasy` 使用不透明的 16:9 原图。例如用 `python3 tools/generate-water-drop-art.py --import-backgrounds coral` 替换珊瑚背景。这个入口会把整图写入远景，将所选生态的中景和前景写成透明层。替换独立图层时，按清单逐层更新文件。
+
+用 `python3 tools/verify-water-drop-art.py` 校验成品，再按[改动验收](../release.md#改动验收)运行水滴星球预览。无参数运行生成器会重绘正式素材。

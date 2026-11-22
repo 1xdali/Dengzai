@@ -13,6 +13,7 @@ private struct BoxedRNG: RandomNumberGenerator {
 
     @Published private(set) var loaded = false
     @Published private(set) var storageError: String?
+    @Published private(set) var resetting = false
     @Published private(set) var archive = PlanetArchive()
     @Published private(set) var sandbox: SandboxProfile?
     @Published private(set) var notice: String?
@@ -51,6 +52,9 @@ private struct BoxedRNG: RandomNumberGenerator {
 
     private func apply(_ result: PlanetDisk.Loaded) {
         loadTask = nil
+        if result.resetLegacySave, result.blockedFiles.isEmpty, preferences.sandboxActive {
+            preferences.sandboxActive = false
+        }
         setArchive(result.archive, recordsChanged: true)
         sandbox = result.sandbox
         if !result.recoveredFrom.isEmpty { notice = "部分存档无法读取，原文件已另存为 \(result.recoveredFrom.joined(separator: "、"))。" }
@@ -64,11 +68,11 @@ private struct BoxedRNG: RandomNumberGenerator {
     }
 
     private func whenLoaded(_ action: @escaping (PlanetStore) -> Void) {
-        guard storageError == nil else { return }
+        guard storageError == nil, !resetting else { return }
         if loaded { action(self) } else { pending.append(action); prepare() }
     }
 
-    var canEdit: Bool { loaded && storageError == nil }
+    var canEdit: Bool { loaded && storageError == nil && !resetting }
 
     func refreshDay() {
         let key = PlanetDate.key(now())
@@ -116,7 +120,7 @@ private struct BoxedRNG: RandomNumberGenerator {
     /// In normal mode, rejects consecutive drinks within `rules.drinkCooldownSeconds` (3 minutes).
     @discardableResult
     func record(volumeML: Int, type: DrinkType, source: DrinkSource = .quick) -> Bool {
-        guard storageError == nil, volumeML > 0, volumeML <= 5_000 else { return false }
+        guard storageError == nil, !resetting, volumeML > 0, volumeML <= 5_000 else { return false }
         if loaded && !sandboxActive {
             let rem = drinkCooldownRemaining()
             if rem > 0 {
@@ -144,7 +148,7 @@ private struct BoxedRNG: RandomNumberGenerator {
             var next = store.archive
             next.records.append(record)
             var events = GrowthEngine.settle(dateKey: record.localDateKey, archive: &next, rules: store.rules, now: date, rng: &store.rng)
-            events += AchievementEngine.evaluate(world: &next.world, records: next.records, ledger: next.ledger, now: date, rng: &store.rng)
+            events += AchievementEngine.evaluate(world: &next.world, records: next.records, now: date, rng: &store.rng)
             store.commit(next, recordsChanged: true)
             store.publishEvents([.drink(volumeML: volumeML, type: type)] + events)
         }
@@ -163,9 +167,13 @@ private struct BoxedRNG: RandomNumberGenerator {
         next.records[index].drinkType = type
         let key = next.records[index].localDateKey
         var events: [PlanetEvent] = []
-        if key == today { events = GrowthEngine.settle(dateKey: key, archive: &next, rules: rules, now: now(), rng: &rng) }
+        if key == today {
+            events = GrowthEngine.settle(dateKey: key, archive: &next, rules: rules, now: now(), rng: &rng)
+            events += AchievementEngine.evaluate(world: &next.world, records: next.records, now: now(), rng: &rng)
+        }
         else if let entry = next.ledger.firstIndex(where: { $0.dateKey == key }) {
-            next.ledger[entry].targetXP = GrowthEngine.targetXP(volumeML: GrowthEngine.volume(on: key, records: next.records), goalML: next.profile.dailyGoalML, rules: rules)
+            next.ledger[entry].targetXP = GrowthEngine.dailyTotals(on: key, records: next.records, rules: rules).targetXP
+            next.ledger[entry].rewardVersion = rules.rewardVersion
         }
         commit(next, recordsChanged: true)
         events.forEach(self.events.send)
@@ -183,9 +191,7 @@ private struct BoxedRNG: RandomNumberGenerator {
         whenLoaded { store in
             var next = store.archive
             next.profile.dailyGoalML = goal.map { max(100, min(10_000, $0)) }
-            let events = GrowthEngine.settle(dateKey: store.today, archive: &next, rules: store.rules, now: store.now(), rng: &store.rng)
             store.commit(next)
-            events.forEach(store.events.send)
         }
     }
 
@@ -243,11 +249,18 @@ private struct BoxedRNG: RandomNumberGenerator {
         guard canEdit else { return nil }
         var target = world
         guard let result = RewardEngine.hatch(eggID: eggID, in: &target, rules: rules, now: now()) else { return nil }
-        var extra = GrowthEngine.syncBiomeUnlocks(&target)
-        extra += evaluateAchievements(in: &target)
+        let extra = evaluateAchievements(in: &target)
         commitWorld(target)
         publishEvents([.hatched(result.0, result.1)] + extra)
         return result
+    }
+
+    func selectEggBiome(_ id: String) {
+        guard canEdit, !sandboxActive, archive.world.unlockedBiomes.contains(id),
+              archive.world.preferredEggBiomeID != id else { return }
+        var next = archive
+        next.world.preferredEggBiomeID = id
+        commit(next)
     }
 
     func setDisplayed(_ id: UUID, _ displayed: Bool) -> Bool {
@@ -402,7 +415,7 @@ private struct BoxedRNG: RandomNumberGenerator {
         guard canEdit else { return }
         guard var profile = sandbox, sandboxActive, volumeML > 0 else { return }
         var events = SandboxEngine.pour(&profile, volumeML: volumeML, rules: rules, now: now(), rng: &rng)
-        events += AchievementEngine.evaluate(world: &profile.world, records: [], ledger: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
+        events += AchievementEngine.evaluate(world: &profile.world, records: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
         commitSandbox(profile)
         publishEvents(events)
     }
@@ -411,7 +424,7 @@ private struct BoxedRNG: RandomNumberGenerator {
         guard canEdit else { return }
         guard var profile = sandbox, sandboxActive, amount > 0 else { return }
         var events = GrowthEngine.addXP(amount, to: &profile.world, rules: rules, now: now(), rng: &rng)
-        events += AchievementEngine.evaluate(world: &profile.world, records: [], ledger: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
+        events += AchievementEngine.evaluate(world: &profile.world, records: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
         commitSandbox(profile)
         publishEvents(events)
     }
@@ -432,7 +445,7 @@ private struct BoxedRNG: RandomNumberGenerator {
                 events.append(.hatched(res.0, res.1))
             }
         }
-        events += AchievementEngine.evaluate(world: &profile.world, records: [], ledger: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
+        events += AchievementEngine.evaluate(world: &profile.world, records: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
         commitSandbox(profile)
         publishEvents(events)
     }
@@ -442,15 +455,15 @@ private struct BoxedRNG: RandomNumberGenerator {
         guard canEdit else { return }
         guard var profile = sandbox, sandboxActive else { return }
         SandboxEngine.unlockAllForTesting(&profile.world, now: now())
-        _ = AchievementEngine.evaluate(world: &profile.world, records: [], ledger: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
+        _ = AchievementEngine.evaluate(world: &profile.world, records: [], virtualWaterML: profile.virtualWaterML, now: now(), rng: &rng)
         commitSandbox(profile)
     }
 
     private func evaluateAchievements(in target: inout AquariumWorldState) -> [PlanetEvent] {
         if target.mode == .sandbox {
-            return AchievementEngine.evaluate(world: &target, records: [], ledger: [], virtualWaterML: sandbox?.virtualWaterML ?? 0, now: now(), rng: &rng)
+            return AchievementEngine.evaluate(world: &target, records: [], virtualWaterML: sandbox?.virtualWaterML ?? 0, now: now(), rng: &rng)
         }
-        return AchievementEngine.evaluate(world: &target, records: archive.records, ledger: archive.ledger, now: now(), rng: &rng)
+        return AchievementEngine.evaluate(world: &target, records: archive.records, now: now(), rng: &rng)
     }
 
     private func publishEvents(_ list: [PlanetEvent]) {
@@ -477,6 +490,33 @@ private struct BoxedRNG: RandomNumberGenerator {
     }
 
     // MARK: Persistence
+
+    func resetData(completion: @escaping (String?) -> Void) {
+        guard canEdit else { return }
+        var fresh = PlanetArchive(now: now())
+        fresh.profile = archive.profile
+        let resetArchive = fresh
+        resetting = true
+        disk.reset(archive: resetArchive) { [weak self] result in
+            guard let self else { return }
+            resetting = false
+            switch result {
+            case .saved:
+                setArchive(resetArchive, recordsChanged: true)
+                sandbox = nil
+                preferences.sandboxActive = false
+                notice = nil
+                refreshDay()
+                completion(nil)
+            case .failed:
+                completion("无法保存重置结果，原有进度已保留。请检查磁盘空间和文件权限。")
+            case .sandboxRestoreFailed:
+                sandbox = nil
+                preferences.sandboxActive = false
+                completion("饮水记录和正常进度已保留，沙盒存档未能恢复。请检查磁盘空间和文件权限。")
+            }
+        }
+    }
 
     private func setArchive(_ next: PlanetArchive, recordsChanged: Bool) {
         if recordsChanged {

@@ -23,12 +23,19 @@ import SpriteKit
 
         let measureGulp = env["DENGZAI_WATER_DROP_GULP_ONLY"] == "1"
         let freshStart = env["DENGZAI_WATER_DROP_FRESH_START"] == "1"
+        let resetData = env["DENGZAI_WATER_DROP_RESET_ONLY"] == "1"
+        let ecology = env["DENGZAI_WATER_DROP_ECOLOGY_ONLY"] == "1"
         let disk = PlanetDisk(root: URL(fileURLWithPath: root))
-        if !freshStart {
+        if ecology {
+            var archive = PlanetArchive()
+            var rng = SplitMix64(seed: 17)
+            _ = GrowthEngine.addXP(2_519, to: &archive.world, now: Date(), rng: &rng)
+            precondition(disk.writeSync(archive: archive, sandbox: nil))
+        } else if !freshStart {
             var archive = PlanetArchive()
             archive.profile.dailyGoalML = 1500
             var rng = SplitMix64(seed: 11)
-            _ = GrowthEngine.addXP(1300, to: &archive.world, now: Date(), rng: &rng)
+            _ = GrowthEngine.addXP(PlanetCatalog.container(level: 7).requiredXP, to: &archive.world, now: Date(), rng: &rng)
             SandboxEngine.unlockAllForTesting(&archive.world, now: Date())
             if measureGulp && env["DENGZAI_WATER_DROP_LONG_HISTORY"] == "1" {
                 let now = Date()
@@ -46,7 +53,9 @@ import SpriteKit
         }
         let store = PlanetStore.shared
         store.prepareNow()
-        if freshStart {
+        if ecology {
+            precondition(store.world.unlockedBiomes == ["freshwater"] && store.archive.profile.dailyGoalML == nil)
+        } else if freshStart {
             precondition(store.world.displayedFish.isEmpty && store.world.fishCollection.isEmpty)
         } else {
             precondition(store.world.containerLevel == 7 && store.world.displayedFish.count == 10 && store.world.fishCollection.count == 48)
@@ -158,6 +167,50 @@ import SpriteKit
             return { _ = unsafeBitCast(target.method(for: selector), to: Press.self)(target, selector) }
         }
         func press(_ label: String, in window: NSWindow = panel) { action(label, in: window)() }
+        if resetData {
+            store.setDefaultDrink(.tea)
+            precondition(store.record(volumeML: 250, type: .water))
+            store.setSandboxActive(true)
+            store.pourSandbox(500)
+            let originalArchive = store.archive
+            let originalSandbox = store.sandbox
+            precondition(store.todaySummary.totalML == 250)
+            let settings = NSWindow(contentRect: NSRect(x: 80, y: 50, width: 600, height: 820),
+                                    styleMask: [.titled], backing: .buffered, defer: false)
+            settings.contentView = NSHostingView(rootView: WaterDropPlanetHostSettingsView(palette: .mono(.white)))
+            panel.orderOut(nil)
+            settings.makeKeyAndOrderFront(nil)
+            settings.orderFrontRegardless()
+            until("Settings did not show the reset entry") { labels(in: settings).contains("重置数据") }
+
+            func chooseReset(_ title: String) {
+                press("重置数据", in: settings)
+                until("Reset did not show a confirmation sheet") { settings.attachedSheet != nil }
+                func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views) }
+                let controls = views(settings.attachedSheet!.contentView!)
+                precondition(controls.compactMap { ($0 as? NSTextField)?.stringValue }.contains { $0.contains("沙盒存档") })
+                let button = controls.compactMap { $0 as? NSButton }.first { $0.title == title && $0.isEnabled }
+                precondition(button != nil, "Confirmation is missing \(title)")
+                button!.performClick(nil)
+            }
+            chooseReset("取消")
+            until("Cancel did not dismiss confirmation") { settings.attachedSheet == nil }
+            precondition(store.archive == originalArchive && store.sandbox == originalSandbox && store.sandboxActive)
+            chooseReset("重置数据")
+            until("Confirmation did not reset the stored worlds") {
+                !store.resetting && store.archive.records.isEmpty && store.sandbox == nil && !store.sandboxActive
+            }
+            precondition(store.archive.ledger.isEmpty && store.world.totalXP == 0 && store.world.fishCollection.isEmpty)
+            precondition(store.todaySummary.totalML == 0 && store.drinkCooldownRemaining() == 0)
+            precondition(store.archive.profile == originalArchive.profile)
+            let reloaded = disk.loadSync()
+            precondition(reloaded.archive == store.archive && reloaded.sandbox == nil)
+            precondition(!FileManager.default.fileExists(atPath: disk.sandboxFile.path))
+            precondition(store.record(volumeML: 30, type: .water))
+            precondition(store.world.pendingEggs.map(\.source) == [.welcome] && store.world.totalXP == 1)
+            print("PASS: settings confirmation, cancellation, persisted water-drop reset, retained profile, and first drink reward")
+            return
+        }
         func container(in target: NSWindow = panel) -> AquariumContainerView? {
             func find(_ view: NSView) -> AquariumContainerView? { (view as? AquariumContainerView) ?? view.subviews.lazy.compactMap(find).first }
             return target.contentView.flatMap(find)
@@ -236,7 +289,7 @@ import SpriteKit
             print("PASS: fully covering the aquarium stops simulation and audio; uncovering resumes it")
         }
 
-        if freshStart || measureGulp || env["DENGZAI_WATER_DROP_WINDOW_ONLY"] == "1" {
+        if ecology || freshStart || measureGulp || env["DENGZAI_WATER_DROP_WINDOW_ONLY"] == "1" {
             panel.orderOut(nil)
             let settings = NSWindow(contentRect: NSRect(x: 80, y: 100, width: 600, height: 650), styleMask: [.titled], backing: .buffered, defer: false)
             settings.contentView = NSHostingView(rootView: WaterDropPlanetHostSettingsView(palette: .mono(.white)))
@@ -255,6 +308,42 @@ import SpriteKit
                 until("Probe window remained behind another window") { window.occlusionState.contains(.visible) }
                 return window
             }
+            if ecology {
+                let window = openFromSettings()
+                func containsText(_ expected: String) -> Bool {
+                    if labels(in: window).contains(expected) { return true }
+                    return allElements(in: window).contains {
+                        $0.responds(to: NSSelectorFromString("accessibilityValue")) &&
+                            ($0.value(forKey: "accessibilityValue") as? String) == expected
+                    }
+                }
+                press("planet-dock-生态建设", in: window)
+                until("Ecology dock did not open the page") { world.navigation.page == .ecology }
+                until("Coral unlock XP not shown") { containsText("全景解锁 · 还差 1 XP") }
+                press("返回鱼缸", in: window)
+                press("planet-drink-gulp", in: window)
+                until("Drinking did not open coral and award its egg") {
+                    store.world.unlockedBiomes == ["freshwater", "coral"] && store.world.pendingEggs.contains {
+                        $0.source == .biomeUnlock && $0.biomeID == "coral"
+                    }
+                }
+                press("孵化巢", in: window)
+                until("Nest does not show the next coral egg") {
+                    containsText("下一枚成长蛋：珊瑚世界 · 还差 180 XP")
+                }
+                press("查看生态", in: window)
+                until("Nest did not open ecology") { world.navigation.page == .ecology }
+                press("planet-egg-target-freshwater", in: window)
+                until("Freshwater target was not saved") { disk.loadSync().archive.world.preferredEggBiomeID == "freshwater" }
+                press("返回鱼缸", in: window)
+                press("孵化巢", in: window)
+                until("Nest did not update the target") {
+                    containsText("下一枚成长蛋：淡水世界 · 还差 180 XP")
+                }
+                captureWindow(window, "ecology-egg-target")
+                print("PASS: native ecology unlock progress, drink, coral gift, nest and persistent egg target")
+                return
+            }
             if freshStart {
                 let window = openFromSettings()
                 until("A new aquarium did not show its empty count") {
@@ -268,7 +357,8 @@ import SpriteKit
                 action("planet-drink-gulp", in: window)()
                 until("The first drink did not grant one egg and show where to hatch it") {
                     store.archive.records.first?.volumeML == 30 && store.world.pendingEggs.count == 1 &&
-                    store.world.pendingEggs.first?.source == .welcome && labels(in: window).contains("孵化第一枚鱼蛋")
+                    store.world.pendingEggs.first?.source == .welcome && store.world.totalXP == 1 &&
+                    labels(in: window).contains("孵化第一枚鱼蛋")
                 }
                 precondition(store.world.displayedFish.isEmpty)
                 captureWindow(window, "fresh-after-gulp")

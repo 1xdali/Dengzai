@@ -16,7 +16,18 @@ enum DrinkType: String, Codable, CaseIterable, Identifiable, Sendable {
         case .other: return "其他饮品"
         }
     }
-    /// Pixel droplet tint per category; every drink counts by its recorded volume only.
+    /// Game reward tuning. The hydration log always uses the actual volume.
+    var experiencePercent: Int {
+        switch self {
+        case .water: return 100
+        case .tea: return 90
+        case .coffee, .milk: return 80
+        case .juice, .other: return 70
+        case .milkTea: return 60
+        }
+    }
+
+    /// Pixel droplet tint per category.
     var tint: UInt32 {
         switch self {
         case .water: return 0x6FD3F5
@@ -65,7 +76,7 @@ struct QuickAmount: Codable, Equatable, Identifiable, Sendable {
 }
 
 struct HydrationProfile: Codable, Equatable, Sendable {
-    /// nil means the user skipped goal setup: records still count, goal-based XP is not granted.
+    /// nil disables the daily goal egg. XP always comes from recorded volume.
     var dailyGoalML: Int?
     var quickAmounts: [QuickAmount] = QuickAmount.defaults
     var compactQuickIDs: [String] = QuickAmount.compactIDs
@@ -97,7 +108,7 @@ struct GrowthLedgerEntry: Codable, Equatable, Sendable {
     var targetXP: Int
     var grantedXP: Int
     var rewardVersion: Int
-    /// Goal-completion eggs are granted at most once per day.
+    /// Historical award flag, retained when reading older saves.
     var goalEggGranted = false
 }
 
@@ -177,7 +188,8 @@ struct BiomeDefinition: Codable, Equatable, Identifiable, Sendable {
     var biomeID: String
     var name: String
     var summary: String
-    var unlockHint: String = ""
+    var requiredXP: Int
+    var xpAfterPanorama: Int { max(0, requiredXP - PlanetCatalog.panoramaXP) }
     var phase: Int
     var available: Bool
     var id: String { biomeID }
@@ -247,7 +259,21 @@ struct FishInstance: Codable, Equatable, Identifiable, Sendable {
 
 enum EggState: String, Codable, Sendable { case pending, hatching, hatched }
 
-enum EggSource: String, Codable, Sendable { case dailyGoal, levelUp, sandbox, welcome, achievement, xpMilestone }
+enum EggSource: String, Codable, Sendable {
+    case dailyGoal, levelUp, sandbox, welcome, achievement, xpMilestone, biomeUnlock
+
+    var label: String {
+        switch self {
+        case .dailyGoal: "每日目标"
+        case .levelUp: "容器升级"
+        case .sandbox: "沙盒"
+        case .welcome: "第一口水"
+        case .achievement: "成就"
+        case .xpMilestone: "全景成长"
+        case .biomeUnlock: "生态解锁"
+        }
+    }
+}
 
 struct FishEgg: Codable, Equatable, Identifiable, Sendable {
     var eggID: UUID
@@ -313,6 +339,7 @@ struct AquariumWorldState: Codable, Equatable, Sendable {
     var totalXP: Int
     var containerLevel: Int
     var unlockedBiomes: [String]
+    var preferredEggBiomeID: String?
     var activeAquariumID: String
     var aquariums: [AquariumState]
     var fishCollection: [FishInstance]
@@ -343,7 +370,8 @@ struct AquariumWorldState: Codable, Equatable, Sendable {
         mode = try c.decode(WorldMode.self, forKey: .mode)
         totalXP = try c.decode(Int.self, forKey: .totalXP)
         containerLevel = try c.decode(Int.self, forKey: .containerLevel)
-        unlockedBiomes = try c.decodeIfPresent([String].self, forKey: .unlockedBiomes) ?? ["freshwater"]
+        unlockedBiomes = try c.decodeIfPresent([String].self, forKey: .unlockedBiomes) ?? []
+        preferredEggBiomeID = try c.decodeIfPresent(String.self, forKey: .preferredEggBiomeID)
         activeAquariumID = try c.decode(String.self, forKey: .activeAquariumID)
         aquariums = try c.decode([AquariumState].self, forKey: .aquariums)
         fishCollection = try c.decodeIfPresent([FishInstance].self, forKey: .fishCollection) ?? []
@@ -381,7 +409,7 @@ struct AquariumWorldState: Codable, Equatable, Sendable {
 // MARK: - Archives
 
 struct PlanetArchive: Codable, Equatable, Sendable {
-    static let currentSchema = 2
+    static let currentSchema = 4
     var schemaVersion = PlanetArchive.currentSchema
     var profile = HydrationProfile()
     var records: [DrinkRecord] = []
@@ -393,7 +421,7 @@ struct PlanetArchive: Codable, Equatable, Sendable {
 }
 
 struct SandboxProfile: Codable, Equatable, Sendable {
-    static let currentSchema = 2
+    static let currentSchema = 4
     var schemaVersion = SandboxProfile.currentSchema
     var sandboxWorldID: UUID
     var virtualWaterML: Int

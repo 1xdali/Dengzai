@@ -445,7 +445,7 @@ struct PlanetGameWorldCanvas: View {
 
             // Eggs Nest Button
             Button {
-                if eggs.count == 1, let only = eggs.first {
+                if firstEgg, let only = eggs.first {
                     navigation.hatching = only
                 } else {
                     withAnimation(.easeOut(duration: 0.16)) { navigation.eggsDrawerOpen.toggle() }
@@ -458,7 +458,7 @@ struct PlanetGameWorldCanvas: View {
                 }
             }
             .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: !eggs.isEmpty))
-            .accessibilityLabel(firstEgg ? "孵化第一枚鱼蛋" : "孵化鱼蛋")
+            .accessibilityLabel(firstEgg ? "孵化第一枚鱼蛋" : "孵化巢")
 
             if store.sandboxActive {
                 Button {
@@ -564,13 +564,32 @@ struct PlanetGameWorldCanvas: View {
             HStack(spacing: 8) {
                 formalEggThumb(rarity: eggs.first?.rarity ?? .common, size: 18)
                 Text("鱼蛋孵化巢").font(PlanetFont.pixel(13))
-                Text(eggs.isEmpty ? "完成每日目标、容器升级或成就奖励可获得鱼蛋。" : "\(eggs.count) 枚待孵化，点按单枚体验破壳或一键全孵。")
-                    .font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.muted)
+                if !eggs.isEmpty {
+                    Text("\(eggs.count) 枚待孵化").font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.muted)
+                }
                 Spacer()
                 if eggs.count > 1 {
                     Button("全部孵化") { hatchAll(eggs) }.buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: true))
                 }
                 Button("收起") { navigation.eggsDrawerOpen = false }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
+            }
+            if world.mode == .normal {
+                HStack(spacing: 8) {
+                    let hint: String = if world.totalXP >= PlanetCatalog.panoramaXP, let biome = GrowthEngine.eggBiome(in: world) {
+                        "下一枚成长蛋：\(biome.name) · 还差 \(GrowthEngine.nextEggXP(after: world.totalXP) - world.totalXP) XP"
+                    } else if let nextContainer = GrowthEngine.nextLevelEggContainer(after: world.totalXP, rules: store.rules) {
+                        "下一枚升级蛋：Lv.\(nextContainer.level) \(nextContainer.name) · 还差 \(nextContainer.requiredXP - world.totalXP) XP"
+                    } else {
+                        "第一口水、容器升级和成就都会送鱼蛋。到达全景后解锁珊瑚等生态。"
+                    }
+                    Text(hint).font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.muted)
+                    if world.totalXP >= PlanetCatalog.panoramaXP {
+                        Button("查看生态") {
+                            navigation.eggsDrawerOpen = false
+                            navigation.page = .ecology
+                        }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.water))
+                    }
+                }
             }
             if !eggs.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -581,6 +600,8 @@ struct PlanetGameWorldCanvas: View {
                                 VStack(spacing: 3) {
                                     formalEggThumb(rarity: egg.rarity, size: 32)
                                     Text(egg.rarity.name + "蛋").font(PlanetFont.pixel(10))
+                                    Text(egg.source.label + (egg.biomeID.flatMap(PlanetCatalog.biome).map { " · " + $0.name } ?? ""))
+                                        .font(PlanetFont.body(9)).foregroundStyle(PlanetPalette.muted)
                                 }.padding(.horizontal, 8).padding(.vertical, 5)
                             }.buttonStyle(PixelArcadeButtonStyle(tint: tint))
                         }
@@ -758,7 +779,7 @@ private struct PlanetHydrationDock: View {
                         .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
                 } else if !store.sandboxActive {
                     let xp = store.todayLedger?.grantedXP ?? 0
-                    Text("+\(xp)/\(store.rules.dailyXPCap) XP")
+                    Text("+\(xp) XP")
                         .font(PlanetFont.pixel(10))
                         .foregroundStyle(Color(hex: 0xB8F5D4))
                         .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
@@ -825,6 +846,7 @@ private struct PlanetDrinkFeedback: View {
     let store: PlanetStore
     let visible: Bool
     @State private var banner: String?
+    @State private var bannerToken = UUID()
     @State private var floaters: [PlanetFloater] = []
 
     var body: some View {
@@ -865,13 +887,24 @@ private struct PlanetDrinkFeedback: View {
             case .drink(let volume, _): flash("+\(volume) mL", tint: PlanetPalette.water)
             case .xp(let xp): flash("+\(xp) XP", tint: PlanetPalette.gold)
             case .levelUp(let level):
-                banner = "容器进化 · \(PlanetCatalog.container(level: level).name)"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { banner = nil }
+                if level == PlanetCatalog.containers.count && store.world.mode == .normal {
+                    showBanner("全景水族墙已开放 · 获得珊瑚蛋", duration: 3.4)
+                } else {
+                    showBanner("容器进化 · \(PlanetCatalog.container(level: level).name)", duration: 2.8)
+                }
             case .biomeUnlocked(let bid):
-                banner = "新生态开放 · \(PlanetCatalog.biome(bid)?.name ?? bid)"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { banner = nil }
+                showBanner("新生态开放 · \(PlanetCatalog.biome(bid)?.name ?? bid)", duration: 3.0)
             default: break
             }
+        }
+    }
+
+    private func showBanner(_ text: String, duration: TimeInterval) {
+        let token = UUID()
+        bannerToken = token
+        banner = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            if bannerToken == token { banner = nil }
         }
     }
 

@@ -490,14 +490,15 @@ struct PlanetEcologyPage: View {
         let activeTank = world.activeAquarium
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                pageTitle("生态建设与多鱼缸", "四个完整生态世界、多鱼缸自由创建切换，以及 13 阶段容器进化路线。")
+                pageTitle("生态建设与多鱼缸", "淡水世界随鱼缸初始开放；到达全景水族墙后，继续攒经验依次开放珊瑚、深海与传奇秘境，每次送一枚对应生态蛋。")
 
                 // 4 Playable Ecosystems + Lv.13 Panorama Backdrop Choice
+                let activeEggBiomeID = GrowthEngine.eggBiome(in: world)?.biomeID
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
                         Text("四大生态世界").font(PlanetFont.pixel(14))
                         Spacer()
-                        if activeTank.containerLevel >= 13 {
+                        if activeTank.containerLevel >= 13 && world.unlockedBiomes.contains(activeTank.biomeID) {
                             Text("Lv.13 背景").font(PlanetFont.pixel(10)).foregroundStyle(PlanetPalette.muted)
                             Button("全景水族墙（默认）") {
                                 WaterDropPlanetPreferences.shared.panoramaUsesBiomeArt = false
@@ -519,7 +520,7 @@ struct PlanetEcologyPage: View {
                                 HStack {
                                     Text(biome.name).font(PlanetFont.pixel(14)).foregroundStyle(unlocked ? accent : PlanetPalette.muted)
                                     Spacer()
-                                    if isActive {
+                                    if isActive && unlocked {
                                         PixelTag(text: "当前生态", tint: PlanetPalette.gold, filled: true)
                                     } else if unlocked {
                                         Button("切换") {
@@ -540,7 +541,32 @@ struct PlanetEcologyPage: View {
                                 HStack {
                                     Text("图鉴 \(found)/12").font(PlanetFont.pixel(10)).foregroundStyle(accent)
                                     Spacer()
-                                    if !unlocked { Text(biome.unlockHint).font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.gold) }
+                                    if !unlocked {
+                                        let remaining = max(0, biome.requiredXP - world.totalXP)
+                                        let hint = if biome.requiredXP == PlanetCatalog.panoramaXP {
+                                            "全景解锁 · 还差 \(remaining) XP"
+                                        } else if world.totalXP < PlanetCatalog.panoramaXP {
+                                            "全景后 +\(biome.xpAfterPanorama) XP"
+                                        } else {
+                                            "还差 \(remaining) XP"
+                                        }
+                                        Text(hint)
+                                            .font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.gold)
+                                    } else if world.mode == .normal && world.unlockedBiomes.count > 1 {
+                                        let hasMissing = GrowthEngine.hasUncollectedSpecies(in: biome.biomeID, world: world)
+                                        let anyIncomplete = PlanetCatalog.biomes.contains {
+                                            world.unlockedBiomes.contains($0.biomeID) && GrowthEngine.hasUncollectedSpecies(in: $0.biomeID, world: world)
+                                        }
+                                        if activeEggBiomeID == biome.biomeID {
+                                            PixelTag(text: "正在收集", tint: accent, filled: true)
+                                        } else if anyIncomplete && !hasMissing {
+                                            PixelTag(text: found >= 12 ? "已集齐" : "待孵化", tint: found >= 12 ? PlanetPalette.xp : PlanetPalette.gold)
+                                        } else {
+                                            Button("收集这个世界") { store.selectEggBiome(biome.biomeID) }
+                                                .buttonStyle(PixelButtonStyle(tint: accent))
+                                                .accessibilityIdentifier("planet-egg-target-\(biome.biomeID)")
+                                        }
+                                    }
                                 }
                             }
                             .padding(12)
@@ -586,21 +612,25 @@ struct PlanetEcologyPage: View {
                         .padding(10)
                         .pixelPanel(fill: isCurrent ? PlanetPalette.panelHigh : PlanetPalette.recess, accent: isCurrent ? PlanetPalette.water : nil, notch: 3)
                     }
-                    HStack(spacing: 8) {
-                        PixelTextField(placeholder: "新建鱼缸名称（如：深海观景缸）", text: $newTankName, tint: PlanetPalette.xp)
-                            .frame(width: 210)
-                        HStack(spacing: 4) {
-                            ForEach(PlanetCatalog.biomes.filter { world.mode == .sandbox || world.unlockedBiomes.contains($0.biomeID) }) { b in
-                                Button(b.name.replacingOccurrences(of: "世界", with: "").replacingOccurrences(of: "秘境", with: "")) {
-                                    newTankBiome = b.biomeID
+                    let tankBiomes = PlanetCatalog.biomes.filter { world.mode == .sandbox || world.unlockedBiomes.contains($0.biomeID) }
+                    if let first = tankBiomes.first {
+                        let selectedBiome = tankBiomes.contains { $0.biomeID == newTankBiome } ? newTankBiome : first.biomeID
+                        HStack(spacing: 8) {
+                            PixelTextField(placeholder: "新建鱼缸名称（如：深海观景缸）", text: $newTankName, tint: PlanetPalette.xp)
+                                .frame(width: 210)
+                            HStack(spacing: 4) {
+                                ForEach(tankBiomes) { b in
+                                    Button(b.name.replacingOccurrences(of: "世界", with: "").replacingOccurrences(of: "秘境", with: "")) {
+                                        newTankBiome = b.biomeID
+                                    }
+                                    .buttonStyle(PixelButtonStyle(tint: biomeAccent(b.biomeID), prominent: selectedBiome == b.biomeID))
                                 }
-                                .buttonStyle(PixelButtonStyle(tint: biomeAccent(b.biomeID), prominent: newTankBiome == b.biomeID))
                             }
+                            Button("+ 创建鱼缸") {
+                                _ = store.createAquarium(name: newTankName, biomeID: selectedBiome)
+                                newTankName = ""
+                            }.buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.xp, prominent: true))
                         }
-                        Button("+ 创建鱼缸") {
-                            _ = store.createAquarium(name: newTankName, biomeID: newTankBiome)
-                            newTankName = ""
-                        }.buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.xp, prominent: true))
                     }
                 }
                 .padding(14)

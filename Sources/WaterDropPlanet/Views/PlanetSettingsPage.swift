@@ -7,7 +7,9 @@ struct WaterDropPlanetHostSettingsView: View {
     @ObservedObject var store: PlanetStore = .shared
     @ObservedObject var preferences: WaterDropPlanetPreferences = .shared
     @State private var reminderMessage: String?
-    @State private var confirmReset = false
+    @State private var confirmSandboxReset = false
+    @State private var confirmDataReset = false
+    @State private var resetError: String?
     @State private var addingDrink = false
     @State private var newName = ""
     @State private var newVolume = 200
@@ -35,7 +37,7 @@ struct WaterDropPlanetHostSettingsView: View {
                 if let error = store.storageError {
                     Text(error).font(.callout).foregroundStyle(.secondary)
                 }
-                SettingsSection(title: "饮水", footer: "目标只用来换算游戏经验，不是健康建议。", palette: palette) {
+                SettingsSection(title: "饮水", footer: "白水每 \(store.rules.millilitersPerXP) mL 得 1 XP，其他饮品按类别折算。每天最多 \(store.rules.dailyXPCap) XP，不设目标也能获得成长奖励。", palette: palette) {
                     SettingsRow(title: "每日目标") {
                         Picker("每日目标", selection: Binding(get: { store.archive.profile.dailyGoalML }, set: { store.setGoal($0) })) {
                             Text("不设目标").tag(Int?.none)
@@ -108,10 +110,27 @@ struct WaterDropPlanetHostSettingsView: View {
                     SettingsToggleRow(title: "进入沙盒", value: Binding(get: { store.sandboxActive }, set: { store.setSandboxActive($0) }))
                     if store.sandbox != nil {
                         SettingsRow(title: "沙盒存档", detail: "恢复空白或重新复制正常世界") {
-                            Button("清空沙盒") { confirmReset = true }.buttonStyle(SettingsActionStyle(role: .destructive))
+                            Button("清空沙盒") { confirmSandboxReset = true }.buttonStyle(SettingsActionStyle(role: .destructive))
                         }
                     }
                 }.toggleStyle(.switch).disabled(!store.canEdit)
+
+                SettingsSection(title: "危险区域", palette: palette) {
+                    SettingsRow(title: "重置水滴星球", detail: "清除饮水记录、养成进度和沙盒存档") {
+                        Button(store.resetting ? "正在重置…" : "重置数据") { confirmDataReset = true }
+                            .buttonStyle(SettingsActionStyle(role: .destructive))
+                    }
+                    .disabled(!store.canEdit)
+                    .alert("重置水滴星球数据？", isPresented: $confirmDataReset) {
+                        Button("取消", role: .cancel) {}
+                        Button("重置数据", role: .destructive) { store.resetData { resetError = $0 } }
+                    } message: {
+                        Text("将永久清除饮水记录、经验、鱼缸、鱼和鱼蛋、成就及沙盒存档。每日目标、快捷饮品和提醒设置会保留。")
+                    }
+                }
+                .alert("未能完成重置", isPresented: Binding(get: { resetError != nil }, set: { if !$0 { resetError = nil } })) {
+                    Button("好", role: .cancel) {}
+                } message: { Text(resetError ?? "") }
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
             .padding(.top, 8)
@@ -119,7 +138,7 @@ struct WaterDropPlanetHostSettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { store.prepare() }
-        .alert("重置沙盒？", isPresented: $confirmReset) {
+        .alert("重置沙盒？", isPresented: $confirmSandboxReset) {
             Button("取消", role: .cancel) {}
             Button("从空白开始", role: .destructive) { store.resetSandbox(copyNormalWorld: false) }
             Button("复制正常世界") { store.resetSandbox(copyNormalWorld: true) }
