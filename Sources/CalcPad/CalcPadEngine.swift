@@ -760,7 +760,12 @@ enum CalcPadEngine {
         let low = min(a, b)
         let step = count > 1 ? (high - low) / Double(count - 1) : 0
         let totalWeight = Double(count * (count + 1)) / 2
-        let orders = (0..<count).map { (price: high - Double($0) * step, amount: total * Double($0 + 1) / totalWeight) }
+        let orders: [(price: Double, amount: Double)] = (0..<count).map { index in
+            let price = high - Double(index) * step
+            let weight = Double(index + 1)
+            let amount = total * weight / totalWeight
+            return (price, amount)
+        }
         return makeLadderOutcome(orders, unit: "单",
                                  summary: "\(count) 单 · \(formatNumber(high, maxDecimals: 4)) → \(formatNumber(low, maxDecimals: 4))")
     }
@@ -771,7 +776,12 @@ enum CalcPadEngine {
         let count = Int(n)
         let interval = abs(step)
         guard Double(count - 1) * interval < 1 else { return nil }
-        let orders = (0..<count).map { (price: entry * (1 - Double($0) * interval), amount: total / Double(count)) }
+        let amount = total / Double(count)
+        let orders: [(price: Double, amount: Double)] = (0..<count).map { index in
+            let discount = Double(index) * interval
+            let price = entry * (1 - discount)
+            return (price, amount)
+        }
         return makeLadderOutcome(orders, unit: "次",
                                  summary: "总投 \(formatMoney(total)) · \(count) 次 · 每跌 \(formatNumber(interval * 100, maxDecimals: 2))%")
     }
