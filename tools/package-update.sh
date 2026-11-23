@@ -28,7 +28,7 @@ print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-fil
 mkdir "$stage/image"
 ditto "$app" "$stage/image/灯仔.app"
 ln -s /Applications "$stage/image/Applications"
-hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO "$stage/$dmg_name"
+hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO -imagekey zlib-level=9 "$stage/$dmg_name"
 hdiutil verify "$stage/$dmg_name"
 assets=("$zip_name" "$dmg_name" appcast.xml)
 (cd "$stage" && shasum -a 256 "${assets[@]}" > SHA256SUMS.txt)

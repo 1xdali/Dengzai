@@ -19,7 +19,7 @@ import SwiftUI
     }
 
     private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 700),
+        let window = CollapsibleWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 700),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = Self.title
         window.titlebarAppearsTransparent = true
@@ -30,6 +30,7 @@ import SwiftUI
         window.isReleasedWhenClosed = false
         window.isMovableByWindowBackground = true
         window.delegate = self
+        window.collapse = { [weak self] in self?.handleEscape() }
         hideNativeTrafficLights(window)
         window.setFrameAutosaveName("Dengzai.WaterDropPlanet")
         if !window.setFrameUsingName("Dengzai.WaterDropPlanet") { window.center() }
@@ -58,6 +59,15 @@ import SwiftUI
     func performClose() { window?.close() }
     func performMinimize() { window?.miniaturize(nil) }
     func performZoom() { window?.zoom(nil) }
+
+    private func handleEscape() {
+        if navigation.hatching != nil { navigation.hatching = nil }
+        else if navigation.page != .world { navigation.page = .world }
+        else if navigation.eggsDrawerOpen { navigation.eggsDrawerOpen = false }
+        else if navigation.sandboxDrawerOpen { navigation.sandboxDrawerOpen = false }
+        else if navigation.inspectedFishID != nil { navigation.inspectedFishID = nil }
+        else { performClose() }
+    }
 
     func closeIfKey() -> Bool {
         guard isKey, let window else { return false }
@@ -172,13 +182,6 @@ struct WaterDropPlanetRootView: View {
         .onReceive(store.$sandbox.combineLatest(store.preferences.$sandboxActive) { $0 != nil && $1 }.removeDuplicates()) { active in
             sandboxActive = active
             if !active && navigation.sandboxDrawerOpen { navigation.sandboxDrawerOpen = false }
-        }
-        .onExitCommand {
-            if navigation.hatching != nil { navigation.hatching = nil }
-            else if navigation.page != .world { navigation.page = .world }
-            else if navigation.eggsDrawerOpen { navigation.eggsDrawerOpen = false }
-            else if navigation.sandboxDrawerOpen { navigation.sandboxDrawerOpen = false }
-            else if navigation.inspectedFishID != nil { navigation.inspectedFishID = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in store.refreshDay() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in store.refreshDay() }

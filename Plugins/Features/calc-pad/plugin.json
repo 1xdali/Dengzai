@@ -1,0 +1,9 @@
+{
+  "id": "calc-pad",
+  "name": "投资算盘",
+  "summary": "类 Soulver 的自然语言便签计算器：APR/APY 互转、月化/日化换算、DCA 定投与金字塔建仓。",
+  "version": "1.0.0",
+  "api": 1,
+  "order": 45,
+  "sources": ["Plugins/Features/calc-pad/Worker.swift"]
+}

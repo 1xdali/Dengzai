@@ -11,6 +11,7 @@ struct PluginArtwork:View {
         case "flight":return [Color(hex:0x9CEAF5),Color(hex:0x4D9FD9),Color(hex:0x4659B6)]
         case "answer-book":return [Color(hex:0xB2554A),Color(hex:0x6E2220),Color(hex:0x3A1110)]
         case "water-drop":return [Color(hex:0x6CE6FF),Color(hex:0x2489C8),Color(hex:0x103B6B)]
+        case "calc-pad":return [Color(hex:0x5EEAD4),Color(hex:0x14B8A6),Color(hex:0x0F3D3E)]
         default:return [Color(hex:0xC4F2B2),Color(hex:0x60AE79),Color(hex:0x285E57)]
         }
     }
@@ -45,6 +46,32 @@ struct PluginArtwork:View {
                 }.shadow(color:.black.opacity(0.3),radius:size*0.03,y:size*0.02)
             } else if id == "water-drop" {
                 WaterDropEmblem(size: size * 0.58).offset(y: -size * 0.01)
+            } else if id == "calc-pad" {
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.1, style: .continuous)
+                        .fill(Color(hex: 0x0B1E22).opacity(0.42))
+                        .frame(width: size * 0.62, height: size * 0.62)
+                        .overlay(
+                            HStack(spacing: 0) {
+                                VStack(alignment: .leading, spacing: size * 0.06) {
+                                    Capsule().fill(.white.opacity(0.85)).frame(width: size * 0.22, height: size * 0.055)
+                                    Capsule().fill(.white.opacity(0.6)).frame(width: size * 0.16, height: size * 0.055)
+                                    Capsule().fill(.white.opacity(0.85)).frame(width: size * 0.2, height: size * 0.055)
+                                }
+                                .padding(.leading, size * 0.07)
+                                Spacer()
+                                Rectangle().fill(.white.opacity(0.18)).frame(width: max(0.8, size * 0.018))
+                                VStack(alignment: .trailing, spacing: size * 0.06) {
+                                    Capsule().fill(Color(hex: 0x99F6E4)).frame(width: size * 0.12, height: size * 0.055)
+                                    Capsule().fill(Color(hex: 0x7DD3FC)).frame(width: size * 0.10, height: size * 0.055)
+                                    Capsule().fill(Color(hex: 0xFCD34D)).frame(width: size * 0.12, height: size * 0.055)
+                                }
+                                .padding(.trailing, size * 0.06)
+                            }
+                            .padding(.vertical, size * 0.1)
+                        )
+                }
+                .shadow(color: .black.opacity(0.22), radius: size * 0.03, y: size * 0.02)
             } else if id == "flight" {
                 ZStack {
                     Capsule().fill(.white.opacity(0.19)).frame(width:size*0.75,height:size*0.17).rotationEffect(.degrees(-25)).offset(x:-size*0.12,y:size*0.15)

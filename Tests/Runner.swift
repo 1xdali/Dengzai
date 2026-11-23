@@ -185,6 +185,13 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testPlanetReminderPlan(); passed("Water Drop Planet reminders: interval window, lunch break, pause and invalid window")
         testPlanetSimulationAndArt(); passed("Water Drop Planet simulation: bounded motion, single tick per frame, sprites and 13 layouts")
         try testPlanetV2CatalogMultiTankAquascapeAndAchievements(); passed("Water Drop Planet V2: 48 species, 4 biomes, 32 decorations, multi-tank, aquascape and 24 achievements")
+        testCalcPadAPRAndAPYConversions(); passed("CalcPad: APR/APY, monthly/daily/weekly rate conversions")
+        testCalcPadYieldDCAAndPyramid(); passed("CalcPad: principal yield, CAGR, DCA, weighted average and pyramid sizing")
+        testCalcPadParserProgressAndVariableMatching(); passed("CalcPad: punctuation, long digit groups, nested arithmetic and longest variable match")
+        testCalcPadSilentErrorsTotalsAndFormatting(); passed("CalcPad: silent errors, percent math, totals excluding prices and rates, cross-currency sums, locale-free format")
+        try testCalcPadLineTrackingAndSuggestions(); passed("CalcPad: line refs and subtotals follow edits, parameter hints, load-guarded saves")
+        try testCalcPadExamplesAndUnreadableArchive(); passed("CalcPad: adding examples preserves user sheets and unreadable files")
+        try await testCalcPadRespectsMarketPrivacy(); passed("CalcPad: currency lookup respects the shared market switch and provider")
         print("All \(passedCount) tests passed.")
     }
 }

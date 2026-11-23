@@ -323,29 +323,3 @@ final class FlightRouteDrawing: NSView {
         if map.subviews.last !== self { map.addSubview(self,positioned:.above,relativeTo:nil) }
     }
 }
-
-final class StackedGlass: NSView {
-    let first = NSVisualEffectView()
-    let second = NSVisualEffectView()
-    var usesSolidFallback = false { didSet { needsDisplay = true } }
-    init() {
-        super.init(frame:.zero)
-        wantsLayer = true
-        for effect in [first,second] {
-            effect.autoresizingMask = [.width,.height]
-            effect.frame = bounds
-            addSubview(effect)
-        }
-    }
-    required init?(coder:NSCoder) { fatalError() }
-    override func layout() {
-        super.layout()
-        first.frame = bounds
-        second.frame = bounds
-    }
-    override func draw(_ dirtyRect:NSRect) {
-        guard usesSolidFallback else { return }
-        NSColor.windowBackgroundColor.setFill()
-        dirtyRect.fill()
-    }
-}

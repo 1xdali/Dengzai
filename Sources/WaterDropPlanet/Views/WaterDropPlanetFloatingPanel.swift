@@ -46,7 +46,7 @@ import SwiftUI
             host.layer?.masksToBounds = true
             panel.contentView = host
         }
-        panel.orderFrontRegardless()
+        panel.makeKeyAndOrderFront(nil)
     }
 
     func hide() {

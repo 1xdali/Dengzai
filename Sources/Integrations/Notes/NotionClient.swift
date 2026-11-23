@@ -137,8 +137,6 @@ struct NotionClient: NotionSaving {
         return try NotionTarget.schema(await request("data_sources/" + source))
     }
 
-    func checkConnection() async throws { _ = try NotionTarget.schema(await request("data_sources/" + target.dataSource)) }
-
     func find(_ id: String) async throws -> NotionPage? {
         guard target.legacyMetadata else { return nil }
         let body = try JSONSerialization.data(withJSONObject: ["filter": ["property": "草稿标识", "rich_text": ["equals": id]], "page_size": 2])

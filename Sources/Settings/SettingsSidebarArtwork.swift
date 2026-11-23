@@ -123,6 +123,10 @@ struct SettingsSidebarArtwork: View {
             }.shadow(color: .black.opacity(0.35), radius: 0.9, y: 0.8)
         case .waterDrop:
             WaterDropEmblem(size: 17.5)
+        case .calcPad:
+            Image(systemName: "equal.square.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
         default:
             EmptyView()
         }
@@ -165,6 +169,7 @@ struct SettingsSidebarArtwork: View {
         case .dispatch: return (0xCBA2FF, 0x8350EA, false)
         case .answerBook: return (0xB45A4C, 0x6A221D, false)
         case .waterDrop: return (0x70E3FF, 0x2385C8, false)
+        case .calcPad: return (0x5EEAD4, 0x0F766E, false)
         }
     }
 }

@@ -73,24 +73,17 @@ import Combine
         simulation.obstacles = tank.placedDecorations.map { SIMD2($0.x, 0.12 + $0.y * 0.45) }
         if isVisible(compactContainer, compactView), let scene = compactScene, let view = compactView {
             scene.apply(level: tank.containerLevel, biomeID: tank.biomeID,
-                        pixelSize: Self.pixelSize(view.bounds.size, profile: .compact, view: view),
+                        pixelSize: Self.pixelSize(view.bounds.size, profile: .compact),
                         decorations: tank.placedDecorations)
         }
         if isVisible(fullContainer, fullView), let scene = fullScene, let view = fullView {
             scene.apply(level: tank.containerLevel, biomeID: tank.biomeID,
-                        pixelSize: Self.pixelSize(view.bounds.size, profile: .full, view: view),
+                        pixelSize: Self.pixelSize(view.bounds.size, profile: .full),
                         decorations: tank.placedDecorations)
         }
     }
 
-    /// Crisp HD 16-bit pixel density: 2 device pixels per art pixel on Retina so backgrounds & fish stay detailed.
-    static func pixelScale(profile: AquariumProfile, backing: CGFloat) -> CGFloat {
-        // Align SpriteKit scene pixels closely with the 480x270 ecosystem art & fish sprite grid (no mixels).
-        let device: CGFloat = backing >= 2 ? (profile == .compact ? 3.5 : 3.5) : 1.75
-        return device / max(1, backing)
-    }
-
-    static func pixelSize(_ size: CGSize, profile: AquariumProfile, view: NSView?) -> CGSize {
+    static func pixelSize(_ size: CGSize, profile: AquariumProfile) -> CGSize {
         // Lock the virtual pixel-art canvas height (270px for full window = 1:1 with 480x270 biome art,
         // 146px for compact panel) so resizing the window scales background, fish, critters, and decorations
         // 100% proportionally together with zero mixels or resolution drift.
@@ -111,7 +104,7 @@ import Combine
         view.allowsTransparency = false
         view.autoresizingMask = [.width, .height]
         let tank = store.world.activeAquarium
-        let scene = AquariumScene(pixelSize: Self.pixelSize(size, profile: .compact, view: nil), level: tank.containerLevel, biomeID: tank.biomeID, profile: .compact)
+        let scene = AquariumScene(pixelSize: Self.pixelSize(size, profile: .compact), level: tank.containerLevel, biomeID: tank.biomeID, profile: .compact)
         scene.controller = self
         scene.particleScale = WaterDropPlanetPreferences.shared.animationQuality.particleScale
         scene.applyDecorations(tank.placedDecorations)
@@ -134,7 +127,7 @@ import Combine
             guard let view = self.compactView, let scene = self.compactScene else { return }
             let tank = self.store.world.activeAquarium
             scene.apply(level: tank.containerLevel, biomeID: tank.biomeID,
-                        pixelSize: Self.pixelSize(container.bounds.size, profile: .compact, view: container),
+                        pixelSize: Self.pixelSize(container.bounds.size, profile: .compact),
                         decorations: tank.placedDecorations)
             container.embed(view)
             self.updateRenderingActivity()
@@ -176,7 +169,7 @@ import Combine
             view.preferredFramesPerSecond = 60
             view.ignoresSiblingOrder = true
             view.autoresizingMask = [.width, .height]
-            let scene = AquariumScene(pixelSize: Self.pixelSize(size, profile: .full, view: container), level: tank.containerLevel, biomeID: tank.biomeID, profile: .full)
+            let scene = AquariumScene(pixelSize: Self.pixelSize(size, profile: .full), level: tank.containerLevel, biomeID: tank.biomeID, profile: .full)
             scene.controller = self
             scene.particleScale = WaterDropPlanetPreferences.shared.animationQuality.particleScale
             view.isPaused = true
@@ -186,7 +179,7 @@ import Combine
         }
         guard let view = fullView, let scene = fullScene else { return }
         scene.apply(level: tank.containerLevel, biomeID: tank.biomeID,
-                    pixelSize: Self.pixelSize(size, profile: .full, view: container),
+                    pixelSize: Self.pixelSize(size, profile: .full),
                     decorations: tank.placedDecorations)
         container.embed(view)
         updateRenderingActivity()
@@ -200,7 +193,7 @@ import Combine
             guard let container, self.fullContainer === container, self.isVisible(container, self.fullView), let scene = self.fullScene else { return }
             let tank = self.store.world.activeAquarium
             scene.apply(level: tank.containerLevel, biomeID: tank.biomeID,
-                        pixelSize: Self.pixelSize(container.bounds.size, profile: .full, view: container),
+                        pixelSize: Self.pixelSize(container.bounds.size, profile: .full),
                         decorations: tank.placedDecorations)
         }
         fullResizeWork = work
@@ -211,7 +204,7 @@ import Combine
         guard isVisible(compactContainer, compactView), compactContainer === container, let scene = compactScene else { return }
         let tank = store.world.activeAquarium
         scene.apply(level: tank.containerLevel, biomeID: tank.biomeID,
-                    pixelSize: Self.pixelSize(container.bounds.size, profile: .compact, view: container),
+                    pixelSize: Self.pixelSize(container.bounds.size, profile: .compact),
                     decorations: tank.placedDecorations)
     }
 
@@ -296,7 +289,7 @@ import Combine
     /// Still snapshot of the current V2 tank (formal biome layers, decorations and fish sprites)
     /// used for the instant first frame when expanding the Notch.
     func renderSnapshot(size: CGSize) -> NSImage? {
-        let pixels = Self.pixelSize(size, profile: .compact, view: nil)
+        let pixels = Self.pixelSize(size, profile: .compact)
         guard pixels.width >= 32, pixels.height >= 24 else { return nil }
         let tank = store.world.activeAquarium
         let layout = TankLayout(level: tank.containerLevel, width: Int(pixels.width), height: Int(pixels.height))

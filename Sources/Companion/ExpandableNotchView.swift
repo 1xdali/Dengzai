@@ -277,14 +277,17 @@ struct NotchOutsideDismiss: NSViewRepresentable {
             guard active else { stop(); return }
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
-                MainActor.assumeIsolated {
-                    guard let self, !self.trackingMenu else { return }
-                    let window = self.view?.window
+                let handled = MainActor.assumeIsolated {
+                    guard let self, !self.trackingMenu, let window = self.view?.window else { return false }
                     if event.type == .keyDown {
-                        if event.keyCode == 53, event.window === window { self.expansion.expanded = false }
-                    } else if event.window !== window && event.window?.parent !== window { self.expansion.expanded = false }
+                        if event.keyCode == 53, event.window === window {
+                            self.expansion.collapse()
+                            return true
+                        }
+                    } else if event.window !== window && event.window?.parent !== window { self.expansion.collapse() }
+                    return false
                 }
-                return event
+                return handled ? nil : event
             }
             globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 MainActor.assumeIsolated {

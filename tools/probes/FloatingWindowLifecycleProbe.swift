@@ -15,7 +15,10 @@ import SwiftUI
         if !value() { failures += 1; print("FAIL: \(label)") }
     }
     @MainActor static func main() throws {
-        _ = NSApplication.shared
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        app.finishLaunching()
+        app.activate(ignoringOtherApps: true)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("floating-lifecycle-" + UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
         let suite = "floating-lifecycle-" + UUID().uuidString
@@ -59,6 +62,18 @@ import SwiftUI
             check(visibleTimeWindows.count == (d ? 1 : 0),label + " no edge snake or summary entry")
             check(!(f && time.expandedVisible),label + " mutual exclusion")
         }
+        func escape(from panel: NSWindow) {
+            let deadline = Date().addingTimeInterval(0.5)
+            while !panel.isKeyWindow, Date() < deadline,
+                  let event = app.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) {
+                app.sendEvent(event)
+            }
+            check(panel.isKeyWindow, "\(panel.title) receives keyboard focus on opening")
+            app.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                          context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                          isARepeat: false, keyCode: 53)!)
+        }
         for content in ClockScreenContent.allCases {
             model.screenContentRaw = content.rawValue
             time.setClockVisible(true,screen:NSScreen.main)
@@ -75,7 +90,7 @@ import SwiftUI
         let panel = NSApp.windows.first { $0.title == "时间小蛇 · 灯仔" }! as! ControlFloatingPanel
         let timeID = ObjectIdentifier(panel)
         check(panel.frame.width == 260,"real detail geometry")
-        opening(0,0,"time Esc responder entry") { panel.cancelOperation(nil) }
+        opening(0,0,"time Esc key") { escape(from: panel) }
         state(false,false,"Notch Esc")
         check(!panel.isVisible,"collapsed panel ordered out, no edge snake left behind")
         opening(0,1,"expand") { time.expand() }
@@ -102,7 +117,7 @@ import SwiftUI
         state(false,false,"time collapsed")
         opening(1,0,"flight after time collapse") { showFlight() }
         state(true,false,"flight still opens")
-        opening(0,0,"flight Esc responder entry") { flight.panel!.cancelOperation(nil) }
+        opening(0,0,"flight Esc key") { escape(from: flight.panel!) }
         state(false,false,"flight Esc")
         opening(0,1,"Notch reopens") { time.toggle() }
         // A denied flight request must not collapse the open time panel.

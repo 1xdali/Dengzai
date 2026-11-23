@@ -13,6 +13,7 @@ import Combine
     private var pageLabel:NSTextField?
     var visibilityChanged:(()->Void)?
     var clearLocalData:(()->Void)?
+    var previewPluginLauncher: (() -> Void)?
     var isVisible:Bool { window?.isVisible == true }
     var selectedPage: PreferencesPage { navigation.page }
     private let store:NoteStore
@@ -22,13 +23,15 @@ import Combine
     private let navigation:PreferencesNavigation
     private let plugins:PluginManager
     private let answerBook:AnswerBookWindow
+    private let launcherShortcut: AppShortcutStore
     private var pluginObservation:AnyCancellable?
     init(store:NoteStore,model:ClockModel,market:MarketStore?,frameAutosaveName: String? = "Dengzai.Preferences",
-         plugins:PluginManager?=nil,answerBook:AnswerBookWindow?=nil) {
+         plugins:PluginManager?=nil,answerBook:AnswerBookWindow?=nil,launcherShortcut:AppShortcutStore?=nil) {
         self.store=store;self.model=model;self.market=market;self.frameAutosaveName=frameAutosaveName
         let manager=plugins ?? .shared
         self.plugins=manager
         self.answerBook=answerBook ?? .shared
+        self.launcherShortcut = launcherShortcut ?? .launcher
         navigation=PreferencesNavigation(installed:manager.installed,catalog:manager.catalog)
         super.init()
         pluginObservation=manager.$installed.removeDuplicates().sink { [weak navigation] installed in
@@ -40,7 +43,7 @@ import Combine
         let window=self.window ?? makeWindow()
         if window.contentViewController == nil {
             let frame=window.frame
-            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,plugins:plugins,answerBook:answerBook,clearLocalData:{ [weak self] in self?.confirmClearLocalData() },close:{ [weak self] in self?.dismiss() }))
+            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,plugins:plugins,answerBook:answerBook,launcherShortcut:launcherShortcut,clearLocalData:{ [weak self] in self?.confirmClearLocalData() },previewPluginLauncher:{ [weak self] in self?.previewPluginLauncher?() },close:{ [weak self] in self?.dismiss() }))
             host.sizingOptions=[]
             window.contentViewController=host
             Self.lockSize(of:window,at:frame)
@@ -132,7 +135,7 @@ import Combine
     }
 }
 enum PreferencesPage:String,CaseIterable {
-    case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",about="关于"
+    case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",calcPad="投资算盘",about="关于"
     var pluginID:String? {
         switch self {
         case .exchange:return "exchange"
@@ -141,11 +144,12 @@ enum PreferencesPage:String,CaseIterable {
         case .dispatch:return "agent-dispatch"
         case .answerBook:return "answer-book"
         case .waterDrop:return "water-drop"
+        case .calcPad:return "calc-pad"
         default:return nil
         }
     }
     /// Also matched by sidebar search, so it names the settings each page holds.
-    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
+    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .calcPad:return "逐行计算年化、定投均价与金字塔建仓";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
 private struct SettingsPluginCatalog {
     let official: [PluginListing]
@@ -197,7 +201,9 @@ private struct PreferencesView:View {
     @ObservedObject var navigation:PreferencesNavigation
     @ObservedObject var plugins:PluginManager
     let answerBook:AnswerBookWindow
+    let launcherShortcut: AppShortcutStore
     let clearLocalData:()->Void
+    let previewPluginLauncher: () -> Void
     let close:()->Void
     private let palette=SettingsAppearance.palette
     @ObservedObject private var appIcons=AppIconStore.shared
@@ -260,6 +266,7 @@ private struct PreferencesView:View {
                 case .dispatch: AgentDispatchSettings(palette:palette)
                 case .answerBook: answerBookPage
                 case .waterDrop: WaterDropPlanetHostSettingsView(palette: palette)
+                case .calcPad: CalcPadSettingsView(palette: palette, market: market)
                 case .plugins: pluginCenter
                 case .about: about
                 }
@@ -310,8 +317,20 @@ private struct PreferencesView:View {
         (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String).map { "版本 " + $0 } ?? "开发预览"
     }
     private var general:some View {
-        page(spacing:14) {
+        let canLaunchPlugin = !PluginLauncher.items(catalog: plugins.catalog, installed: plugins.installed.subtracting(plugins.busy)).isEmpty
+        return page(spacing:14) {
             AppBehaviorSettingsCard()
+            SettingsCard {
+                SettingsIdentityRow(title: "插件启动器", subtitle: canLaunchPlugin ? "在指针旁打开已安装的插件" : "安装插件后即可使用") {
+                    PluginLauncherGlyph()
+                } accessory: {
+                    Button(canLaunchPlugin ? "启动" : "查看插件") {
+                        if canLaunchPlugin { previewPluginLauncher() }
+                        else { navigation.select(.plugins) }
+                    }.buttonStyle(SettingsActionStyle())
+                }
+                AppShortcutControl(palette: palette, store: launcherShortcut, title: "启动器快捷键", detail: "")
+            }
             SettingsCard { AppIconGallery() }
             SettingsCard {
                 SettingsRow(title:"本机数据") {

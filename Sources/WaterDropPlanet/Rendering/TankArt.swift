@@ -253,16 +253,6 @@ enum TankArt {
         return c
     }
 
-    /// Fuller 7×8 droplet silhouette for toolbar and header icons so its optical weight matches sibling glyphs.
-    static func iconDroplet(tint: UInt32) -> PixelCanvas {
-        var c = PixelCanvas(width: 7, height: 8)
-        let rows = [(3, 3), (2, 4), (2, 4), (1, 5), (0, 6), (0, 6), (1, 5), (2, 4)]
-        for (y, span) in rows.enumerated() { c.hline(span.0, span.1, y, tint) }
-        c.outline(darken: 0.72)
-        c.set(2, 4, 0xFFFFFF); c.set(2, 5, 0xFFFFFF, alpha: 0.65)
-        return c
-    }
-
     // MARK: Cozy Ambient Critters (Pixel Aquarium–style sand crabs, hermit crabs & baby sea turtle)
 
     static func crab(frame: Int) -> PixelCanvas {

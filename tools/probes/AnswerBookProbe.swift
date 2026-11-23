@@ -87,6 +87,14 @@ import SwiftUI
             }
         }
         func revealing() -> Bool { if case .revealed = model.face { return true }; return false }
+        func escape() {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window.windowNumber, context: nil,
+                                         characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                         isARepeat: false, keyCode: 53)!
+            app.sendEvent(event)
+        }
         func views(_ root: NSView) -> [NSView] { [root] + root.subviews.flatMap(views) }
         func controlFrame(_ name: String) -> NSRect? {
             nodes().filter { label($0) == name && attribute($0, "accessibilityRole") == "AXButton" }
@@ -214,8 +222,10 @@ import SwiftUI
         try await press("返回书页")
         try await press("翻阅")
         try await wait("新一天直接翻页") { restored.count == 1 }
-        try await press("收起")
-        try await wait("先合书再收起") { if case .closing = restored.face { return window.isVisible }; return false }
+        window.makeKeyAndOrderFront(nil)
+        window.becomeKey()
+        escape()
+        try await wait("Esc 先合书再收起") { if case .closing = restored.face { return window.isVisible }; return false }
         let foldingScene = views(window.contentView!).compactMap { $0 as? BookSceneView }.first!
         let foldingStage = foldingScene.layer!.sublayers!.first!
         let foldingCover = foldingStage.sublayers!.compactMap { $0 as? CATransformLayer }.first!

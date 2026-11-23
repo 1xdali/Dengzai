@@ -6,5 +6,5 @@
 | --- | --- |
 | 产品与交互 | [交互决策](interaction-decisions.md) |
 | 时钟与外观 | [鼠标穿透复盘](clock-pointer-pass-through.md) |
-| 航程与时间小蛇 | [地图](flight-map.md) · [航程动效](flight-motion.md) · [浮窗与小蛇](travel-companion-verification.md) · [浮窗互斥](floating-window-lifecycle-verification.md) · [纪念品翻面](souvenir-flip-verification.md) |
-| 性能与维护 | [性能采样](performance-evidence.md) · [性能与显示](performance-review.md) · [资源占用](resource-review.md) |
+| 航程与时间小蛇 | [地图](flight-map.md) · [航程动效](flight-motion.md) · [浮窗与小蛇](travel-companion-verification.md) · [浮窗互斥](floating-window-lifecycle-verification.md) |
+| 性能与维护 | [性能采样](performance-evidence.md) |

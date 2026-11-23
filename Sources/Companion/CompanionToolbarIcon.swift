@@ -32,6 +32,12 @@ struct CompanionItemGlyph: View {
         case .dispatch: Image(systemName: "paperplane").font(.system(size: size - 2))
         case .answerBook: CompanionBookGlyph(height: size - 0.5)
         case .waterDrop: WaterDropGlyph(size: size)
+        case .calcPad:
+            Image(systemName: "percent")
+                .resizable()
+                .scaledToFit()
+                .frame(width: size - 2.5, height: size - 2.5)
+                .accessibilityHidden(true)
         case .settings: outline("gear", extent: size - 0.5)
         case .clock: FloatingClockIcon(size: size)
         case .write: outline("pencil-simple", extent: size - 1.5)

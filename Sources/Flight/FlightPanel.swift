@@ -429,34 +429,6 @@ struct WorldMapWatermark: View {
     }
 }
 
-/// Deterministic 1-D barcode synthesized from a seed string using Code-39-like bar widths.
-struct TicketBarcode: View {
-    let seed: String
-    var body: some View {
-        Canvas { context, size in
-            // Derive a stable sequence of bar widths from the seed
-            var bars: [CGFloat] = [2] // leading quiet bar
-            for (i,c) in seed.unicodeScalars.enumerated().prefix(32) {
-                let v = Int(c.value) &+ i*31
-                bars.append(v%2==0 ? 1 : 2)   // narrow or wide bar
-                bars.append(v%3==0 ? 2 : 1)   // narrow or wide space
-            }
-            bars.append(2) // trailing quiet bar
-            let total = bars.reduce(0,+)
-            let unit = size.width/max(1,total)
-            var x: CGFloat = 0
-            for (i,bar) in bars.enumerated() {
-                let w = bar*unit
-                if i%2==0 { // odd indices are spaces; even are bars
-                    context.fill(Path(CGRect(x:x,y:0,width:max(0.5,w-0.4),height:size.height)),with:.foreground)
-                }
-                x += w
-            }
-        }
-        .foregroundStyle(Color.black)
-    }
-}
-
 struct AnimatedFlightRoute: View {
     let tint: Color
     var active = true

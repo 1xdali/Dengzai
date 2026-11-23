@@ -89,6 +89,13 @@ import SpriteKit
                 preconditionFailure(message)
             }
         }
+        func escape(from window: NSWindow) {
+            until("\(window.title) must have keyboard focus") { window.isKeyWindow }
+            NSApp.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                            isARepeat: false, keyCode: 53)!)
+        }
         let catalog = try JSONDecoder().decode([PluginListing].self, from: Data(contentsOf: URL(fileURLWithPath: ".build/plugins/PluginCatalog.json")))
         let official = catalog.filter { !$0.isExperimental }
         precondition(official.firstIndex { $0.id == "water-drop" } == 4)
@@ -493,7 +500,9 @@ import SpriteKit
         let audio = PlanetAudio.shared
         audio.play(.legendary)
         precondition(audio.isPlaying, "A visible compact aquarium should play sounds")
-        expansion.collapse()
+        panel.makeKey()
+        escape(from: panel)
+        precondition(expansion.mode == .collapsed && panel.isVisible, "Esc must collapse the aquarium and keep the companion bar visible")
         until("Collapsing did not remove the compact renderer") { AquariumSceneController.shared.compactScene == nil && !tank.hasLiveScene }
         precondition(!audio.isPlaying, "An in-flight sound must stop when the aquarium collapses")
         audio.play(.legendary)
@@ -515,13 +524,13 @@ import SpriteKit
             precondition(floating.frame.height == 344 && container(in: floating)?.frame.height == 256,
                          "The extra height must go to the aquarium, not empty chrome")
             captureWindow(floating, "4-floating-panel")
+            escape(from: floating)
         }
-        WaterDropPlanetFloatingController.shared.hide(); wait(0.3)
+        wait(0.3)
         precondition(!WaterDropPlanetFloatingController.shared.isVisible)
         print("PASS: pop out transitions cleanly from Notch dropdown to independent floating panel")
 
         // 6. Full window and Notch dropdown share one world and one simulation.
-        expansion.mode = .waterDrop; wait(0.5)
         let settings = NSWindow(contentRect: NSRect(x: 80, y: 100, width: 600, height: 560), styleMask: [.titled], backing: .buffered, defer: false)
         settings.contentView = NSHostingView(rootView: WaterDropPlanetHostSettingsView(palette: .mono(.white)))
         settings.makeKeyAndOrderFront(nil); wait(0.4)
@@ -533,7 +542,10 @@ import SpriteKit
             world.orderFrontRegardless()
             until("Probe world window remained covered") { world.occlusionState.contains(.visible) }
         }
-        precondition(AquariumSceneController.shared.fullScene != nil && AquariumSceneController.shared.compactScene != nil)
+        expansion.mode = .waterDrop
+        until("Both aquariums should be visible after the water world takes focus") {
+            AquariumSceneController.shared.fullScene != nil && AquariumSceneController.shared.compactScene != nil
+        }
         audio.play(.legendary)
         precondition(audio.isPlaying)
         expansion.collapse()
@@ -590,7 +602,14 @@ import SpriteKit
             captureWindow(window, "11-custom-favorites")
             print("PASS: history comes first, Aquascape shares the tab frame, and edited favorites persist and record the right drink")
         }
-        WaterDropPlanetWindow.shared.window?.close(); wait(0.4)
+        let worldWindow = WaterDropPlanetWindow.shared.window!
+        worldWindow.makeKey()
+        WaterDropPlanetWindow.shared.navigation.page = .history
+        escape(from: worldWindow)
+        precondition(worldWindow.isVisible && WaterDropPlanetWindow.shared.navigation.page == .world)
+        escape(from: worldWindow)
+        until("Esc must close the main water world") { WaterDropPlanetWindow.shared.window == nil }
+        wait(0.4)
         precondition(AquariumSceneController.shared.fullScene == nil)
         print("PASS: full window and Notch share one simulation (\(bothRate) ticks/s with both visible); closing frees the full scene")
 

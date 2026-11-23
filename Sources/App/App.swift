@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import Carbon
 import Darwin
 import Combine
 
@@ -35,9 +34,9 @@ import Combine
     var answerBookItems: [NSMenuItem] = []
     private var waterDropItem: NSMenuItem?
     private var waterDropActive = false
-    var hotkey: EventHotKeyRef?
-    var dispatchHotkey: EventHotKeyRef?
-    var eventHandler: EventHandlerRef?
+    private var calcPadItem: NSMenuItem?
+    private let hotKeys = AppHotKeys()
+    private let pluginLauncher = PluginLauncher()
     var pinObserver: NSObjectProtocol?
     var themeObserver: NSObjectProtocol?
     var appearanceObserver: NSKeyValueObservation?
@@ -116,6 +115,7 @@ import Combine
             self?.notchExpansion.collapse()
             await WaterDropPlanetWindow.shared.unload()
         }
+        plugins.registerRemoval(for: "calc-pad") { await CalcPadWindow.shared.unload() }
         plugins.registerRemoval(for: "hissory") { [weak self] in
             guard let self else { return }
             try await self.hissory.preparePluginRemoval(screen: self.window?.screen)
@@ -229,22 +229,7 @@ import Combine
             DispatchQueue.main.async { MainActor.assumeIsolated { ThemeStore.shared.applySystemAppearance() } }
         }
         ThemeStore.shared.applySystemAppearance()
-        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, data in
-            guard let data else { return noErr }
-            var id = EventHotKeyID()
-            if let event { GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id) }
-            let delegate = Unmanaged<AppDelegate>.fromOpaque(data).takeUnretainedValue()
-            let dispatch = id.id == 2
-            MainActor.assumeIsolated { if dispatch { AgentDispatchWindow.shared.toggle() } else { delegate.show() } }
-            return noErr
-        }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
-        Publishers.CombineLatest(AppShortcutStore.shared.$shortcut,AppShortcutStore.shared.$recording)
-            .sink { [weak self] shortcut,recording in self?.registerShortcut(recording ? nil : shortcut) }
-            .store(in:&modeSubscriptions)
-        Publishers.CombineLatest3(AppShortcutStore.dispatch.$shortcut,AppShortcutStore.dispatch.$recording,PluginManager.shared.$installed)
-            .sink { [weak self] shortcut,recording,installed in self?.registerDispatchShortcut(recording || !installed.contains("agent-dispatch") ? nil : shortcut) }
-            .store(in:&modeSubscriptions)
+        configureHotKeys()
         if !UserDefaults.standard.bool(forKey:OnboardingController.completionKey) {
             showOnboarding()
         } else { applyMode() }
@@ -277,6 +262,7 @@ import Combine
         let plugins = PluginManager.shared
         let hasPlanet = plugins.installed.contains("water-drop")
         waterDropItem?.isHidden = !hasPlanet
+        calcPadItem?.isHidden = !plugins.installed.contains("calc-pad")
         if hasPlanet && !waterDropActive {
             waterDropActive = true
             #if !UNIT_TEST
@@ -302,20 +288,62 @@ import Combine
         if let preferences { return preferences }
         let controller=PreferencesController(store:store,model:glint.model,market:market,frameAutosaveName:preferencesFrameName)
         controller.clearLocalData = { [weak self] in self?.clearLocalDataAndQuit() }
+        controller.previewPluginLauncher = { [weak self] in self?.togglePluginLauncher() }
         controller.visibilityChanged = { [weak self] in self?.updateDataVisibility() }
         preferences=controller;return controller
     }
-    func registerShortcut(_ shortcut:AppShortcut?) {
-        if let hotkey { UnregisterEventHotKey(hotkey);self.hotkey=nil }
-        guard let shortcut else { return }
-        let result=RegisterEventHotKey(shortcut.key,shortcut.modifiers,EventHotKeyID(signature:0x4C4E4F54,id:1),GetApplicationEventTarget(),0,&hotkey)
-        if result != noErr { AppShortcutStore.shared.message="这个快捷键无法注册，可能已被占用，请换一个。" }
+    private func configureHotKeys() {
+        hotKeys.perform = { [weak self] action in
+            switch action {
+            case .creation: self?.show()
+            case .dispatch: AgentDispatchWindow.shared.toggle()
+            case .pluginLauncher: self?.togglePluginLauncher()
+            }
+        }
+        hotKeys.start()
+        let creation = AppShortcutStore.shared
+        let dispatch = AppShortcutStore.dispatch
+        let launcher = AppShortcutStore.launcher
+        Publishers.CombineLatest3(creation.$shortcut.combineLatest(creation.$recording),
+                                  dispatch.$shortcut.combineLatest(dispatch.$recording),
+                                  launcher.$shortcut.combineLatest(launcher.$recording))
+            .combineLatest(PluginManager.shared.$installed)
+            .sink { [weak self] configuration, installed in
+                guard let self else { return }
+                let (create, send, launch) = configuration
+                let recording = create.1 || send.1 || launch.1
+                let requests: [(AppHotKeys.Action, AppShortcutStore, AppShortcut?)] = [
+                    (.creation, creation, create.0),
+                    (.dispatch, dispatch, installed.contains("agent-dispatch") ? send.0 : nil),
+                    (.pluginLauncher, launcher, launch.0)
+                ]
+                for (action, store, shortcut) in requests {
+                    if !self.hotKeys.register(recording ? nil : shortcut, for: action) {
+                        store.message = "这个快捷键无法注册，可能已被占用，请换一个。"
+                    }
+                }
+            }
+            .store(in: &modeSubscriptions)
     }
-    func registerDispatchShortcut(_ shortcut:AppShortcut?) {
-        if let dispatchHotkey { UnregisterEventHotKey(dispatchHotkey);self.dispatchHotkey=nil }
-        guard let shortcut else { return }
-        let result=RegisterEventHotKey(shortcut.key,shortcut.modifiers,EventHotKeyID(signature:0x4C4E4F54,id:2),GetApplicationEventTarget(),0,&dispatchHotkey)
-        if result != noErr { AppShortcutStore.dispatch.message="这个快捷键无法注册，可能已被占用，请换一个。" }
+
+    private func togglePluginLauncher() {
+        let manager = PluginManager.shared
+        let items = PluginLauncher.items(catalog: manager.catalog, installed: manager.installed.subtracting(manager.busy))
+        pluginLauncher.toggle(items: items) { [weak self] in self?.launchPlugin($0) }
+    }
+
+    private func launchPlugin(_ target: PluginLaunchTarget) {
+        let manager = PluginManager.shared
+        guard manager.installed.contains(target.rawValue), !manager.busy.contains(target.rawValue) else { return }
+        switch target {
+        case .flight: showFlightFromMenu()
+        case .hissory: showHissoryFromMenu()
+        case .answerBook: showAnswerBook()
+        case .waterDrop: WaterDropPlanetFloatingController.shared.show()
+        case .dispatch: showAgentDispatch()
+        case .calcPad: showCalcPad()
+        case .exchange: showPreferences(.exchange)
+        }
     }
     /// Merge simultaneous preference/mode publications into one layout pass.
     func scheduleModeUpdate(clockOnly: Bool = false) {
@@ -368,6 +396,10 @@ import Combine
     @objc func showWaterDropPlanet() {
         guard waterDropActive else { return }
         WaterDropPlanetFloatingController.shared.toggle()
+    }
+    @objc func showCalcPad() {
+        guard PluginManager.shared.installed.contains("calc-pad") else { makePreferences().show(page: .plugins); return }
+        CalcPadWindow.shared.show(market: market)
     }
 
     func startWaterDropPlanet() {
@@ -424,6 +456,10 @@ import Combine
         planetItem.target = self
         planetItem.isHidden = !PluginManager.shared.installed.contains("water-drop")
         waterDropItem = planetItem
+        let calcItem = statusMenu.addItem(withTitle: "投资算盘", action: #selector(showCalcPad), keyEquivalent: "")
+        calcItem.target = self
+        calcItem.isHidden = !PluginManager.shared.installed.contains("calc-pad")
+        calcPadItem = calcItem
         statusMenu.addItem(withTitle: "设置", action: #selector(settings), keyEquivalent: "").target = self
         item.menu = statusMenu
         AppPresenceStore.shared.$mode.sink { [weak self] mode in
@@ -436,7 +472,7 @@ import Combine
         NSApp.setActivationPolicy(mode == .menuBar ? .accessory : .regular)
         if preferences?.isVisible == true || modes.mode == .text { NSApp.activate(ignoringOtherApps:true) }
     }
-    @objc func saveNote() { guard !AnswerBookWindow.shared.isKey, !WaterDropPlanetWindow.shared.isKey, !WaterDropPlanetFloatingController.shared.isKey else { return }; show(); Task { await store.save() } }
+    @objc func saveNote() { guard !AnswerBookWindow.shared.isKey, !WaterDropPlanetWindow.shared.isKey, !WaterDropPlanetFloatingController.shared.isKey, !CalcPadWindow.shared.isKey else { return }; show(); Task { await store.save() } }
     @objc func show() {
         if let onboarding { onboarding.show(); return }
         modes.showText()
@@ -481,7 +517,7 @@ import Combine
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending else { return .terminateLater }
         terminationPending = true
-        store?.flush(); glint.silence(); glint.soundAllowed = { false }
+        store?.flush(); CalcPadStore.shared.shutdown(); glint.silence(); glint.soundAllowed = { false }
         Task { [weak self] in
             var workersStopped = true
             await AnswerBookWindow.shared.finish()
@@ -531,6 +567,8 @@ import Combine
     private func stopLocalStores() {
         guard !storesStopped else { return }
         storesStopped = true
+        hotKeys.stop()
+        pluginLauncher.dismiss()
         mcpSocket = nil
         ExchangePluginRunner.stop()
         hissory.stop()

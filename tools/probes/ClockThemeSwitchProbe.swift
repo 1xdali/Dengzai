@@ -35,7 +35,8 @@ private struct ThemeProbeMarket: MarketDataProviding {
         defer { try? FileManager.default.removeItem(at: directory) }
         let preferences = PreferencesController(store: NoteStore(directory: directory, readToken: { "" }), model: model,
                                                 market: hasMarket ? market : nil, frameAutosaveName: nil)
-        let host = ClockHostingView(rootView: ClockModeView(model: model, market: hasMarket ? market : nil, write: {}, settings: {}),
+        let host = ClockHostingView(rootView: ClockModeView(model: model, market: hasMarket ? market : nil,
+                                                           installedPluginsOverride: ["flight"], write: {}, settings: {}),
                                     leverModel: model, cabinetColor: { model.theme.instrument.shell[0] })
         let captureLever = CommandLine.arguments.contains("--capture-lever")
         let window = DengzaiPanel(contentRect: NSRect(origin: NSPoint(x: captureLever ? 140 : -1600, y: 100), size: host.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -75,7 +76,7 @@ private struct ThemeProbeMarket: MarketDataProviding {
         var oldTicker = find(ClockMarketStripView.self, in: host)
         var oldPlane = find(EfficientFlightIconView.self, in: host)
         precondition(!hasMarket || oldTicker != nil)
-        precondition(oldPlane != nil)
+        precondition(oldPlane != nil, "The probe's flight screen must mount its airplane")
         let originalFrame = window.frame
         let originalSize = host.fittingSize
         var tickerReplacements = 0

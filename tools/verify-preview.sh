@@ -3,13 +3,13 @@ set -eu
 cd "${0:A:h:h}"
 
 if (( $# == 0 )); then
-    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather] ...'
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|plugin-launcher|answer-book|calc-pad|water-drop|market-weather] ...'
     exit 2
 fi
 
 for scenario in "$@"; do
     case "$scenario" in
-        logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|answer-book|water-drop|market-weather) ;;
+        logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|plugin-launcher|answer-book|calc-pad|water-drop|market-weather) ;;
         *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
     esac
 done
@@ -19,6 +19,13 @@ for scenario in "$@"; do
     case "$scenario" in
         logic) zsh test.sh ;;
         window) zsh test-window.sh ;;
+        plugin-launcher)
+            mkdir -p .build/clang
+            swiftc -whole-module-optimization -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/PluginLauncherProbe.swift -o .build/plugin-launcher-probe
+            .build/plugin-launcher-probe
+            ;;
         companion-music)
             mkdir -p .build/clang
             swiftc -whole-module-optimization -parse-as-library -D WINDOW_TRANSITION_TEST \
@@ -57,6 +64,14 @@ for scenario in "$@"; do
             swiftc -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang \
                 Sources/AnswerBook/*.swift Sources/Shared/DengzaiData.swift Sources/Plugins/AnswerBookProtocol.swift Plugins/Features/answer-book/Library.swift Sources/Windows/ControlFloatingPanel.swift tools/probes/AnswerBookProbe.swift -o .build/answer-book-probe
             .build/answer-book-probe
+            ;;
+        calc-pad)
+            mkdir -p .build/clang
+            swiftc -O -parse-as-library -D WINDOW_TRANSITION_TEST \
+                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
+                Sources/**/*.swift tools/probes/CalcPadProbe.swift \
+                -o .build/calc-pad-probe
+            .build/calc-pad-probe
             ;;
         water-drop)
             zsh tools/build-plugins.sh

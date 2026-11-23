@@ -98,42 +98,6 @@ extension View {
     func pixelPanel(fill: Color = PlanetPalette.panel, accent: Color? = nil, notch: CGFloat = 4, rivets: Bool = false) -> some View {
         background(PixelPanelBackground(fill: fill, accent: accent, notch: notch, rivets: rivets))
     }
-
-    /// Light, airy translucent frosted-glass capsule for floating aquarium HUD over bright underwater art.
-    func aquariumHudGlass(accent: Color? = nil, cornerRadius: CGFloat = 12) -> some View {
-        background(
-            ZStack {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color(hex: 0x06101E).opacity(0.42))
-            }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder((accent ?? Color.white).opacity(accent != nil ? 0.34 : 0.16), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.28), radius: 10, y: 4)
-    }
-}
-
-/// Deep underwater room backdrop with soft caustic glow and subtle pixel scan/dither depth.
-struct OceanBackdrop: View {
-    var sandbox: Bool = false
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: sandbox
-                    ? [Color(hex: 0x121024), Color(hex: 0x0C1528), Color(hex: 0x070D19)]
-                    : [Color(hex: 0x0B192E), Color(hex: 0x081324), Color(hex: 0x050C17)],
-                startPoint: .top, endPoint: .bottom
-            )
-            RadialGradient(
-                colors: [(sandbox ? PlanetPalette.gold : PlanetPalette.water).opacity(0.11), .clear],
-                center: UnitPoint(x: 0.52, y: 0.02), startRadius: 10, endRadius: 460
-            )
-        }.ignoresSafeArea()
-    }
 }
 
 /// Small pixel-styled status badge used in HUD headers and cards.

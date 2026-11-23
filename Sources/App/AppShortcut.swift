@@ -4,9 +4,22 @@ import Carbon
 import Combine
 
 struct AppShortcut:Codable,Equatable {
+    private static let supportedModifiers: [(NSEvent.ModifierFlags, UInt32)] = [
+        (.command, UInt32(cmdKey)), (.control, UInt32(controlKey)),
+        (.option, UInt32(optionKey)), (.shift, UInt32(shiftKey))
+    ]
+    private static let modifierMask = supportedModifiers.reduce(UInt32(0)) { $0 | $1.1 }
+
     let key:UInt32
     let modifiers:UInt32
     let character:String
+    var isValid: Bool {
+        key < 128 && key != 53 && modifiers != 0 && modifiers & Self.modifierMask == modifiers
+    }
+    func usesSameKeys(as other: AppShortcut?) -> Bool {
+        guard let other else { return false }
+        return key == other.key && modifiers == other.modifiers
+    }
     var label:String {
         (modifiers & UInt32(controlKey) != 0 ? "⌃" : "") +
         (modifiers & UInt32(optionKey) != 0 ? "⌥" : "") +
@@ -29,20 +42,20 @@ struct AppShortcut:Codable,Equatable {
         }
     }
     static func from(_ event:NSEvent)->AppShortcut? {
-        let flags=event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard !flags.intersection([.command,.control,.option]).isEmpty,
-              let character=event.charactersIgnoringModifiers, !character.isEmpty,
-              event.keyCode != 53 else { return nil }
-        let mods:UInt32 = (flags.contains(.command) ? UInt32(cmdKey) : 0) |
-            (flags.contains(.control) ? UInt32(controlKey) : 0) |
-            (flags.contains(.option) ? UInt32(optionKey) : 0) |
-            (flags.contains(.shift) ? UInt32(shiftKey) : 0)
-        return AppShortcut(key:UInt32(event.keyCode),modifiers:mods,character:character.uppercased())
+        guard let character = event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers,
+              !character.isEmpty else { return nil }
+        let modifiers = supportedModifiers.reduce(UInt32(0)) { mask, modifier in
+            event.modifierFlags.contains(modifier.0) ? mask | modifier.1 : mask
+        }
+        let shortcut = AppShortcut(key: UInt32(event.keyCode), modifiers: modifiers, character: character.uppercased())
+        return shortcut.isValid ? shortcut : nil
     }
 }
 @MainActor final class AppShortcutStore:ObservableObject {
     static let shared=AppShortcutStore()
     static let dispatch=AppShortcutStore(key:"Dengzai.DispatchShortcut.v1")
+    static let launcher = AppShortcutStore(key: "appShortcut.pluginLauncher")
+    static var all: [AppShortcutStore] { [.shared, .dispatch, .launcher] }
     nonisolated static let key="Dengzai.CreationShortcut.v1"
     @Published private(set) var shortcut:AppShortcut?
     @Published var recording=false
@@ -51,8 +64,8 @@ struct AppShortcut:Codable,Equatable {
     private let key:String
     init(key:String=AppShortcutStore.key,defaults:UserDefaults = .standard) {
         self.defaults=defaults;self.key=key
-        if let data=defaults.data(forKey:key),let value=try? JSONDecoder().decode(AppShortcut.self,from:data),value.key<128,
-           value.modifiers & UInt32(cmdKey | controlKey | optionKey) != 0 { shortcut=value }
+        if let data=defaults.data(forKey:key),let value=try? JSONDecoder().decode(AppShortcut.self,from:data),
+           value.isValid { shortcut=value }
     }
     func set(_ value:AppShortcut?) {
         recording=false; message=nil
@@ -88,22 +101,24 @@ struct AppShortcutControl:View {
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in stop() }
     }
     private func begin() {
-        stop();store.recording=true;store.message="按住 ⌘、⌃ 或 ⌥ 录入组合键；Esc 取消。"
+        stop();store.recording=true;store.message="按住 ⌘、⌃、⌥ 或 ⇧，再按一个键。按 Esc 取消。"
         monitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown) { event in
             let consumed=MainActor.assumeIsolated {
                 guard store.recording else { return false }
                 if event.keyCode == 53 { stop();return true }
                 guard !event.isARepeat else { return true }
-                guard let shortcut=AppShortcut.from(event) else { store.message="请同时按住 ⌘、⌃ 或 ⌥。";return true }
-                let other=store === AppShortcutStore.shared ? AppShortcutStore.dispatch : AppShortcutStore.shared
-                guard other.shortcut != shortcut else { store.message="这个组合键已用于另一项功能，请换一个。";return true }
+                guard let shortcut=AppShortcut.from(event) else { store.message="请同时按住 ⌘、⌃、⌥ 或 ⇧。";return true }
+                guard !AppShortcutStore.all.contains(where: { $0 !== store && shortcut.usesSameKeys(as: $0.shortcut) }) else {
+                    store.message="这个组合键已用于另一项功能，请换一个。";return true
+                }
                 stop();store.set(shortcut);return true
             }
             return consumed ? nil : event
         }
     }
     private func stop() {
-        if let monitor { NSEvent.removeMonitor(monitor);self.monitor=nil }
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor);self.monitor=nil
         store.recording=false;store.message=nil
     }
 }

@@ -51,7 +51,6 @@ import SwiftUI
         window.hasShadow = true
         window.hidesOnDeactivate = false
         window.isMovableByWindowBackground = true
-        window.cancel = { [weak self] in _ = self?.closeIfKey() }
         window.appearance = NSAppearance(named: .darkAqua)
         window.isReleasedWhenClosed = false
         window.delegate = self
@@ -194,6 +193,7 @@ struct AnswerBookView: View {
             }.padding(2).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                 .disabled(!model.canChangeScript)
             Button(text("收起"), action: foldOrHide).buttonStyle(BookToolbarAction())
+                .keyboardShortcut(.cancelAction)
         }
     }
 

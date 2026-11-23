@@ -356,18 +356,4 @@ struct AppleNotesClient: AppleNotesSaving {
             NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
         }
     }
-
-    static func showNote(id: String) async {
-        let script = """
-        with timeout of 5 seconds
-            tell application id "com.apple.Notes"
-                activate
-                try
-                    show note id "\(escapeAppleScript(id))"
-                end try
-            end tell
-        end timeout
-        """
-        _ = try? await runAppleScript(script, timeoutSeconds: 5)
-    }
 }

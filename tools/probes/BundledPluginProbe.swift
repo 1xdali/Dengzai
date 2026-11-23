@@ -5,13 +5,15 @@ import Foundation
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let manager = PluginManager(root: root)
-        let expected: Set<String> = ["exchange", "flight", "hissory", "answer-book", "water-drop", "agent-dispatch"]
+        let expected: Set<String> = ["exchange", "flight", "hissory", "answer-book", "water-drop", "agent-dispatch", "calc-pad"]
         let resources = try FileManager.default.contentsOfDirectory(
             atPath: Bundle.main.resourceURL!.appendingPathComponent("Plugins").path
         )
         let names = manager.catalog.map { "\($0.id)-\($0.version).dzplugin" }
         precondition(manager.catalog.count == expected.count && Set(manager.catalog.map(\.id)) == expected)
         precondition(Set(resources) == Set(names), "App should contain exactly the catalog packages")
+        precondition(manager.catalog.first { $0.id == "calc-pad" }?.isExperimental == false,
+                     "CalcPad belongs in the formal plugin group")
 
         for listing in manager.catalog {
             precondition(listing.url.scheme == "dengzai-bundled", "Offline catalog must not depend on the build machine")

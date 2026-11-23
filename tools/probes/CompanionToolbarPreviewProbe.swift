@@ -18,7 +18,7 @@ import SwiftUI
         preferences.setLayout(.standard())
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
         defer { try? FileManager.default.removeItem(at: root) }
-        let listings = try [("hissory", "时间小蛇"), ("answer-book", "答案之书")].map { id, name in
+        let listings = try [("hissory", "时间小蛇"), ("answer-book", "答案之书"), ("calc-pad", "投资算盘")].map { id, name in
             let package = try JSONEncoder().encode(PluginPackage(id: id, version: "1.0.0", api: PluginFiles.api, executable: Data([0])))
             let listing = PluginListing(id: id, name: name, summary: "", version: "1.0.0", url: root, sha256: PluginFiles.digest(package))
             try PluginFiles.writePackage(package, listing: listing, root: root)
@@ -155,7 +155,30 @@ import SwiftUI
         }
 
         settle()
-        precondition(plugins.installed == ["hissory", "answer-book"])
+        precondition(plugins.installed == ["hissory", "answer-book", "calc-pad"])
+        let calcPadLibrary = "companion-library-calcPad"
+        _ = frame(calcPadLibrary)
+        if CommandLine.arguments.contains("--drag") || CommandLine.arguments.contains("--calc-pad") {
+            precondition(CGPreflightPostEventAccess(), "System pointer automation unavailable")
+            preferences.setLayout(CompanionLayout(left: [.market], right: [.clock], trayRight: [.write]))
+            settle()
+            let clock = frame("companion-preview-clock-right")
+            drag(from: frame(calcPadLibrary), to: CGPoint(x: clock.midX - 6, y: clock.midY))
+            precondition(preferences.layout.right == [.calcPad, .clock])
+            let write = frame("companion-preview-write-trayRight")
+            drag(from: frame("companion-preview-calcPad-right"), to: CGPoint(x: write.midX - 6, y: write.midY))
+            let saved = NotchPreferences(defaults: defaults).layout
+            precondition(saved.trayRight == [.calcPad, .write] && saved.right == [.clock])
+            precondition(!saved.visible(installed: []).contains(.calcPad))
+            precondition(saved.visible(installed: ["calc-pad"]).zone(of: .calcPad) == .trayRight)
+            let library = frame(calcPadLibrary)
+            drag(from: frame("companion-preview-calcPad-trayRight"), to: CGPoint(x: library.midX, y: library.midY))
+            precondition(!NotchPreferences(defaults: defaults).layout.contains(.calcPad))
+            print("PASS: Investment Calculator drag from library to top bar, move to tray, reload, hide when unavailable, and drag out")
+            if CommandLine.arguments.contains("--calc-pad") { return }
+            preferences.setLayout(.standard())
+            settle()
+        }
         try verifyPreview("standard", musicZone: .left, timeZone: .left)
         clickPreset()
         precondition(preferences.layout == .compact, "Preset click did not apply 简洁: \(preferences.layout)")
@@ -279,11 +302,11 @@ import SwiftUI
     }
 
     @MainActor private static func verifyIconSizing(output: URL) throws {
-        let icons: [CompanionItem] = [.sound, .answerBook, .clock, .settings, .write]
+        let icons: [CompanionItem] = [.sound, .answerBook, .calcPad, .clock, .settings, .write]
         for context: CompanionItemView.Context in [.bar, .tray] {
             let top = context == .bar
             let rowHeight = top ? 24 : 26
-            let extents: [CGFloat] = top ? [15.5, 16.5, 17, 16.5, 15.5] : [13.5, 14.5, 17, 14.5, 13.5]
+            let extents: [CGFloat] = top ? [15.5, 16.5, 14.5, 17, 16.5, 15.5] : [13.5, 14.5, 12.5, 17, 14.5, 13.5]
             let renderer = ImageRenderer(content: HStack(spacing: 0) {
                 ForEach(icons) { item in
                     CompanionSampleItem(item: item, context: context, asset: .btc, provider: .appleMusic)

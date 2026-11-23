@@ -40,7 +40,7 @@ import SwiftUI
             p.setFrame(Self.placed(size:NSSize(width:300,height:460),saved:saved,area:area),display:false)
             panel = p
         }
-        panel?.orderFrontRegardless()
+        panel?.makeKeyAndOrderFront(nil)
         if !presentation.presented { presentation.presented = true }
     }
     static func placed(size:NSSize,saved:NSRect?,area:NSRect) -> NSRect {

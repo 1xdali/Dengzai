@@ -16,7 +16,7 @@ mkdir "$stage/image"
 ditto "$app" "$stage/image/灯仔.app"
 ln -s /Applications "$stage/image/Applications"
 name="Dengzai-$DENGZAI_VERSION-arm64.dmg"
-hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO "$stage/$name"
+hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO -imagekey zlib-level=9 "$stage/$name"
 hdiutil verify "$stage/$name"
 (cd "$stage" && shasum -a 256 "$name" > SHA256SUMS.txt)
 rm -rf "$out"

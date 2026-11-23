@@ -54,7 +54,7 @@ struct NetworkPrivacySettingsView: View {
 
     private var exchangeSources: some View {
         SettingsSection(title: "汇率来源", palette: palette) {
-            PrivacySourceDisclosure(title: "公开参考汇率", detail: "HTTPS GET · 主源失败时尝试备用", sourceLabel: "汇率数据来源") {
+            PrivacySourceDisclosure(title: "公开参考汇率", detail: "汇率插件按来源回退，投资算盘使用 Open ER API", sourceLabel: "汇率数据来源") {
                 PluginArtwork(id: "exchange", size: 24)
             } accessory: {
                 EmptyView()
@@ -155,13 +155,13 @@ private struct MarketNetworkControls: View {
 
     var body: some View {
         let enabled = allowed ?? market.networkAllowed
-        PrivacySourceDisclosure(title: "币安 · 合约行情", detail: "获取实时价格、交易对目录和已选标的图标", sourceLabel: "币安数据来源") {
+        PrivacySourceDisclosure(title: "币安 · 合约行情", detail: "时钟、陪伴与投资算盘共用行情联网", sourceLabel: "币安数据来源") {
             BinanceMark().fill(Color(hex: 0xBC8200)).frame(width: 18, height: 18)
         } accessory: {
             Toggle("合约行情联网", isOn: Binding(get: { enabled }, set: { market.networkAllowed = $0 }))
                 .labelsHidden().toggleStyle(.switch).fixedSize()
         } sources: {
-            PrivacySourceLine(title: "报价", hosts: ["\(BinanceMarketData.streamEndpoint.host ?? "") · WebSocket"])
+            PrivacySourceLine(title: "报价", hosts: ["\(BinanceMarketData.streamEndpoint.host ?? "") · WebSocket", "\(BinanceMarketData.tickerEndpoint.host ?? "") · HTTPS"])
             PrivacySourceLine(title: "目录", hosts: [BinanceMarketData.catalogEndpoint.host ?? ""])
             PrivacySourceLine(title: "图标", hosts: [BinanceMarketArtwork.host, TradingViewMarketArtwork.searchHost, TradingViewMarketArtwork.logoHost])
         }

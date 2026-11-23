@@ -212,6 +212,8 @@ struct CompanionItemView: View {
             iconButton { close(); (NSApp.delegate as? AppDelegate)?.showAnswerBook() }
         case .waterDrop:
             iconButton(action: toggleWaterDrop)
+        case .calcPad:
+            iconButton { close(); (NSApp.delegate as? AppDelegate)?.showCalcPad() }
         case .settings:
             iconButton { close(); settings() }
         case .clock:

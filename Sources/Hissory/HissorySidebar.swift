@@ -76,6 +76,7 @@ enum HissoryDockGeometry {
         guard visible else { return }
         NotificationCenter.default.post(name:CompanionPanelEvent.willShow,object:self)
         detail = true; summary = false; refresh()
+        panel?.makeKey()
     }
     var expandedVisible:Bool { visible && detail && (panel?.isVisible ?? false) }
     func tapSnake(embedded:Bool) {
@@ -84,6 +85,7 @@ enum HissoryDockGeometry {
         if !summary { NotificationCenter.default.post(name:CompanionPanelEvent.willShow,object:self) }
         summary.toggle()
         refreshEdge()
+        if summary { edgePanel?.makeKey() }
     }
     private func setSide(_ side:HissoryDockSide) {
         if dock.side != side { dock.side = side }

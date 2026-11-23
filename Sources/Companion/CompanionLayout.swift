@@ -2,7 +2,7 @@ import Foundation
 
 /// One placeable control of the companion bar. Each item appears at most once.
 enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, nowPlaying, musicControls, time, sound, flight, hissory, dispatch, answerBook, waterDrop, settings, clock, write
+    case market, nowPlaying, musicControls, time, sound, flight, hissory, dispatch, answerBook, waterDrop, calcPad, settings, clock, write
     var id: String { rawValue }
 
     var title: String {
@@ -17,6 +17,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .dispatch: return "随手投递"
         case .answerBook: return "答案之书"
         case .waterDrop: return "水滴星球"
+        case .calcPad: return "投资算盘"
         case .settings: return "设置"
         case .clock: return "切换到时钟"
         case .write: return "开始创作"
@@ -35,6 +36,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .dispatch: return "打开随手投递浮窗"
         case .answerBook: return "打开答案之书"
         case .waterDrop: return "展开水滴星球小鱼缸，快捷记录饮水"
+        case .calcPad: return "打开投资算盘"
         case .settings: return "打开设置"
         case .clock: return "从顶部陪伴切换为桌面时钟"
         case .write: return "打开创作便签"
@@ -50,7 +52,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
         case .flight: return 84 // Airplane, padding, and a two-digit hour readout.
         case .hissory: return 24
-        case .sound, .settings, .clock, .write, .dispatch, .answerBook, .waterDrop: return 24
+        case .sound, .settings, .clock, .write, .dispatch, .answerBook, .waterDrop, .calcPad: return 24
         }
     }
 
@@ -62,6 +64,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .dispatch: return "agent-dispatch"
         case .answerBook: return "answer-book"
         case .waterDrop: return "water-drop"
+        case .calcPad: return "calc-pad"
         default: return nil
         }
     }
