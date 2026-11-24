@@ -158,6 +158,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         appleNotes.testHTMLRendering(); passed("Apple Notes HTML rendering with markdown blocks and inline styles")
         try appleNotes.testTitleFollowsDateFormatChanges(); passed("title immediately follows date format changes and preserves user text")
         try await appleNotes.testPendingAppleNotesSurvivesRestartWithoutDuplicateWrites(); passed("Apple Notes checkpoints survive restart without duplicate writes")
+        try await appleNotes.testInlineImagesImportOnceAndKeepPosition(); passed("Apple Notes preserves top and inline images and checks for an existing import after restart")
         try appleNotes.testSouvenirRastersAreDetailedAndCached(); passed("all city souvenir fronts are detailed and cached")
         try await PluginTests().testIndependentPackageLifecycle(); passed("independent plugin package lifecycle and integrity")
         try await PluginTests().testBundledUpgrade(); passed("app upgrade restores only previously installed plugins from verified bundled packages")

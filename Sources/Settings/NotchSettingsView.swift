@@ -13,6 +13,7 @@ struct NotchDisplaySettingsCard: View {
     @State private var musicIcons: [MusicProvider: NSImage] = [:]
     var body: some View {
         SettingsSection(title: "陪伴栏", detail: "预览使用示例数据。拖动展开区的分隔线可调整左右空间。拖回项目库即可移除，也可以右键选择位置。", divided: false, palette: palette) {
+            SettingsToggleRow(title: "自动隐藏", detail: "鼠标移到陪伴栏正上方的屏幕边缘时显示。", value: $preferences.autoHide)
             CompanionToolbarEditor(provider: selectedProvider ?? music.provider, palette: palette, marketArtwork: artworks[preferences.marketAsset])
                 .onReceive(market?.$artworks.removeDuplicates().eraseToAnyPublisher() ?? Just([:]).eraseToAnyPublisher()) {
                     if artworks != $0 { artworks = $0 }

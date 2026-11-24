@@ -137,7 +137,7 @@ enum NoteMarkup {
 
     static func localImagePaths(_ blocks: [NoteBlock]) -> [String] {
         blocks.compactMap {
-            if case .image(let path) = $0, !path.hasPrefix("http://"), !path.hasPrefix("https://") { return path }
+            if case .image(let path) = $0, isLocalImage(path) { return path }
             return nil
         }
     }
@@ -231,7 +231,11 @@ enum NoteMarkup {
         return .numbered(String(line[line.index(dot, offsetBy: 2)...]))
     }
 
-    private static func imagePath(_ line: String) -> String? {
+    static func isLocalImage(_ path: String) -> Bool {
+        !path.hasPrefix("http://") && !path.hasPrefix("https://")
+    }
+
+    static func imagePath(_ line: String) -> String? {
         guard line.hasPrefix("![") , let close = line.firstIndex(of: "]"), line[close...].hasPrefix("]("), line.hasSuffix(")") else { return nil }
         let start = line.index(close, offsetBy: 2)
         let end = line.index(before: line.endIndex)

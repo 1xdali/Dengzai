@@ -571,24 +571,76 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
 
     var onPasteImage: ((Data, UTType) -> Void)?
     var onPasteImageError: ((String) -> Void)?
-    override func paste(_ sender: Any?) {
-        let board = NSPasteboard.general
-        // Inspect file size before loading it or asking AppKit to decode it.
-        if let urls = board.readObjects(forClasses: [NSURL.self], options: nil) as? [URL],
-           let url = urls.first, let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) {
-            do { onPasteImage?(try MediaFiles.importImage(url), type) }
-            catch { onPasteImageError?(error.localizedDescription) }
-            return
+
+    static func imageFileURLs(from board: NSPasteboard) -> [(URL, UTType)] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        guard let urls = board.readObjects(forClasses: [NSURL.self], options: options) as? [URL] else { return [] }
+        return urls.compactMap { url in
+            guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) else { return nil }
+            return (url, type)
+        }
+    }
+
+    @discardableResult
+    private func importImages(from board: NSPasteboard) -> Bool {
+        let images = Self.imageFileURLs(from: board)
+        if !images.isEmpty {
+            for (url, type) in images {
+                do { onPasteImage?(try MediaFiles.importImage(url), type) }
+                catch { onPasteImageError?(error.localizedDescription); break }
+            }
+            return true
         }
         if let data = board.data(forType: .png) {
-            onPasteImage?(data, .png); return
+            onPasteImage?(data, .png); return true
         }
         if let data = board.data(forType: .tiff) {
-            onPasteImage?(data, .tiff); return
+            onPasteImage?(data, .tiff); return true
         }
         if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation {
-            onPasteImage?(tiff, .tiff); return
+            onPasteImage?(tiff, .tiff); return true
         }
+        return false
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard isEditable else { return [] }
+        let board = sender.draggingPasteboard
+        if !Self.imageFileURLs(from: board).isEmpty || board.data(forType: .png) != nil || board.data(forType: .tiff) != nil {
+            let op = super.draggingEntered(sender)
+            return op.isEmpty ? .copy : op
+        }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard isEditable else { return [] }
+        let board = sender.draggingPasteboard
+        if !Self.imageFileURLs(from: board).isEmpty || board.data(forType: .png) != nil || board.data(forType: .tiff) != nil {
+            let op = super.draggingUpdated(sender)
+            return op.isEmpty ? .copy : op
+        }
+        return super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard isEditable else { return false }
+        let board = sender.draggingPasteboard
+        let hasImage = !Self.imageFileURLs(from: board).isEmpty
+            || board.data(forType: .png) != nil
+            || board.data(forType: .tiff) != nil
+        if hasImage {
+            let point = convert(sender.draggingLocation, from: nil)
+            let index = characterIndexForInsertion(at: point)
+            setSelectedRange(NSRange(location: index, length: 0))
+            return importImages(from: board)
+        }
+        return super.performDragOperation(sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        let board = NSPasteboard.general
+        if importImages(from: board) { return }
         if maximumLength != nil, let text = board.string(forType: .string) {
             insertText(text, replacementRange: selectedRange()); return
         }

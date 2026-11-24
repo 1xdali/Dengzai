@@ -48,6 +48,7 @@ import Combine
     let modes = ModeState()
     var noteHost: NSView!
     var clockHost: NSView!
+    let companionAutoHide = CompanionAutoHide()
     let notchExpansion = NotchExpansionState()
     var renderedNotch = false
     var renderedNotchGeometry: NotchGeometry?
@@ -569,6 +570,7 @@ import Combine
         storesStopped = true
         hotKeys.stop()
         pluginLauncher.dismiss()
+        companionAutoHide.stop()
         mcpSocket = nil
         ExchangePluginRunner.stop()
         hissory.stop()
@@ -580,8 +582,8 @@ import Combine
     }
     func applicationWillTerminate(_ notification: Notification) { stopLocalStores() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
-    func applicationDidHide(_ notification: Notification) { feedbackToast.hide(); glint.silence(); updateDataVisibility() }
-    func applicationDidUnhide(_ notification: Notification) { updateDataVisibility() }
+    func applicationDidHide(_ notification: Notification) { companionAutoHide.stop(); feedbackToast.hide(); glint.silence(); updateDataVisibility() }
+    func applicationDidUnhide(_ notification: Notification) { scheduleModeUpdate(clockOnly: true); updateDataVisibility() }
     @objc func returnToClock() {
         if AnswerBookWindow.shared.closeIfKey() { return }
         if WaterDropPlanetFloatingController.shared.closeIfKey() { return }

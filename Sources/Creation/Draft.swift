@@ -1,6 +1,12 @@
 import Foundation
 import UniformTypeIdentifiers
 
+struct AppleNotesImportCheckpoint: Codable, Equatable {
+    let id: UUID
+    let startedAt: Date
+    let folderID: String?
+}
+
 struct Draft: Codable, Equatable {
     var id = UUID().uuidString
     var created = Date()
@@ -18,6 +24,7 @@ struct Draft: Codable, Equatable {
     var appleNoteID:String?
     var appleImagesSaved:Int?
     var appleAttachmentPending:Bool?
+    var appleImport: AppleNotesImportCheckpoint?
     var textCount: Int { body.count }
 
     init(now: Date = Date(), datedTitle: Bool = Draft.titleIncludesDate, dateFormat: String = Draft.titleDateFormat) {
@@ -138,6 +145,8 @@ struct DraftDisk {
     let directory: URL
     var file: URL { directory.appendingPathComponent("draft.json") }
     var media: URL { directory.appendingPathComponent("media", isDirectory: true) }
+    var appleNotesImport: URL { directory.appendingPathComponent(".notes-import.enex") }
+    var legacyAppleNotesImport: URL { directory.appendingPathComponent(".notes-import.rtfd", isDirectory: true) }
     func load() throws -> Draft {
         guard FileManager.default.fileExists(atPath: file.path) else { return Draft() }
         return try JSONDecoder().decode(Draft.self, from: Data(contentsOf: file))
@@ -149,9 +158,9 @@ struct DraftDisk {
     }
     /// 收好后清掉本机留存：历史归档（旧版本留下的 Saved/）与粘贴的图片。
     func purgeLocalCopies() throws {
-        for folder in [directory.appendingPathComponent("Saved", isDirectory: true), media] {
-            guard FileManager.default.fileExists(atPath: folder.path) else { continue }
-            try FileManager.default.removeItem(at: folder)
+        for item in [directory.appendingPathComponent("Saved", isDirectory: true), media, appleNotesImport, legacyAppleNotesImport] {
+            guard FileManager.default.fileExists(atPath: item.path) else { continue }
+            try FileManager.default.removeItem(at: item)
         }
     }
     func ensureMedia() throws {

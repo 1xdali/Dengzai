@@ -3,11 +3,19 @@ import Foundation
 
 protocol AppleNotesSaving {
     func availableFolders() async throws -> [AppleNotesFolder]
+    func richTextDestination(folderID: String?) async throws -> String?
+    @MainActor func importRichText(file: URL?, marker: String, imageCount: Int, since: Date, folderID: String?) async throws -> String
     func appendImage(noteID:String, url:URL) async throws
     func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String
 }
 
 extension AppleNotesSaving {
+    func richTextDestination(folderID: String?) async throws -> String? { folderID }
+
+    @MainActor func importRichText(file: URL?, marker: String, imageCount: Int, since: Date, folderID: String?) async throws -> String {
+        throw NoteError(message: "此备忘录客户端不支持富文本导入。")
+    }
+
     func appendImage(noteID:String,url:URL) async throws {
         throw NoteError(message:"此备忘录客户端不支持附件追加。原图已保留。")
     }
@@ -62,9 +70,19 @@ struct AppleNotesClient: AppleNotesSaving {
         return results
     }
 
+    /// Notes' AppleScript HTML importer defaults unstyled HTML to a smaller size
+    /// (~13 pt) and bakes an explicit font-size override into each paragraph.
+    /// Declaring 15 px with `-apple-system` matches macOS Notes' native Body size
+    /// so Notes strips the override and keeps paragraphs in native Body style.
+    static let bodyFontSizePx = 15
+
+    static func wrapHTMLDocument(_ content: String) -> String {
+        "<html><body style=\"font-family: -apple-system; font-size: \(bodyFontSizePx)px\">\(content)</body></html>"
+    }
+
     func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String {
         guard imageURLs.isEmpty else { throw NoteError(message:"图片必须在笔记创建检查点保存后逐张追加。") }
-        let html = Self.renderHTML(title: title, body: body, link: link)
+        let html = Self.wrapHTMLDocument(Self.renderHTML(title: title, body: body, link: link))
         let escapedHTML = Self.escapeAppleScript(html)
 
         var folderPreparation = ""
@@ -162,7 +180,7 @@ struct AppleNotesClient: AppleNotesSaving {
         return result
     }
 
-    static func renderHTML(title: String, body: String, link: String) -> String {
+    static func renderHTML(title: String, body: String, link: String, localImage: (String) -> String = { _ in "" }) -> String {
         var html = ""
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedTitle.isEmpty {
@@ -226,9 +244,9 @@ struct AppleNotesClient: AppleNotesSaving {
                 continue
             }
 
-            // 图片引用行：图片通过 AppleScript 附件机制原生插入，HTML 中跳过文本行
-            if trimmed.hasPrefix("![") && trimmed.hasSuffix(")") && trimmed.contains("](") {
+            if let path = NoteMarkup.imagePath(trimmed) {
                 closeList()
+                if NoteMarkup.isLocalImage(path) { html += localImage(path) }
                 index += 1
                 continue
             }

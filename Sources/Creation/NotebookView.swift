@@ -102,6 +102,7 @@ struct NotebookView: View {
     @ObservedObject private var plugins = PluginManager.shared
     var foreignExchange: ForeignExchangeStore? = nil
     @StateObject private var writingActivity = WritingActivity()
+    @State private var confirmImportReset = false
     @ObservedObject var theme = ThemeStore.shared
     @MainActor init(store: NoteStore, modes: ModeState, foreignExchange: ForeignExchangeStore? = nil, theme: ThemeStore? = nil) {
         self.store = store; self.modes = modes
@@ -276,13 +277,23 @@ struct NotebookView: View {
                     .disabled(!canSave).keyboardShortcut("s", modifiers: .command)
             }.padding(.top, noteSectionGap)
             if store.isError || store.draft.awaitingConfirmation {
-                Text(store.message).font(.system(size: 10.5)).foregroundStyle(palette.danger)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(store.message).font(.system(size: 10.5)).foregroundStyle(store.isError ? palette.danger : palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if store.draft.appleImport != nil && !store.busy && store.draft.savedURL == nil {
+                        Button("取消导入后恢复编辑") { confirmImportReset = true }
+                            .buttonStyle(.link).font(.system(size: 11))
+                    }
+                }.padding(.top, 8)
             }
         }
         .padding(.horizontal, contentSideInset)
         .padding(.top, noteSectionGap)
         .padding(.bottom, noteSectionGap * 2)
+        .alert("确认没有导入这篇笔记？", isPresented: $confirmImportReset) {
+            Button("取消", role: .cancel) {}
+            Button("恢复编辑") { store.clearPendingAfterVerification() }
+        } message: { Text("请先在备忘录中取消导入，并确认目标文件夹和「导入的备忘录」中都没有这篇。") }
         .task { await store.refreshTargetCapabilities() }
     }
 }

@@ -33,8 +33,13 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
         let previousNotch = NotchPreferences.shared.enabled
+        let previousAutoHide = NotchPreferences.shared.autoHide
         NotchPreferences.shared.enabled = false
-        defer { NotchPreferences.shared.enabled = previousNotch }
+        NotchPreferences.shared.autoHide = false
+        defer {
+            NotchPreferences.shared.enabled = previousNotch
+            NotchPreferences.shared.autoHide = previousAutoHide
+        }
         let model = ClockModel(defaults: defaults)
         defaults.set(false, forKey: "enabled")
         let market = MarketStore(defaults: defaults, provider: TransitionMarket())
@@ -67,6 +72,48 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         NotchPreferences.shared.enabled = true
         app.applyMode(); wait(0.08)
         precondition(!containsLever(app.clockHost), "Companion must not contain a theme lever")
+        if ProcessInfo.processInfo.environment["DENGZAI_VERIFY_POINTER"] == "1" {
+            precondition(CGPreflightPostEventAccess(), "System pointer automation unavailable")
+            func pump(_ interval: TimeInterval) {
+                let deadline = Date().addingTimeInterval(interval)
+                while Date() < deadline {
+                    if let event = NSApp.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+                }
+            }
+            let oldPointer = CGEvent(source: nil)?.location
+            let previousApp = NSWorkspace.shared.frontmostApplication
+            defer {
+                if let oldPointer { CGWarpMouseCursorPosition(oldPointer) }
+                previousApp?.activate(options: [])
+            }
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(options: [])
+            pump(0.15)
+            let bar = window.frame
+            let primaryTop = NSScreen.screens.first!.frame.maxY
+            // Test beside the camera notch, rather than trying to reach through it.
+            let x = bar.minX + 12
+            func move(_ x: CGFloat, _ y: CGFloat) {
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                        mouseCursorPosition: CGPoint(x: x, y: primaryTop - y), mouseButton: .left)?.post(tap: .cghidEventTap)
+            }
+            move(x, bar.minY - 80); pump(0.05)
+            NotchPreferences.shared.autoHide = true
+            app.applyMode(); pump(0.55)
+            precondition(!window.isVisible, "Companion should retract when the pointer is away")
+            move(bar.minX - 18, bar.maxY - 2); pump(0.13)
+            precondition(!window.isVisible, "Unrelated parts of the menu bar must not reveal the companion")
+            move(x, bar.maxY - 2); pump(0.25)
+            precondition(window.isVisible && window.frame == bar, "Top edge must reveal the bar without moving its window; mouse: \(NSEvent.mouseLocation), expected: \(x), \(bar.maxY - 2), hidden: \(app.companionAutoHide.hidden), window: \(window.frame), original: \(bar)")
+            move(x, bar.midY); pump(0.5)
+            precondition(window.isVisible, "The bar must stay visible while using its own controls")
+            move(x, bar.minY - 80); pump(0.55)
+            precondition(!window.isVisible, "Leaving the companion must hide the window again")
+            NotchPreferences.shared.autoHide = false
+            app.applyMode(); pump(0.15)
+            precondition(window.isVisible && window.frame == bar, "Turning off auto hide must restore the bar immediately")
+            print("PASS: companion hides, reveals at its edge with Finder active, and restores when disabled")
+        }
+
         NotchPreferences.shared.enabled = false
         app.applyMode(); wait(0.08)
         precondition(containsLever(app.clockHost) && abs(window.frame.maxX - desktopFrame.maxX) < 1,

@@ -24,9 +24,6 @@ final class ConnectionForm: ObservableObject {
 
     // Apple Notes
     @Published var appleFolders: [AppleNotesFolder] = []
-    @Published var selectedAppleFolderID = ""
-    @Published var selectedAppleFolderName = ""
-    @Published var selectedAppleAccountName = ""
     @Published var checkingAppleNotes = false
     @Published var appleNotesStatus = ""
     @Published var appleNotesSucceeded = false
@@ -324,13 +321,13 @@ struct CreationSettingsView: View {
                         .foregroundStyle(palette.ink.opacity(0.9))
                         .fixedSize()
                     Spacer(minLength:16)
-                    SettingsMenuPicker(title:"保存数据库",selection:$form.selectedID) {
+                    SettingsMenuPicker(title:"保存数据库",selection:notionTargetSelection) {
                         if !form.choices.contains(where:{ $0.id == form.selectedID }) {
                             Text(form.selectedID.isEmpty ? "选择数据库" : store.target.name).tag(form.selectedID)
                         }
                         ForEach(form.choices) { choice in Text(choiceLabel(choice)).tag(choice.id) }
                     }
-                    .disabled(!store.canChangeTarget || form.checking || form.choices.isEmpty)
+                    .disabled(!store.canChangeTarget || form.checking || form.choices.isEmpty || store.busy)
 
                     Button { Task { await loadTargets() } } label: {
                         if form.checking { ProgressView().controlSize(.regular).frame(width: 22, height: 28) }
@@ -339,11 +336,6 @@ struct CreationSettingsView: View {
                     .buttonStyle(.plain).foregroundStyle(palette.muted)
                     .accessibilityLabel("刷新数据库列表")
                     .disabled(form.checking || !hasCredential)
-
-                    Button("使用") { verify() }
-                        .buttonStyle(SettingsActionStyle())
-                        .fixedSize()
-                        .disabled(!canVerify)
                 }
                 if !store.canChangeTarget {
                     Text("请先核对当前保存结果，再更换数据库。")
@@ -384,12 +376,12 @@ struct CreationSettingsView: View {
                     Spacer(minLength:16)
                     SettingsMenuPicker(title:"保存文件夹",selection:appleFolderSelection) {
                         Text("默认文件夹").tag("")
-                        if !form.selectedAppleFolderID.isEmpty && !form.appleFolders.contains(where:{ $0.id == form.selectedAppleFolderID }) {
-                            Text(displaySelectedAppleFolder).tag(form.selectedAppleFolderID)
+                        if !store.appleNotesTarget.folderID.isEmpty && !form.appleFolders.contains(where:{ $0.id == store.appleNotesTarget.folderID }) {
+                            Text(store.appleNotesTarget.displayName).tag(store.appleNotesTarget.folderID)
                         }
                         ForEach(form.appleFolders) { folder in Text(folder.displayName).tag(folder.id) }
                     }
-                    .disabled(!store.canChangeTarget || form.checkingAppleNotes)
+                    .disabled(!store.canChangeTarget || form.checkingAppleNotes || store.busy)
 
                     Button {
                         Task { await loadAppleFolders() }
@@ -405,13 +397,6 @@ struct CreationSettingsView: View {
                     .buttonStyle(.plain).foregroundStyle(palette.muted)
                     .accessibilityLabel("刷新备忘录文件夹")
                     .disabled(form.checkingAppleNotes)
-
-                    Button("使用") {
-                        applyAppleFolder()
-                    }
-                    .buttonStyle(SettingsActionStyle())
-                    .fixedSize()
-                    .disabled(!canApplyAppleFolder)
                 }
                 if !store.canChangeTarget {
                     Text("请先核对当前保存结果，再更换文件夹。")
@@ -546,9 +531,12 @@ struct CreationSettingsView: View {
         store.service == .notion && (store.connected || !form.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
     private var verifyTitle: String { form.checking ? "读取中…" : "读取数据库" }
-    private var canVerify: Bool {
-        !form.checking && !store.busy && !form.selectedID.isEmpty && !form.listToken.isEmpty
-            && (store.canChangeTarget || !form.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    private var notionTargetSelection: Binding<String> {
+        Binding(get: { form.selectedID }, set: { id in
+            guard id != form.selectedID, !id.isEmpty, !form.listToken.isEmpty else { return }
+            form.selectedID = id
+            verify(token: form.listToken, selectedID: id)
+        })
     }
     private func choiceLabel(_ choice: NotionTargetChoice) -> String {
         let duplicates = form.choices.filter { $0.name == choice.name }
@@ -557,32 +545,26 @@ struct CreationSettingsView: View {
         return choice.name + "（同名 \(index + 1)）"
     }
 
-    private var displaySelectedAppleFolder: String {
-        if !form.selectedAppleFolderName.isEmpty {
-            if form.selectedAppleAccountName.isEmpty || form.selectedAppleAccountName == "iCloud" {
-                return form.selectedAppleFolderName
-            }
-            return "\(form.selectedAppleFolderName) (\(form.selectedAppleAccountName))"
-        }
-        return store.appleNotesTarget.displayName
-    }
-
     private var appleFolderSelection: Binding<String> {
-        Binding(get: { form.selectedAppleFolderID }, set: { id in
-            if let folder = form.appleFolders.first(where: { $0.id == id }) {
-                form.selectedAppleFolderID = folder.id
-                form.selectedAppleFolderName = folder.name
-                form.selectedAppleAccountName = folder.account
-            } else if id.isEmpty {
-                form.selectedAppleFolderID = ""
-                form.selectedAppleFolderName = "默认文件夹"
-                form.selectedAppleAccountName = ""
+        Binding(get: { store.appleNotesTarget.folderID }, set: { id in
+            guard id != store.appleNotesTarget.folderID else { return }
+            let target: AppleNotesTarget
+            if id.isEmpty {
+                target = .default
+            } else if let folder = form.appleFolders.first(where: { $0.id == id }) {
+                target = AppleNotesTarget(folderID: folder.id, folderName: folder.name, accountName: folder.account)
+            } else {
+                return
+            }
+            do {
+                try store.setAppleNotesTarget(target)
+                form.appleNotesSucceeded = true
+                form.appleNotesStatus = ""
+            } catch {
+                form.appleNotesSucceeded = false
+                form.appleNotesStatus = error.localizedDescription
             }
         })
-    }
-
-    private var canApplyAppleFolder: Bool {
-        !form.checkingAppleNotes && !store.busy && store.canChangeTarget
     }
 
     @MainActor private func loadTargets() async {
@@ -598,9 +580,19 @@ struct CreationSettingsView: View {
             guard form.requestID == requestID else { return }
             form.choices = choices; form.listToken = token
             let current = store.draft.notionTarget?.dataSource ?? store.target.dataSource
-            form.selectedID = choices.contains(where: { $0.id == current }) ? current : ""
+            let hasCurrent = choices.contains(where: { $0.id == current })
+            form.selectedID = hasCurrent ? current : ""
             if candidate.isEmpty { await store.refreshTargetCapabilities() }
             guard form.requestID == requestID else { return }
+            if !candidate.isEmpty && hasCurrent {
+                verify(token: token, selectedID: current)
+                return
+            }
+            if !candidate.isEmpty && !store.canChangeTarget {
+                form.succeeded = false
+                form.status = "新密钥无法访问当前待确认的数据库。请先核对保存结果，或授权原数据库。"
+                return
+            }
             form.succeeded = !choices.isEmpty
             form.status = choices.isEmpty ? "没有找到可用的数据库。请在 Notion 数据库的「连接」中添加此集成后刷新。" : ""
         } catch {
@@ -621,11 +613,6 @@ struct CreationSettingsView: View {
             guard form.appleRequestID == requestID,store.service == .appleNotes else { return }
             form.appleFolders = folders
             form.appleNotesSucceeded = true
-            if form.selectedAppleFolderID.isEmpty && !store.appleNotesTarget.folderID.isEmpty {
-                form.selectedAppleFolderID = store.appleNotesTarget.folderID
-                form.selectedAppleFolderName = store.appleNotesTarget.folderName
-                form.selectedAppleAccountName = store.appleNotesTarget.accountName
-            }
         } catch {
             guard !Task.isCancelled,form.appleRequestID == requestID else { return }
             form.appleNotesSucceeded = false
@@ -633,26 +620,9 @@ struct CreationSettingsView: View {
         }
     }
 
-    private func applyAppleFolder() {
-        guard canApplyAppleFolder else { return }
-        let target = AppleNotesTarget(
-            folderID: form.selectedAppleFolderID,
-            folderName: form.selectedAppleFolderName.isEmpty ? "默认文件夹" : form.selectedAppleFolderName,
-            accountName: form.selectedAppleAccountName
-        )
-        do {
-            try store.setAppleNotesTarget(target)
-            form.appleNotesSucceeded = true
-            form.appleNotesStatus = "已使用「\(target.displayName)」"
-        } catch {
-            form.appleNotesSucceeded = false
-            form.appleNotesStatus = error.localizedDescription
-        }
-    }
-
-    private func verify() {
-        guard canVerify else { return }
-        let token = form.listToken, selectedID = form.selectedID, requestID = UUID()
+    private func verify(token: String, selectedID: String) {
+        guard !store.busy, !selectedID.isEmpty, !token.isEmpty else { return }
+        let requestID = UUID()
         form.requestID = requestID; form.checking = true; form.status = ""
         Task { @MainActor in
             defer { if form.requestID == requestID { form.checking = false } }
@@ -671,6 +641,8 @@ struct CreationSettingsView: View {
                 form.succeeded = true; form.status = "已使用「\(destination.name)」"
             } catch {
                 guard form.requestID == requestID else { return }
+                let fallback = store.draft.notionTarget?.dataSource ?? store.target.dataSource
+                form.selectedID = store.connected && form.choices.contains(where: { $0.id == fallback }) ? fallback : ""
                 form.succeeded = false; form.status = error.localizedDescription
             }
         }

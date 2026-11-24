@@ -37,6 +37,7 @@ struct NotchPresentationView: View {
     let market: MarketStore?
     var geometry: NotchGeometry
     @ObservedObject var expansion = NotchExpansionState()
+    @ObservedObject var autoHide = CompanionAutoHide()
     let write: () -> Void
     let settings: () -> Void
     @ObservedObject var plugins = PluginManager.shared
@@ -51,7 +52,11 @@ struct NotchPresentationView: View {
                 NotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, write: write, settings: settings,
                           toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
             }
-        }.ignoresSafeArea()
+        }
+        .offset(y: autoHide.retracted ? -geometry.size.height : 0)
+        .clipped()
+        .accessibilityHidden(autoHide.retracted)
+        .ignoresSafeArea()
     }
 }
 

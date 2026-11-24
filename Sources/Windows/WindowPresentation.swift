@@ -22,7 +22,7 @@ struct ClockSurfaceLayout: Equatable {
         let notch = NotchPreferences.shared.enabled
         if !NotchPreferences.shared.layout.contains(.hissory) { hissory.resetDock() }
         hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen,companion:usesCompanionSnake)
-        let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && window.occlusionState.contains(.visible)
+        let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && (!notch || !companionAutoHide.hidden) && window.occlusionState.contains(.visible)
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
         AppleMusicStore.shared.setVisible(modes.mode == .clock && notch && NotchPreferences.shared.displaysMusic && visible)
         foreignExchange?.setVisible(PluginManager.shared.installed.contains("exchange") && modes.mode == .text && visible)
@@ -129,7 +129,7 @@ struct ClockSurfaceLayout: Equatable {
             renderedClockLayout = nil
             let geometry = currentNotchGeometry()
             renderedNotchGeometry = geometry
-            let host = NotchHostingView(rootView: NotchPresentationView(model: glint.model, preferences: .shared, music: .shared, market: market, geometry: geometry, expansion: notchExpansion, write: { [weak self] in
+            let host = NotchHostingView(rootView: NotchPresentationView(model: glint.model, preferences: .shared, music: .shared, market: market, geometry: geometry, expansion: notchExpansion, autoHide: companionAutoHide, write: { [weak self] in
                 self?.modes.showText()
             }, settings: { [weak self] in
                 self?.modes.openPreferences(.companion)
@@ -148,12 +148,14 @@ struct ClockSurfaceLayout: Equatable {
         }), leverModel: glint.model.showsThemeLever ? glint.model : nil, cabinetColor: { [model = glint.model] in model.theme.instrument.shell[0] })
     }
     func applyMode() {
-        if onboarding != nil { window?.orderOut(nil); return }
+        if onboarding != nil { companionAutoHide.stop(); window?.orderOut(nil); return }
         guard window != nil else { return }
         if modeTransitioning { pendingModeUpdate = true; return }
         let modeChanged = appliedMode != nil && appliedMode != modes.mode
         if modeChanged { feedbackToast.hide() }
         let notch = modes.mode == .clock && NotchPreferences.shared.enabled
+        let autoHide = notch && NotchPreferences.shared.autoHide
+        if !autoHide { companionAutoHide.stop() }
         let wasNotch = renderedNotch
         let layoutChanged = modes.mode == .clock && !notch && renderedClockLayout != desktopClockLayout
         let animate = !notch && !wasNotch && (modeChanged || layoutChanged) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -321,7 +323,14 @@ struct ClockSurfaceLayout: Equatable {
         }
         if !modeTransitioning { feedbackToast.reposition(below: window) }
         window.deminiaturize(nil)
-        if clock { window.orderFrontRegardless() }
+        if clock {
+            if autoHide && !NSApp.isHidden {
+                companionAutoHide.start(window: window, didHide: { [weak self] in
+                    if self?.notchExpansion.expanded == true { self?.notchExpansion.collapse() }
+                }, visibilityChanged: { [weak self] in self?.updateDataVisibility() })
+            }
+            if !companionAutoHide.hidden && !NSApp.isHidden { window.orderFrontRegardless() }
+        }
         else {
             glint.silence()
             window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)

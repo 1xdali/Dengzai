@@ -393,16 +393,21 @@ enum Secret {
     private func saveToAppleNotes() async {
         busy=true;isError=false
         defer { busy=false }
-        if draft.awaitingConfirmation && draft.appleNoteID == nil {
+        if draft.awaitingConfirmation && draft.appleNoteID == nil && draft.appleImport == nil {
             fail(NoteError(message:"上次创建结果待确认，请先在 Apple 备忘录核对，未自动重建。"));return
         }
         if draft.appleAttachmentPending == true {
             fail(NoteError(message:"图片追加结果待确认，请核对 Apple 备忘录；未重复追加，草稿和图片已保留。"));return
         }
         do {
-            let paths=NoteMarkup.localImagePaths(NoteMarkup.parse(draft.body))
+            let blocks = NoteMarkup.parse(draft.body)
+            let paths = NoteMarkup.localImagePaths(blocks)
+            let client = makeAppleNotesClient()
+            if draft.appleImport != nil || (!draft.awaitingConfirmation && AppleNotesClient.needsInlineImport(blocks)) {
+                try await saveAppleNotesRichText(client: client, imageCount: paths.count)
+                return
+            }
             let urls=try paths.map { try MediaFiles.imageURL($0,directory:disk.directory) }
-            let client=makeAppleNotesClient()
             if draft.appleNoteID == nil {
                 draft.pendingService = .appleNotes
                 draft.awaitingConfirmation=true
@@ -431,6 +436,41 @@ enum Secret {
         } catch {
             fail(NoteError(message:"Apple 备忘录保存未完成：\(error.localizedDescription)。请核对保存结果，草稿和原图已保留；不会自动重建或重复追加。"))
         }
+    }
+    private func saveAppleNotesRichText(client: any AppleNotesSaving, imageCount: Int) async throws {
+        var file: URL?
+        if draft.appleImport == nil {
+            let folderID = try await client.richTextDestination(folderID: appleNotesTarget.folderID.isEmpty ? nil : appleNotesTarget.folderID)
+            let checkpoint = AppleNotesImportCheckpoint(id: UUID(), startedAt: Date(), folderID: folderID)
+            let archive = try AppleNotesClient.enexArchive(title: draft.title, body: draft.body, link: draft.link,
+                                                           marker: "Dengzai-\(checkpoint.id.uuidString)-", directory: disk.directory)
+            // The archive must remain available if the system import sheet is
+            // confirmed after our wait, or if the user returns after a restart.
+            let url = disk.appleNotesImport
+            try archive.write(to: url, options: .atomic)
+            do {
+                var pending = draft
+                pending.appleImport = checkpoint
+                pending.pendingService = .appleNotes
+                pending.awaitingConfirmation = true
+                try disk.save(pending)
+                draft = pending
+                file = url
+            } catch {
+                try? FileManager.default.removeItem(at: url)
+                throw error
+            }
+        }
+        guard let pending = draft.appleImport else { return }
+        message = file == nil ? "正在核对备忘录…" : "如备忘录提示，请点「导入」。"
+        let id = try await client.importRichText(file: file, marker: "Dengzai-\(pending.id.uuidString)-",
+                                                  imageCount: imageCount, since: pending.startedAt, folderID: pending.folderID)
+        var saved = draft
+        saved.appleNoteID = id
+        saved.savedURL = "notes://note/\(id)"
+        try disk.save(saved)
+        draft = saved
+        finishSavedDraft(destinationName: "Apple 备忘录")
     }
     func confirmAppleNotesSaved() {
         guard !busy,service == .appleNotes,draft.awaitingConfirmation else { return }
@@ -519,10 +559,18 @@ enum Secret {
         next.appleNoteID=nil
         next.appleImagesSaved=nil
         next.appleAttachmentPending=nil
+        next.appleImport=nil
         next.notionTarget = nil
         next.remotePageID = nil
         next.remotePageURL = nil
-        do { try disk.save(next); draft = next; message = "已恢复草稿，请确认后重新保存。"; isError = false }
+        do {
+            if draft.appleImport != nil {
+                for item in [disk.appleNotesImport, disk.legacyAppleNotesImport] where FileManager.default.fileExists(atPath: item.path) {
+                    try FileManager.default.removeItem(at: item)
+                }
+            }
+            try disk.save(next); draft = next; message = "已恢复草稿，请确认后重新保存。"; isError = false
+        }
         catch { fail(error) }
     }
 }
