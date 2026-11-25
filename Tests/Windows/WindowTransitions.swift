@@ -241,6 +241,31 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         precondition(settingsWindow !== window && preferences.selectedPage == .clock)
         precondition(window.contentView === app.clockHost && window.frame == clockFrame && app.modes.mode == .clock)
         precondition(!hasEditor(settingsWindow.contentView!))
+        let sidebarWindowFrame = settingsWindow.frame
+        func toggleSidebar(_ name: String) {
+            guard let item = settingsWindow.toolbar?.items.first(where: { $0.label == name }),
+                  let action = item.action else { fatalError("Missing sidebar toolbar button: \(name)") }
+            precondition(NSApp.sendAction(action, to: item.target, from: item))
+            wait(0.16)
+        }
+        func sidebarEntry(_ name: String, role: String = "AXButton") -> NSObject {
+            guard let entry = nodes(settingsWindow).first(where: {
+                (named(name, in: $0) || (attribute($0, "accessibilityPlaceholderValue") as? String) == name)
+                    && (attribute($0, "accessibilityRole") as? String) == role
+            }) else { fatalError("Missing sidebar entry: \(name) (\(role))") }
+            return entry
+        }
+        toggleSidebar("收起侧栏")
+        precondition(settingsWindow.frame == sidebarWindowFrame && preferences.selectedPage == .clock)
+        _ = sidebarEntry("关于灯仔")
+        press(sidebarEntry("陪伴")); wait(0.16)
+        precondition(preferences.selectedPage == .companion)
+        press(sidebarEntry("时钟")); wait(0.16)
+        press(sidebarEntry("搜索设置")); wait(0.16)
+        _ = sidebarEntry("搜索设置", role:"AXTextField")
+        precondition(settingsWindow.toolbar?.items.contains(where: { $0.label == "收起侧栏" }) == true)
+        precondition(settingsWindow.frame == sidebarWindowFrame && preferences.selectedPage == .clock)
+        print("PASS: compact settings sidebar preserves navigation, and search reopens the full sidebar without resizing")
         let tickerFrame = window.convertToScreen(ticker.convert(ticker.bounds, to: nil))
         let tickerTrack = ticker.layer?.sublayers?.first(where: { $0.animation(forKey: "ticker") != nil })
         let tickerStart = tickerTrack?.animation(forKey: "ticker")?.beginTime

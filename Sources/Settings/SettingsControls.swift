@@ -147,3 +147,43 @@ struct SettingsSegmentStyle:ButtonStyle {
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
+
+/// One plate and one shadow, including for AppKit icons with a baked-in shadow.
+struct SettingsAppIconArtwork: View {
+    let image: NSImage?
+    var size: CGFloat = SettingsAppIconChoice.iconSize
+
+    var body: some View {
+        Group {
+            if let image {
+                let plate = size * 13 / 16
+                Image(nsImage: image).resizable().renderingMode(.original).scaledToFit()
+                    .frame(width: size, height: size)
+                    .frame(width: plate, height: plate)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 17 / 96))
+                    .shadow(color: .black.opacity(0.28), radius: size / 24, y: size / 24)
+            } else {
+                Image(systemName: "app").resizable().scaledToFit()
+            }
+        }.frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// App icons in a settings row share the same hit area and selection outline.
+struct SettingsAppIconChoice: ButtonStyle {
+    static let iconSize: CGFloat = 24
+    static let spacing: CGFloat = 4
+    let selected: Bool
+    let accent: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7)
+        configuration.label
+            .frame(width: 34, height: 32)
+            .background(accent.opacity(selected ? 0.18 : 0), in: shape)
+            .overlay(shape.strokeBorder(accent.opacity(selected ? 0.8 : 0), lineWidth: 1))
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}

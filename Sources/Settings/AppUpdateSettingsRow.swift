@@ -54,15 +54,16 @@ struct AppUpdateSettingsRow: View {
 /// Keeps progress callbacks local to the update row. The sidebar only observes badge changes.
 struct AppUpdateSidebarBadge: View {
     var shouldProbe = true
+    var compact = false
     @State private var badge = AppUpdates.shared.state.badge
 
     var body: some View {
         Group {
             if let badge {
                 Image(systemName: badge.symbol)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: compact ? 11 : 18, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
-                    .padding(.trailing, 8)
+                    .padding(.trailing, compact ? 1 : 8)
                     .help(badge.text)
                     .accessibilityLabel(badge.text)
                     .accessibilityIdentifier("app-update-sidebar-badge")

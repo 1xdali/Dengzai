@@ -4,12 +4,14 @@ import Combine
 
 @MainActor final class PreferencesController:NSObject,NSWindowDelegate,NSToolbarDelegate {
     private var window:NSWindow?
-    /// Pushes the history buttons just past the floating sidebar panel.
-    private static let sidebarSpace=SettingsMetrics.sidebarWidth-71
+    /// Keeps the detail toolbar near the content column when the sidebar is wide.
+    private static let sidebarSpace=SettingsMetrics.sidebarWidth-143
+    private static let sidebarSpacerID=NSToolbarItem.Identifier("sidebarSpace")
     private static let windowSize=NSSize(width:800,height:620)
     private var toolbarObservation:AnyCancellable?
     private var backItem:NSToolbarItem?
     private var forwardItem:NSToolbarItem?
+    private var sidebarItem:NSToolbarItem?
     private var pageLabel:NSTextField?
     var visibilityChanged:(()->Void)?
     var clearLocalData:(()->Void)?
@@ -43,7 +45,7 @@ import Combine
         let window=self.window ?? makeWindow()
         if window.contentViewController == nil {
             let frame=window.frame
-            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,plugins:plugins,answerBook:answerBook,launcherShortcut:launcherShortcut,clearLocalData:{ [weak self] in self?.confirmClearLocalData() },previewPluginLauncher:{ [weak self] in self?.previewPluginLauncher?() },close:{ [weak self] in self?.dismiss() }))
+            let host=NSHostingController(rootView:PreferencesView(store:store,model:model,market:market,navigation:navigation,plugins:plugins,answerBook:answerBook,launcherShortcut:launcherShortcut,clearLocalData:{ [weak self] in self?.confirmClearLocalData() },previewPluginLauncher:{ [weak self] in self?.previewPluginLauncher?() },expandSidebar:{ [weak self] in self?.setSidebarCompact(false) },close:{ [weak self] in self?.dismiss() }))
             host.sizingOptions=[]
             window.contentViewController=host
             Self.lockSize(of:window,at:frame)
@@ -96,13 +98,18 @@ import Combine
     }
     func toolbarAllowedItemIdentifiers(_ toolbar:NSToolbar)->[NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar)->[NSToolbarItem.Identifier] {
-        [.init("sidebarSpace"),.init("back"),.init("forward"),.init("page"),.flexibleSpace]
+        [.init("toggleSidebar"),Self.sidebarSpacerID,.init("back"),.init("forward"),.init("page"),.flexibleSpace]
     }
     func toolbar(_ toolbar:NSToolbar,itemForItemIdentifier id:NSToolbarItem.Identifier,willBeInsertedIntoToolbar:Bool)->NSToolbarItem? {
         let item=NSToolbarItem(itemIdentifier:id)
-        if id.rawValue == "sidebarSpace" {
+        if id == Self.sidebarSpacerID {
             item.view=NSView(frame:NSRect(x:0,y:0,width:Self.sidebarSpace,height:1))
             item.isBordered=false
+        } else if id.rawValue == "toggleSidebar" {
+            item.image=NSImage(systemSymbolName:"sidebar.left",accessibilityDescription:nil)
+            item.target=self;item.action = #selector(toggleSettingsSidebar)
+            sidebarItem=item
+            updateSidebarItem()
         } else if id.rawValue == "page" {
             let label=NSTextField(labelWithString:navigation.page.rawValue)
             label.font = .systemFont(ofSize:17,weight:.semibold);label.textColor = .labelColor
@@ -116,6 +123,24 @@ import Combine
     }
     @objc private func previousPage() { navigation.previous();updateToolbar() }
     @objc private func nextPage() { navigation.next();updateToolbar() }
+    @objc private func toggleSettingsSidebar() {
+        setSidebarCompact(!navigation.sidebarCompact)
+    }
+    private func setSidebarCompact(_ compact:Bool) {
+        guard compact != navigation.sidebarCompact,let toolbar=window?.toolbar else { return }
+        navigation.sidebarCompact=compact
+        if !compact {
+            toolbar.insertItem(withItemIdentifier:Self.sidebarSpacerID,at:1)
+        } else if let index=toolbar.items.firstIndex(where:{ $0.itemIdentifier == Self.sidebarSpacerID }) {
+            toolbar.removeItem(at:index)
+        }
+        updateSidebarItem()
+    }
+    private func updateSidebarItem() {
+        let label=navigation.sidebarCompact ? "展开侧栏" : "收起侧栏"
+        sidebarItem?.label=label
+        sidebarItem?.toolTip=label
+    }
     private func updateToolbar() {
         pageLabel?.stringValue=navigation.page.rawValue
         backItem?.isEnabled = navigation.canGoBack;forwardItem?.isEnabled = navigation.canGoForward
@@ -165,6 +190,7 @@ private struct SettingsPluginCatalog {
 }
 @MainActor final class PreferencesNavigation:ObservableObject {
     @Published private(set) var page:PreferencesPage = .general
+    @Published var sidebarCompact=false
     /// The arrows step through pages in sidebar order rather than browsing history.
     @Published private(set) var order:[PreferencesPage]
     private let pluginPages: [PreferencesPage]
@@ -205,10 +231,14 @@ private struct PreferencesView:View {
     let launcherShortcut: AppShortcutStore
     let clearLocalData:()->Void
     let previewPluginLauncher: () -> Void
+    let expandSidebar: () -> Void
     let close:()->Void
     private let palette=SettingsAppearance.palette
     @ObservedObject private var appIcons=AppIconStore.shared
     @State private var search=""
+    @State private var focusSearchOnExpand=false
+    @FocusState private var searchFocused:Bool
+    private var compact:Bool { navigation.sidebarCompact }
     var body:some View {
         HStack(spacing:0) {
             sidebarPanel
@@ -219,16 +249,9 @@ private struct PreferencesView:View {
         .preferredColorScheme(.light)
         .onExitCommand(perform:close)
     }
-    /// Floating white panel that reaches into the title bar, so the window buttons sit inside it.
     private var sidebarPanel:some View {
         VStack(spacing:0) {
-            Color.clear.frame(height:46)
-            HStack(spacing:8) {
-                Image(systemName:"magnifyingglass").font(.system(size:13,weight:.medium)).foregroundStyle(SettingsMetrics.muted).accessibilityHidden(true)
-                TextField("搜索设置",text:$search).textFieldStyle(.plain).font(.system(size:13))
-                if !search.isEmpty { Button { search="" } label:{Image(systemName:"xmark.circle.fill").foregroundStyle(.tertiary)}.buttonStyle(.plain).accessibilityLabel("清除搜索") }
-            }.padding(.horizontal,10).frame(height:28).background(Color(hex:0xF1F2F3),in:Capsule())
-                .padding(.horizontal,10).padding(.bottom,9)
+            sidebarSearch.padding(.horizontal,10).padding(.top,9).padding(.bottom,9)
             ScrollView(.vertical,showsIndicators:false) {
                 VStack(spacing:1) {
                     sidebar(.general)
@@ -243,15 +266,45 @@ private struct PreferencesView:View {
                 Rectangle().fill(Color(hex:0xEEEEEF)).frame(height:0.5).padding(.horizontal,6)
                 sidebarButton(.about,title:"关于灯仔",subtitle:versionLabel) {
                     SettingsSidebarAppIcon(store: appIcons, icon: appIcons.selected)
-                }.overlay(alignment:.trailing) { AppUpdateSidebarBadge(shouldProbe: navigation.page != .networkPrivacy) }
+                }.overlay(alignment:compact ? .topTrailing : .trailing) {
+                    AppUpdateSidebarBadge(shouldProbe:navigation.page != .networkPrivacy,compact:compact)
+                }
             }.padding(.horizontal,10).padding(.top,2).padding(.bottom,7)
         }
-        .frame(width:SettingsMetrics.sidebarWidth).frame(maxHeight:.infinity)
+        .frame(width:compact ? 62 : SettingsMetrics.sidebarWidth).frame(maxHeight:.infinity)
         .background(Color(hex:0xFFFFFF),in:RoundedRectangle(cornerRadius:15,style:.continuous))
         .overlay(RoundedRectangle(cornerRadius:15,style:.continuous).strokeBorder(Color(hex:0xEEEEEF),lineWidth:0.5))
         .shadow(color:.black.opacity(0.025),radius:3,y:1)
         .padding(8)
-        .ignoresSafeArea(.container,edges:.top)
+    }
+    @ViewBuilder private var sidebarSearch:some View {
+        let icon=Image(systemName:"magnifyingglass").font(.system(size:13,weight:.medium)).foregroundStyle(SettingsMetrics.muted)
+        if compact {
+            Button {
+                focusSearchOnExpand=true
+                expandSidebar()
+            } label: {
+                icon.frame(maxWidth:.infinity).frame(height:28)
+                    .background(Color(hex:0xF1F2F3),in:RoundedRectangle(cornerRadius:8))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("搜索设置").help("搜索设置")
+        } else {
+            HStack(spacing:8) {
+                icon.accessibilityHidden(true)
+                TextField("搜索设置",text:$search).textFieldStyle(.plain).font(.system(size:13))
+                    .focused($searchFocused)
+                    .onAppear {
+                        guard focusSearchOnExpand else { return }
+                        // Wait until the newly mounted field can take keyboard focus.
+                        DispatchQueue.main.async {
+                            guard focusSearchOnExpand,!compact else { return }
+                            focusSearchOnExpand=false
+                            searchFocused=true
+                        }
+                    }
+                if !search.isEmpty { Button { search="" } label:{Image(systemName:"xmark.circle.fill").foregroundStyle(.tertiary)}.buttonStyle(.plain).accessibilityLabel("清除搜索") }
+            }.padding(.horizontal,10).frame(height:28).background(Color(hex:0xF1F2F3),in:Capsule())
+        }
     }
     private var detail:some View {
             Group {
@@ -280,7 +333,7 @@ private struct PreferencesView:View {
     }
     private var sidebarGap:some View { Color.clear.frame(height:10) }
     @ViewBuilder private func sidebar(_ page:PreferencesPage)->some View {
-        if search.isEmpty || (page.rawValue+" "+page.detail).localizedCaseInsensitiveContains(search) {
+        if compact || search.isEmpty || (page.rawValue+" "+page.detail).localizedCaseInsensitiveContains(search) {
             let experimental=plugins.catalog.contains { $0.id == page.pluginID && $0.isExperimental }
             sidebarButton(page,title:page.rawValue,experimental:experimental) { SettingsSidebarArtwork(page:page) }
         }
@@ -290,17 +343,17 @@ private struct PreferencesView:View {
         return Button { navigation.select(page) } label: {
             HStack(spacing:8) {
                 icon()
-                VStack(alignment:.leading,spacing:2) {
+                if !compact { VStack(alignment:.leading,spacing:2) {
                     HStack(spacing:5) {
                         Text(title).font(.system(size:14,weight:selected ? .semibold : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1)
                         if experimental { PluginLabSidebarIcon() }
                     }
                     if let subtitle { Text(subtitle).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).lineLimit(1) }
-                }
-                Spacer(minLength:0)
-            }.padding(.vertical,6).padding(.horizontal,7).frame(maxWidth:.infinity,alignment:.leading)
+                } }
+            }.padding(.vertical,6).padding(.horizontal,compact ? 0 : 7)
+                .frame(maxWidth:.infinity,alignment:compact ? .center : .leading)
                 .background(selected ? SettingsMetrics.selection : .clear,in:RoundedRectangle(cornerRadius:8,style:.continuous)).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).help(compact ? title : "")
             .accessibilityLabel(title)
             .accessibilityValue(experimental ? "实验室插件" : (subtitle ?? ""))
             .accessibilityAddTraits(selected ? .isSelected : [])
