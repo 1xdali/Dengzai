@@ -35,6 +35,7 @@ import Combine
     private var waterDropItem: NSMenuItem?
     private var waterDropActive = false
     private var calcPadItem: NSMenuItem?
+    private var ambientLightItem: NSMenuItem?
     private let hotKeys = AppHotKeys()
     private let pluginLauncher = PluginLauncher()
     var pinObserver: NSObjectProtocol?
@@ -117,6 +118,7 @@ import Combine
             await WaterDropPlanetWindow.shared.unload()
         }
         plugins.registerRemoval(for: "calc-pad") { await CalcPadWindow.shared.unload() }
+        plugins.registerRemoval(for: "ambient-light") { await AmbientLightWindow.shared.unload() }
         plugins.registerRemoval(for: "hissory") { [weak self] in
             guard let self else { return }
             try await self.hissory.preparePluginRemoval(screen: self.window?.screen)
@@ -264,6 +266,13 @@ import Combine
         let hasPlanet = plugins.installed.contains("water-drop")
         waterDropItem?.isHidden = !hasPlanet
         calcPadItem?.isHidden = !plugins.installed.contains("calc-pad")
+        let hasAmbientLight = plugins.installed.contains("ambient-light")
+        ambientLightItem?.isHidden = !hasAmbientLight
+        #if !UNIT_TEST
+        if hasAmbientLight || !plugins.scanning {
+            AmbientLightWindow.shared.sync(installed: hasAmbientLight)
+        }
+        #endif
         if hasPlanet && !waterDropActive {
             waterDropActive = true
             #if !UNIT_TEST
@@ -343,6 +352,7 @@ import Combine
         case .waterDrop: WaterDropPlanetFloatingController.shared.show()
         case .dispatch: showAgentDispatch()
         case .calcPad: showCalcPad()
+        case .ambientLight: toggleAmbientLight()
         case .exchange: showPreferences(.exchange)
         }
     }
@@ -401,6 +411,10 @@ import Combine
     @objc func showCalcPad() {
         guard PluginManager.shared.installed.contains("calc-pad") else { makePreferences().show(page: .plugins); return }
         CalcPadWindow.shared.show(market: market)
+    }
+    @objc func toggleAmbientLight() {
+        guard PluginManager.shared.installed.contains("ambient-light") else { makePreferences().show(page: .plugins); return }
+        AmbientLightWindow.shared.toggleEnabled()
     }
 
     func startWaterDropPlanet() {
@@ -461,6 +475,10 @@ import Combine
         calcItem.target = self
         calcItem.isHidden = !PluginManager.shared.installed.contains("calc-pad")
         calcPadItem = calcItem
+        let lightItem = statusMenu.addItem(withTitle: "生命微光", action: #selector(toggleAmbientLight), keyEquivalent: "")
+        lightItem.target = self
+        lightItem.isHidden = !PluginManager.shared.installed.contains("ambient-light")
+        ambientLightItem = lightItem
         statusMenu.addItem(withTitle: "设置", action: #selector(settings), keyEquivalent: "").target = self
         item.menu = statusMenu
         AppPresenceStore.shared.$mode.sink { [weak self] mode in
@@ -518,7 +536,7 @@ import Combine
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending else { return .terminateLater }
         terminationPending = true
-        store?.flush(); CalcPadStore.shared.shutdown(); glint.silence(); glint.soundAllowed = { false }
+        store?.flush(); CalcPadStore.shared.shutdown(); AmbientLightWindow.shared.shutdown(); glint.silence(); glint.soundAllowed = { false }
         Task { [weak self] in
             var workersStopped = true
             await AnswerBookWindow.shared.finish()
@@ -575,6 +593,7 @@ import Combine
         ExchangePluginRunner.stop()
         hissory.stop()
         FlightStore.shared.stop()
+        AmbientLightWindow.shared.shutdown()
         glint.model.setPostureTrackingActive(false)
         market?.setVisible(false)
         foreignExchange?.setVisible(false)

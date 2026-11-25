@@ -135,7 +135,7 @@ import Combine
     }
 }
 enum PreferencesPage:String,CaseIterable {
-    case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",calcPad="投资算盘",about="关于"
+    case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",calcPad="投资算盘",ambientLight="生命微光",about="关于"
     var pluginID:String? {
         switch self {
         case .exchange:return "exchange"
@@ -145,11 +145,12 @@ enum PreferencesPage:String,CaseIterable {
         case .answerBook:return "answer-book"
         case .waterDrop:return "water-drop"
         case .calcPad:return "calc-pad"
+        case .ambientLight:return "ambient-light"
         default:return nil
         }
     }
     /// Also matched by sidebar search, so it names the settings each page holds.
-    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .calcPad:return "逐行计算年化、定投均价与金字塔建仓";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
+    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .calcPad:return "逐行计算年化、定投均价与金字塔建仓";case .ambientLight:return "桌面悬浮活体微光、拖拽安放、心神呼吸与纯本机记忆";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
 private struct SettingsPluginCatalog {
     let official: [PluginListing]
@@ -267,6 +268,7 @@ private struct PreferencesView:View {
                 case .answerBook: answerBookPage
                 case .waterDrop: WaterDropPlanetHostSettingsView(palette: palette)
                 case .calcPad: CalcPadSettingsView(palette: palette, market: market)
+                case .ambientLight: ambientLightPage
                 case .plugins: pluginCenter
                 case .about: about
                 }
@@ -375,6 +377,15 @@ private struct PreferencesView:View {
                 AnswerBookSettings(model:answerBook.settingsModel,palette:palette)
                     .disabled(plugins.busy.contains("answer-book"))
             }
+        }
+    }
+    private var ambientLightPage:some View {
+        page {
+            pluginHeader("ambient-light",page:.ambientLight,open:{ AmbientLightWindow.shared.showIfInstalled() })
+            if plugins.installed.contains("ambient-light") {
+                AmbientLightSettingsView(palette:palette)
+                    .disabled(plugins.busy.contains("ambient-light"))
+            } else { missingPlugin }
         }
     }
     private var exchangePage:some View {

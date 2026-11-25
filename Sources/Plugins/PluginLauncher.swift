@@ -63,6 +63,7 @@ enum PluginLaunchTarget: String, CaseIterable {
     case answerBook = "answer-book"
     case waterDrop = "water-drop"
     case calcPad = "calc-pad"
+    case ambientLight = "ambient-light"
     case dispatch = "agent-dispatch"
 }
 

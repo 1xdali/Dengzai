@@ -193,6 +193,10 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try testCalcPadLineTrackingAndSuggestions(); passed("CalcPad: line refs and subtotals follow edits, parameter hints, load-guarded saves")
         try testCalcPadExamplesAndUnreadableArchive(); passed("CalcPad: adding examples preserves user sheets and unreadable files")
         try await testCalcPadRespectsMarketPrivacy(); passed("CalcPad: currency lookup respects the shared market switch and provider")
+        testAmbientLightStateEngineTransitions(); passed("AmbientLight: calm, restless, late-night drowsy and idle transitions")
+        testAmbientLightProfileEvolutionAndRetention(); passed("AmbientLight: personality EMA drift and 90-day daily retention cap")
+        try testAmbientLightStorePersistenceAndCorruptGuard(); passed("AmbientLight: preferences persistence and corrupt archive protection")
+        testAmbientLightVisualParamsPowerAndMotionGuards(); passed("AmbientLight: adaptive FPS, drag lift, reduce-motion and low-power guards")
         print("All \(passedCount) tests passed.")
     }
 }

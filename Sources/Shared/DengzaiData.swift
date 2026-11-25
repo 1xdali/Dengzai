@@ -24,6 +24,7 @@ struct DengzaiData {
         case hissory = "Hissory"
         case answerBook = "AnswerBook"
         case waterDrop = "WaterDropPlanet"
+        case ambientLight = "AmbientLight"
         case plugins = "Plugins"
 
         var legacyName: String {
@@ -33,6 +34,7 @@ struct DengzaiData {
             case .hissory: return "DengzaiHissory"
             case .answerBook: return "DengzaiAnswerBook"
             case .waterDrop: return "DengzaiWaterDropPlanet"
+            case .ambientLight: return "DengzaiAmbientLight"
             case .plugins: return "DengzaiPlugins"
             }
         }

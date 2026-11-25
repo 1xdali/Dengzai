@@ -12,6 +12,7 @@ struct PluginArtwork:View {
         case "answer-book":return [Color(hex:0xB2554A),Color(hex:0x6E2220),Color(hex:0x3A1110)]
         case "water-drop":return [Color(hex:0x6CE6FF),Color(hex:0x2489C8),Color(hex:0x103B6B)]
         case "calc-pad":return [Color(hex:0x5EEAD4),Color(hex:0x14B8A6),Color(hex:0x0F3D3E)]
+        case "ambient-light":return [Color(hex:0x2B221D),Color(hex:0x1B1411),Color(hex:0x110C0A)]
         default:return [Color(hex:0xC4F2B2),Color(hex:0x60AE79),Color(hex:0x285E57)]
         }
     }
@@ -72,6 +73,22 @@ struct PluginArtwork:View {
                         )
                 }
                 .shadow(color: .black.opacity(0.22), radius: size * 0.03, y: size * 0.02)
+            } else if id == "ambient-light" {
+                ZStack {
+                    Circle()
+                        .fill(RadialGradient(
+                            colors: [Color(hex: 0xFFE6B0).opacity(0.92), Color(hex: 0xF29F4B).opacity(0.45), Color(hex: 0xC45B24).opacity(0.0)],
+                            center: .center, startRadius: size * 0.04, endRadius: size * 0.40
+                        ))
+                        .frame(width: size * 0.78, height: size * 0.78)
+                    Circle()
+                        .fill(RadialGradient(
+                            colors: [Color(hex: 0xFFFBF0), Color(hex: 0xFFD082).opacity(0.85), Color.clear],
+                            center: .center, startRadius: 0, endRadius: size * 0.18
+                        ))
+                        .frame(width: size * 0.36, height: size * 0.36)
+                        .offset(x: -size * 0.02, y: -size * 0.02)
+                }
             } else if id == "flight" {
                 ZStack {
                     Capsule().fill(.white.opacity(0.19)).frame(width:size*0.75,height:size*0.17).rotationEffect(.degrees(-25)).offset(x:-size*0.12,y:size*0.15)

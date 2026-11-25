@@ -96,6 +96,8 @@ ditto Resources/NoteServiceIcons "$APP/Contents/Resources/NoteServiceIcons"
 rm -rf "$APP/Contents/Resources/WaterDropPlanet"
 ditto Resources/WaterDropPlanet "$APP/Contents/Resources/WaterDropPlanet"
 rm -rf "$APP/Contents/Resources/WaterDropPlanet/Sources"
+rm -rf "$APP/Contents/Resources/AmbientLight"
+if [[ -d Resources/AmbientLight ]]; then ditto Resources/AmbientLight "$APP/Contents/Resources/AmbientLight"; fi
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"
 SIGNING_IDENTITY="${DENGZAI_SIGNING_IDENTITY:-${LOCAL_IDENTITY:--}}"

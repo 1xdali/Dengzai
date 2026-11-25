@@ -127,6 +127,19 @@ struct SettingsSidebarArtwork: View {
             Image(systemName: "equal.square.fill")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
+        case .ambientLight:
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(
+                        colors: [Color(hex: 0xFFE8B6), Color(hex: 0xF29B47).opacity(0.55), Color.clear],
+                        center: .center, startRadius: 1, endRadius: 11
+                    ))
+                    .frame(width: 22, height: 22)
+                Circle()
+                    .fill(Color(hex: 0xFFF9EA))
+                    .frame(width: 7.5, height: 7.5)
+                    .shadow(color: Color(hex: 0xFFB85C).opacity(0.85), radius: 2.5)
+            }
         default:
             EmptyView()
         }
@@ -170,6 +183,7 @@ struct SettingsSidebarArtwork: View {
         case .answerBook: return (0xB45A4C, 0x6A221D, false)
         case .waterDrop: return (0x70E3FF, 0x2385C8, false)
         case .calcPad: return (0x5EEAD4, 0x0F766E, false)
+        case .ambientLight: return (0x342720, 0x18110E, false)
         }
     }
 }
