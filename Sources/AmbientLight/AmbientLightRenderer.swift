@@ -494,7 +494,10 @@ private struct AmbientLightUniforms {
         updateTargetFPS(reduceMotion ? 4 : activeInteractionFPS)
 
         let speedScale = reduceMotion ? 0.18 : 1.0
-        simTime += dt * speedScale
+        // Integrate angular velocity smoothly into simTime rather than multiplying `t * u.tremor` in the shader
+        // (multiplying `t * tremor` causes catastrophic high-frequency spinning via `t * d(tremor)/dt` after minutes of uptime).
+        let tremorSpeedBoost = 1.0 + Double(currentParams.tremor) * 0.45
+        simTime += dt * speedScale * tremorSpeedBoost
         breathPhase += (dt * speedScale) * (2.0 * Double.pi / Double(max(1.2, currentParams.breathPeriod)))
         if breathPhase > 1000.0 * Double.pi { breathPhase.formTruncatingRemainder(dividingBy: 2.0 * Double.pi) }
         pulsePhase += (dt * speedScale) * Double(max(0.3, currentParams.pulseRateHz))
@@ -722,9 +725,9 @@ private struct AmbientLightUniforms {
 
     // Carbon-based organic sensation: two braided luminous silk currents & delicate cross-bridges.
     static inline float2 carbonHelixField(float3 p, float t, float breath, float tremor) {
-        float twist = 3.6 + 0.45 * sin(t * 0.35) + tremor * 1.4;
+        float twist = 3.6 + 0.45 * sin(t * 0.35) + tremor * 0.45;
         float radius = (0.24 + 0.065 * breath) * exp(-p.y * p.y * 1.15);
-        float phase = p.y * twist - t * (1.1 + tremor * 1.7);
+        float phase = p.y * twist - t * 1.08;
 
         // Organic fluid warp so the strands feel alive and weightless, never mechanical.
         float3 warp = 0.055 * float3(
@@ -767,11 +770,11 @@ private struct AmbientLightUniforms {
 
         // Soft 6-fold hexagonal crystal symmetry (nested micro-hexagons fading naturally outward, never a hard outer border).
         float hexR = r * cos(fmod(ang + 3.14159 + 0.523599, 1.047198) - 0.523599);
-        float hexWave = abs(sin((hexR * 13.5 - t * (0.55 + tremor * 1.4))));
+        float hexWave = abs(sin((hexR * 13.5 - t * 0.55)));
         float hexLines = exp(-hexWave * 16.0) * smoothstep(0.58, 0.14, r) * smoothstep(0.05, 0.18, r);
 
         // Six delicate radial crystal axes (spokes) broken organically by breathing phase.
-        float spokeAng = abs(sin(ang * 3.0 + t * (0.28 + tremor * 0.9)));
+        float spokeAng = abs(sin(ang * 3.0 + t * 0.28));
         float spokes = exp(-spokeAng * 22.0) * exp(-abs(r - 0.30) * 8.5) * 0.75;
 
         // 6-fold constructive crystalline nodes at hexagonal vertices.
@@ -818,11 +821,13 @@ private struct AmbientLightUniforms {
         float r2 = length(q2);
 
         float3x3 carbonRot = rotZ(0.36 + sin(t * 0.22) * 0.20 - u.dragVelocity.x * 0.38)
-                           * rotY(t * (0.30 + u.tremor * 0.55))
+                           * rotY(t * 0.30)
                            * rotX(0.26 + u.dragVelocity.y * 0.38);
-        float3x3 siliconRot = rotY(-t * (0.24 + u.tremor * 0.72))
+        float3x3 siliconRot = rotY(-t * 0.24)
                             * rotX(0.45 + cos(t * 0.19) * 0.25)
                             * rotZ(-0.28);
+        // Smoothly fade the thin crystal plane when viewed edge-on to avoid bright diagonal slash flashes.
+        float siliconFacing = smoothstep(0.14, 0.42, abs(siliconRot[2].z));
 
         float3 heartPos = float3(-u.dragVelocity.x * 0.22, -u.dragVelocity.y * 0.22 - u.droop * 0.10, 0.0);
 
@@ -867,7 +872,7 @@ private struct AmbientLightUniforms {
 
                 // 3. Silicon-Based Photonic Lattice & Nodes.
                 float3 sPos = orbSiliconRot * (pos - heartPos * 0.24);
-                float2 silicon = siliconLatticeField(sPos, t + uncoil * 1.1 * cDir, u.tremor, pulseRing) * u.siliconOrder * volMask;
+                float2 silicon = siliconLatticeField(sPos, t + uncoil * 1.1 * cDir, u.tremor, pulseRing) * u.siliconOrder * siliconFacing * volMask;
 
                 float3 siliconHue = mix(u.siliconColor.rgb, u.coreColor.rgb, clamp(0.14 + pulseRing * 0.35, 0.0, 0.65));
                 float3 carbonHue = mix(u.carbonColor.rgb, u.coreColor.rgb, clamp(carbon.x * 0.22, 0.0, 0.55));
@@ -897,7 +902,7 @@ private struct AmbientLightUniforms {
         float nodeEnergy = 0.0;
         for (int n = 0; n < 5; n++) {
             float fn = float(n);
-            float orbitA = t * (0.44 + fn * 0.09 + u.tremor * 0.50) + fn * 1.2566;
+            float orbitA = t * (0.44 + fn * 0.09) + fn * 1.2566;
             float orbitR = (0.48 + 0.14 * sin(t * 0.5 + fn * 2.1)) * (0.86 + 0.14 * breath);
             float3 np = siliconRot * float3(cos(orbitA) * orbitR, sin(orbitA * 0.72 + fn) * 0.34, sin(orbitA) * orbitR);
             float depthFade = smoothstep(-0.7, 0.7, np.z) * 0.65 + 0.35;
