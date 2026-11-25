@@ -24,17 +24,13 @@ struct NotchDisplaySettingsCard: View {
                 if musicIcons.isEmpty {
                     Text("未安装支持的播放器").foregroundStyle(.secondary)
                 } else {
-                    HStack(spacing: 4) {
+                    HStack(spacing: SettingsAppIconChoice.spacing) {
                         ForEach(MusicProvider.allCases, id: \.self) { provider in
                             if let icon = musicIcons[provider] {
                                 let selected = provider == (selectedProvider ?? music.provider)
                                 Button { music.selectProvider(provider) } label: {
-                                    Image(nsImage: icon).resizable().scaledToFit().frame(width: 24, height: 24)
-                                        .frame(width: 34, height: 32)
-                                        .background(palette.accent.opacity(selected ? 0.18 : 0), in: RoundedRectangle(cornerRadius: 7))
-                                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(palette.accent.opacity(selected ? 0.8 : 0)))
-                                        .contentShape(Rectangle())
-                                }.buttonStyle(.plain).help(provider.name)
+                                    SettingsAppIconArtwork(image: icon)
+                                }.buttonStyle(SettingsAppIconChoice(selected: selected, accent: palette.accent)).help(provider.name)
                                     .accessibilityLabel(provider.name)
                                     .accessibilityAddTraits(selected ? [.isSelected] : [])
                             }

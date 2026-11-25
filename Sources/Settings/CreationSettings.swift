@@ -50,22 +50,18 @@ struct CreationSettingsView: View {
                             .font(settingsRowFont)
                             .foregroundStyle(palette.ink.opacity(0.9))
                         Spacer(minLength: 12)
-                        HStack(spacing: 2) {
+                        HStack(spacing: SettingsAppIconChoice.spacing) {
                             ForEach(NoteService.allCases, id: \.self) { service in
                                 Button { try? store.setService(service) } label: {
-                                    NoteServiceIcon(service: service, size: 22)
-                                        .frame(width: 34)
-                                        .contentShape(Rectangle())
+                                    NoteServiceIcon(service: service, size: SettingsAppIconChoice.iconSize)
                                 }
-                                .buttonStyle(SettingsSegmentStyle(selected: store.service == service))
+                                .buttonStyle(SettingsAppIconChoice(selected: store.service == service, accent: palette.accent))
                                 .help(service.displayName)
                                 .accessibilityLabel(service.displayName)
                                 .accessibilityAddTraits(store.service == service ? .isSelected : [])
                             }
                         }
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(3)
-                        .background(Color.black.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
                         .disabled(!store.canChangeTarget)
                     }
                 }
@@ -654,8 +650,7 @@ struct NoteServiceIcon: View {
     let size: CGFloat
 
     var body: some View {
-        let icon = Self.destinationIcons[service].map { Image(nsImage: $0) } ?? Image(systemName: "app")
-        icon.resizable().renderingMode(.original).scaledToFit().frame(width: size, height: size)
+        SettingsAppIconArtwork(image: Self.destinationIcons[service], size: size)
     }
 
     private static let destinationIcons: [NoteService: NSImage] = {
