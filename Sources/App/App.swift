@@ -64,6 +64,9 @@ import Combine
     var isStoppingMCP: Bool { terminationPending || storesStopped }
     var noteFrame: NSRect?
     var noteSize = NSSize(width: 360, height: 420)
+    let noteChrome = CreationChromeState()
+    var changingNoteChrome = false
+    var noteChromeAnimation: CreationChromeAnimation?
     var appliedMode: WindowMode?
     var modeTransitioning = false
     var pendingModeUpdate = false
@@ -149,7 +152,12 @@ import Combine
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.delegate = self
-        if !window.setFrameUsingName("Dengzai.EditorWindow") && !window.setFrameUsingName("Dengzai.CompactWindow") { window.center() }
+        if let frame = UserDefaults.standard.string(forKey: CreationZenPreferences.windowFrameKey).map(NSRectFromString), frame.width >= 280,
+           frame.height >= CreationChrome.minimumFullHeight {
+            window.setFrame(frame, display: false)
+        } else if !window.setFrameUsingName("Dengzai.EditorWindow") && !window.setFrameUsingName("Dengzai.CompactWindow") {
+            window.center()
+        }
         noteSize = window.frame.size
         noteFrame = window.frame
         market?.companionAsset=NotchPreferences.shared.marketAsset
@@ -305,25 +313,20 @@ import Combine
     private func configureHotKeys() {
         hotKeys.perform = { [weak self] action in
             switch action {
-            case .creation: self?.show()
             case .dispatch: AgentDispatchWindow.shared.toggle()
             case .pluginLauncher: self?.togglePluginLauncher()
             }
         }
         hotKeys.start()
-        let creation = AppShortcutStore.shared
         let dispatch = AppShortcutStore.dispatch
         let launcher = AppShortcutStore.launcher
-        Publishers.CombineLatest3(creation.$shortcut.combineLatest(creation.$recording),
-                                  dispatch.$shortcut.combineLatest(dispatch.$recording),
-                                  launcher.$shortcut.combineLatest(launcher.$recording))
-            .combineLatest(PluginManager.shared.$installed)
-            .sink { [weak self] configuration, installed in
+        Publishers.CombineLatest3(dispatch.$shortcut.combineLatest(dispatch.$recording),
+                                  launcher.$shortcut.combineLatest(launcher.$recording),
+                                  PluginManager.shared.$installed)
+            .sink { [weak self] send, launch, installed in
                 guard let self else { return }
-                let (create, send, launch) = configuration
-                let recording = create.1 || send.1 || launch.1
+                let recording = send.1 || launch.1
                 let requests: [(AppHotKeys.Action, AppShortcutStore, AppShortcut?)] = [
-                    (.creation, creation, create.0),
                     (.dispatch, dispatch, installed.contains("agent-dispatch") ? send.0 : nil),
                     (.pluginLauncher, launcher, launch.0)
                 ]

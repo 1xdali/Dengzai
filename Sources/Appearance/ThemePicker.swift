@@ -41,6 +41,7 @@ final class ThemeOrbModel: ObservableObject {
 struct ThemeOrbButton: View {
     @ObservedObject var theme: ThemeStore
     var compact = false
+    var onOpenChange: ((Bool) -> Void)? = nil
     @StateObject private var model = ThemeOrbModel()
     private var orbColors: [Color] { theme.palette.stops }
     private var orbAccent: Color { theme.palette.accent }
@@ -139,6 +140,9 @@ struct ThemeOrbButton: View {
         .accessibilityLabel("创作主题")
         .popover(isPresented: $model.open, arrowEdge: .bottom) {
             ThemePickerPopover(theme: theme, model: model)
+        }
+        .onChange(of: model.open) { open in
+            onOpenChange?(open)
         }
     }
 }

@@ -30,7 +30,7 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 | `plugin-launcher` | 使用隔离偏好从「通用」录制并恢复 Shift 组合键，点「启动」验证插件筛选、图标无障碍名称、朝屏幕内侧展开、逐张开合与中途反向、叠牌命中和键盘选择。`DENGZAI_VERIFY_POINTER=1` 额外验证 Finder 在前台时系统派发的全局快捷键和鼠标点击。 |
 | `market-weather` | 用隔离设置与模拟网络操作陪伴、时钟的交易对选择和天气城市搜索，核对实际小屏读数及插件优先级。 |
 | `onboarding` | 单页引导的三种启动方式、完整按钮点击区域、跳过和关窗；使用隔离偏好并导出截图 |
-| `window` | 原生主窗、小屏和独立设置切换（`test-window.sh`）。`DENGZAI_VERIFY_POINTER=1` 额外核对 Finder 前台时移动到陪伴栏正上方显示、移开隐藏和关闭开关恢复显示。 |
+| `window` | 原生主窗、小屏、独立设置与禅模式窗框（`test-window.sh`）。`DENGZAI_VERIFY_ZEN_ONLY=1` 单独核对禅模式留白、动画中途反向与纸面位置。桌面解锁后可加 `DENGZAI_VERIFY_POINTER=1` 核对鼠标触发；整组还覆盖 Finder 前台时陪伴栏显隐。 |
 | `creation-theme` | 在隔离创作窗点按色球、联名卡和外观选项，核对日夜换肤、重开时的选中分组、偏好恢复和草稿保留；导出日夜截图。 |
 | `companion-toolbar` | 隔离偏好下核对旧标志项迁移、预设、时间与小蛇的位置及插件显隐；检查两排单图标的可见轮廓和居中，并截图；设置 `DENGZAI_VERIFY_POINTER=1` 额外通过系统鼠标事件验收窗口未获焦时的首次拖拽、四区拖放，以及按住项目来回拖动时相邻图标实时让位 |
 | `companion-music` | 点按原生设置里的 App 图标，核对未安装时隐藏、安装后显示、移除后回退，以及模拟 Spotify 在两种陪伴布局中的连接、封面和播放控制。 |

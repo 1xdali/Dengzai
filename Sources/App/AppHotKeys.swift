@@ -2,8 +2,7 @@ import Carbon
 
 @MainActor final class AppHotKeys {
     enum Action: UInt32, CaseIterable {
-        case creation = 1
-        case dispatch
+        case dispatch = 2
         case pluginLauncher
     }
 

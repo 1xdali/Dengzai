@@ -118,9 +118,18 @@ struct NotebookView: View {
     var foreignExchange: ForeignExchangeStore? = nil
     @StateObject private var writingActivity = WritingActivity()
     @State private var confirmImportReset = false
+    @AppStorage(CreationZenPreferences.storageKey) private var zenMode = false
+    @State private var hoveredEdge: CreationChrome = []
+    @State private var themePopoverOpen = false
+    @ObservedObject private var chrome: CreationChromeState
+    private let updateChrome: (CreationChrome) -> Void
     @ObservedObject var theme = ThemeStore.shared
-    @MainActor init(store: NoteStore, modes: ModeState, foreignExchange: ForeignExchangeStore? = nil, theme: ThemeStore? = nil) {
+    @MainActor init(store: NoteStore, modes: ModeState, foreignExchange: ForeignExchangeStore? = nil,
+                    theme: ThemeStore? = nil, chrome: CreationChromeState? = nil,
+                    updateChrome: @escaping (CreationChrome) -> Void = { _ in }) {
         self.store = store; self.modes = modes
+        self.chrome = chrome ?? CreationChromeState()
+        self.updateChrome = updateChrome
         self.theme = theme ?? ThemeStore.shared
         self.foreignExchange = foreignExchange
     }
@@ -226,7 +235,10 @@ struct NotebookView: View {
                     .accessibilityLabel("置顶")
                     .accessibilityValue(store.pinned ? "已置顶" : "未置顶")
 
-                    ThemeOrbButton(theme: theme)
+                    ThemeOrbButton(theme: theme) { open in
+                        themePopoverOpen = open
+                        if zenMode { updateChrome(open ? .top : hoveredEdge) }
+                    }
 
                     Button {
                         modes.openPreferences(.creation)
@@ -263,11 +275,24 @@ struct NotebookView: View {
                 .padding(.leading, contentSideInset)
                 .padding(.trailing, titlebarSideInset)
                 .frame(height: titlebarHeight, alignment: .center)
+                .frame(height: chrome.insets.top, alignment: .top)
+                .clipped()
+                .opacity(chrome.insets.top > CreationChrome.foldedEdgeHeight ? 1 : 0)
+                .accessibilityHidden(chrome.insets.top < titlebarHeight)
+                .allowsHitTesting(chrome.insets.top == titlebarHeight)
 
                 noteBody
+                bottomFooterBar
+                    .padding(.horizontal, contentSideInset)
+                    .frame(height: CreationChrome.footerHeight, alignment: .top)
+                    .frame(height: chrome.insets.bottom, alignment: .bottom)
+                    .clipped()
+                    .opacity(chrome.insets.bottom > CreationChrome.foldedEdgeHeight ? 1 : 0)
+                    .accessibilityHidden(chrome.insets.bottom < CreationChrome.footerHeight)
+                    .allowsHitTesting(chrome.insets.bottom == CreationChrome.footerHeight)
             }
         }
-        .frame(minWidth: 280, minHeight: 380)
+        .frame(minWidth: 280, minHeight: chrome.insets.minimumHeight)
         .overlay {
             if theme.mono == .terminal { PhosphorScreenTexture().allowsHitTesting(false) }
         }
@@ -277,8 +302,18 @@ struct NotebookView: View {
         .environment(\.shinchanPalette, palette.isShinchan ? palette : nil)
         .environment(\.tigaPalette, palette.isTiga ? palette : nil)
         .environment(\.heroPalette, palette.heroSkin != nil ? palette : nil)
+        .overlay(
+            ZenHoverSensor(enabled: zenMode, insets: chrome.insets) { edge in
+                hoveredEdge = edge
+                updateChrome(themePopoverOpen ? .top : edge)
+            }
+        )
         .overlay(EditorResizeEdges())
         .preferredColorScheme(palette.isDark ? .dark : .light)
+        .onChange(of: zenMode) { enabled in
+            hoveredEdge = []
+            updateChrome(enabled ? [] : .all)
+        }
     }
 
     private var canSave: Bool {
@@ -317,6 +352,28 @@ struct NotebookView: View {
                 NoteLinkInput(text: binding(\.link), palette: palette, locked: store.locked)
                     .padding(.top, 8)
             }
+            if store.isError || store.draft.awaitingConfirmation {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(store.message).font(.system(size: 10.5)).foregroundStyle(store.isError ? palette.danger : palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if store.draft.appleImport != nil && !store.busy && store.draft.savedURL == nil {
+                        Button("取消导入后恢复编辑") { confirmImportReset = true }
+                            .buttonStyle(.link).font(.system(size: 11))
+                    }
+                }.padding(.top, 8)
+            }
+        }
+        .padding(.horizontal, contentSideInset)
+        .padding(.vertical, noteSectionGap)
+        .alert("确认没有导入这篇笔记？", isPresented: $confirmImportReset) {
+            Button("取消", role: .cancel) {}
+            Button("恢复编辑") { store.clearPendingAfterVerification() }
+        } message: { Text("请先在备忘录中取消导入，并确认目标文件夹和「导入的备忘录」中都没有这篇。") }
+        .task { await store.refreshTargetCapabilities() }
+    }
+
+    private var bottomFooterBar: some View {
+        Group {
             HStack(alignment: .center, spacing: 8) {
                 HStack(spacing: 4) {
                     NoteCompanion(palette: palette, writing: writingActivity.isWriting, colorMode: theme.companionColorMode)
@@ -361,26 +418,8 @@ struct NotebookView: View {
 
                     .accessibilityLabel(store.draft.awaitingConfirmation ? "确认保存结果" : "保存到 \(store.destinationName)")
                     .disabled(!canSave).keyboardShortcut("s", modifiers: .command)
-            }.padding(.top, noteSectionGap)
-            if store.isError || store.draft.awaitingConfirmation {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(store.message).font(.system(size: 10.5)).foregroundStyle(store.isError ? palette.danger : palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if store.draft.appleImport != nil && !store.busy && store.draft.savedURL == nil {
-                        Button("取消导入后恢复编辑") { confirmImportReset = true }
-                            .buttonStyle(.link).font(.system(size: 11))
-                    }
-                }.padding(.top, 8)
             }
         }
-        .padding(.horizontal, contentSideInset)
-        .padding(.top, noteSectionGap)
-        .padding(.bottom, noteSectionGap * 2)
-        .alert("确认没有导入这篇笔记？", isPresented: $confirmImportReset) {
-            Button("取消", role: .cancel) {}
-            Button("恢复编辑") { store.clearPendingAfterVerification() }
-        } message: { Text("请先在备忘录中取消导入，并确认目标文件夹和「导入的备忘录」中都没有这篇。") }
-        .task { await store.refreshTargetCapabilities() }
     }
 }
 

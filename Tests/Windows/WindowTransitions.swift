@@ -34,6 +34,12 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         let domain = "dengzai-window-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
+        let zenKeys = [CreationZenPreferences.storageKey, CreationZenPreferences.windowFrameKey]
+        let previousZenValues = zenKeys.map { UserDefaults.standard.object(forKey: $0) }
+        UserDefaults.standard.set(false, forKey: CreationZenPreferences.storageKey)
+        defer {
+            for (key, value) in zip(zenKeys, previousZenValues) { UserDefaults.standard.set(value, forKey: key) }
+        }
         let previousNotch = NotchPreferences.shared.enabled
         let previousAutoHide = NotchPreferences.shared.autoHide
         NotchPreferences.shared.enabled = false
@@ -64,6 +70,12 @@ private struct TransitionAppleNotes: AppleNotesSaving {
             view is PaperTextView || view.subviews.contains { hasEditor($0) }
         }
         func wait(_ seconds: Double = 0.4) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        if ProcessInfo.processInfo.environment["DENGZAI_VERIFY_ZEN_ONLY"] == "1" {
+            app.modes.showText(); app.applyMode(); wait()
+            checkZenWindow(app, note: note)
+            app.window.orderOut(nil)
+            return
+        }
         app.applyMode(); wait()
         let window = app.window!
         func containsLever(_ view: NSView) -> Bool {
@@ -337,6 +349,7 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         precondition(abs(window.frame.width - resized.width) < 1)
         precondition(abs(window.frame.height - resized.height) < 1)
         print("PASS: shared borderless text panel accepts editor focus and resizing")
+        checkZenWindow(app, note: note)
         window.orderOut(nil)
         let lazyApp = AppDelegate(clockModel:ClockModel(defaults:defaults), preferencesFrameName: nil)
         lazyApp.store = NoteStore(directory:directory.appendingPathComponent("lazy"),readToken:{ "" })
@@ -354,6 +367,92 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         lazyApp.window.orderOut(nil)
         print("PASS: mounting the clock and opening settings do not allocate the editor until first edit")
         print("PASS: flight/market visibility transitions, fixed anchor and geometry, cached surface reuse, rapid changes, draft and focus preserved")
+    }
+
+    @MainActor private static func checkZenWindow(_ app: AppDelegate, note: NSView) {
+        let window = app.window!
+        let editor = findEditor(note)!
+        func wait(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        if let screen = NSScreen.screens.first {
+            let area = screen.visibleFrame
+            window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
+        }
+        wait(0.08)
+        let full = window.frame
+        func paperBounds() -> NSRect {
+            let scroll = editor.enclosingScrollView!
+            return window.convertToScreen(scroll.convert(scroll.bounds, to: nil))
+        }
+        let fullPaper = paperBounds()
+        app.settings(); wait(0.2)
+        let settingsWindow = NSApp.windows.first { $0.title == "灯仔设置" && $0.isVisible }!
+        guard let zenToggle = nodes(settingsWindow).first(where: { named("禅模式", in: $0) }) else {
+            fatalError("Missing Zen setting")
+        }
+        press(zenToggle); wait(0.3)
+        settingsWindow.performClose(nil); wait(0.15)
+        let cropped = window.frame
+        let savedFrame = UserDefaults.standard.string(forKey: CreationZenPreferences.windowFrameKey)
+        func checkZen(_ chrome: CreationChrome) {
+            precondition(window.frame == chrome.frame(from: full),
+                         "Zen expected \(chrome.frame(from: full)), got \(window.frame), pointer at \(NSEvent.mouseLocation), target \(app.noteChrome.visible), insets \(app.noteChrome.insets)")
+            precondition(paperBounds() == fullPaper && findEditor(note) === editor,
+                         "Zen paper expected \(fullPaper), got \(paperBounds())")
+            precondition(nodes(window).contains { named("创作设置", in: $0) } == chrome.contains(.top))
+            precondition(nodes(window).contains { named("保存到 \(app.store.destinationName)", in: $0) } == chrome.contains(.bottom))
+            precondition(UserDefaults.standard.string(forKey: CreationZenPreferences.windowFrameKey) == savedFrame)
+        }
+        checkZen([])
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let zenPaper = paperBounds()
+            app.setCreationChrome(.top)
+            let deadline = Date().addingTimeInterval(0.18)
+            while window.frame == cropped && Date() < deadline { wait(0.01) }
+            precondition(window.frame.height > cropped.height && window.frame.height < CreationChrome.top.frame(from: full).height,
+                         "Zen must reach an intermediate window frame")
+            precondition(paperBounds() == zenPaper, "Paper must stay fixed during animation")
+            let interrupted = window.frame
+            app.setCreationChrome([])
+            precondition(window.frame == interrupted, "Reversing must start at the current frame")
+            wait(0.27); checkZen([])
+        }
+        if ProcessInfo.processInfo.environment["DENGZAI_VERIFY_POINTER"] == "1" {
+            let previousPointer = CGEvent(source: nil)?.location
+            defer { if let previousPointer { CGWarpMouseCursorPosition(previousPointer) } }
+            let displayTop = NSScreen.screens.first!.frame.maxY
+            func hover(_ y: CGFloat) {
+                CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                        mouseCursorPosition: CGPoint(x: cropped.midX, y: displayTop - y), mouseButton: .left)?.post(tap: .cghidEventTap)
+                let deadline = Date().addingTimeInterval(0.29)
+                while Date() < deadline {
+                    if let event = NSApp.nextEvent(matching: .any, until: deadline, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+                }
+            }
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            hover(cropped.midY); checkZen([])
+            hover(cropped.maxY - 4); checkZen(.top)
+            hover(full.maxY - 20); checkZen(.top)
+            hover(cropped.midY); checkZen([])
+            hover(cropped.minY + 4); checkZen(.bottom)
+            hover(full.minY + 20); checkZen(.bottom)
+            hover(cropped.midY); checkZen([])
+        } else {
+            for chrome: CreationChrome in [.top, [], .bottom, []] {
+                app.setCreationChrome(chrome); wait(0.28); checkZen(chrome)
+            }
+        }
+        UserDefaults.standard.set(false, forKey: CreationZenPreferences.storageKey)
+        wait(0.28)
+        checkZen(.all)
+        for enabled in [true, false, true, false] {
+            UserDefaults.standard.set(enabled, forKey: CreationZenPreferences.storageKey)
+            wait(0.07)
+            precondition(paperBounds() == fullPaper, "Toggling Zen repeatedly must not shift the paper")
+        }
+        wait(0.25)
+        checkZen(.all)
+        print("PASS: Zen crops the native window, reveals one edge at a time, and keeps the paper fixed")
     }
 
     @MainActor private static func attribute(_ element: NSObject, _ key: String) -> Any? {

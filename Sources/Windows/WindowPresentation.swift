@@ -32,11 +32,7 @@ struct ClockSurfaceLayout: Equatable {
     }
     func windowDidMove(_ notification: Notification) {
         (window as? DengzaiPanel)?.recordClockWindowMove()
-        if !modeTransitioning, appliedMode == .text, modes.mode == .text, window.contentView === noteHost {
-            noteFrame = window.frame
-            window.saveFrame(usingName: "Dengzai.EditorWindow")
-            window.saveFrame(usingName: "Dengzai.CompactWindow")
-        }
+        recordNotebookFrame()
         if let window, !modeTransitioning { feedbackToast.reposition(below: window) }
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -56,9 +52,55 @@ struct ClockSurfaceLayout: Equatable {
         modes.mode == .clock && sender.inLiveResize ? sender.frame.size : frameSize
     }
     func windowDidResize(_ notification: Notification) {
-        if !modeTransitioning && modes.mode == .text && appliedMode == .text { noteSize = window.frame.size; if window.contentView === noteHost { noteFrame = window.frame; window.saveFrame(usingName: "Dengzai.EditorWindow") }; window.saveFrame(usingName: "Dengzai.CompactWindow") }
-        hideWindowControls(window)
+        recordNotebookFrame()
+        if !changingNoteChrome { hideWindowControls(window) }
         if let window, !modeTransitioning { feedbackToast.reposition(below: window) }
+    }
+    private func recordNotebookFrame() {
+        guard !modeTransitioning, !changingNoteChrome, noteChromeAnimation == nil, appliedMode == .text, modes.mode == .text,
+              window.contentView === noteHost else { return }
+        let fullFrame = noteChrome.insets.fullFrame(from: window.frame)
+        noteFrame = fullFrame
+        noteSize = fullFrame.size
+        UserDefaults.standard.set(NSStringFromRect(fullFrame), forKey: CreationZenPreferences.windowFrameKey)
+    }
+    func setCreationChrome(_ visible: CreationChrome) {
+        guard !modeTransitioning, modes.mode == .text, appliedMode == .text, window.contentView === noteHost,
+              noteChrome.visible != visible else { return }
+        let start = noteChrome.insets
+        let target = visible.insets
+        let fullFrame = start.fullFrame(from: window.frame)
+        noteChromeAnimation?.stop()
+        noteChromeAnimation = nil
+        noteChrome.visible = visible
+        if start == target || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || !window.isVisible {
+            applyCreationChrome(target, fullFrame: fullFrame)
+            return
+        }
+        let animation = CreationChromeAnimation(duration: start.animationDuration(to: target)) { [weak self] progress, finished in
+            guard let self else { return }
+            self.applyCreationChrome(finished ? target : start.interpolated(to: target, progress: progress),
+                                     fullFrame: fullFrame, settled: finished)
+            if finished { self.noteChromeAnimation = nil }
+        }
+        noteChromeAnimation = animation
+        animation.start(in: window)
+    }
+    private func applyCreationChrome(_ insets: CreationChromeInsets, fullFrame: NSRect, settled: Bool = true) {
+        changingNoteChrome = true
+        defer { changingNoteChrome = false }
+        if noteChrome.insets != insets { noteChrome.insets = insets }
+        let minimum = NSSize(width: 280, height: insets.minimumHeight)
+        let frame = insets.frame(from: fullFrame)
+        if minimum.height < window.minSize.height { window.minSize = minimum }
+        if frame != window.frame {
+            window.setFrame(frame, display: false)
+        }
+        if minimum != window.minSize { window.minSize = minimum }
+        if settled {
+            hideWindowControls(window)
+            window.invalidateShadow()
+        }
     }
     private var currentPalette: ThemePalette {
         if modes.mode == .clock { return .glint(glint.model.theme) }
@@ -80,7 +122,9 @@ struct ClockSurfaceLayout: Equatable {
             ? NSColor(calibratedWhite: 0.8, alpha: 0.01) : .clear
     }
     func makeNotebookHost() -> NSView {
-        let host = NSHostingView(rootView: NotebookView(store: store, modes: modes, foreignExchange: foreignExchange).ignoresSafeArea())
+        let host = NSHostingView(rootView: NotebookView(store: store, modes: modes, foreignExchange: foreignExchange,
+                                                       chrome: noteChrome, updateChrome: { [weak self] in self?.setCreationChrome($0) }).ignoresSafeArea())
+        host.sizingOptions = []
         if #available(macOS 13.3, *) { host.safeAreaRegions = [] }
         host.identifier = NSUserInterfaceItemIdentifier("text.surface")
         return host
@@ -151,6 +195,12 @@ struct ClockSurfaceLayout: Equatable {
         if onboarding != nil { companionAutoHide.stop(); window?.orderOut(nil); return }
         guard window != nil else { return }
         if modeTransitioning { pendingModeUpdate = true; return }
+        if let noteChromeAnimation {
+            let fullFrame = noteChrome.insets.fullFrame(from: window.frame)
+            noteChromeAnimation.stop()
+            self.noteChromeAnimation = nil
+            applyCreationChrome(noteChrome.visible.insets, fullFrame: fullFrame)
+        }
         let modeChanged = appliedMode != nil && appliedMode != modes.mode
         if modeChanged { feedbackToast.hide() }
         let notch = modes.mode == .clock && NotchPreferences.shared.enabled
@@ -169,7 +219,9 @@ struct ClockSurfaceLayout: Equatable {
         if appliedMode == .text && clock {
             window.makeFirstResponder(nil)
             store.flush()
-            noteSize = window.frame.size
+            let fullFrame = noteChrome.insets.fullFrame(from: window.frame)
+            noteFrame = fullFrame
+            noteSize = fullFrame.size
         }
         if clock && layoutChanged {
             clockHost = makeClockHost()
@@ -197,7 +249,7 @@ struct ClockSurfaceLayout: Equatable {
             size = notch ? expectedNotchGeometry.size : clockHost.fittingSize
         } else {
             let preferred = noteFrame?.size ?? noteSize
-            size = NSSize(width: max(280, preferred.width), height: max(380, preferred.height))
+            size = NSSize(width: max(280, preferred.width), height: max(CreationChrome.minimumFullHeight, preferred.height))
         }
         let screen = window.screen ?? NSScreen.main
         var origin = NSPoint(x: old.maxX - size.width, y: old.maxY - size.height)
@@ -212,7 +264,9 @@ struct ClockSurfaceLayout: Equatable {
         var target = NSRect(origin: origin, size: size)
         if notch, let screen {
             target = expectedNotchGeometry.frame(on: screen.frame)
-        } else if !clock && wasNotch && modeChanged, let saved = noteFrame {
+        } else if !clock && appliedMode == .text && !modeChanged && window.contentView === noteHost {
+            target = noteChrome.insets.fullFrame(from: old)
+        } else if !clock && (!modeChanged || wasNotch), let saved = noteFrame {
             target = NSRect(origin: saved.origin, size: size)
             let area = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: saved.midX, y: saved.midY)) })?.visibleFrame ?? screen?.visibleFrame
             if let area {
@@ -222,6 +276,15 @@ struct ClockSurfaceLayout: Equatable {
         } else if clock && wasNotch, let saved = classicClockFrame {
             target.origin = NSPoint(x: saved.maxX - size.width, y: saved.maxY - size.height)
         }
+        if !clock {
+            let zen = UserDefaults.standard.bool(forKey: CreationZenPreferences.storageKey)
+            if modeChanged || window.contentView !== noteHost || !zen {
+                noteChrome.snap(to: zen ? [] : .all)
+            }
+            noteFrame = target
+            target = noteChrome.visible.frame(from: target)
+        }
+        let presentationSize = target.size
         if !clock && noteHost == nil { noteHost = makeNotebookHost() }
         let incoming = (clock ? clockHost : noteHost)!
         if !clock {
@@ -249,14 +312,15 @@ struct ClockSurfaceLayout: Equatable {
             outgoing.autoresizingMask = [.minXMargin, .minYMargin]
             // Keep live content at its final size. Only its origin and opacity
             // change during the native window animation; no bitmap is scaled.
-            incoming.frame = NSRect(origin: .zero, size: size)
+            incoming.frame = NSRect(origin: .zero, size: presentationSize)
             incoming.alphaValue = 1
             incoming.layoutSubtreeIfNeeded()
             let transitionContent = incoming
             // Structural clock changes reveal/clip the new cabinet from the
             // bottom-right. Keep the time fully opaque and stationary relative
             // to the controls; never crossfade two copies of its bright digits.
-            transitionContent.frame = NSRect(x: old.width - size.width, y: resizingClock ? 0 : old.height - size.height, width: size.width, height: size.height)
+            transitionContent.frame = NSRect(x: old.width - presentationSize.width, y: resizingClock ? 0 : old.height - presentationSize.height,
+                                             width: presentationSize.width, height: presentationSize.height)
             transitionContent.autoresizingMask = resizingClock ? [.minXMargin, .maxYMargin] : [.minXMargin, .minYMargin]
             transitionContent.alphaValue = resizingClock ? 1 : 0
             if !resizingClock { stage.addSubview(outgoing) }
@@ -285,7 +349,7 @@ struct ClockSurfaceLayout: Equatable {
                     finalContent.autoresizingMask = [.width, .height]
                     self.window.contentView = finalContent
                     self.feedbackToast.reposition(below: self.window)
-                    self.window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: 380)
+                    self.window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: self.noteChrome.visible.minimumHeight)
                     self.modeTransitioning = false
                     self.updateDataVisibility()
                     self.window.isOpaque = false
@@ -302,7 +366,7 @@ struct ClockSurfaceLayout: Equatable {
             // Set the final frame before attaching live SwiftUI content.
             if window.contentView !== incoming {
                 // Keep the existing surface visible until its replacement is ready.
-                incoming.frame = NSRect(origin: .zero, size: size)
+                incoming.frame = NSRect(origin: .zero, size: presentationSize)
                 incoming.autoresizingMask = [.width, .height]
                 incoming.alphaValue = 1
                 if notch && wasNotch && !modeChanged && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -319,7 +383,7 @@ struct ClockSurfaceLayout: Equatable {
             } else if window.frame != target {
                 window.setFrame(target, display: true)
             }
-            window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: 380)
+            window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: noteChrome.visible.minimumHeight)
         }
         if !modeTransitioning { feedbackToast.reposition(below: window) }
         window.deminiaturize(nil)

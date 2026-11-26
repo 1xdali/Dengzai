@@ -43,3 +43,34 @@ extension NoteTests {
         XCTAssertEqual(store.draft.body, "")
     }
 }
+
+func testCreationZenModePolicy() {
+    let fullFrame = CGRect(x: 100, y: 200, width: 320, height: 420)
+    let hidden: CreationChrome = []
+    let paper = hidden.frame(from: fullFrame)
+    let top = CreationChrome.top.frame(from: fullFrame)
+    let bottom = CreationChrome.bottom.frame(from: fullFrame)
+    XCTAssertEqual(paper.minX, fullFrame.minX)
+    XCTAssertEqual(paper.minY, fullFrame.minY + CreationChrome.footerHeight - 4)
+    XCTAssertEqual(paper.maxY, fullFrame.maxY - titlebarHeight + 4)
+    XCTAssertEqual(top.minY, paper.minY)
+    XCTAssertEqual(top.maxY, fullFrame.maxY)
+    XCTAssertEqual(bottom.minY, fullFrame.minY)
+    XCTAssertEqual(bottom.maxY, paper.maxY)
+    for chrome: CreationChrome in [hidden, .top, .bottom, .all] {
+        XCTAssertEqual(chrome.insets.fullFrame(from: chrome.frame(from: fullFrame)), fullFrame)
+    }
+    let halfway = hidden.insets.interpolated(to: CreationChrome.all.insets, progress: 0.5)
+    XCTAssertEqual(halfway.fullFrame(from: halfway.frame(from: fullFrame)), fullFrame)
+    XCTAssertEqual(halfway.frame(from: fullFrame).minY + halfway.bottom, fullFrame.minY + CreationChrome.footerHeight)
+    XCTAssertEqual(halfway.frame(from: fullFrame).maxY - halfway.top, fullFrame.maxY - titlebarHeight)
+    XCTAssertEqual(hidden.insets.animationDuration(to: CreationChrome.all.insets), 0.20)
+    XCTAssertTrue(halfway.animationDuration(to: hidden.insets) < 0.20)
+    XCTAssertEqual(hidden.hoveredEdge(at: CGPoint(x: 160, y: 4), in: paper.size), .top)
+    XCTAssertEqual(hidden.hoveredEdge(at: CGPoint(x: 160, y: paper.height - 4), in: paper.size), .bottom)
+    XCTAssertEqual(hidden.hoveredEdge(at: CGPoint(x: 160, y: 24), in: paper.size), [])
+    XCTAssertEqual(hidden.hoveredEdge(at: CGPoint(x: 160, y: paper.height - 24), in: paper.size), [])
+    XCTAssertEqual(CreationChrome.top.hoveredEdge(at: CGPoint(x: 160, y: titlebarHeight + 4), in: top.size), .top)
+    XCTAssertEqual(CreationChrome.bottom.hoveredEdge(at: CGPoint(x: 160, y: paper.height - 4), in: bottom.size), .bottom)
+    XCTAssertEqual(CreationChrome.top.hoveredEdge(at: CGPoint(x: -1, y: 4), in: top.size), [])
+}

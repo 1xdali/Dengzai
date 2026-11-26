@@ -52,17 +52,15 @@ struct AppShortcut:Codable,Equatable {
     }
 }
 @MainActor final class AppShortcutStore:ObservableObject {
-    static let shared=AppShortcutStore()
     static let dispatch=AppShortcutStore(key:"Dengzai.DispatchShortcut.v1")
     static let launcher = AppShortcutStore(key: "appShortcut.pluginLauncher")
-    static var all: [AppShortcutStore] { [.shared, .dispatch, .launcher] }
-    nonisolated static let key="Dengzai.CreationShortcut.v1"
+    static var all: [AppShortcutStore] { [.dispatch, .launcher] }
     @Published private(set) var shortcut:AppShortcut?
     @Published var recording=false
     @Published var message:String?
     private let defaults:UserDefaults
     private let key:String
-    init(key:String=AppShortcutStore.key,defaults:UserDefaults = .standard) {
+    init(key:String,defaults:UserDefaults = .standard) {
         self.defaults=defaults;self.key=key
         if let data=defaults.data(forKey:key),let value=try? JSONDecoder().decode(AppShortcut.self,from:data),
            value.isValid { shortcut=value }
@@ -76,9 +74,9 @@ struct AppShortcut:Codable,Equatable {
 }
 struct AppShortcutControl:View {
     let palette:ThemePalette
-    @ObservedObject var store:AppShortcutStore = .shared
-    var title="创作快捷键"
-    var detail="在任意 App 中按下即可打开创作"
+    @ObservedObject var store:AppShortcutStore
+    var title:String
+    var detail:String
     @State private var monitor:Any?
     var body:some View {
         VStack(alignment:.leading,spacing:5) {

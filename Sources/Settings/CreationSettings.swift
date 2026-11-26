@@ -34,6 +34,7 @@ final class ConnectionForm: ObservableObject {
 /// 设置页：紧凑分组列表，默认窗口内一屏放下；连接步骤只在需要时展开。
 struct CreationSettingsView: View {
     @AppStorage("Dengzai.Text.notebookLines") private var notebookLines = false
+    @AppStorage(CreationZenPreferences.storageKey) private var zenMode = false
     let palette: ThemePalette
     @ObservedObject var store: NoteStore
     @StateObject private var form = ConnectionForm()
@@ -134,7 +135,11 @@ struct CreationSettingsView: View {
                         Toggle("显示书写横线", isOn: $notebookLines).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(palette.accent)
                     }
                     separator
-                    AppShortcutControl(palette:palette).padding(.vertical,8)
+                    row {
+                        label("禅模式", detail: "收起窗口上下两栏，指针移到对应边缘时展开")
+                        Spacer(minLength: 0)
+                        Toggle("禅模式", isOn: $zenMode).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(palette.accent)
+                    }
                     separator
                     row {
                         label("本地草稿", detail: "编辑内容自动存在本机，保存成功后清除副本")
