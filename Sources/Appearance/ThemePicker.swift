@@ -12,20 +12,19 @@ private enum ThemePickerLayout {
 }
 
 enum ThemePresetGroup: String, CaseIterable {
-    case presets = "预设", custom = "定制"
+    case presets = "预设", custom = "定制", collaborations = "联名"
 
     var presets: [ThemePreset] {
         switch self {
-        case .presets: return Array(ThemePresets.all.prefix(6))
-        case .custom: return [ThemePresets.white, ThemePresets.black, ThemePresets.terminal,
-                              ThemePresets.silicone, ThemePresets.blueprint, ThemePresets.pixel]
+        case .presets: return ThemePresets.standard
+        case .custom: return ThemePresets.custom
+        case .collaborations: return ThemePresets.collaborations
         }
     }
 
     static func containing(_ id: String?) -> ThemePresetGroup {
         guard let id else { return .presets }
-        if ThemePresetGroup.custom.presets.contains(where: { $0.id == id }) { return .custom }
-        return .presets
+        return allCases.first { group in group.presets.contains { $0.id == id } } ?? .presets
     }
 }
 
@@ -71,7 +70,64 @@ struct ThemeOrbButton: View {
                     ))
             }
             .frame(width: compact ? 12 : 14, height: compact ? 12 : 14)
-            .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
+            .overlay {
+                let orbSize: CGFloat = compact ? 12 : 14
+                if theme.palette.isTiga {
+                    ZStack {
+                        Circle()
+                            .stroke(
+                                LinearGradient(
+                                    colors: [TigaColors.gold, TigaColors.cyan],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 1.2
+                            )
+                        TigaDiamondGlyph(size: 4.5, color: TigaColors.gold, glow: TigaColors.cyan)
+                            .offset(y: -(orbSize * 0.5 + 1.5))
+                    }
+                    .allowsHitTesting(false)
+                } else if theme.palette.heroSkin == .ironMan {
+                    Circle()
+                        .stroke(
+                            HeroSkin.ironMan.display.opacity(theme.palette.isDark ? 0.92 : 0.78),
+                            style: StrokeStyle(lineWidth: 1.25, dash: [4.2, 2.2])
+                        )
+                        .frame(width: orbSize + 3, height: orbSize + 3)
+                        .shadow(color: HeroSkin.ironMan.display.opacity(0.45), radius: 1.5)
+                        .allowsHitTesting(false)
+                } else if theme.palette.heroSkin == .wukong {
+                    ZStack {
+                        Circle()
+                            .stroke(HeroSkin.wukong.foil, lineWidth: 1.2)
+                        WukongCrestGlyph(size: 6, color: HeroSkin.wukong.foil)
+                            .offset(y: -(orbSize * 0.5 + 1.5))
+                    }
+                    .allowsHitTesting(false)
+                } else if theme.palette.heroSkin == .batman {
+                    ZStack {
+                        Circle()
+                            .stroke(HeroSkin.batman.foil, lineWidth: 1.2)
+                        Canvas { ctx, sz in
+                            let cx = sz.width * 0.5
+                            for side: CGFloat in [-1, 1] {
+                                var ear = Path()
+                                ear.move(to: CGPoint(x: cx + side * 4.8, y: 4.2))
+                                ear.addLine(to: CGPoint(x: cx + side * 5.8, y: 0.2))
+                                ear.addLine(to: CGPoint(x: cx + side * 2.2, y: 2.8))
+                                ear.closeSubpath()
+                                ctx.fill(ear, with: .color(Color(hex: 0x181D27)))
+                                ctx.stroke(ear, with: .color(HeroSkin.batman.foil), lineWidth: 0.75)
+                            }
+                        }
+                        .frame(width: orbSize + 4, height: orbSize + 6)
+                        .offset(y: -2)
+                    }
+                    .allowsHitTesting(false)
+                } else {
+                    Circle().stroke(Color.white.opacity(0.7), lineWidth: 1)
+                }
+            }
             .shadow(color: orbAccent.opacity(0.35), radius: model.hovering ? 5 : 2, y: 0.5)
             .scaleEffect(model.hovering ? 1.08 : 1)
             .frame(width: titlebarHit, height: titlebarHeight)
@@ -132,20 +188,35 @@ private struct ThemePickerContent: View {
                     .foregroundStyle(palette.muted)
                     .lineLimit(1)
             }
-            HStack(spacing: 0) {
-                ForEach(model.group.presets) { preset in
-                    Button {
-                        theme.applyPreset(preset)
-                    } label: {
-                        ThemeSwatch(colors: preset.swatchColors(dark: theme.night), selected: theme.presetID == preset.id, ring: palette.ink)
-                            .frame(maxWidth: .infinity)
+            Group {
+                if model.group == .collaborations {
+                    VStack(spacing: 8) {
+                        ForEach(model.group.presets) { preset in
+                            presetButton(preset) {
+                                if preset.id == ThemePresets.shinchan.id {
+                                    ShinchanCover(name: preset.name, selected: theme.presetID == preset.id, dark: theme.night)
+                                } else if preset.id == ThemePresets.tiga.id {
+                                    TigaCover(name: preset.name, selected: theme.presetID == preset.id, dark: theme.night)
+                                } else if let skin = HeroSkin(rawValue: preset.id) {
+                                    HeroCover(skin: skin, name: preset.name, selected: theme.presetID == preset.id, dark: theme.night)
+                                } else {
+                                    Text(preset.name).frame(maxWidth: .infinity, minHeight: 44)
+                                }
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("主题：\(preset.name)")
-                    .accessibilityValue(theme.presetID == preset.id ? "已选中" : "未选中")
+                } else {
+                    HStack(spacing: 0) {
+                        ForEach(model.group.presets) { preset in
+                            presetButton(preset) {
+                                ThemeSwatch(colors: preset.swatchColors(dark: theme.night), selected: theme.presetID == preset.id, ring: palette.ink)
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, -3)
                 }
             }
-            .padding(.horizontal, -3)
             .padding(.top, 10)
             .contentShape(Rectangle())
             .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { value in
@@ -155,49 +226,51 @@ private struct ThemePickerContent: View {
                 model.group = ThemePresetGroup.allCases[next]
             })
 
-            divider
-            HStack(alignment: .top, spacing: ThemePickerLayout.columnGap) {
-                VStack(alignment: .leading, spacing: 8) {
-                    header("颜色", trailing: nil)
-                    ArcPolarField(theme: theme, model: model)
-                        .frame(width: ThemePickerLayout.colorWidth).frame(maxHeight: .infinity)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    header("纸面", trailing: theme.material.title)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(ThemeMaterial.allCases, id: \.self) { material in
-                            MaterialChip(
-                                material: material,
-                                selected: theme.material == material && !palette.isFlat,
-                                hue: theme.textureHueBucket,
-                                palette: palette
-                            ) {
-                                withAnimation(.easeInOut(duration: 0.15)) { theme.setMaterial(material) }
+            if model.group != .collaborations {
+                divider
+                HStack(alignment: .top, spacing: ThemePickerLayout.columnGap) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        header("颜色", trailing: nil)
+                        ArcPolarField(theme: theme, model: model)
+                            .frame(width: ThemePickerLayout.colorWidth).frame(maxHeight: .infinity)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        header("纸面", trailing: theme.material.title)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach(ThemeMaterial.allCases, id: \.self) { material in
+                                MaterialChip(
+                                    material: material,
+                                    selected: theme.material == material && !palette.isFlat,
+                                    hue: theme.textureHueBucket,
+                                    palette: palette
+                                ) {
+                                    withAnimation(.easeInOut(duration: 0.15)) { theme.setMaterial(material) }
+                                }
                             }
                         }
+                        ThemeSlider(
+                            title: "纹理",
+                            value: theme.grain,
+                            colors: [palette.ink.opacity(0.12), palette.ink.opacity(0.55)],
+                            palette: palette,
+                            onChange: { theme.setGrain($0) },
+                            onBegin: { theme.beginLiveEdit() },
+                            onEnd: { theme.endLiveEdit() }
+                        ).padding(.top, 4)
+                        ThemeSlider(
+                            title: "染色",
+                            value: theme.intensity,
+                            colors: theme.colors.map { Color(nsColor: $0) },
+                            palette: palette,
+                            onChange: { theme.setIntensity($0) },
+                            onBegin: { theme.beginLiveEdit() },
+                            onEnd: { theme.endLiveEdit() }
+                        )
                     }
-                    ThemeSlider(
-                        title: "纹理",
-                        value: theme.grain,
-                        colors: [palette.ink.opacity(0.12), palette.ink.opacity(0.55)],
-                        palette: palette,
-                        onChange: { theme.setGrain($0) },
-                        onBegin: { theme.beginLiveEdit() },
-                        onEnd: { theme.endLiveEdit() }
-                    ).padding(.top, 4)
-                    ThemeSlider(
-                        title: "染色",
-                        value: theme.intensity,
-                        colors: theme.colors.map { Color(nsColor: $0) },
-                        palette: palette,
-                        onChange: { theme.setIntensity($0) },
-                        onBegin: { theme.beginLiveEdit() },
-                        onEnd: { theme.endLiveEdit() }
-                    )
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
 
             divider
             HStack(alignment: .top, spacing: ThemePickerLayout.columnGap) {
@@ -226,6 +299,13 @@ private struct ThemePickerContent: View {
         .padding(.bottom, 16)
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: ThemePickerLayout.width)
+    }
+
+    private func presetButton<Label: View>(_ preset: ThemePreset, @ViewBuilder label: () -> Label) -> some View {
+        Button { theme.applyPreset(preset) } label: { label() }
+            .buttonStyle(.plain)
+            .accessibilityLabel("主题：\(preset.name)")
+            .accessibilityValue(theme.presetID == preset.id ? "已选中" : "未选中")
     }
 
     private var divider: some View {
@@ -259,13 +339,14 @@ private struct ThemePickerContent: View {
 private struct ThemeGroupTabs: View {
     @Binding var selection: ThemePresetGroup
     let palette: ThemePalette
+    private let tabWidth: CGFloat = 58
     var body: some View {
         PillPicker(options: ThemePresetGroup.allCases.map { ($0, $0.rawValue) },
                    selection: selection, palette: palette,
-                   itemWidth: 58, itemHeight: 26, fontSize: 12) { selection = $0 }
+                   itemWidth: tabWidth, itemHeight: 26, fontSize: 12) { selection = $0 }
             .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                let index = min(ThemePresetGroup.allCases.count - 1, max(0, Int((value.location.x - 2) / 60)))
+                let index = min(ThemePresetGroup.allCases.count - 1, max(0, Int((value.location.x - 2) / (tabWidth + 2))))
                 selection = ThemePresetGroup.allCases[index]
             })
     }

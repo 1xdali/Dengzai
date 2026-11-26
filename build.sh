@@ -98,6 +98,10 @@ ditto Resources/WaterDropPlanet "$APP/Contents/Resources/WaterDropPlanet"
 rm -rf "$APP/Contents/Resources/WaterDropPlanet/Sources"
 rm -rf "$APP/Contents/Resources/AmbientLight"
 if [[ -d Resources/AmbientLight ]]; then ditto Resources/AmbientLight "$APP/Contents/Resources/AmbientLight"; fi
+rm -rf "$APP/Contents/Resources/Themes"
+for theme in Shinchan Tiga IronMan Wukong Batman; do
+    if [[ -d "Resources/Themes/$theme" ]]; then ditto "Resources/Themes/$theme" "$APP/Contents/Resources/Themes/$theme"; fi
+done
 # Reuse Sidebrain's stable local signing identity when available.
 LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk '/"Sidebrain Local Signing"/ {print $2; exit}')"
 SIGNING_IDENTITY="${DENGZAI_SIGNING_IDENTITY:-${LOCAL_IDENTITY:--}}"

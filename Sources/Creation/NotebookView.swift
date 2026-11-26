@@ -17,6 +17,7 @@ struct TitlebarIcon: View {
             .font(.system(size: titlebarIconSize, weight: .medium))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle((accent ?? ink).opacity(active ? 0.95 : 0.78))
+            .shadow(color: (accent ?? ink).opacity(active ? 0.35 : 0), radius: active ? 2.5 : 0)
             .frame(width: titlebarHit, height: titlebarHeight)
             .contentShape(Rectangle())
     }
@@ -27,14 +28,18 @@ struct PressedButton: ButtonStyle {
     @Environment(\.pixelPalette) private var pixel
     @Environment(\.blueprintPalette) private var blueprint
     @Environment(\.siliconePalette) private var silicone
+    @Environment(\.shinchanPalette) private var shinchan
+    @Environment(\.tigaPalette) private var tiga
+    var heroSkin: HeroSkin? = nil
     var accent: Color
     var onAccent: Color
     /// ButtonStyle 读不到 disabled，由调用方传入，用来把按钮压暗
     var enabled = true
 
     func makeBody(configuration: Configuration) -> some View {
+        let customSurface = silicone != nil || blueprint != nil || pixel != nil || shinchan != nil || tiga != nil || heroSkin != nil
         configuration.label
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold, design: heroSkin == .wukong ? .serif : (heroSkin == .ironMan || heroSkin == .batman) ? .monospaced : tiga != nil ? .rounded : .default))
             // 明确指定 label 颜色，避免系统 disabled / ProgressView 冲掉主题字色
             .foregroundStyle(onAccent)
             .tint(onAccent)
@@ -48,6 +53,16 @@ struct PressedButton: ButtonStyle {
                     PixelSaveSurface(palette: pixel, pressed: configuration.isPressed)
                 } else if let blueprint {
                     BlueprintSaveSurface(palette: blueprint, pressed: configuration.isPressed)
+                } else if let shinchan {
+                    ShinchanSaveSurface(palette: shinchan, pressed: configuration.isPressed)
+                } else if let tiga {
+                    TigaSaveSurface(palette: tiga, pressed: configuration.isPressed)
+                } else if let heroSkin {
+                    HeroSaveSurface(
+                        skin: heroSkin,
+                        palette: heroSkin.palette(dark: accent == heroSkin.palette(dark: true).accent),
+                        pressed: configuration.isPressed
+                    )
                 } else {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(accent.opacity(configuration.isPressed ? 0.86 : 1))
@@ -55,10 +70,10 @@ struct PressedButton: ButtonStyle {
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(onAccent.opacity(silicone == nil && blueprint == nil && pixel == nil ? 0.16 : 0), lineWidth: 1)
+                    .stroke(onAccent.opacity(customSurface ? 0 : 0.16), lineWidth: 1)
                     .padding(0.5)
             )
-            .shadow(color: accent.opacity(silicone == nil && blueprint == nil && pixel == nil ? (enabled && !configuration.isPressed ? 0.22 : 0.06) : 0), radius: configuration.isPressed ? 1 : 4, y: 1)
+            .shadow(color: accent.opacity(customSurface ? 0 : (enabled && !configuration.isPressed ? 0.22 : 0.06)), radius: configuration.isPressed ? 1 : 4, y: 1)
             .offset(y: configuration.isPressed ? 1 : 0)
             .opacity(enabled ? 1 : 0.4)
             .contentShape(Rectangle())
@@ -129,6 +144,16 @@ struct NotebookView: View {
                 BlueprintBackdrop(palette: palette)
             } else if palette.isSilicone {
                 SiliconeBackdrop(palette: palette)
+            } else if palette.isShinchan {
+                ShinchanBackdrop(palette: palette, hue: theme.textureHueBucket)
+            } else if palette.isTiga {
+                TigaBackdrop(palette: palette)
+            } else if let skin = palette.heroSkin {
+                HeroBackdrop(
+                    skin: skin,
+                    palette: palette,
+                    texture: .init(material: theme.material, amount: theme.grain, hue: theme.textureHueBucket, dark: palette.isDark)
+                )
             } else if !palette.isFlat {
                 LinearGradient(
                     colors: palette.stops.map { $0.opacity(0.38) } + [.clear],
@@ -152,9 +177,43 @@ struct NotebookView: View {
                     })
                     if plugins.installed.contains("exchange"), let foreignExchange {
                         ForeignExchangeCapsule(store: foreignExchange, palette: palette)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
                             .padding(.leading, 4)
                     }
                     Spacer(minLength: 4)
+                        .frame(height: titlebarHeight)
+                        .overlay {
+                            if let skin = palette.heroSkin {
+                                ViewThatFits(in: .horizontal) {
+                                    switch skin {
+                                    case .ironMan:
+                                        IronManTitleEmblem(dark: palette.isDark)
+                                    case .wukong:
+                                        WukongTitleEmblem(dark: palette.isDark)
+                                    case .batman:
+                                        BatmanTitleEmblem(dark: palette.isDark)
+                                    }
+                                    Color.clear.frame(width: 0, height: 0)
+                                }
+                                .allowsHitTesting(false)
+                            } else if palette.isShinchan || palette.isTiga {
+                                GeometryReader { geo in
+                                    if geo.size.width >= 56 {
+                                        Group {
+                                            if palette.isShinchan {
+                                                ShinchanTitlePeek(dark: palette.isDark)
+                                            } else {
+                                                TigaTitlePeek(dark: palette.isDark)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                                        .padding(.bottom, 1.5)
+                                    }
+                                }
+                                .allowsHitTesting(false)
+                            }
+                        }
                     HStack(spacing: 2) {
                     Button {
                         store.pinned.toggle()
@@ -189,6 +248,15 @@ struct NotebookView: View {
                         } else if palette.isBlueprint {
                             BlueprintControlSurface(palette: palette)
                                 .padding(.vertical, 7).padding(.horizontal, -4)
+                        } else if palette.isShinchan {
+                            ShinchanControlSurface(palette: palette, radius: 13)
+                                .padding(.vertical, 7).padding(.horizontal, -4)
+                        } else if palette.isTiga {
+                            TigaControlSurface(palette: palette, radius: 13)
+                                .padding(.vertical, 7).padding(.horizontal, -4)
+                        } else if let skin = palette.heroSkin {
+                            HeroControlSurface(skin: skin, palette: palette, radius: 13)
+                                .padding(.vertical, 7).padding(.horizontal, -4)
                         }
                     }
                 }
@@ -206,6 +274,9 @@ struct NotebookView: View {
         .environment(\.siliconePalette, palette.isSilicone ? palette : nil)
         .environment(\.blueprintPalette, palette.isBlueprint ? palette : nil)
         .environment(\.pixelPalette, palette.isPixel ? palette : nil)
+        .environment(\.shinchanPalette, palette.isShinchan ? palette : nil)
+        .environment(\.tigaPalette, palette.isTiga ? palette : nil)
+        .environment(\.heroPalette, palette.heroSkin != nil ? palette : nil)
         .overlay(EditorResizeEdges())
         .preferredColorScheme(palette.isDark ? .dark : .light)
     }
@@ -218,7 +289,7 @@ struct NotebookView: View {
         VStack(alignment: .leading, spacing: 0) {
             if store.showsTitle {
                 TextField("笔记标题", text: binding(\.title), prompt: Text(""), axis: .vertical)
-                    .font(.system(size: 18, weight: .medium, design: .rounded)).textFieldStyle(.plain)
+                    .font(.system(size: 18, weight: .medium, design: palette.heroSkin == .wukong ? .serif : (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : .rounded)).textFieldStyle(.plain)
                     .foregroundStyle(palette.ink)
                     .placeholder(store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : "起个标题（留空就用正文第一行）",
                                  shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading).lineLimit(1...2).disabled(store.locked).accessibilityLabel("笔记标题")
@@ -250,13 +321,16 @@ struct NotebookView: View {
                 HStack(spacing: 4) {
                     NoteCompanion(palette: palette, writing: writingActivity.isWriting, colorMode: theme.companionColorMode)
                         .frame(width: 20, height: 20)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 2.5) {
                         Text("\(store.draft.textCount) / 1000 字")
+                            .fontWeight((palette.isTiga || palette.heroSkin != nil) ? .medium : .regular)
                         if store.draft.textCount >= ShortNotePolicy.limit {
                             Text("长内容请到 \(store.destinationName) 编辑").font(.system(size: 10))
+                        } else if palette.isTiga || palette.heroSkin != nil {
+                            CollabCapacityBar(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit)
                         }
                     }
-                    .font(.system(size: 11))
+                    .font(.system(size: 11, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
                     .foregroundStyle(store.draft.textCount >= ShortNotePolicy.limit ? palette.danger : palette.muted)
                 }.frame(height: 30, alignment: .center)
                 Spacer(minLength: 0)
@@ -268,10 +342,22 @@ struct NotebookView: View {
                                 .tint(palette.onAccent)
                         }
                         Text(store.busy ? "收好中…" : store.draft.savedURL != nil ? "完成保存" : store.draft.awaitingConfirmation ? "确认结果" : "收好")
-                        if !store.busy { PhosphorIcon("arrow-up-right", size: 12).font(.system(size: 12, weight: .semibold)) }
+                        if !store.busy {
+                            if palette.isTiga {
+                                TigaDiamondGlyph(size: 10, color: palette.onAccent, glow: TigaColors.cyan)
+                            } else if palette.heroSkin == .ironMan {
+                                StarkArcGlyph(size: 11.5, color: palette.onAccent)
+                            } else if palette.heroSkin == .wukong {
+                                WukongCrestGlyph(size: 11, color: palette.onAccent)
+                            } else if palette.heroSkin == .batman {
+                                BatmanGlyph(width: 14, color: palette.onAccent)
+                            } else {
+                                PhosphorIcon("arrow-up-right", size: 12).font(.system(size: 12, weight: .semibold))
+                            }
+                        }
                     }
                 }
-                .buttonStyle(PressedButton(accent: palette.accent, onAccent: palette.onAccent, enabled: canSave))
+                .buttonStyle(PressedButton(heroSkin: palette.heroSkin, accent: palette.accent, onAccent: palette.onAccent, enabled: canSave))
 
                     .accessibilityLabel(store.draft.awaitingConfirmation ? "确认保存结果" : "保存到 \(store.destinationName)")
                     .disabled(!canSave).keyboardShortcut("s", modifiers: .command)
@@ -306,10 +392,10 @@ struct NoteLinkInput: View {
     var locked: Bool
     var body: some View {
         HStack(spacing: 7) {
-            PhosphorIcon("link", size: 14)
-                .foregroundStyle(palette.muted.opacity(0.9))
+            linkLeadIcon
             TextField("原文链接", text: $text, prompt: Text(""))
-                .textFieldStyle(.plain).font(.system(size: 12))
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
                 .foregroundStyle(palette.ink)
                 .placeholder("贴一个链接…", shown: text.isEmpty, color: palette.muted)
                 .disabled(locked).accessibilityLabel("原文链接")
@@ -317,14 +403,259 @@ struct NoteLinkInput: View {
         .padding(.horizontal, 10)
         .frame(height: 32)
         .fixedSize(horizontal: false, vertical: true)
-        .background(palette.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+        .background {
+            if palette.isTiga {
+                let shape = TigaPodShape(corner: 8)
+                shape
+                    .fill(
+                        LinearGradient(
+                            colors: palette.isDark
+                                ? [Color(hex: 0x131930), Color(hex: 0x1B2340)]
+                                : [Color(hex: 0xF3F6FD), Color(hex: 0xFFFFFF)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        shape.inset(by: 0.9)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.black.opacity(palette.isDark ? 0.45 : 0.10),
+                                        .clear,
+                                        Color.white.opacity(palette.isDark ? 0.10 : 0.75)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
+                    )
+            } else if palette.heroSkin == .ironMan {
+                let shape = StarkArmorShape(chamfer: 6)
+                shape
+                    .fill(
+                        LinearGradient(
+                            colors: palette.isDark
+                                ? [Color(hex: 0x0E1826), Color(hex: 0x162438)]
+                                : [Color(hex: 0xECF2F8), Color(hex: 0xFFFFFF)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        shape.inset(by: 0.9)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.black.opacity(palette.isDark ? 0.50 : 0.14),
+                                        .clear,
+                                        (palette.isDark ? HeroSkin.ironMan.display.opacity(0.24) : Color.white.opacity(0.85))
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1.0
+                            )
+                    )
+            } else if palette.heroSkin == .wukong {
+                let shape = WukongPlaqueShape(notch: 4)
+                shape
+                    .fill(
+                        LinearGradient(
+                            colors: palette.isDark
+                                ? [Color(hex: 0x221912), Color(hex: 0x1A130E)]
+                                : [Color(hex: 0xFFFDF5), Color(hex: 0xF7E8C4)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+            } else if palette.heroSkin == .batman {
+                let shape = BatmanWingShape(bevel: 6.5)
+                shape
+                    .fill(
+                        LinearGradient(
+                            colors: palette.isDark
+                                ? [Color(hex: 0x0E121A), Color(hex: 0x171D28)]
+                                : [Color(hex: 0xECEFF5), Color(hex: 0xFFFFFF)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .overlay(
+                        shape.inset(by: 0.9)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.black.opacity(palette.isDark ? 0.56 : 0.14),
+                                        .clear,
+                                        (palette.isDark ? HeroSkin.batman.foil.opacity(0.22) : Color.white.opacity(0.82))
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1.0
+                            )
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(
+                        palette.isShinchan
+                            ? (palette.isDark ? Color(hex: 0x262E45) : Color(hex: 0xFFFDF5))
+                            : palette.accent.opacity(0.07)
+                    )
+            }
+        }
         .overlay {
             if palette.isPixel {
                 PixelOutline().strokeBorder(palette.accent.opacity(0.32), lineWidth: 1)
+            } else if palette.isShinchan {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(
+                        palette.isDark ? ShinchanColors.mint.opacity(0.36) : ShinchanColors.ink.opacity(0.28),
+                        lineWidth: 1
+                    )
+            } else if palette.isTiga {
+                TigaPodShape(corner: 8)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: palette.isDark
+                                ? [TigaColors.cyan.opacity(0.55), TigaColors.gold.opacity(0.45), TigaColors.violet.opacity(0.45)]
+                                : [TigaColors.gold.opacity(0.72), TigaColors.violet.opacity(0.36)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ),
+                        lineWidth: 1.05
+                    )
+            } else if palette.heroSkin == .ironMan {
+                let hud = palette.isDark ? HeroSkin.ironMan.display : Color(hex: 0x167D9E)
+                ZStack {
+                    StarkArmorShape(chamfer: 6)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: palette.isDark
+                                    ? [HeroSkin.ironMan.display.opacity(0.55), HeroSkin.ironMan.foil.opacity(0.44)]
+                                    : [Color(hex: 0xAF1B22).opacity(0.34), HeroSkin.ironMan.foil.opacity(0.78)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            lineWidth: 1.05
+                        )
+                    // Crisp HUD corner targeting brackets
+                    Canvas { context, size in
+                        let w = size.width, h = size.height
+                        var brackets = Path()
+                        brackets.move(to: CGPoint(x: 4, y: 9)); brackets.addLine(to: CGPoint(x: 4, y: 4)); brackets.addLine(to: CGPoint(x: 11, y: 4))
+                        brackets.move(to: CGPoint(x: w - 11, y: h - 4)); brackets.addLine(to: CGPoint(x: w - 4, y: h - 4)); brackets.addLine(to: CGPoint(x: w - 4, y: h - 9))
+                        context.stroke(brackets, with: .color(hud.opacity(palette.isDark ? 0.55 : 0.40)), lineWidth: 0.9)
+                    }
+                    .allowsHitTesting(false)
+                }
+            } else if palette.heroSkin == .wukong {
+                let gold = HeroSkin.wukong.foil
+                let shape = WukongPlaqueShape(notch: 4)
+                ZStack {
+                    shape.strokeBorder(gold.opacity(palette.isDark ? 0.56 : 0.78), lineWidth: 1.05)
+                    shape.inset(by: 2.0).strokeBorder(gold.opacity(palette.isDark ? 0.28 : 0.42), lineWidth: 0.6)
+                    // Miniature golden scroll-roller caps flanking left & right ends
+                    HStack {
+                        scrollRollerCap(gold: gold)
+                        Spacer()
+                        scrollRollerCap(gold: gold)
+                    }
+                    .padding(.horizontal, 2)
+                }
+                .allowsHitTesting(false)
+            } else if palette.heroSkin == .batman {
+                let gold = HeroSkin.batman.foil
+                ZStack {
+                    BatmanWingShape(bevel: 6.5)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: palette.isDark
+                                    ? [gold.opacity(0.58), Color(hex: 0x6A7A92).opacity(0.42)]
+                                    : [Color(hex: 0x1E2534).opacity(0.38), gold.opacity(0.80)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            lineWidth: 1.05
+                        )
+                    Canvas { context, size in
+                        let w = size.width, h = size.height
+                        var ticks = Path()
+                        ticks.move(to: CGPoint(x: 4.5, y: 9.5)); ticks.addLine(to: CGPoint(x: 4.5, y: 4.5)); ticks.addLine(to: CGPoint(x: 11.5, y: 4.5))
+                        ticks.move(to: CGPoint(x: w - 11.5, y: h - 4.5)); ticks.addLine(to: CGPoint(x: w - 4.5, y: h - 4.5)); ticks.addLine(to: CGPoint(x: w - 4.5, y: h - 9.5))
+                        context.stroke(ticks, with: .color(gold.opacity(palette.isDark ? 0.58 : 0.72)), lineWidth: 0.9)
+                    }
+                    .allowsHitTesting(false)
+                }
             } else {
                 RoundedRectangle(cornerRadius: 8).stroke(palette.accent.opacity(0.16), lineWidth: 0.7)
             }
         }
+    }
+
+    @ViewBuilder
+    private var linkLeadIcon: some View {
+        if palette.isTiga {
+            ZStack {
+                TigaPodShape(corner: 5)
+                    .fill((palette.isDark ? TigaColors.cyan : TigaColors.violet).opacity(palette.isDark ? 0.16 : 0.10))
+                    .overlay(
+                        TigaPodShape(corner: 5)
+                            .strokeBorder(TigaColors.gold.opacity(palette.isDark ? 0.45 : 0.60), lineWidth: 0.75)
+                    )
+                PhosphorIcon("link", size: 11.5)
+                    .foregroundStyle(palette.isDark ? TigaColors.cyan : TigaColors.violet)
+            }
+            .frame(width: 18, height: 18)
+        } else if palette.heroSkin == .ironMan {
+            let hud = palette.isDark ? HeroSkin.ironMan.display : Color(hex: 0x167D9E)
+            ZStack {
+                StarkArmorShape(chamfer: 3.5)
+                    .fill(hud.opacity(palette.isDark ? 0.16 : 0.10))
+                    .overlay(StarkArmorShape(chamfer: 3.5).strokeBorder(hud.opacity(0.45), lineWidth: 0.75))
+                PhosphorIcon("link", size: 11.5)
+                    .foregroundStyle(hud)
+            }
+            .frame(width: 18, height: 18)
+        } else if palette.heroSkin == .wukong {
+            let tint = palette.isDark ? HeroSkin.wukong.foil : Color(hex: 0xA6231B)
+            ZStack {
+                WukongPlaqueShape(notch: 2.5)
+                    .fill(HeroSkin.wukong.foil.opacity(palette.isDark ? 0.16 : 0.14))
+                    .overlay(WukongPlaqueShape(notch: 2.5).strokeBorder(HeroSkin.wukong.foil.opacity(0.65), lineWidth: 0.75))
+                PhosphorIcon("link", size: 11.5)
+                    .foregroundStyle(tint)
+            }
+            .frame(width: 18, height: 18)
+        } else if palette.heroSkin == .batman {
+            let gold = HeroSkin.batman.foil
+            ZStack {
+                BatmanWingShape(bevel: 4)
+                    .fill((palette.isDark ? gold : Color(hex: 0x1E2534)).opacity(palette.isDark ? 0.16 : 0.10))
+                    .overlay(BatmanWingShape(bevel: 4).strokeBorder(gold.opacity(palette.isDark ? 0.65 : 0.85), lineWidth: 0.8))
+                PhosphorIcon("link", size: 11.5)
+                    .foregroundStyle(palette.isDark ? gold : Color(hex: 0x1E2534))
+            }
+            .frame(width: 18, height: 18)
+        } else {
+            PhosphorIcon("link", size: 14)
+                .foregroundStyle(palette.muted.opacity(0.9))
+        }
+    }
+
+    private func scrollRollerCap(gold: Color) -> some View {
+        Capsule()
+            .fill(
+                LinearGradient(
+                    colors: [Color(hex: 0xFFF3B2), gold, Color(hex: 0x8C5D12)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .frame(width: 3, height: 18)
+            .overlay(Capsule().stroke(Color(hex: 0x6E4208).opacity(0.45), lineWidth: 0.4))
     }
 }
 

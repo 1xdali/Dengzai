@@ -52,6 +52,9 @@ struct ThemePalette: Equatable {
     var isSilicone = false
     var isBlueprint = false
     var isPixel = false
+    var isShinchan = false
+    var isTiga = false
+    var heroSkin: HeroSkin? = nil
 
     /// 面板里的卡片底（色场、拨盘按钮）；深色时用半透明白，避免一块刺眼白板
     var card: Color { isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.82) }
@@ -252,10 +255,22 @@ struct ThemePreset: Identifiable, Equatable {
         return ThemeStore.buildColors(hue: field.hue, radius: field.radius, count: field.count)
     }
     func palette(dark: Bool) -> ThemePalette {
-        if id == "silicone" { return .silicone(dark: dark) }
-        if id == "blueprint" { return .blueprint(dark: dark) }
-        if id == "pixel" { return .pixel(dark: dark) }
-        return mono.map(ThemePalette.mono) ?? .derive(colors: colorFieldSeeds, intensity: intensity, dark: dark)
+        Self.specialPalette(for: id, dark: dark) ?? mono.map(ThemePalette.mono)
+            ?? .derive(colors: colorFieldSeeds, intensity: intensity, dark: dark)
+    }
+
+    static func specialPalette(for id: String?, dark: Bool) -> ThemePalette? {
+        switch id {
+        case "silicone": return .silicone(dark: dark)
+        case "blueprint": return .blueprint(dark: dark)
+        case "pixel": return .pixel(dark: dark)
+        case "shinchan": return .shinchan(dark: dark)
+        case "tiga": return .tiga(dark: dark)
+        case HeroSkin.ironMan.rawValue: return HeroSkin.ironMan.palette(dark: dark)
+        case HeroSkin.wukong.rawValue: return HeroSkin.wukong.palette(dark: dark)
+        case HeroSkin.batman.rawValue: return HeroSkin.batman.palette(dark: dark)
+        default: return nil
+        }
     }
 
     func swatchColors(dark: Bool) -> [Color] {
@@ -275,7 +290,9 @@ enum ThemePresets {
     static let white = ThemePreset(id: "white", name: "纯白", colors: [NSColor(white: 1, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .white)
     static let black = ThemePreset(id: "black", name: "纯黑", colors: [NSColor(white: 0, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .black)
     static let terminal = ThemePreset(id: "terminal", name: "终端", colors: [ThemePalette.rgb(0x46f08a)], intensity: 0, material: .grain, grain: 0, mono: .terminal)
-    static let all: [ThemePreset] = [
+    static let shinchan = ThemePreset(id: "shinchan", name: "蜡笔小新", colors: [ThemePalette.rgb(0xC63A36)], intensity: 0.35, material: .grain, grain: 0.35)
+    static let tiga = ThemePreset(id: "tiga", name: "迪迦奥特曼", colors: [ThemePalette.rgb(0x53389E)], intensity: 0.35, material: .grain, grain: 0.25)
+    static let standard: [ThemePreset] = [
         lamp,
         .init(id: "sunset", name: "日落", colors: [
             NSColor(calibratedHue: 0.05, saturation: 0.58, brightness: 0.78, alpha: 1),
@@ -296,7 +313,10 @@ enum ThemePresets {
         .init(id: "rose", name: "玫瑰", colors: [
             NSColor(calibratedHue: 0.95, saturation: 0.42, brightness: 0.68, alpha: 1)
         ], intensity: 0.48, material: .sand, grain: 0.5),
-    ] + [silicone, blueprint, pixel, white, black, terminal]
+    ]
+    static let custom = [white, black, terminal, silicone, blueprint, pixel]
+    static let collaborations = [shinchan, tiga] + HeroSkin.allCases.map(\.preset)
+    static let all = standard + [silicone, blueprint, pixel, white, black, terminal] + collaborations
 }
 
 @MainActor final class ThemeStore: ObservableObject {
@@ -397,7 +417,7 @@ enum ThemePresets {
         textureHueBucket = Self.hueBucket(savedHue)
         let built = Self.buildColors(hue: savedHue, radius: savedRadius, count: savedCount)
         colors = built
-        palette = savedPreset == "pixel" ? .pixel(dark: savedNight) : savedPreset == "blueprint" ? .blueprint(dark: savedNight) : savedPreset == "silicone" ? .silicone(dark: savedNight) : savedMono.map(ThemePalette.mono)
+        palette = ThemePreset.specialPalette(for: savedPreset, dark: savedNight) ?? savedMono.map(ThemePalette.mono)
             ?? ThemePalette.derive(colors: built, intensity: savedIntensity, dark: savedNight)
         lastPolarHue = savedHue
         lastPolarRadius = savedRadius
@@ -458,7 +478,7 @@ enum ThemePresets {
     }
 
     private func leavePreset() {
-        let wasSpecial = presetID == "silicone" || presetID == "blueprint" || presetID == "pixel"
+        let wasSpecial = palette.isSilicone || palette.isBlueprint || palette.isPixel || palette.isShinchan || palette.isTiga || palette.heroSkin != nil
         if presetID != nil { presetID = nil }
         if wasSpecial { rebuildPalette(notifyWindow: true) }
         // 从纯白/纯黑上直接调色：回到彩色主题
@@ -574,7 +594,8 @@ enum ThemePresets {
     }
 
     private func rebuildPalette(notifyWindow: Bool) {
-        palette = presetID == "pixel" ? .pixel(dark: night) : presetID == "blueprint" ? .blueprint(dark: night) : presetID == "silicone" ? .silicone(dark: night) : mono.map(ThemePalette.mono) ?? ThemePalette.derive(colors: colors, intensity: intensity, dark: night)
+        palette = ThemePreset.specialPalette(for: presetID, dark: night) ?? mono.map(ThemePalette.mono)
+            ?? .derive(colors: colors, intensity: intensity, dark: night)
         if notifyWindow {
             NotificationCenter.default.post(name: .themeDidChange, object: palette.nsPaper)
         }

@@ -3,13 +3,13 @@ set -eu
 cd "${0:A:h:h}"
 
 if (( $# == 0 )); then
-    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|plugin-launcher|answer-book|calc-pad|water-drop|market-weather] ...'
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|creation-theme|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|plugin-launcher|answer-book|calc-pad|water-drop|market-weather] ...'
     exit 2
 fi
 
 for scenario in "$@"; do
     case "$scenario" in
-        logic|window|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|plugin-launcher|answer-book|calc-pad|water-drop|market-weather) ;;
+        logic|window|creation-theme|clock|companion-toolbar|companion-music|flight|hissory-icon|hissory-theme|onboarding|plugins|plugin-launcher|answer-book|calc-pad|water-drop|market-weather) ;;
         *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
     esac
 done
@@ -19,6 +19,7 @@ for scenario in "$@"; do
     case "$scenario" in
         logic) zsh test.sh ;;
         window) zsh test-window.sh ;;
+        creation-theme) zsh test-window.sh --creation-theme ;;
         plugin-launcher)
             mkdir -p .build/clang
             swiftc -whole-module-optimization -parse-as-library -D WINDOW_TRANSITION_TEST \

@@ -28,6 +28,8 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         NSApplication.shared.finishLaunching()
         _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
         checkCreationThemeSwatches()
+        try checkCreationCollaboration()
+        if CommandLine.arguments.contains("--creation-theme") { return }
         checkHissoryUpdates()
         let domain = "dengzai-window-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
@@ -439,6 +441,159 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         let custom = ThemeStore(defaults: defaults)
         precondition(custom.presetID == nil && custom.hue == 0.33 && custom.palette != theme.palette)
         print("PASS: fresh creation starts on Lamp; its swatch and preset match the original paper, and custom preferences stay custom")
+    }
+
+    @MainActor private static func checkCreationCollaboration() throws {
+        let suite = "dengzai-collaboration-test-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let theme = ThemeStore(defaults: defaults)
+        theme.setAppearance(.light)
+        let note = NoteStore(directory: folder, targetDefaults: defaults, readToken: { "" })
+        try note.setService(.appleNotes)
+        let sample = "蜡笔画在纸边，正文还在这里。"
+        note.edit(\.body, sample)
+        let host = NSHostingView(rootView: NotebookView(store: note, modes: ModeState(), theme: theme))
+        host.wantsLayer = true
+        host.layer?.cornerRadius = 10
+        host.layer?.cornerCurve = .continuous
+        host.layer?.masksToBounds = true
+        let window = DengzaiPanel(
+            contentRect: NSRect(x: 360, y: 340, width: 360, height: 440),
+            styleMask: [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
+        window.isMovableByWindowBackground = true
+        window.level = .floating
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        func refresh() {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+        }
+        func button(_ name: String) -> NSObject {
+            guard let element = NSApp.windows.filter(\.isVisible).lazy.flatMap({ nodes($0) }).first(where: {
+                named(name, in: $0) && attribute($0, "accessibilityRole") as? String == "AXButton"
+            }) else { fatalError("Missing creation collaboration button: \(name)") }
+            return element
+        }
+        func checkEditor(preset: ThemePreset, dark: Bool, prefix: String) throws {
+            let expected = preset.palette(dark: dark)
+            precondition(theme.palette == expected && theme.night == dark)
+            precondition(ThemePalette.contrast(expected.nsInk, expected.nsPaper) >= 7)
+            precondition(ThemePalette.contrast(expected.nsAccent, NSColor(expected.onAccent)) >= 4.5)
+            precondition(findEditor(host) === editor && editor.string == sample)
+            precondition(editor.notebookLineColor == expected.nsInk.withAlphaComponent(0.26))
+            // Verify borderless non-opaque panel receives hit-testing across margins, titlebar, and body (no pass-through).
+            let probeRatios: [(CGFloat, CGFloat)] = [(0.50, 0.94), (0.50, 0.50), (0.12, 0.08), (0.90, 0.50)]
+            for (rx, ry) in probeRatios {
+                let local = NSPoint(x: host.bounds.width * rx, y: host.bounds.height * ry)
+                precondition(host.hitTest(local) != nil, "\(prefix) hitTest failed at (\(rx), \(ry))")
+                let screenPoint = window.convertPoint(toScreen: local)
+                let topWindow = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
+                precondition(topWindow == window.windowNumber || NSApp.windows.contains(where: { $0.isVisible && $0.windowNumber == topWindow }),
+                             "\(prefix) WindowServer hit-test passed through at (\(rx), \(ry)): got \(topWindow), expected \(window.windowNumber)")
+            }
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])!.write(
+                to: URL(fileURLWithPath: ".build/\(prefix)-\(dark ? "dark" : "light").png"))
+        }
+        func hasVisibleNode(_ name: String) -> Bool {
+            NSApp.windows.filter(\.isVisible).lazy.flatMap { nodes($0) }.contains { named(name, in: $0) }
+        }
+        refresh()
+        let editor = findEditor(host)!
+        press(button("创作主题")); refresh()
+        precondition(hasVisibleNode("纹理") && hasVisibleNode("染色"), "Presets tab should show color/paper controls")
+        press(button("联名")); refresh()
+        precondition(!hasVisibleNode("纹理") && !hasVisibleNode("染色"), "Collaborations tab should hide color/paper controls")
+        precondition(theme.presetID == ThemePresets.lamp.id, "Browsing collaborations must not apply a skin")
+        press(button("主题：蜡笔小新")); refresh()
+        try checkEditor(preset: ThemePresets.shinchan, dark: false, prefix: "shinchan")
+        precondition(attribute(button("主题：蜡笔小新"), "accessibilityValue") as? String == "已选中")
+        press(button("夜间")); refresh()
+        try checkEditor(preset: ThemePresets.shinchan, dark: true, prefix: "shinchan")
+        press(button("主题：迪迦奥特曼")); refresh()
+        try checkEditor(preset: ThemePresets.tiga, dark: true, prefix: "tiga")
+        precondition(attribute(button("主题：迪迦奥特曼"), "accessibilityValue") as? String == "已选中")
+        press(button("日间")); refresh()
+        try checkEditor(preset: ThemePresets.tiga, dark: false, prefix: "tiga")
+        for skin in HeroSkin.allCases {
+            let preset = skin.preset
+            let label = "主题：\(preset.name)"
+            press(button("日间")); refresh()
+            press(button(label)); refresh()
+            try checkEditor(preset: preset, dark: false, prefix: preset.id)
+            if skin == .ironMan {
+                let extra = String(repeating: "字", count: 250)
+                let end = (sample as NSString).length
+                editor.insertText(extra, replacementRange: NSRange(location: end, length: 0))
+                refresh()
+                let displayedCount = "\(sample.count + 250) / 1000 字"
+                precondition(note.draft.textCount == sample.count + 250)
+                precondition(nodes(window).contains { named(displayedCount, in: $0) || attribute($0, "accessibilityValue") as? String == displayedCount })
+                editor.insertText("", replacementRange: NSRange(location: end, length: 250))
+                refresh()
+            }
+            precondition(attribute(button(label), "accessibilityValue") as? String == "已选中")
+            let panel = NSApp.windows.first { candidate in
+                candidate !== window && candidate.isVisible && nodes(candidate).contains { named(label, in: $0) }
+            }
+            if let content = panel?.contentView, let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: bitmap)
+                try bitmap.representation(using: .png, properties: [:])!.write(
+                    to: URL(fileURLWithPath: ".build/\(preset.id)-picker.png"))
+            }
+            press(button("夜间")); refresh()
+            try checkEditor(preset: preset, dark: true, prefix: preset.id)
+            window.setContentSize(NSSize(width: 280, height: 380)); refresh()
+            let scroll = editor.enclosingScrollView!
+            let editorFrame = scroll.convert(scroll.bounds, to: host)
+            precondition(host.bounds.minX < editorFrame.minX && editorFrame.maxX < host.bounds.maxX)
+            precondition(editorFrame.width >= 200 && editorFrame.height >= 100 && findEditor(host) === editor)
+            window.setContentSize(NSSize(width: 360, height: 440)); refresh()
+            let reloaded = ThemeStore(defaults: defaults)
+            precondition(reloaded.presetID == preset.id && reloaded.palette.heroSkin == skin && reloaded.palette == theme.palette)
+        }
+        var probeLink = ""
+        for palette in [
+            ThemePalette.tiga(dark: false), ThemePalette.tiga(dark: true),
+            HeroSkin.ironMan.palette(dark: false), HeroSkin.ironMan.palette(dark: true),
+            HeroSkin.wukong.palette(dark: false), HeroSkin.wukong.palette(dark: true),
+            HeroSkin.batman.palette(dark: false), HeroSkin.batman.palette(dark: true)
+        ] {
+            let linkHost = NSHostingView(rootView: NoteLinkInput(
+                text: Binding(get: { probeLink }, set: { probeLink = $0 }),
+                palette: palette,
+                locked: false
+            ))
+            linkHost.frame = NSRect(x: 0, y: 0, width: 240, height: 32)
+            linkHost.layoutSubtreeIfNeeded()
+            precondition(abs(linkHost.fittingSize.height - 32) < 0.5, "Collaboration NoteLinkInput must stay 32pt tall")
+        }
+        let restored = ThemeStore(defaults: defaults)
+        press(button("创作主题")); refresh()
+        press(button("创作主题")); refresh()
+        precondition(attribute(button("主题：蝙蝠侠"), "accessibilityValue") as? String == "已选中")
+        press(button("定制")); refresh()
+        precondition(hasVisibleNode("纹理") && hasVisibleNode("染色"), "Custom tab should show color/paper controls")
+        precondition(theme.presetID == HeroSkin.batman.rawValue)
+        press(button("主题：纯白")); refresh()
+        precondition(theme.mono == .white && theme.palette.heroSkin == nil && findEditor(host) === editor && editor.string == sample)
+        restored.setGrain(0.6)
+        precondition(restored.presetID == nil && restored.palette.heroSkin == nil)
+        print("PASS: four collaborations update the same editor in light and dark; hero selection persists and switches back without draft loss")
     }
 
     @MainActor private static func checkSaveTargetSettings(in window: NSWindow, editorWindow: NSWindow, store: NoteStore) throws {

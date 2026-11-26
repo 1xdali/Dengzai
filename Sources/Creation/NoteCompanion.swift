@@ -29,6 +29,11 @@ struct CompanionColors {
     let body: NSColor
     let eyes: NSColor
 
+    init(body: NSColor, eyes: NSColor) {
+        self.body = body
+        self.eyes = eyes
+    }
+
     init(palette: ThemePalette, mode: CompanionColorMode = .contrast) {
         if mode == .theme {
             var color = palette.nsAccent
@@ -69,8 +74,32 @@ struct NoteCompanion: NSViewRepresentable {
 
     func makeNSView(context: Context) -> CompanionView { CompanionView() }
     func updateNSView(_ view: CompanionView, context: Context) {
-        let colors = CompanionColors(palette: palette, mode: colorMode)
-        view.configure(color: colors.body, eyeColor: colors.eyes, writing: writing)
+        var colors = CompanionColors(palette: palette, mode: colorMode)
+        if colorMode == .contrast {
+            if palette.isShinchan {
+                // Warm Shinchan peach-red signature body
+                let body = palette.isDark ? ThemePalette.rgb(0xFFCEA0) : ThemePalette.rgb(0xE04136)
+                let eye = palette.isDark ? ThemePalette.rgb(0x2B1A16) : NSColor.white
+                colors = CompanionColors(body: body, eyes: eye)
+            } else if palette.isTiga {
+                // Iconic metallic Ultra-silver body
+                let body = palette.isDark ? ThemePalette.rgb(0xD8DFF0) : ThemePalette.rgb(0x475078)
+                colors = CompanionColors(body: body, eyes: ThemePalette.rgb(0xFFFBE6))
+            } else if palette.heroSkin == .ironMan {
+                // Iconic Hot-Rod Stark Crimson helmet body
+                colors = CompanionColors(body: ThemePalette.rgb(0xC82028), eyes: ThemePalette.rgb(0xC2FAFF))
+            } else if palette.heroSkin == .wukong {
+                // Iconic Imperial Golden-Amber Monkey King body
+                let body = palette.isDark ? ThemePalette.rgb(0xE6A62E) : ThemePalette.rgb(0xC97D1A)
+                colors = CompanionColors(body: body, eyes: ThemePalette.rgb(0xFFF4B0))
+            } else if palette.heroSkin == .batman {
+                // Tactical Matte-Obsidian Batman Cowl body with glowing Detective-Mode white eyes
+                let body = palette.isDark ? ThemePalette.rgb(0x283142) : ThemePalette.rgb(0x1D2330)
+                colors = CompanionColors(body: body, eyes: ThemePalette.rgb(0xF5FAFF))
+            }
+        }
+        view.configure(color: colors.body, eyeColor: colors.eyes, writing: writing,
+                       shinchan: palette.isShinchan, tiga: palette.isTiga, heroSkin: palette.heroSkin)
     }
 }
 
@@ -78,6 +107,9 @@ final class CompanionView: NSView {
     private var ink = NSColor.controlAccentColor
     private var eyeInk = NSColor.white
     private var writing = false
+    private var shinchan = false
+    private var tiga = false
+    private var heroSkin: HeroSkin? = nil
     private var phase: TimeInterval = 0
     private(set) var activityLevel = 0.0
     private var frameInterval = 0.0
@@ -98,10 +130,13 @@ final class CompanionView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(color: NSColor, eyeColor: NSColor, writing: Bool) {
+    func configure(color: NSColor, eyeColor: NSColor, writing: Bool, shinchan: Bool = false, tiga: Bool = false, heroSkin: HeroSkin? = nil) {
         ink = color
         eyeInk = eyeColor
         self.writing = writing
+        self.shinchan = shinchan
+        self.tiga = tiga
+        self.heroSkin = heroSkin
         needsDisplay = true
         updateMotion()
     }
@@ -169,7 +204,9 @@ final class CompanionView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        CompanionDrawing.draw(in: context, bounds: bounds, time: phase, ink: ink, eyes: eyeInk, allowsBlink: timer != nil, activity: activityLevel)
+        CompanionDrawing.draw(in: context, bounds: bounds, time: phase, ink: ink, eyes: eyeInk,
+                              allowsBlink: timer != nil, activity: activityLevel,
+                              shinchan: shinchan, tiga: tiga, heroSkin: heroSkin)
     }
 
     deinit {

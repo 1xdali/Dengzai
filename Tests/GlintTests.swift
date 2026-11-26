@@ -176,8 +176,20 @@ final class GlintTests: XCTestCase {
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertEqual(clockThemes.map(\.id), ["metal", "terminal", "lamp", "silicone", "pixel", "blueprint"])
-        XCTAssertEqual(ThemePresetGroup.allCases.map(\.rawValue), ["预设", "定制"])
+        XCTAssertEqual(ThemePresetGroup.allCases.map(\.rawValue), ["预设", "定制", "联名"])
         XCTAssertFalse(ThemePresets.all.contains { $0.id.hasPrefix("glint-") || $0.id == "metal" })
+        for id in ["shinchan", "tiga", "iron-man", "wukong", "batman"] {
+            let preset = try XCTUnwrap(ThemePresets.all.first { $0.id == id })
+            let theme = ThemeStore(defaults: defaults)
+            theme.applyPreset(preset)
+            for appearance in [AppearanceMode.light, .dark] {
+                theme.setAppearance(appearance)
+                let restored = ThemeStore(defaults: defaults)
+                XCTAssertEqual(restored.presetID, id)
+                XCTAssertEqual(restored.palette, theme.palette)
+                XCTAssertTrue(ThemePalette.contrast(restored.palette.nsInk, restored.palette.nsPaper) >= 7)
+            }
+        }
         for preset in [ThemePresets.terminal, ThemePresets.all.first { $0.id == "lamp" }!] {
             let theme = ThemeStore(defaults: defaults)
             theme.applyPreset(preset)
