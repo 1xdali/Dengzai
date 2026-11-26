@@ -5,11 +5,12 @@ import AppKit
 @MainActor enum TradingViewLauncher {
     static let bundleID = "com.tradingview.tradingviewapp.desktop"
     static func open() async -> String? {
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first { !$0.isTerminated }
         guard let appURL = running?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
             return "未找到 TradingView 桌面版"
         }
-        running?.unhide()
+        guard let running else { return await launch(at: appURL) }
+        running.unhide()
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.createsNewApplicationInstance = false
@@ -21,10 +22,21 @@ import AppKit
             let activated: Bool
             if #available(macOS 14, *) { activated = application.activate(options: [.activateAllWindows]) }
             else { activated = application.activate(options: [.activateAllWindows, .activateIgnoringOtherApps]) }
-            if !activated {
-                return "无法将 TradingView 切到前台，请重试"
+            if activated && !application.isTerminated { return nil }
+        } catch {}
+        return await launch(at: appURL)
+    }
+
+    private static func launch(at appURL: URL) async -> String? {
+        await withCheckedContinuation { continuation in
+            let opener = Process()
+            opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            opener.arguments = ["-a", appURL.path]
+            opener.terminationHandler = { process in
+                continuation.resume(returning: process.terminationStatus == 0 ? nil : "无法打开 TradingView，请重试")
             }
-            return nil
-        } catch { return "无法打开 TradingView，请重试" }
+            do { try opener.run() }
+            catch { continuation.resume(returning: "无法打开 TradingView，请重试") }
+        }
     }
 }

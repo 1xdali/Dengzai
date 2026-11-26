@@ -21,6 +21,8 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 2. 用 `zsh tools/verify-preview.sh <场景>` 跑相关回归，不必全跑。可一次传多个场景；任一失败即停止，先修或说明阻碍，再复验。
 3. 界面测试使用合成数据和临时目录；不为验收写真实笔记、投递消息或安装插件。探针注入事件不能证明系统会把真实鼠标事件交给透明窗口；遇到穿透按[鼠标复盘](history/clock-pointer-pass-through.md)分层检查。
 
+TradingView 唤起可在解锁桌面、显示陪伴顶栏行情并退出 TradingView 后运行 `swift tools/probes/TradingViewColdLaunchProbe.swift`。探针从 Finder 前台点按行情，核对冷启动和复用已有进程。保持灯仔运行，正常退出 TradingView 后再次运行探针，可核对退出后重新启动。
+
 软件更新可运行 `zsh tools/check-app-update-settings.sh`：用本机签名测试源、临时 App 和原生设置页按钮验证下载进度、固定窗口与更新重启。
 
 | 场景 | 检查什么 |
