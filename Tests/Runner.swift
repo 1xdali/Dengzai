@@ -197,6 +197,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testAmbientLightProfileEvolutionAndRetention(); passed("AmbientLight: personality EMA drift and 90-day daily retention cap")
         try testAmbientLightStorePersistenceAndCorruptGuard(); passed("AmbientLight: preferences persistence and corrupt archive protection")
         testAmbientLightVisualParamsPowerAndMotionGuards(); passed("AmbientLight: adaptive FPS, drag lift, reduce-motion and low-power guards")
+        testAmbientLightMediaPlaybackClassifierAndStateMachine(); passed("AmbientLight: media playback classification, non-media filtering and debounce hysteresis")
         testCreationZenModePolicy(); passed("Creation Zen mode: cropped window and independent edge reveals")
         print("All \(passedCount) tests passed.")
     }

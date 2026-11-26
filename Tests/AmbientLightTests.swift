@@ -292,3 +292,177 @@ func testAmbientLightVisualParamsPowerAndMotionGuards() {
         }
     }
 }
+
+func testAmbientLightMediaPlaybackClassifierAndStateMachine() {
+    let selfPID: pid_t = 4242
+    let catalog = AmbientLightMediaDiscoveryCatalog(
+        mediaPlayerBundleIDs: ["com.example.customplayer"],
+        browserBundleIDs: ["com.example.custombrowser"],
+        runningWebHostNames: ["safari", "safari浏览器"]
+    )
+
+    func proc(
+        pid: pid_t = 100,
+        processBundleID: String = "",
+        hostBundleID: String = "",
+        hostCategory: String? = nil,
+        executablePath: String = "",
+        localizedName: String = "",
+        out: Bool = true,
+        input: Bool = false
+    ) -> AmbientLightAudioProcessSnapshot {
+        AmbientLightAudioProcessSnapshot(
+            pid: pid,
+            processBundleID: processBundleID,
+            hostBundleID: hostBundleID,
+            hostCategory: hostCategory,
+            executablePath: executablePath,
+            localizedName: localizedName,
+            isRunningOutput: out,
+            isRunningInput: input
+        )
+    }
+
+    // 1. Outermost .app extraction for nested Chromium/Electron/WeChat helper paths.
+    XCTAssertEqual(
+        AmbientLightMediaClassifier.outermostAppBundlePath(
+            for: "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158/Helpers/Google Chrome Helper (Aperitif).app/Contents/MacOS/Google Chrome Helper (Aperitif)"
+        ),
+        "/Applications/Google Chrome.app"
+    )
+    XCTAssertEqual(
+        AmbientLightMediaClassifier.outermostAppBundlePath(for: "/Applications/WeChat.app/Contents/Frameworks/wxplayer"),
+        "/Applications/WeChat.app"
+    )
+    XCTAssertEqual(
+        AmbientLightMediaClassifier.outermostAppBundlePath(for: "/usr/sbin/systemsoundserverd"),
+        nil
+    )
+
+    // 2. Non-media sources must be strictly ignored (self, system alerts, notifications, IME, Siri, chat/mail/IDE/utilities).
+    let ignoredCases: [AmbientLightAudioProcessSnapshot] = [
+        proc(pid: selfPID, processBundleID: "local.dali.dengzai", hostBundleID: "local.dali.dengzai"),
+        proc(pid: 999, processBundleID: "local.dali.dengzai.helper", hostBundleID: "local.dali.dengzai"),
+        proc(processBundleID: "systemsoundserverd", executablePath: "/usr/sbin/systemsoundserverd"),
+        proc(processBundleID: "com.apple.CoreSpeech", executablePath: "/System/Library/PrivateFrameworks/CoreSpeech.framework/corespeechd"),
+        proc(processBundleID: "com.apple.SiriNCService", executablePath: "/System/Library/CoreServices/Siri.app/Contents/XPCServices/SiriNCService.xpc/Contents/MacOS/SiriNCService"),
+        proc(processBundleID: "com.apple.controlcenter", executablePath: "/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"),
+        proc(processBundleID: "com.tencent.inputmethod.wetype", hostBundleID: "com.tencent.inputmethod.wetype", executablePath: "/Library/Input Methods/WeType.app/Contents/MacOS/WeType"),
+        proc(processBundleID: "com.tencent.xinWeChat", hostBundleID: "com.tencent.xinWeChat", hostCategory: "public.app-category.social-networking", executablePath: "/Applications/WeChat.app/Contents/MacOS/WeChat"),
+        proc(processBundleID: "ru.keepcoder.Telegram", hostBundleID: "ru.keepcoder.Telegram", hostCategory: "public.app-category.social-networking"),
+        proc(processBundleID: "com.readdle.SparkDesktop.helper", hostBundleID: "com.readdle.SparkDesktop", hostCategory: "public.app-category.productivity"),
+        proc(processBundleID: "com.t3tools.t3code.helper", hostBundleID: "com.t3tools.t3code", hostCategory: "public.app-category.developer-tools"),
+        proc(processBundleID: "com.anysphere.sand.electron-helper", hostBundleID: "com.anysphere.sand", hostCategory: "public.app-category.developer-tools"),
+        proc(processBundleID: "com.netease.uuremote.server", hostBundleID: "com.netease.uuremote"),
+        proc(processBundleID: "com.apple.WebKit.GPU", localizedName: "Raycast Graphics and Media"),
+        proc(processBundleID: "com.apple.WebKit.GPU", localizedName: "magpie Graphics and Media")
+    ]
+    for item in ignoredCases {
+        XCTAssertEqual(
+            AmbientLightMediaClassifier.classify(processes: [item], selfPID: selfPID, catalog: catalog),
+            .ignored
+        )
+    }
+
+    // 3. Dedicated media players (known, category-based, LaunchServices-discovered, and WeChat wxplayer).
+    let dedicatedCases: [AmbientLightAudioProcessSnapshot] = [
+        proc(processBundleID: "com.apple.Music", hostBundleID: "com.apple.Music", hostCategory: "public.app-category.music"),
+        proc(processBundleID: "com.spotify.client", hostBundleID: "com.spotify.client", hostCategory: "public.app-category.music"),
+        proc(processBundleID: "com.colliderli.iina", hostBundleID: "com.colliderli.iina", hostCategory: "public.app-category.video"),
+        proc(processBundleID: "dev.egoist.music", hostBundleID: "dev.egoist.music"),
+        proc(processBundleID: "com.unknown.indieplayer", hostBundleID: "com.unknown.indieplayer", hostCategory: "public.app-category.video"),
+        proc(processBundleID: "com.example.customplayer", hostBundleID: "com.example.customplayer"),
+        proc(processBundleID: "", hostBundleID: "com.tencent.xinWeChat", executablePath: "/Applications/WeChat.app/Contents/Frameworks/wxplayer")
+    ]
+    for item in dedicatedCases {
+        XCTAssertEqual(
+            AmbientLightMediaClassifier.classify(processes: [item], selfPID: selfPID, catalog: catalog),
+            .dedicatedPlayer
+        )
+    }
+
+    // 4. Browsers & media previews (Chrome/Dia/Ardia helpers, Safari WebKit.GPU in EN & ZH, QuickLook, discovered browser).
+    let browserCases: [AmbientLightAudioProcessSnapshot] = [
+        proc(processBundleID: "com.google.Chrome.helper", hostBundleID: "com.google.Chrome"),
+        proc(processBundleID: "company.thebrowser.dia", hostBundleID: "company.thebrowser.dia"),
+        proc(processBundleID: "com.ardia.browser.helper", hostBundleID: "com.ardia.browser"),
+        proc(processBundleID: "com.apple.WebKit.GPU", localizedName: "Safari Graphics and Media"),
+        proc(processBundleID: "com.apple.WebKit.GPU", localizedName: "Safari浏览器 图形与媒体"),
+        proc(processBundleID: "com.apple.quicklook.QuickLookUIService"),
+        proc(processBundleID: "com.example.custombrowser.helper", hostBundleID: "com.example.custombrowser")
+    ]
+    for item in browserCases {
+        XCTAssertEqual(
+            AmbientLightMediaClassifier.classify(processes: [item], selfPID: selfPID, catalog: catalog),
+            .browserOrWebMedia
+        )
+    }
+
+    // 5. Microphone/voice-call guard: active mic input in browser/VoiceMemos must not count as media playback,
+    //    while unrelated mic input does not suppress a separate dedicated media player.
+    XCTAssertEqual(
+        AmbientLightMediaClassifier.classify(
+            processes: [proc(processBundleID: "com.google.Chrome.helper", hostBundleID: "com.google.Chrome", out: true, input: true)],
+            selfPID: selfPID,
+            catalog: catalog
+        ),
+        .ignored
+    )
+    XCTAssertEqual(
+        AmbientLightMediaClassifier.classify(
+            processes: [
+                proc(pid: 201, processBundleID: "com.google.Chrome.helper", hostBundleID: "com.google.Chrome", out: true, input: false),
+                proc(pid: 202, processBundleID: "com.google.Chrome.helper", hostBundleID: "com.google.Chrome", out: false, input: true)
+            ],
+            selfPID: selfPID,
+            catalog: catalog
+        ),
+        .ignored
+    )
+    XCTAssertEqual(
+        AmbientLightMediaClassifier.classify(
+            processes: [
+                proc(pid: 301, processBundleID: "com.apple.CoreSpeech", out: false, input: true),
+                proc(pid: 302, processBundleID: "com.spotify.client", hostBundleID: "com.spotify.client", out: true, input: false)
+            ],
+            selfPID: selfPID,
+            catalog: catalog
+        ),
+        .dedicatedPlayer
+    )
+
+    // 6. State machine: debounce transient chimes, confirm sustained playback, hold across brief track gaps, exit on pause.
+    var sm = AmbientLightMediaPlaybackStateMachine()
+
+    // Brief 1.6s browser notification ding -> never triggers (requires >= 2.4s).
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 0.0), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 0.8), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 1.6), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .ignored, at: 2.4), false)
+
+    // Sustained browser video playback (>= 2.4s) -> triggers cleanly.
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 10.0), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 10.8), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 11.6), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 12.4), true)
+
+    // Brief 0.8s track/buffer gap -> holds without flicker.
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .ignored, at: 13.2), true)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .browserOrWebMedia, at: 14.0), true)
+
+    // Real pause (>= 1.6s quiet) -> exits cleanly.
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .ignored, at: 20.0), true)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .ignored, at: 20.8), true)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .ignored, at: 21.6), false)
+
+    // Dedicated player: single blip ignored, sustained >= 1.2s triggers.
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .dedicatedPlayer, at: 30.0), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .ignored, at: 30.8), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .dedicatedPlayer, at: 40.0), false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: false, detectedKind: .dedicatedPlayer, at: 41.2), true)
+
+    // Reset clears immediately, and connected Apple Music confirms immediately.
+    sm.reset()
+    XCTAssertEqual(sm.isPlaying, false)
+    XCTAssertEqual(sm.update(appleMusicPlaying: true, detectedKind: .ignored, at: 50.0), true)
+}

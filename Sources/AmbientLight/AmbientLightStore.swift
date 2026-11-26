@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import CoreAudio
 import CoreGraphics
 import Foundation
 
@@ -96,6 +95,8 @@ import Foundation
     private let writer = DispatchQueue(label: "local.dali.dengzai.ambient-light-save", qos: .utility)
 
     private var engine = AmbientLightStateEngine()
+    private let mediaProbe = AmbientLightSystemMediaProbe()
+    private var mediaStateMachine = AmbientLightMediaPlaybackStateMachine()
     private var appSwitchTimestamps: [Date] = []
     private var currentAppBundle: String?
     private var appFocusedSince = Date()
@@ -206,10 +207,10 @@ import Foundation
         t.tolerance = 0.4
         timer = t
 
-        let mt = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: true) { [weak self] _ in
+        let mt = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshExternalMediaState() }
         }
-        mt.tolerance = 0.2
+        mt.tolerance = 0.15
         mediaTimer = mt
 
         sampleTick()
@@ -224,6 +225,7 @@ import Foundation
         creatureEndWorkItem?.cancel()
         creatureEndWorkItem = nil
         activeCreature = nil
+        mediaStateMachine.reset()
         externalMediaPlaying = false
         for (center, token) in observations { center.removeObserver(token) }
         observations.removeAll()
@@ -232,11 +234,19 @@ import Foundation
     }
 
     private func refreshExternalMediaState() {
-        guard !isSuspended else {
+        guard !isSuspended, enabled || soundEnabled else {
+            mediaStateMachine.reset()
             if externalMediaPlaying { externalMediaPlaying = false }
             return
         }
-        let playing = AppleMusicStore.shared.snapshot.playing || Self.detectExternalAudioOutput()
+        let now = ProcessInfo.processInfo.systemUptime
+        let appleMusicPlaying = AppleMusicStore.shared.snapshot.playing
+        let detectedKind: AmbientLightMediaSourceKind = appleMusicPlaying ? .dedicatedPlayer : mediaProbe.detectCurrentSourceKind(now: now)
+        let playing = mediaStateMachine.update(
+            appleMusicPlaying: appleMusicPlaying,
+            detectedKind: detectedKind,
+            at: now
+        )
         if externalMediaPlaying != playing {
             externalMediaPlaying = playing
             if playing {
@@ -272,48 +282,6 @@ import Foundation
         creatureEndWorkItem?.cancel()
         creatureEndWorkItem = nil
         if activeCreature != nil { activeCreature = nil }
-    }
-
-    /// Zero-permission CoreAudio check: returns true if any process other than Dengzai itself is outputting audio.
-    private static func detectExternalAudioOutput() -> Bool {
-        if #available(macOS 14.2, *) {
-            var addr = AudioObjectPropertyAddress(
-                mSelector: kAudioHardwarePropertyProcessObjectList,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
-            var size: UInt32 = 0
-            guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size) == noErr,
-                  size > 0 else { return false }
-            let count = Int(size) / MemoryLayout<AudioObjectID>.size
-            var objects = [AudioObjectID](repeating: 0, count: count)
-            guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &objects) == noErr else {
-                return false
-            }
-            let selfPID = getpid()
-            for obj in objects {
-                var runAddr = AudioObjectPropertyAddress(
-                    mSelector: kAudioProcessPropertyIsRunningOutput,
-                    mScope: kAudioObjectPropertyScopeGlobal,
-                    mElement: kAudioObjectPropertyElementMain
-                )
-                var running: UInt32 = 0
-                var runSize = UInt32(MemoryLayout<UInt32>.size)
-                guard AudioObjectGetPropertyData(obj, &runAddr, 0, nil, &runSize, &running) == noErr,
-                      running != 0 else { continue }
-                var pidAddr = AudioObjectPropertyAddress(
-                    mSelector: kAudioProcessPropertyPID,
-                    mScope: kAudioObjectPropertyScopeGlobal,
-                    mElement: kAudioObjectPropertyElementMain
-                )
-                var pid: pid_t = 0
-                var pidSize = UInt32(MemoryLayout<pid_t>.size)
-                if AudioObjectGetPropertyData(obj, &pidAddr, 0, nil, &pidSize, &pid) == noErr, pid != selfPID {
-                    return true
-                }
-            }
-        }
-        return false
     }
 
     func resetAnchor() {
