@@ -152,7 +152,7 @@ import Combine
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.delegate = self
-        if let frame = UserDefaults.standard.string(forKey: CreationZenPreferences.windowFrameKey).map(NSRectFromString), frame.width >= 280,
+        if let frame = UserDefaults.standard.string(forKey: CreationZenPreferences.windowFrameKey).map(NSRectFromString), frame.width >= CreationChrome.minimumWidth,
            frame.height >= CreationChrome.minimumFullHeight {
             window.setFrame(frame, display: false)
         } else if !window.setFrameUsingName("Dengzai.EditorWindow") && !window.setFrameUsingName("Dengzai.CompactWindow") {

@@ -292,7 +292,7 @@ struct NotebookView: View {
                     .allowsHitTesting(chrome.insets.bottom == CreationChrome.footerHeight)
             }
         }
-        .frame(minWidth: 280, minHeight: chrome.insets.minimumHeight)
+        .frame(minWidth: CreationChrome.minimumWidth, minHeight: chrome.insets.minimumHeight)
         .overlay {
             if theme.mono == .terminal { PhosphorScreenTexture().allowsHitTesting(false) }
         }
@@ -308,7 +308,7 @@ struct NotebookView: View {
                 updateChrome(themePopoverOpen ? .top : edge)
             }
         )
-        .overlay(EditorResizeEdges())
+        .overlay(EditorResizeEdges(minimumSize: chrome.insets.minimumSize))
         .preferredColorScheme(palette.isDark ? .dark : .light)
         .onChange(of: zenMode) { enabled in
             hoveredEdge = []

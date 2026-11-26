@@ -47,6 +47,8 @@ extension NoteTests {
 func testCreationZenModePolicy() {
     let fullFrame = CGRect(x: 100, y: 200, width: 320, height: 420)
     let hidden: CreationChrome = []
+    XCTAssertEqual(CreationChrome.all.insets.minimumSize, CGSize(width: 280, height: 380))
+    XCTAssertEqual(hidden.insets.minimumSize, CGSize(width: 280, height: 302))
     let paper = hidden.frame(from: fullFrame)
     let top = CreationChrome.top.frame(from: fullFrame)
     let bottom = CreationChrome.bottom.frame(from: fullFrame)

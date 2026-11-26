@@ -3,10 +3,21 @@ import SwiftUI
 
 /// A generous inner grip for borderless windows; the middle remains click-through.
 struct EditorResizeEdges: NSViewRepresentable {
-    func makeNSView(context: Context) -> EditorResizeGrip { EditorResizeGrip() }
-    func updateNSView(_ view: EditorResizeGrip, context: Context) {}
+    var minimumSize: NSSize? = nil
+
+    func makeNSView(context: Context) -> EditorResizeGrip { EditorResizeGrip(minimumSize: minimumSize) }
+    func updateNSView(_ view: EditorResizeGrip, context: Context) { view.minimumSize = minimumSize }
 }
 final class EditorResizeGrip: NSView {
+    var minimumSize: NSSize?
+
+    init(minimumSize: NSSize?) {
+        self.minimumSize = minimumSize
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
     struct Edges: OptionSet {
         let rawValue: Int
         static let left = Self(rawValue: 1), right = Self(rawValue: 2)
@@ -49,9 +60,10 @@ final class EditorResizeGrip: NSView {
             if drag.type == .leftMouseUp { break }
             let point = window.convertPoint(toScreen: drag.locationInWindow)
             let dx = point.x - start.x, dy = point.y - start.y
+            let minimumSize = self.minimumSize ?? window.minSize
             var frame = original
             if grip.contains(.left) {
-                var newX = min(original.minX + dx, original.maxX - window.minSize.width)
+                var newX = min(original.minX + dx, original.maxX - minimumSize.width)
                 if window.maxSize.width > 0 && window.maxSize.width < 100_000 {
                     newX = max(newX, original.maxX - window.maxSize.width)
                 }
@@ -59,14 +71,14 @@ final class EditorResizeGrip: NSView {
                 frame.size.width = original.maxX - frame.minX
             }
             if grip.contains(.right) {
-                var newW = max(window.minSize.width, original.width + dx)
+                var newW = max(minimumSize.width, original.width + dx)
                 if window.maxSize.width > 0 && window.maxSize.width < 100_000 {
                     newW = min(newW, window.maxSize.width)
                 }
                 frame.size.width = newW
             }
             if grip.contains(.bottom) {
-                var newY = min(original.minY + dy, original.maxY - window.minSize.height)
+                var newY = min(original.minY + dy, original.maxY - minimumSize.height)
                 if window.maxSize.height > 0 && window.maxSize.height < 100_000 {
                     newY = max(newY, original.maxY - window.maxSize.height)
                 }
@@ -74,13 +86,13 @@ final class EditorResizeGrip: NSView {
                 frame.size.height = original.maxY - frame.minY
             }
             if grip.contains(.top) {
-                var newH = max(window.minSize.height, original.height + dy)
+                var newH = max(minimumSize.height, original.height + dy)
                 if window.maxSize.height > 0 && window.maxSize.height < 100_000 {
                     newH = min(newH, window.maxSize.height)
                 }
                 frame.size.height = newH
             }
-            window.setFrame(frame, display: true)
+            if frame != window.frame { window.setFrame(frame, display: true) }
         }
         window.invalidateCursorRects(for: self)
     }

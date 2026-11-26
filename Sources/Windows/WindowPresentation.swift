@@ -48,8 +48,10 @@ struct ClockSurfaceLayout: Equatable {
         hideWindowControls(window)
     }
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        // Clock presets control its dimensions; only text mode permits live resizing.
-        modes.mode == .clock && sender.inLiveResize ? sender.frame.size : frameSize
+        guard sender === window, sender.inLiveResize else { return frameSize }
+        guard !modeTransitioning, modes.mode == .text, sender.contentView === noteHost else { return sender.frame.size }
+        let minimum = noteChrome.insets.minimumSize
+        return NSSize(width: max(minimum.width, frameSize.width), height: max(minimum.height, frameSize.height))
     }
     func windowDidResize(_ notification: Notification) {
         recordNotebookFrame()
@@ -90,7 +92,7 @@ struct ClockSurfaceLayout: Equatable {
         changingNoteChrome = true
         defer { changingNoteChrome = false }
         if noteChrome.insets != insets { noteChrome.insets = insets }
-        let minimum = NSSize(width: 280, height: insets.minimumHeight)
+        let minimum = insets.minimumSize
         let frame = insets.frame(from: fullFrame)
         if minimum.height < window.minSize.height { window.minSize = minimum }
         if frame != window.frame {
@@ -249,7 +251,7 @@ struct ClockSurfaceLayout: Equatable {
             size = notch ? expectedNotchGeometry.size : clockHost.fittingSize
         } else {
             let preferred = noteFrame?.size ?? noteSize
-            size = NSSize(width: max(280, preferred.width), height: max(CreationChrome.minimumFullHeight, preferred.height))
+            size = NSSize(width: max(CreationChrome.minimumWidth, preferred.width), height: max(CreationChrome.minimumFullHeight, preferred.height))
         }
         let screen = window.screen ?? NSScreen.main
         var origin = NSPoint(x: old.maxX - size.width, y: old.maxY - size.height)
@@ -349,7 +351,7 @@ struct ClockSurfaceLayout: Equatable {
                     finalContent.autoresizingMask = [.width, .height]
                     self.window.contentView = finalContent
                     self.feedbackToast.reposition(below: self.window)
-                    self.window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: self.noteChrome.visible.minimumHeight)
+                    self.window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : self.noteChrome.insets.minimumSize
                     self.modeTransitioning = false
                     self.updateDataVisibility()
                     self.window.isOpaque = false
@@ -383,7 +385,7 @@ struct ClockSurfaceLayout: Equatable {
             } else if window.frame != target {
                 window.setFrame(target, display: true)
             }
-            window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : NSSize(width: 280, height: noteChrome.visible.minimumHeight)
+            window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : noteChrome.insets.minimumSize
         }
         if !modeTransitioning { feedbackToast.reposition(below: window) }
         window.deminiaturize(nil)

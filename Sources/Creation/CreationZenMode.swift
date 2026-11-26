@@ -13,6 +13,7 @@ struct CreationChrome: OptionSet {
     static let bottom = Self(rawValue: 2)
     static let all: Self = [.top, .bottom]
     static let footerHeight: CGFloat = 46
+    static let minimumWidth: CGFloat = 280
     static let minimumFullHeight: CGFloat = 380
     static let foldedEdgeHeight: CGFloat = 4
 
@@ -20,7 +21,6 @@ struct CreationChrome: OptionSet {
         .init(top: contains(.top) ? titlebarHeight : Self.foldedEdgeHeight,
               bottom: contains(.bottom) ? Self.footerHeight : Self.foldedEdgeHeight)
     }
-    var minimumHeight: CGFloat { insets.minimumHeight }
 
     func frame(from fullFrame: NSRect) -> NSRect {
         insets.frame(from: fullFrame)
@@ -45,6 +45,7 @@ struct CreationChromeInsets: Equatable {
     private var hiddenTop: CGFloat { titlebarHeight - top }
     private var hiddenBottom: CGFloat { CreationChrome.footerHeight - bottom }
     var minimumHeight: CGFloat { CreationChrome.minimumFullHeight - hiddenTop - hiddenBottom }
+    var minimumSize: NSSize { NSSize(width: CreationChrome.minimumWidth, height: minimumHeight) }
 
     func frame(from full: NSRect) -> NSRect {
         NSRect(x: full.minX, y: full.minY + hiddenBottom,
