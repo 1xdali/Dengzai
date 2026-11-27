@@ -127,6 +127,31 @@ struct SettingsCard<Content:View>:View {
     }
 }
 
+/// Titled settings section with optional header detail, grouped divided card, and footer caption.
+struct SettingsSection<Content:View>:View {
+    let title:String
+    var detail:String? = nil
+    var footer:String? = nil
+    /// Compact sections (for example companion display) keep rows together without hairlines.
+    var divided=true
+    let palette:ThemePalette
+    @ViewBuilder let content:()->Content
+    var body:some View {
+        VStack(alignment:.leading,spacing:8) {
+            VStack(alignment:.leading,spacing:3) {
+                Text(L(title)).font(SettingsMetrics.sectionTitle).foregroundStyle(palette.ink)
+                if let detail { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true) }
+            }.padding(.horizontal,SettingsMetrics.cardInset)
+            SettingsDividedStack(divider:palette.isDark ? palette.ink.opacity(0.1) : SettingsMetrics.divider,showsDividers:divided,content:content)
+                .font(SettingsMetrics.body).controlSize(.regular)
+                .padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,4)
+                .frame(maxWidth:.infinity,alignment:.leading)
+                .background(palette.isDark ? palette.panel : SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
+            if let footer { Text(L(footer)).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,SettingsMetrics.cardInset) }
+        }
+    }
+}
+
 struct SettingsToggleRow:View {
     let title:String
     var detail:String? = nil
