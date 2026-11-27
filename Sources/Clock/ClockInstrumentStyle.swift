@@ -1,59 +1,82 @@
 import SwiftUI
 import CoreText
 
+/// Canonical identity for every built-in desktop clock instrument theme.
+/// Exhaustive switches on `ClockThemeID` ensure new themes are handled everywhere.
+enum ClockThemeID: String, CaseIterable, Hashable, Sendable {
+    case metal
+    case terminal
+    case lamp
+    case silicone
+    case pixel
+    case blueprint
+    case white
+    case black
+    case trading
+}
+
 /// Complete instrument appearance; runtime data, gestures and geometry stay independent.
 /// New materials supply these tokens; gestures, actions and layout stay shared.
 struct ClockInstrumentStyle {
-    var id = "metal"
+    var themeID: ClockThemeID = .metal
+    var id: String { themeID.rawValue }
     var name = "金属"
-    var isCRT: Bool { id == "terminal" }
-    var isPaper: Bool { id == "lamp" }
-    var isSilicone: Bool { id == "silicone" }
-    var isPixel: Bool { id == "pixel" }
-    var isBlueprint: Bool { id == "blueprint" }
-    var isPureWhite: Bool { id == "white" }
-    var isPureBlack: Bool { id == "black" }
-    var isMonochrome: Bool { isPureWhite || isPureBlack }
-    var isTrading: Bool { id == "trading" }
+    var isCRT: Bool { themeID == .terminal }
+    var isPaper: Bool { themeID == .lamp }
+    var isSilicone: Bool { themeID == .silicone }
+    var isPixel: Bool { themeID == .pixel }
+    var isBlueprint: Bool { themeID == .blueprint }
+    var isPureWhite: Bool { themeID == .white }
+    var isPureBlack: Bool { themeID == .black }
+    var isMonochrome: Bool { themeID == .white || themeID == .black }
+    var isTrading: Bool { themeID == .trading }
     /// Only brushed metal engraves its marks; every other material prints them flat.
-    var isMetal: Bool { id == "metal" }
+    var isMetal: Bool { themeID == .metal }
     var fontName = "DINAlternate-Bold"
     var dotMatrix = false
     var timeSize: CGFloat = 48
     func font(size: CGFloat) -> Font {
-        if isBlueprint { return .system(size: size, weight: .medium, design: .monospaced) }
-        if isTrading { return .system(size: size, weight: .medium, design: .monospaced) }
-        if isSilicone { return .system(size: size, weight: .semibold, design: .rounded) }
-        if isMonochrome { return .system(size: size, weight: .medium, design: .default) }
-        if isCRT || isPixel {
+        switch themeID {
+        case .blueprint, .trading:
+            return .system(size: size, weight: .medium, design: .monospaced)
+        case .silicone:
+            return .system(size: size, weight: .semibold, design: .rounded)
+        case .white, .black:
+            return .system(size: size, weight: .medium, design: .default)
+        case .terminal, .pixel:
             _ = ClockTypeface.register
             return .custom(ClockTypeface.crtPostScriptName, fixedSize: size)
-        }
-        if isPaper {
+        case .lamp:
             _ = ClockTypeface.registerLamp
             return .custom(ClockTypeface.lampPostScriptName, fixedSize: size)
+        case .metal:
+            return .custom(fontName, fixedSize: size)
         }
-        return .custom(fontName, fixedSize: size)
     }
     /// The large readout uses the same family as the rest of the instrument; only
     /// size and weight differ, so a theme never mixes unrelated scripts.
     func timeFont(size: CGFloat) -> Font {
-        // Light monospaced strokes read as plotter lettering on the drafting sheet.
-        if isBlueprint { return .system(size: size, weight: .light, design: .monospaced) }
-        if isTrading { return .system(size: size, weight: .semibold, design: .monospaced) }
-        if isSilicone { return .system(size: size, weight: .bold, design: .rounded) }
-        if isMonochrome { return .system(size: size, weight: .medium, design: .default) }
-        if isCRT || isPixel {
+        switch themeID {
+        case .blueprint:
+            // Light monospaced strokes read as plotter lettering on the drafting sheet.
+            return .system(size: size, weight: .light, design: .monospaced)
+        case .trading:
+            return .system(size: size, weight: .semibold, design: .monospaced)
+        case .silicone:
+            return .system(size: size, weight: .bold, design: .rounded)
+        case .white, .black:
+            return .system(size: size, weight: .medium, design: .default)
+        case .terminal, .pixel:
             _ = ClockTypeface.register
             // The readout is large enough to sit on whole font-grid steps, so its
             // strokes stay square rather than being resampled into soft edges.
             return .custom(ClockTypeface.crtPostScriptName, fixedSize: ClockTypeface.crtSize(size))
-        }
-        if isPaper {
+        case .lamp:
             _ = ClockTypeface.registerLamp
             return .custom(ClockTypeface.lampPostScriptName, fixedSize: size)
+        case .metal:
+            return .custom(fontName, fixedSize: size)
         }
-        return .custom(fontName, fixedSize: size)
     }
     var shell: [UInt] = [0xEFEFEA, 0xDADCD5, 0xE6E7E1, 0xC5C8BF]
     var grainOpacity: Double = 0.32
@@ -90,7 +113,7 @@ struct ClockInstrumentStyle {
     static let metal = Self()
     static let paper: Self = {
         var s = Self()
-        s.id = "lamp"; s.name = "灯仔"; s.fontName = "ZCOOLKuaiLe-Regular"; s.timeSize = 44
+        s.themeID = .lamp; s.name = "灯仔"; s.fontName = "ZCOOLKuaiLe-Regular"; s.timeSize = 44
         s.shell = [0xF4ECD9,0xE5D5B7,0xF1E6CF,0xD8C6A6]
         s.ink = 0x64543F; s.engraving = 0x6D5A43; s.grainOpacity = 0
         s.screenInk = 0x4D4439; s.screenHighlight = 0x9B693D
@@ -112,7 +135,7 @@ struct ClockInstrumentStyle {
     }()
     static let terminal: Self = {
         var s = Self()
-        s.id = "terminal"; s.name = "终端"; s.fontName = "SF Mono"; s.timeSize = 44
+        s.themeID = .terminal; s.name = "终端"; s.fontName = "SF Mono"; s.timeSize = 44
         s.shell = [0x101612, 0x101612, 0x101612, 0x101612]
         s.grainOpacity = 0; s.ink = 0xB0C7B4; s.engraving = 0xB0C7B4
         s.keySide = 0x07110B; s.keyFace = [0x394D3F, 0x22392B]
@@ -135,7 +158,7 @@ struct ClockInstrumentStyle {
     /// rounded system lettering. Colours come from the same palette.
     static let silicone: Self = {
         var s = Self()
-        s.id = "silicone"; s.name = "软胶"; s.fontName = "SF Pro Rounded"; s.timeSize = 44
+        s.themeID = .silicone; s.name = "软胶"; s.fontName = "SF Pro Rounded"; s.timeSize = 44
         s.shell = [0xF5EDE1, 0xEDE3D7, 0xE7DCCF, 0xDAD0C1]
         s.grainOpacity = 0; s.ink = 0x5C4F45; s.engraving = 0x443A33; s.iconInk = 0x5C4F45
         s.keySide = 0xC9BBA9; s.keyFace = [0xF6EFE6, 0xE4D8CA]; s.primaryKeyFace = [0xEDB49C, 0xD9907A]
@@ -153,7 +176,7 @@ struct ClockInstrumentStyle {
     /// the original 5×7 dot glyphs and dot-matrix aircraft.
     static let pixel: Self = {
         var s = Self()
-        s.id = "pixel"; s.name = "像素"; s.fontName = "Ark-Pixel-12px-Mono-zh-Hans-Regular"; s.timeSize = 44
+        s.themeID = .pixel; s.name = "像素"; s.fontName = "Ark-Pixel-12px-Mono-zh-Hans-Regular"; s.timeSize = 44
         s.dotMatrix = true
         s.shell = [0x273356, 0x1F2A4D, 0x192344, 0x141C38]
         s.grainOpacity = 0; s.ink = 0xB9C3CC; s.engraving = 0xFFF2C9; s.iconInk = 0xFFF2C9
@@ -172,7 +195,7 @@ struct ClockInstrumentStyle {
     /// paper; only the primary key and lit states are filled.
     static let blueprint: Self = {
         var s = Self()
-        s.id = "blueprint"; s.name = "蓝图"; s.fontName = "SF Mono"; s.timeSize = 44
+        s.themeID = .blueprint; s.name = "蓝图"; s.fontName = "SF Mono"; s.timeSize = 44
         s.shell = [0x1055A4, 0x0B4A97, 0x06418B, 0x063271]
         s.grainOpacity = 0; s.ink = 0xA9CBE8; s.engraving = 0xE8F5FF; s.iconInk = 0xE8F5FF
         s.keySide = 0x063271; s.keyFace = [0x06418B, 0x06418B]; s.primaryKeyFace = [0xA5E8FF, 0xA5E8FF]
@@ -189,7 +212,7 @@ struct ClockInstrumentStyle {
     /// Minimalist pure-white enclosure with crisp dark typography and black primary key.
     static let pureWhite: Self = {
         var s = Self()
-        s.id = "white"; s.name = "纯白"; s.fontName = "SF Pro"; s.timeSize = 44
+        s.themeID = .white; s.name = "纯白"; s.fontName = "SF Pro"; s.timeSize = 44
         s.shell = [0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF]
         s.grainOpacity = 0; s.ink = 0x1A1A1A; s.engraving = 0x1A1A1A; s.iconInk = 0x1A1A1A
         s.keySide = 0xD8D8D8; s.keyFace = [0xFFFFFF, 0xF4F4F4]; s.primaryKeyFace = [0x141414, 0x141414]
@@ -207,7 +230,7 @@ struct ClockInstrumentStyle {
     /// Minimalist pure-black enclosure with crisp light typography and white primary key.
     static let pureBlack: Self = {
         var s = Self()
-        s.id = "black"; s.name = "纯黑"; s.fontName = "SF Pro"; s.timeSize = 44
+        s.themeID = .black; s.name = "纯黑"; s.fontName = "SF Pro"; s.timeSize = 44
         s.shell = [0x000000, 0x000000, 0x000000, 0x000000]
         s.grainOpacity = 0; s.ink = 0xE6E6E6; s.engraving = 0xE6E6E6; s.iconInk = 0xE6E6E6
         s.keySide = 0x2A2A2A; s.keyFace = [0x141414, 0x141414]; s.primaryKeyFace = [0xF2F2F2, 0xF2F2F2]
@@ -225,7 +248,7 @@ struct ClockInstrumentStyle {
     /// Trading-desk console: dark anodized turret, K-line chart glass, bull/bear keys and amber alerts.
     static let trading: Self = {
         var s = Self()
-        s.id = "trading"; s.name = "交易"; s.fontName = "SF Mono"; s.timeSize = 44
+        s.themeID = .trading; s.name = "交易"; s.fontName = "SF Mono"; s.timeSize = 44
         s.shell = [0x151A22, 0x11151C, 0x0E1218, 0x0B0E14]
         s.grainOpacity = 0.14; s.ink = 0x9AA8BA; s.engraving = 0xD8E2EE; s.iconInk = 0xD8E2EE
         s.keySide = 0x05070B; s.keyFace = [0x2B3646, 0x171E28]; s.primaryKeyFace = [0x22B573, 0x117A4B]

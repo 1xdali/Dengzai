@@ -100,15 +100,17 @@ struct ThemePalette: Equatable {
 
     /// Shared panel palette for the two complete clock instruments.
     static func glint(_ theme: ClockTheme) -> ThemePalette {
-        if theme.isPhosphor { return .mono(.terminal) }
-        if theme.id == "lamp" { return ClockPaperMaterial.palette }
-        if theme.id == "silicone" { return .silicone(dark: false) }
-        if theme.id == "pixel" { return .pixel(dark: false) }
-        if theme.id == "blueprint" { return .blueprint(dark: false) }
-        if theme.id == "white" { return .mono(.white) }
-        if theme.id == "black" { return .mono(.black) }
-        if theme.id == "trading" { return .trading }
-        return .metal
+        switch theme.themeID {
+        case .metal: return .metal
+        case .terminal: return .mono(.terminal)
+        case .lamp: return ClockPaperMaterial.palette
+        case .silicone: return .silicone(dark: false)
+        case .pixel: return .pixel(dark: false)
+        case .blueprint: return .blueprint(dark: false)
+        case .white: return .mono(.white)
+        case .black: return .mono(.black)
+        case .trading: return .trading
+        }
     }
     static var trading: ThemePalette {
         let paper = rgb(0x11151C), ink = rgb(0xEEF3F8), accent = rgb(0x26D98B)

@@ -3,38 +3,39 @@ import Combine
 
 /// A complete instrument theme, including enclosure, screens and semantic highlights.
 struct ClockTheme {
-    let id: String
+    let themeID: ClockThemeID
+    var id: String { themeID.rawValue }
     let name: String
     let baseTop: UInt
     let baseBottom: UInt
     let glow: UInt
-    var isPhosphor: Bool { id == "terminal" }
+    var isPhosphor: Bool { themeID == .terminal }
     var instrument: ClockInstrumentStyle {
-        switch id {
-        case "lamp": return .paper
-        case "terminal": return .terminal
-        case "silicone": return .silicone
-        case "pixel": return .pixel
-        case "blueprint": return .blueprint
-        case "white": return .pureWhite
-        case "black": return .pureBlack
-        case "trading": return .trading
-        default: return .metal
+        switch themeID {
+        case .metal: return .metal
+        case .terminal: return .terminal
+        case .lamp: return .paper
+        case .silicone: return .silicone
+        case .pixel: return .pixel
+        case .blueprint: return .blueprint
+        case .white: return .pureWhite
+        case .black: return .pureBlack
+        case .trading: return .trading
         }
     }
 }
 
 let clockThemes: [ClockTheme] = [
-    .init(id: "metal", name: "金属", baseTop: 0x20292C, baseBottom: 0x11181C, glow: 0xB8D5DC),
-    .init(id: "terminal", name: "终端", baseTop: 0x08120C, baseBottom: 0x030906, glow: 0x74DC8F),
-    .init(id: "lamp", name: "灯仔", baseTop: 0xF7F0DF, baseBottom: 0xEEE2CA, glow: 0x9B693D),
+    .init(themeID: .metal, name: "金属", baseTop: 0x20292C, baseBottom: 0x11181C, glow: 0xB8D5DC),
+    .init(themeID: .terminal, name: "终端", baseTop: 0x08120C, baseBottom: 0x030906, glow: 0x74DC8F),
+    .init(themeID: .lamp, name: "灯仔", baseTop: 0xF7F0DF, baseBottom: 0xEEE2CA, glow: 0x9B693D),
     // Appended so stored indices of the earlier themes keep their meaning.
-    .init(id: "silicone", name: "软胶", baseTop: 0xF2EAE0, baseBottom: 0xE9DED1, glow: 0xA44730),
-    .init(id: "pixel", name: "像素", baseTop: 0x0E1430, baseBottom: 0x0E1430, glow: 0xFFD565),
-    .init(id: "blueprint", name: "蓝图", baseTop: 0x053878, baseBottom: 0x053170, glow: 0xA5E8FF),
-    .init(id: "white", name: "纯白", baseTop: 0xFAFAFA, baseBottom: 0xF5F5F5, glow: 0x555555),
-    .init(id: "black", name: "纯黑", baseTop: 0x0A0A0A, baseBottom: 0x060606, glow: 0xA8A8A8),
-    .init(id: "trading", name: "交易", baseTop: 0x0A0F16, baseBottom: 0x06090E, glow: 0xF5B041),
+    .init(themeID: .silicone, name: "软胶", baseTop: 0xF2EAE0, baseBottom: 0xE9DED1, glow: 0xA44730),
+    .init(themeID: .pixel, name: "像素", baseTop: 0x0E1430, baseBottom: 0x0E1430, glow: 0xFFD565),
+    .init(themeID: .blueprint, name: "蓝图", baseTop: 0x053878, baseBottom: 0x053170, glow: 0xA5E8FF),
+    .init(themeID: .white, name: "纯白", baseTop: 0xFAFAFA, baseBottom: 0xF5F5F5, glow: 0x555555),
+    .init(themeID: .black, name: "纯黑", baseTop: 0x0A0A0A, baseBottom: 0x060606, glow: 0xA8A8A8),
+    .init(themeID: .trading, name: "交易", baseTop: 0x0A0F16, baseBottom: 0x06090E, glow: 0xF5B041),
 ]
 
 /// How strong the change flashes are.

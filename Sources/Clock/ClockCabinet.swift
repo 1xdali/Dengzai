@@ -13,23 +13,28 @@ struct ClockCabinet: ViewModifier {
             .padding(.horizontal, ClockInstrumentLayout.horizontalInset * scale)
             .padding(.top, ClockInstrumentLayout.topInset * scale).padding(.bottom, ClockInstrumentLayout.bottomInset * scale)
             .background {
-                if style.isPaper { ClockPaperCabinet() } else if style.isCRT { ClockCRTCabinet() }
-                else if style.isSilicone { ClockSiliconeCabinet() } else if style.isPixel { ClockPixelCabinet() }
-                else if style.isBlueprint { ClockBlueprintCabinet() }
-                else if style.isMonochrome { ClockMonochromeCabinet(dark: style.isPureBlack) }
-                else if style.isTrading { ClockTradingCabinet() } else {
-                let shell = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius * scale, style: .continuous)
-                shell.fill(LinearGradient(stops: zip(style.colors(style.shell), [0.0, 0.18, 0.48, 1.0]).map { .init(color: $0.0, location: $0.1) }, startPoint: .top, endPoint: .bottom))
-                    .overlay(Image(nsImage: ClockMetalGrain.image).resizable().blendMode(.softLight).opacity(style.grainOpacity).clipShape(shell))
-                    .overlay(shell.inset(by: 2 * scale).stroke(.white.opacity(style.rimLight), lineWidth: 0.6))
-                    .overlay {
-                        VStack {
-                            HStack { screw; Spacer(); screw }
-                            Spacer()
-                            HStack { screw; Spacer(); screw }
-                        }.padding(6 * scale)
-                    }
-                    .allowsHitTesting(false)
+                switch style.themeID {
+                case .lamp: ClockPaperCabinet()
+                case .terminal: ClockCRTCabinet()
+                case .silicone: ClockSiliconeCabinet()
+                case .pixel: ClockPixelCabinet()
+                case .blueprint: ClockBlueprintCabinet()
+                case .white: ClockMonochromeCabinet(dark: false)
+                case .black: ClockMonochromeCabinet(dark: true)
+                case .trading: ClockTradingCabinet()
+                case .metal:
+                    let shell = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius * scale, style: .continuous)
+                    shell.fill(LinearGradient(stops: zip(style.colors(style.shell), [0.0, 0.18, 0.48, 1.0]).map { .init(color: $0.0, location: $0.1) }, startPoint: .top, endPoint: .bottom))
+                        .overlay(Image(nsImage: ClockMetalGrain.image).resizable().blendMode(.softLight).opacity(style.grainOpacity).clipShape(shell))
+                        .overlay(shell.inset(by: 2 * scale).stroke(.white.opacity(style.rimLight), lineWidth: 0.6))
+                        .overlay {
+                            VStack {
+                                HStack { screw; Spacer(); screw }
+                                Spacer()
+                                HStack { screw; Spacer(); screw }
+                            }.padding(6 * scale)
+                        }
+                        .allowsHitTesting(false)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius * scale))
@@ -154,15 +159,19 @@ struct ClockCapsuleKeyFace: ViewModifier {
         content
             .foregroundStyle(Color(hex: style.ink))
             .background {
-                if style.isPaper { ClockPaperKey(pressed: pressed, primary: primary) } else if style.isCRT { ClockCRTModeKey(pressed: pressed, primary: primary) }
-                else if style.isSilicone { ClockSiliconeKey(shape: Capsule(), pressed: pressed, primary: primary) }
-                else if style.isPixel { ClockPixelKey(pressed: pressed, primary: primary) }
-                else if style.isBlueprint { ClockBlueprintKey(shape: Capsule(), pressed: pressed, primary: primary) }
-                else if style.isMonochrome { ClockMonochromeKey(shape: Capsule(), pressed: pressed, primary: primary, dark: style.isPureBlack) }
-                else if style.isTrading { ClockTradingModeKey(pressed: pressed, primary: primary) } else {
-                Capsule().fill(Color(hex: style.keySide)).offset(y: pressed ? 0 : 1)
-                Capsule().fill(LinearGradient(colors: style.colors(primary ? style.primaryKeyFace : style.keyFace), startPoint: .top, endPoint: .bottom))
-                    .overlay(Capsule().strokeBorder(.white.opacity(style.rimLight), lineWidth: 0.6))
+                switch style.themeID {
+                case .lamp: ClockPaperKey(pressed: pressed, primary: primary)
+                case .terminal: ClockCRTModeKey(pressed: pressed, primary: primary)
+                case .silicone: ClockSiliconeKey(shape: Capsule(), pressed: pressed, primary: primary)
+                case .pixel: ClockPixelKey(pressed: pressed, primary: primary)
+                case .blueprint: ClockBlueprintKey(shape: Capsule(), pressed: pressed, primary: primary)
+                case .white: ClockMonochromeKey(shape: Capsule(), pressed: pressed, primary: primary, dark: false)
+                case .black: ClockMonochromeKey(shape: Capsule(), pressed: pressed, primary: primary, dark: true)
+                case .trading: ClockTradingModeKey(pressed: pressed, primary: primary)
+                case .metal:
+                    Capsule().fill(Color(hex: style.keySide)).offset(y: pressed ? 0 : 1)
+                    Capsule().fill(LinearGradient(colors: style.colors(primary ? style.primaryKeyFace : style.keyFace), startPoint: .top, endPoint: .bottom))
+                        .overlay(Capsule().strokeBorder(.white.opacity(style.rimLight), lineWidth: 0.6))
                 }
             }
             .contentShape(Capsule())
@@ -195,44 +204,50 @@ struct ClockRecessedScreen: ViewModifier {
     }
 
     @ViewBuilder private var glassEffect: some View {
-        if style.isCRT { crt.glassEffect }
-        else if style.isSilicone { silicone.glassEffect }
-        else if style.isBlueprint { blueprint.glassEffect }
-        else if style.isTrading { trading.glassEffect }
-        else if style.isPaper {
+        switch style.themeID {
+        case .terminal: crt.glassEffect
+        case .silicone: silicone.glassEffect
+        case .blueprint: blueprint.glassEffect
+        case .trading: trading.glassEffect
+        case .lamp:
             glass.stroke(Color(hex: 0x6B5636).opacity(0.30), lineWidth: 2.6)
                 .blur(radius: 2).offset(x: 0.3, y: 1.4)
-        } else if style.isMetal {
+        case .metal:
             glass.stroke(.black.opacity(0.8), lineWidth: 3)
                 .blur(radius: 2).offset(x: 0.5, y: 1.5)
+        case .pixel, .white, .black:
+            EmptyView()
         }
     }
 
     @ViewBuilder private var edge: some View {
-        if style.isPixel { pixel.edge }
-        else if style.isBlueprint { blueprint.edge }
-        else if style.isMonochrome { monochrome.edge }
-        else if style.isPaper { glass.strokeBorder(ClockPaperMaterial.palette.ink.opacity(0.26), lineWidth: 0.7) }
-        else if style.isMetal { glass.strokeBorder(.black.opacity(0.65), lineWidth: 0.7) }
+        switch style.themeID {
+        case .pixel: pixel.edge
+        case .blueprint: blueprint.edge
+        case .white, .black: monochrome.edge
+        case .lamp: glass.strokeBorder(ClockPaperMaterial.palette.ink.opacity(0.26), lineWidth: 0.7)
+        case .metal: glass.strokeBorder(.black.opacity(0.65), lineWidth: 0.7)
+        case .terminal, .silicone, .trading: EmptyView()
+        }
     }
 
     @ViewBuilder private var bezel: some View {
-        if style.isCRT { crt.bezel }
-        else if style.isSilicone { silicone.bezel }
-        else if style.isPixel { pixel.bezel }
-        else if style.isBlueprint { blueprint.bezel }
-        else if style.isMonochrome { monochrome.bezel }
-        else if style.isTrading { trading.bezel }
-        else {
+        switch style.themeID {
+        case .terminal: crt.bezel
+        case .silicone: silicone.bezel
+        case .pixel: pixel.bezel
+        case .blueprint: blueprint.bezel
+        case .white, .black: monochrome.bezel
+        case .trading: trading.bezel
+        case .lamp:
             let well = RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
-            if style.isPaper {
-                well.fill(Color(hex: 0xE7D7B8))
-                    .overlay(well.strokeBorder(.white.opacity(0.55), lineWidth: 0.7).padding(0.6))
-                    .overlay(well.strokeBorder(ClockPaperMaterial.palette.ink.opacity(0.14), lineWidth: 0.6))
-            } else {
-                well.fill(LinearGradient(colors: style.colors(style.bevel), startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .opacity(showsBorder ? 1 : 0)
-            }
+            well.fill(Color(hex: 0xE7D7B8))
+                .overlay(well.strokeBorder(.white.opacity(0.55), lineWidth: 0.7).padding(0.6))
+                .overlay(well.strokeBorder(ClockPaperMaterial.palette.ink.opacity(0.14), lineWidth: 0.6))
+        case .metal:
+            let well = RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
+            well.fill(LinearGradient(colors: style.colors(style.bevel), startPoint: .topLeading, endPoint: .bottomTrailing))
+                .opacity(showsBorder ? 1 : 0)
         }
     }
 }

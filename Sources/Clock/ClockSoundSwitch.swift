@@ -232,31 +232,36 @@ struct ClockRecessedKeyFace: ViewModifier {
     var pressed = false
     func body(content: Content) -> some View {
         let offset: CGFloat = {
-            if style.isCRT { return pressed ? 1 : -0.8 }
-            if style.isTrading { return pressed ? ClockKeyTravel.trading : -0.7 }
-            guard pressed else { return 0 }
-            if style.isPaper { return ClockKeyTravel.paper }
-            if style.isSilicone { return ClockKeyTravel.silicone }
-            if style.isPixel { return ClockKeyTravel.pixel }
-            if style.isMonochrome { return ClockKeyTravel.monochrome }
+            switch style.themeID {
+            case .terminal: return pressed ? 1 : -0.8
+            case .trading: return pressed ? ClockKeyTravel.trading : -0.7
+            case .lamp: return pressed ? ClockKeyTravel.paper : 0
+            case .silicone: return pressed ? ClockKeyTravel.silicone : 0
+            case .pixel: return pressed ? ClockKeyTravel.pixel : 0
+            case .white, .black: return pressed ? ClockKeyTravel.monochrome : 0
             // A schematic key indicates a press with hatching rather than travel.
-            return style.isBlueprint ? 0 : 1
+            case .blueprint: return 0
+            case .metal: return pressed ? 1 : 0
+            }
         }()
         content.offset(y: offset)
             .background {
-                if style.isPaper {
+                switch style.themeID {
+                case .lamp:
                     ClockPaperKey(pressed: pressed).clipShape(Circle())
-                } else if style.isSilicone {
+                case .silicone:
                     ClockSiliconeKey(shape: Circle(), pressed: pressed)
-                } else if style.isPixel {
+                case .pixel:
                     ClockPixelKey(pressed: pressed)
-                } else if style.isBlueprint {
+                case .blueprint:
                     ClockBlueprintKey(shape: Circle(), pressed: pressed, centerMarks: true)
-                } else if style.isMonochrome {
-                    ClockMonochromeKey(shape: Circle(), pressed: pressed, dark: style.isPureBlack)
-                } else if style.isTrading {
+                case .white:
+                    ClockMonochromeKey(shape: Circle(), pressed: pressed, dark: false)
+                case .black:
+                    ClockMonochromeKey(shape: Circle(), pressed: pressed, dark: true)
+                case .trading:
                     ClockTradingRoundKey(pressed: pressed)
-                } else if style.isCRT {
+                case .terminal:
                     // Same moulded family as the mode keys: a round cap in a cut socket.
                     let cap = Circle()
                     ZStack {
@@ -272,12 +277,12 @@ struct ClockRecessedKeyFace: ViewModifier {
                             .padding(1)
                             .offset(y: offset)
                     }
-                } else {
-                Circle().fill(LinearGradient(stops: zip(style.colors(style.settingsFace), [0.0, 0.28, 0.65, 1.0]).map { .init(color: $0.0, location: $0.1) }, startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .overlay(Circle().strokeBorder(Color(hex: style.settingsRim).opacity(0.65), lineWidth: 0.7))
-                    .overlay(Circle().inset(by: 1).stroke(.white.opacity(style.rimLight), lineWidth: 0.5))
-                    .overlay(Circle().fill(.black.opacity(pressed ? 0.13 : 0)))
-                    .offset(y: offset)
+                case .metal:
+                    Circle().fill(LinearGradient(stops: zip(style.colors(style.settingsFace), [0.0, 0.28, 0.65, 1.0]).map { .init(color: $0.0, location: $0.1) }, startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(Circle().strokeBorder(Color(hex: style.settingsRim).opacity(0.65), lineWidth: 0.7))
+                        .overlay(Circle().inset(by: 1).stroke(.white.opacity(style.rimLight), lineWidth: 0.5))
+                        .overlay(Circle().fill(.black.opacity(pressed ? 0.13 : 0)))
+                        .offset(y: offset)
                 }
             }
     }
