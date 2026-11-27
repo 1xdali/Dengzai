@@ -65,8 +65,8 @@ struct NotchView: View {
                             layout: preferences.layout, showsSession: true, write: write, settings: settings, close: {},
                             toggleWaterDrop: toggleWaterDrop, plugins: plugins)
             .frame(width: geometry.size.width, height: geometry.height)
-            .foregroundStyle(.white.opacity(0.85)).background(.black)
-            .clipShape(UnevenNotchShape())
+            .foregroundStyle(.white.opacity(0.85))
+            .companionSilhouette(daylight: preferences.showsDaylight, at: model.date)
             .preferredColorScheme(.dark)
     }
 }
@@ -264,13 +264,19 @@ extension View {
 }
 /// Concave top shoulders attach to the screen edge; convex lower corners form the lip.
 struct UnevenNotchShape: Shape {
+    var includesTopEdge = true
+
     func path(in rect: CGRect) -> Path {
         let shoulder = min(12, rect.height / 3)
         let bottom = min(12, rect.height / 3)
         let left = rect.minX + shoulder, right = rect.maxX - shoulder
         var p = Path()
-        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        if includesTopEdge {
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        } else {
+            p.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        }
         p.addQuadCurve(to: CGPoint(x: right, y: rect.minY + shoulder), control: CGPoint(x: right, y: rect.minY))
         p.addLine(to: CGPoint(x: right, y: rect.maxY - bottom))
         p.addQuadCurve(to: CGPoint(x: right - bottom, y: rect.maxY), control: CGPoint(x: right, y: rect.maxY))
@@ -278,7 +284,7 @@ struct UnevenNotchShape: Shape {
         p.addQuadCurve(to: CGPoint(x: left, y: rect.maxY - bottom), control: CGPoint(x: left, y: rect.maxY))
         p.addLine(to: CGPoint(x: left, y: rect.minY + shoulder))
         p.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.minY), control: CGPoint(x: left, y: rect.minY))
-        p.closeSubpath()
+        if includesTopEdge { p.closeSubpath() }
         return p
     }
 }

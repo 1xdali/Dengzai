@@ -1974,6 +1974,8 @@
 "自动记录专注，离开后结算。" = "Automatically tracks focus and settles when you leave.";
 "自动识别" = "Auto Detect";
 "自动隐藏" = "Auto Hide";
+"天光边框" = "Daylight Border";
+"边框随时间变色" = "Color changes with time";
 "自定义" = "Custom";
 "自定义多笔补仓" = "Custom Multi-Entry DCA";
 "自由火炬" = "Torch of Liberty";
@@ -2443,7 +2445,7 @@
 "默认饮品" = "Default Drink";
 "點按" = "Click";
 "鼠标" = "Mouse";
-"鼠标移到陪伴栏正上方的屏幕边缘时显示。" = "Shown when hovering the screen edge directly above the Companion Bar.";
+"指针触及栏顶时显示" = "Hover at the bar’s top";
 "齊天大聖" = "Monkey King";
 "齐天大圣联名" = "Monkey King Edition";
 "龙井茶" = "Longjing Tea";

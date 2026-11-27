@@ -124,7 +124,8 @@ struct ExpandableNotchView: View {
             }
         }.fixedSize(horizontal: false, vertical: true)
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
-            .foregroundStyle(.white.opacity(0.9)).background(.black).clipShape(UnevenNotchShape())
+            .foregroundStyle(.white.opacity(0.9))
+            .companionSilhouette(daylight: preferences.showsDaylight, at: model.date)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
             .preferredColorScheme(.dark)
             .background(NotchOutsideDismiss(expansion: expansion))

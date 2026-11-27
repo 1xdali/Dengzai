@@ -5,7 +5,7 @@ struct NotchDisplaySettingsCard: View {
     let palette: ThemePalette
     var market: MarketStore? = nil
     @State private var artworks: [MarketAsset: CGImage] = [:]
-    @ObservedObject private var preferences = NotchPreferences.shared
+    @ObservedObject var preferences = NotchPreferences.shared
     var music: AppleMusicStore = .shared
     @State private var selectedProvider: MusicProvider?
     @State private var musicBusy = false
@@ -13,8 +13,11 @@ struct NotchDisplaySettingsCard: View {
     @State private var musicIcons: [MusicProvider: NSImage] = [:]
     var body: some View {
         SettingsSection(title: "陪伴栏", detail: "预览使用示例数据。拖动展开区的分隔线可调整左右空间。拖回项目库即可移除，也可以右键选择位置。", divided: false, palette: palette) {
-            SettingsToggleRow(title: "自动隐藏", detail: "鼠标移到陪伴栏正上方的屏幕边缘时显示。", value: $preferences.autoHide)
-            CompanionToolbarEditor(provider: selectedProvider ?? music.provider, palette: palette, marketArtwork: artworks[preferences.marketAsset])
+            HStack(spacing: 24) {
+                SettingsToggleRow(title: "自动隐藏", detail: "指针触及栏顶时显示", value: $preferences.autoHide)
+                SettingsToggleRow(title: "天光边框", detail: "边框随时间变色", value: $preferences.showsDaylight)
+            }
+            CompanionToolbarEditor(preferences: preferences, provider: selectedProvider ?? music.provider, palette: palette, marketArtwork: artworks[preferences.marketAsset])
                 .onReceive(market?.$artworks.removeDuplicates().eraseToAnyPublisher() ?? Just([:]).eraseToAnyPublisher()) {
                     if artworks != $0 { artworks = $0 }
                 }

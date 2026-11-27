@@ -77,6 +77,7 @@ final class NotchPreferences: ObservableObject {
         didSet { defaults.set(marketAsset.rawValue,forKey:"marketAsset") }
     }
     @Published var autoHide: Bool { didSet { defaults.set(autoHide, forKey: "autoHide") } }
+    @Published var showsDaylight: Bool { didSet { defaults.set(showsDaylight, forKey: "showsDaylight") } }
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled") } }
 
     /// Legacy music switch: adds or removes both music items at their standard positions.
@@ -116,6 +117,7 @@ final class NotchPreferences: ObservableObject {
         }
         marketAsset = MarketAsset(rawValue: defaults.string(forKey: "marketAsset") ?? "") ?? .btc
         autoHide = defaults.bool(forKey: "autoHide")
+        showsDaylight = defaults.bool(forKey: "showsDaylight")
         enabled = defaults.bool(forKey: "enabled")
         if let stored = Self.loadLayout(defaults, key: Self.layoutKey) {
             layout = stored
