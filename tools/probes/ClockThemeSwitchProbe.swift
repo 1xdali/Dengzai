@@ -43,7 +43,7 @@ private struct ThemeProbeMarket: MarketDataProviding {
         window.isReleasedWhenClosed = false
         window.contentView = host
         window.filtersClockClicks = true
-        window.backgroundColor = NSColor(calibratedWhite: 0.8, alpha: 0.01)
+        window.backgroundColor = .clear
         window.orderFrontRegardless()
         if settingsMode { preferences.show(page: .clock) }
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))

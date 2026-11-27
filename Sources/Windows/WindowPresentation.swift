@@ -116,13 +116,11 @@ struct ClockSurfaceLayout: Equatable {
         let appearance: NSAppearance.Name = currentPalette.isDark ? .darkAqua : .aqua
         if window.appearance?.name != appearance { window.appearance = NSAppearance(named: appearance) }
     }
-    /// A nonzero native window backing prevents transparent-window mouse
-    /// pass-through before AppKit's hitTest can run. The opaque native cabinet
-    /// covers this; only its tiny outer margin carries the 1% neutral backing.
-    private var clockWindowBacking: NSColor {
-        modes.mode == .clock && !NotchPreferences.shared.enabled
-            ? NSColor(calibratedWhite: 0.8, alpha: 0.01) : .clear
-    }
+    /// Keep the outer window frame fully transparent so the left lever area never
+    /// shows a faint rectangular box on dark backgrounds. `ClockPointerHostingView`
+    /// draws an opaque native cabinet backing and `ClockThemeLeverView` draws opaque
+    /// layers, so WindowServer routes real clicks to both without a tinted frame.
+    private var clockWindowBacking: NSColor { .clear }
     func makeNotebookHost() -> NSView {
         let host = NSHostingView(rootView: NotebookView(store: store, modes: modes, foreignExchange: foreignExchange,
                                                        chrome: noteChrome, updateChrome: { [weak self] in self?.setCreationChrome($0) }).ignoresSafeArea())

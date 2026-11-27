@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 1.12（构建 618），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 1.12.1（构建 619），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 升级到 1.3 会迁移旧版的创作偏好和部分窗口位置到新键名。降级时，旧版不会读取新键名；如需保留旧版设置，升级前请备份偏好。
 
