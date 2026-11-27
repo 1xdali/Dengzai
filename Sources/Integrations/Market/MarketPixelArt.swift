@@ -68,8 +68,7 @@ enum MarketPixelArt {
             }
         }
         return order.map { key in
-            let color = CGColor(srgbRed: CGFloat(key >> 16 & 0xFF) / 255, green: CGFloat(key >> 8 & 0xFF) / 255,
-                                blue: CGFloat(key & 0xFF) / 255, alpha: 1)
+            let color = CGColor.srgb(hex: UInt(key))
             return (color, groups[key]!)
         }
     }

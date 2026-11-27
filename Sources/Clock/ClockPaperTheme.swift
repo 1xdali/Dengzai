@@ -104,8 +104,4 @@ enum ClockPaperMaterial {
         (ThemePalette.lampSeed.usingColorSpace(.sRGB) ?? ThemePalette.lampSeed).getHue(&h,saturation:&s,brightness:&b,alpha:&a)
         return Int((Double(h) * 24).rounded()) % 24
     }
-    static func hex(_ color: Color) -> UInt {
-        let c = NSColor(color).usingColorSpace(.sRGB)!
-        return UInt((c.redComponent*255).rounded()) << 16 | UInt((c.greenComponent*255).rounded()) << 8 | UInt((c.blueComponent*255).rounded())
-    }
 }

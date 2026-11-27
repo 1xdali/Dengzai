@@ -104,7 +104,7 @@ struct ClockInstrumentStyle {
         s.keyFace = [0xF7EEDB,0xDDC9A5]; s.primaryKeyFace = [0xEED398,0xD3B879]
         s.settingsFace = s.keyFace; s.settingsRim = 0xAA9473
         let p = ClockPaperMaterial.palette
-        let paper = ClockPaperMaterial.hex(p.paper), ink = ClockPaperMaterial.hex(p.ink)
+        let paper = p.paper.srgbHex, ink = p.ink.srgbHex
         s.shell = [paper,paper,paper,paper]
         s.screenInk = ink; s.ink = ink; s.engraving = ink; s.iconInk = ink
         s.flightGlass = [paper,paper]; s.flightInk = ink; s.marketGlass = paper; s.marketInk = ink

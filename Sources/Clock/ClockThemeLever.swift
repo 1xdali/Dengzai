@@ -142,7 +142,7 @@ final class ClockThemeLeverView: NSView {
             let ring = CAShapeLayer()
             ring.path = CGPath(ellipseIn: grip.bounds.insetBy(dx: 2.5, dy: 2.5), transform: nil)
             ring.fillColor = nil
-            ring.strokeColor = color(style.isBlueprint ? style.shell[1] : style.ink).copy(alpha: 0.55)
+            ring.strokeColor = CGColor.srgb(hex: style.isBlueprint ? style.shell[1] : style.ink, alpha: 0.55)
             ring.lineWidth = 0.65
             grip.addSublayer(ring)
         }
@@ -208,7 +208,7 @@ final class ClockThemeLeverView: NSView {
         let collar = CAShapeLayer()
         collar.path = CGPath(ellipseIn: grip.bounds.insetBy(dx: 3.2, dy: 3.2), transform: nil)
         collar.fillColor = nil
-        collar.strokeColor = color(0x26D98B).copy(alpha: 0.45)
+        collar.strokeColor = CGColor.srgb(hex: 0x26D98B, alpha: 0.45)
         collar.lineWidth = 0.7
         grip.addSublayer(collar)
     }
@@ -217,13 +217,13 @@ final class ClockThemeLeverView: NSView {
         let shape = CAShapeLayer()
         shape.frame = rect
         shape.path = path
-        shape.fillColor = colors.count == 1 ? color(colors[0]) : nil
-        shape.strokeColor = color(rim).copy(alpha: rimAlpha)
+        shape.fillColor = colors.count == 1 ? CGColor.srgb(hex: colors[0]) : nil
+        shape.strokeColor = CGColor.srgb(hex: rim, alpha: rimAlpha)
         shape.lineWidth = 0.65
         if colors.count > 1 {
             let fill = CAGradientLayer()
             fill.frame = rect
-            fill.colors = colors.map { color($0) }
+            fill.colors = colors.map { CGColor.srgb(hex: $0) }
             fill.type = radial ? .radial : .axial
             fill.startPoint = radial ? CGPoint(x: 0.34, y: 0.72) : across ? CGPoint(x: 0, y: 0.5) : CGPoint(x: 0.5, y: 0)
             fill.endPoint = radial ? CGPoint(x: 1, y: 0.18) : across ? CGPoint(x: 1, y: 0.5) : CGPoint(x: 0.5, y: 1)
@@ -246,10 +246,5 @@ final class ClockThemeLeverView: NSView {
         path.addLines(between: corners.map { CGPoint(x: $0.0, y: $0.1) })
         path.closeSubpath()
         return path
-    }
-
-    private func color(_ hex: UInt) -> CGColor {
-        NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255,
-                blue: CGFloat(hex & 255) / 255, alpha: 1).cgColor
     }
 }

@@ -41,10 +41,7 @@ final class ClockPointerHostingView<Content: View>: NSView {
         // Draw the cabinet into the native backing store as well as SwiftUI's
         // composited decoration. WindowServer must see a mouse-receiving body,
         // even where the hosted layout contains only a Spacer.
-        let rgb = cabinetColor()
-        NSColor(calibratedRed: CGFloat((rgb >> 16) & 255) / 255,
-                green: CGFloat((rgb >> 8) & 255) / 255,
-                blue: CGFloat(rgb & 255) / 255, alpha: 1).setFill()
+        NSColor(hex: cabinetColor()).setFill()
         NSBezierPath(roundedRect: cabinetBounds, xRadius: ClockInstrumentLayout.shellRadius,
                      yRadius: ClockInstrumentLayout.shellRadius).fill()
     }

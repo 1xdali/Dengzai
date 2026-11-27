@@ -138,10 +138,7 @@ struct ThemePalette: Equatable {
             onAccent: .white, nsPaper: paper, nsInk: ink, nsAccent: accent,
             isFlat: true)
     }
-    static func rgb(_ value: UInt) -> NSColor {
-        NSColor(srgbRed: Double((value >> 16) & 255) / 255,
-                green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255, alpha: 1)
-    }
+    static func rgb(_ value: UInt) -> NSColor { NSColor(hex: value) }
 
     static let lampSeed = NSColor(calibratedRed: 0.58, green: 0.55, blue: 0.38, alpha: 1)
 
