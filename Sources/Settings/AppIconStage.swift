@@ -60,7 +60,7 @@ final class AppIconStageView:NSView {
         scene.mask=edgeMask
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("应用图标展示台")
+        setAccessibilityLabel(L("应用图标展示台"))
     }
     required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
 

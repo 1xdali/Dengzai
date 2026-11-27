@@ -7,7 +7,7 @@ import AppKit
     static func open() async -> String? {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first { !$0.isTerminated }
         guard let appURL = running?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-            return "未找到 TradingView 桌面版"
+            return L("未找到 TradingView 桌面版")
         }
         guard let running else { return await launch(at: appURL) }
         running.unhide()
@@ -33,10 +33,10 @@ import AppKit
             opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
             opener.arguments = ["-a", appURL.path]
             opener.terminationHandler = { process in
-                continuation.resume(returning: process.terminationStatus == 0 ? nil : "无法打开 TradingView，请重试")
+                continuation.resume(returning: process.terminationStatus == 0 ? nil : L("无法打开 TradingView，请重试"))
             }
             do { try opener.run() }
-            catch { continuation.resume(returning: "无法打开 TradingView，请重试") }
+            catch { continuation.resume(returning: L("无法打开 TradingView，请重试")) }
         }
     }
 }

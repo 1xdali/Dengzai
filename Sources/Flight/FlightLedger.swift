@@ -177,8 +177,20 @@ struct ActiveFocusFlight: Codable, Equatable {
 }
 enum FocusFlightMode: String, Codable, CaseIterable {
     case automatic, scheduled
-    var title: String { self == .automatic ? "自动航程" : "定时航班" }
+    var title: String {
+        #if FEATURE_WORKER
+        self == .automatic ? "自动航程" : "定时航班"
+        #else
+        self == .automatic ? L("自动航程") : L("定时航班")
+        #endif
+    }
 }
+
+#if !FEATURE_WORKER
+extension FlightCity {
+    var localizedName: String { L(name) }
+}
+#endif
 enum TimedFlightPhase: String, Codable {
     case working, awaitingActivity, resting, awaitingWork
 }

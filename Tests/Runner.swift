@@ -92,6 +92,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try GlintTests().testClockPreferencesAndTimerBoundaries(); passed("Glint preferences, sleep deadline and stopwatch boundaries")
         try GlintTests().testModesPreserveDraft(); passed("mode switching preserves the draft")
         try GlintTests().testSaveShortcutIgnoredInClockModeAndShortcutCatalog(); passed("⌘S ignored in clock mode and unified shortcut catalog")
+        try GlintTests().testAppLocalizationEnglishAndTraditionalChinese(); passed("multi-language engine, English (Delight) and Traditional Chinese catalogs")
         try GlintTests().testGlintTextThemesPersistExactColorsAndRemainReadable(); passed("five exact Glint text themes, readable and persistent")
         GlintTests().testElectronicDigitsAreDistinctAndUseSevenSegments(); passed("seven-segment numeric glyphs")
         try GlintTests().testReminderScheduleAndLegacyCompanionDisplayMigration(); passed("reminder deadlines and legacy companion number visibility migration")

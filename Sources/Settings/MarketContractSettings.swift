@@ -19,7 +19,7 @@ struct CompanionMarketSettings: View {
                     }
                 }
                 .buttonStyle(SettingsActionStyle(horizontalPadding: 10))
-                .accessibilityLabel("交易对 \(preferences.marketAsset.symbol)，更换")
+                .accessibilityLabel(LF("交易对 %@，更换", preferences.marketAsset.symbol))
             }
         }
         .onReceive(store.$artworks.combineLatest(preferences.$marketAsset)
@@ -38,9 +38,9 @@ struct ClockContractSettings: View {
         SettingsToggleRow(title: "显示合约行情", detail: "点击行情可打开 TradingView", value: $store.enabled)
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("轮播交易对")
+                Text(L("轮播交易对"))
                 Spacer()
-                Button("添加…") { choosing = true }.buttonStyle(SettingsActionStyle())
+                Button(L("添加…")) { choosing = true }.buttonStyle(SettingsActionStyle())
                     .disabled(store.clockAssets.count >= MarketStore.maxClockAssets)
             }
             ContractCapsuleLayout {
@@ -54,7 +54,7 @@ struct ClockContractSettings: View {
                                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
                                     .foregroundStyle(SettingsMetrics.muted)
                                     .frame(width: 24, height: 28).contentShape(Rectangle())
-                            }.buttonStyle(.plain).accessibilityLabel("移除 " + asset.symbol)
+                            }.buttonStyle(.plain).accessibilityLabel(LF("移除 %@", asset.symbol))
                         }
                     }
                     .padding(.leading, 8).padding(.trailing, store.clockAssets.count > 1 ? 3 : 8)
@@ -62,7 +62,7 @@ struct ClockContractSettings: View {
                     .background(.white, in: Capsule())
                 }
             }
-            Text("最多 \(MarketStore.maxClockAssets) 个，按添加顺序轮播。")
+            Text(LF("最多 %d 个，按添加顺序轮播。", MarketStore.maxClockAssets))
                 .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
         }.padding(.vertical, 6)
             .sheet(isPresented: $choosing) {
@@ -199,13 +199,13 @@ struct MarketContractPicker: View {
                     HStack {
                         Text(status).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                         Spacer()
-                        if networkAllowed { Button("重试") { attempt += 1 }.buttonStyle(SettingsActionStyle()) }
+                        if networkAllowed { Button(L("重试")) { attempt += 1 }.buttonStyle(SettingsActionStyle()) }
                     }.padding(.horizontal, 12).padding(.vertical, 5)
                 } else if !isLoading {
                     HStack(spacing: 5) {
                         Image(systemName: search.isEmpty ? "chart.line.uptrend.xyaxis" : "line.3.horizontal.decrease")
                             .accessibilityHidden(true)
-                        Text(search.isEmpty ? "热门交易对" : "\(results.count) 个匹配结果")
+                        Text(search.isEmpty ? L("热门交易对") : LF("%d 个匹配结果", results.count))
                     }
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(SettingsMetrics.muted)
                     .padding(.horizontal, 12).frame(height: 27)
@@ -214,10 +214,10 @@ struct MarketContractPicker: View {
                     LazyVStack(spacing: 0) {
                         ForEach(results) { asset in PickerRow(asset: asset, alignsMarks: alignsMarks) { choose(asset) } }
                         if let manualContract {
-                            Button("使用 \(manualContract.symbol)") { choose(manualContract) }
+                            Button(LF("使用 %@", manualContract.symbol)) { choose(manualContract) }
                                 .buttonStyle(SettingsActionStyle()).padding(.vertical, 16)
                         } else if results.isEmpty && !isLoading {
-                            Text(hasCatalog ? "没有匹配的交易对" : "输入完整交易对，例如 SOLUSDT")
+                            Text(hasCatalog ? L("没有匹配的交易对") : L("输入完整交易对，例如 SOLUSDT"))
                                 .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                                 .frame(maxWidth: .infinity).padding(.vertical, 28)
                         }
@@ -246,8 +246,8 @@ struct MarketContractPicker: View {
                 .background(Color(hex: 0xFFF1D3), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("选择交易对").font(.system(size: 15, weight: .semibold))
-                Text("币安 · USDT 永续合约").font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted)
+                Text(L("选择交易对")).font(.system(size: 15, weight: .semibold))
+                Text(L("币安 · USDT 永续合约")).font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted)
             }
             Spacer()
             Button { dismiss() } label: {
@@ -259,8 +259,8 @@ struct MarketContractPicker: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
-            .accessibilityLabel("取消")
-            .help("取消")
+            .accessibilityLabel(L("取消"))
+            .help(L("取消"))
         }
     }
 
@@ -268,15 +268,15 @@ struct MarketContractPicker: View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium))
                 .foregroundStyle(SettingsMetrics.muted).accessibilityHidden(true)
-            TextField("搜索 SOL、QQQ 或英伟达", text: $query).textFieldStyle(.plain).focused($focused)
+            TextField(L("搜索 SOL、QQQ 或英伟达"), text: $query).textFieldStyle(.plain).focused($focused)
                 .onSubmit {
                     if !search.isEmpty, results.count == 1, let asset = results.first { choose(asset) }
                     else if let manualContract { choose(manualContract) }
                 }
-            if isLoading { ProgressView().controlSize(.small).accessibilityLabel("正在加载币安交易对") }
+            if isLoading { ProgressView().controlSize(.small).accessibilityLabel(L("正在加载币安交易对")) }
             else if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                    .buttonStyle(.plain).accessibilityLabel("清除搜索")
+                    .buttonStyle(.plain).accessibilityLabel(L("清除搜索"))
             }
         }
         .padding(.horizontal, 10).frame(height: 33)
@@ -292,7 +292,7 @@ struct MarketContractPicker: View {
         guard store.networkAllowed else {
             contracts = MarketAsset.catalogShortcuts
             hasCatalog = false
-            status = "合约行情联网已关闭。"
+            status = L("合约行情联网已关闭。")
             isLoading = false
             return
         }
@@ -305,7 +305,7 @@ struct MarketContractPicker: View {
             hasCatalog = true
         } catch {
             guard !Task.isCancelled else { return }
-            status = "币安目录暂不可用；可选常用交易对或输入完整符号。"
+            status = L("币安目录暂不可用；可选常用交易对或输入完整符号。")
         }
         isLoading = false
     }

@@ -20,6 +20,7 @@ final class ClockThemeLeverView: NSView {
     private let grip = CALayer()
     private let bearing = CALayer()
     private var themeSubscription: AnyCancellable?
+    private var languageSubscription: AnyCancellable?
 
     init(model: ClockModel) {
         self.model = model
@@ -39,12 +40,18 @@ final class ClockThemeLeverView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityEnabled(true)
-        setAccessibilityLabel("随机切换时钟主题")
-        setAccessibilityHelp("按住圆头向左轻拉换肤，松手回位")
+        setAccessibilityLabel(L("随机切换时钟主题"))
+        setAccessibilityHelp(L("按住圆头向左轻拉换肤，松手回位"))
         themeSubscription = model.$themeIndex.removeDuplicates().sink { [weak self] index in
             let theme = clockThemes[min(max(0, index), clockThemes.count - 1)]
             self?.applyMaterial(theme.instrument)
-            self?.setAccessibilityValue(theme.name)
+            self?.setAccessibilityValue(L(theme.name))
+        }
+        languageSubscription = NotificationCenter.default.publisher(for: .appLanguageDidChange).sink { [weak self] _ in
+            guard let self else { return }
+            self.setAccessibilityLabel(L("随机切换时钟主题"))
+            self.setAccessibilityHelp(L("按住圆头向左轻拉换肤，松手回位"))
+            self.setAccessibilityValue(L(self.model.theme.name))
         }
     }
 

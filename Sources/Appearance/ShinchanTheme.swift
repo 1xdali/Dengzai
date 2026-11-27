@@ -293,8 +293,8 @@ struct ShinchanCover: View {
         let palette = ThemePalette.shinchan(dark: dark)
         CollaborationCardShell(
             name: name,
-            badge: dark ? "睡衣夜" : "涂鸦本",
-            subtitle: "野原家联名",
+            badge: dark ? L("睡衣夜") : L("涂鸦本"),
+            subtitle: L("野原家联名"),
             spineColors: [ShinchanColors.red, ShinchanColors.yellow, ShinchanColors.mint, ShinchanColors.sky],
             dotColors: [ShinchanColors.red, ShinchanColors.yellow, ShinchanColors.mint, ShinchanColors.sky],
             badgeFill: dark ? ShinchanColors.mint : ShinchanColors.red,

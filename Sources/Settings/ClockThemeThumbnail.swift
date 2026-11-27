@@ -16,7 +16,7 @@ struct ClockThemeCatalog: View {
                     VStack(spacing: 3) {
                         ClockThemeThumbnail(theme: theme)
                         HStack(spacing: 4) {
-                            Text(theme.name).font(SettingsMetrics.caption.weight(selected ? .semibold : .regular))
+                            Text(L(theme.name)).font(SettingsMetrics.caption.weight(selected ? .semibold : .regular))
                                 .foregroundStyle(selected ? palette.ink : palette.muted)
                             Spacer(minLength: 0)
                             Image(systemName: "checkmark")
@@ -30,7 +30,7 @@ struct ClockThemeCatalog: View {
                     .contentShape(tileShape)
                 }
                 .buttonStyle(ClockThemeTileButtonStyle())
-                .accessibilityLabel("时钟主题：" + theme.name)
+                .accessibilityLabel(LF("时钟主题：%@", L(theme.name)))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }.frame(maxWidth: 720)
@@ -46,6 +46,7 @@ private struct ClockThemeTileButtonStyle: ButtonStyle {
 struct ClockThemeThumbnail: View {
     let theme: ClockTheme
     @Environment(\.displayScale) private var displayScale
+    @ObservedObject private var languageStore = AppLanguageStore.shared
 
     private static let width = ClockInstrumentLayout.contentWidth + 2 * ClockInstrumentLayout.horizontalInset + ClockCabinet.outerWidth
     private static let height = ClockInstrumentLayout.screenSide + ClockInstrumentLayout.rowGap + ClockControlDeck.height
@@ -53,7 +54,7 @@ struct ClockThemeThumbnail: View {
 
     @MainActor var body: some View {
         Group {
-            if let image = Self.image(for: theme, scale: displayScale) {
+            if let image = Self.image(for: theme, scale: displayScale, language: languageStore.effective) {
                 Image(decorative: image, scale: displayScale).resizable()
                     .aspectRatio(Self.width / Self.height, contentMode: .fit)
             } else {
@@ -74,8 +75,8 @@ struct ClockThemeThumbnail: View {
         return cache
     }()
 
-    @MainActor static func image(for theme: ClockTheme, scale: CGFloat) -> CGImage? {
-        let key = "\(theme.id)@\(scale)" as NSString
+    @MainActor static func image(for theme: ClockTheme, scale: CGFloat, language: AppLanguage = AppLocalization.shared.current) -> CGImage? {
+        let key = "\(theme.id)@\(scale)@\(language.rawValue)" as NSString
         if let image = images.object(forKey: key) { return image }
         let renderer = ImageRenderer(content: instrument(theme: theme))
         renderer.scale = scale
@@ -87,7 +88,7 @@ struct ClockThemeThumbnail: View {
     private static func instrument(theme: ClockTheme) -> some View {
         VStack(spacing: ClockInstrumentLayout.rowGap) {
             HStack(spacing: ClockInstrumentLayout.screenGap) {
-                ClockFlightDisplay(scale: 1, status: "巡航中", readout: "18:24", route: "上海 → 东京", staticArtwork: true)
+                ClockFlightDisplay(scale: 1, status: L("巡航中"), readout: "18:24", route: L("上海 → 东京"), staticArtwork: true)
                 ClockTimeText(text: "12:30", style: theme.instrument, size: theme.instrument.timeSize)
                     .foregroundStyle(Color(hex: theme.instrument.screenInk))
                     .shadow(color: Color(hex: theme.instrument.screenHighlight).opacity(theme.instrument.glowOpacity), radius: theme.instrument.glowRadius)

@@ -9,7 +9,7 @@ private final class AmbientLightPanel: NSPanel {
 
 @MainActor final class AmbientLightWindow: NSObject, NSWindowDelegate {
     static let shared = AmbientLightWindow()
-    static let accessibilityTitle = "生命微光 · 灯仔"
+    static var accessibilityTitle: String { L("生命微光 · 灯仔") }
 
     private(set) var panel: NSPanel?
     private var metalView: AmbientLightMetalView?
@@ -114,6 +114,8 @@ private final class AmbientLightPanel: NSPanel {
         let shouldShow = isInstalled && store.enabled
         if shouldShow {
             let panel = self.panel ?? makePanel()
+            panel.title = Self.accessibilityTitle
+            panel.setAccessibilityLabel(Self.accessibilityTitle)
             repositionPanelToSavedAnchor()
             panel.orderFrontRegardless()
             active = true

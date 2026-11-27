@@ -80,16 +80,16 @@ struct ClockScreenContentChoice: View {
                             .font(.system(size: 13))
                             .foregroundStyle(selected ? palette.accent : palette.muted.opacity(0.6))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.label).foregroundStyle(palette.ink)
-                            Text(item.detail).font(SettingsMetrics.caption).foregroundStyle(palette.muted)
+                            Text(L(item.label)).foregroundStyle(palette.ink)
+                            Text(L(item.detail)).font(SettingsMetrics.caption).foregroundStyle(palette.muted)
                         }
                         Spacer(minLength: 8)
                     }
                     .padding(.vertical, 6).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityLabel(item.label)
-                    .accessibilityValue(item.detail)
+                    .accessibilityLabel(L(item.label))
+                    .accessibilityValue(L(item.detail))
                 if item != choices.last {
                     Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
                 }
@@ -109,15 +109,15 @@ struct SettingsSection<Content:View>:View {
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
             VStack(alignment:.leading,spacing:3) {
-                Text(title).font(SettingsMetrics.sectionTitle).foregroundStyle(palette.ink)
-                if let detail { Text(detail).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true) }
+                Text(L(title)).font(SettingsMetrics.sectionTitle).foregroundStyle(palette.ink)
+                if let detail { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true) }
             }.padding(.horizontal,SettingsMetrics.cardInset)
             SettingsDividedStack(divider:palette.isDark ? palette.ink.opacity(0.1) : SettingsMetrics.divider,showsDividers:divided,content:content)
                 .font(SettingsMetrics.body).controlSize(.regular)
                 .padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,4)
                 .frame(maxWidth:.infinity,alignment:.leading)
                 .background(palette.isDark ? palette.panel : SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
-            if let footer { Text(footer).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,SettingsMetrics.cardInset) }
+            if let footer { Text(L(footer)).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,SettingsMetrics.cardInset) }
         }
     }
 }

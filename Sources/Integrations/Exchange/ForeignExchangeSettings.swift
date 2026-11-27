@@ -8,7 +8,7 @@ struct ForeignExchangeSettingsCard: View {
     private var selected: String { ForeignExchangeCurrency.selection(selectionRaw).first?.code ?? "USD" }
     private let columns = [GridItem(.adaptive(minimum: 128), spacing: 8)]
     var body: some View {
-        SettingsSection(title: "汇率币种", detail: "以人民币计价，所选币种显示在创作标题栏。", footer: status, divided: false, palette: palette) {
+        SettingsSection(title: L("汇率币种"), detail: L("以人民币计价，所选币种显示在创作标题栏。"), footer: status, divided: false, palette: palette) {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                 ForEach(ForeignExchangeCurrency.all) { currency in
                     let on = selected == currency.code
@@ -21,7 +21,7 @@ struct ForeignExchangeSettingsCard: View {
                                 .frame(width: 34, height: 26)
                                 .background(on ? Color.accentColor : Color.black.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(currency.name).font(.system(size: 13, weight: on ? .medium : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1).minimumScaleFactor(0.8)
+                                Text(L(currency.name)).font(.system(size: 13, weight: on ? .medium : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1).minimumScaleFactor(0.8)
                                 Text(currency.code).font(.system(size: 10.5)).foregroundStyle(SettingsMetrics.muted)
                             }
                             Spacer(minLength: 0)
@@ -32,7 +32,7 @@ struct ForeignExchangeSettingsCard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(currency.name)
+                    .accessibilityLabel(L(currency.name))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
@@ -46,13 +46,13 @@ struct ForeignExchangeSettingsCard: View {
         cache = (quote, fetched > 0 ? Date(timeIntervalSince1970: fetched) : nil, d.bool(forKey: "lastFetchFailed"))
     }
     private var status: String {
-        guard let q = cache.quote else { return "尚无缓存；安装汇率插件并打开创作页后获取。" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 HH:mm"
-        let day = DateFormatter(); day.locale = f.locale; day.dateFormat = "M月d日"
-        var text = "数据日期 " + day.string(from: q.timestamp)
-        if let s = q.source { text += "，来源 " + s }
-        if let at = cache.fetched { text += "；获取于 " + f.string(from: at) }
-        if cache.failed { text += "。最近一次刷新失败，正在显示缓存。" }
+        guard let q = cache.quote else { return L("尚无缓存；安装汇率插件并打开创作页后获取。") }
+        let f = DateFormatter(); f.locale = AppLocalization.shared.currentLocale; f.dateFormat = L("M月d日 HH:mm")
+        let day = DateFormatter(); day.locale = f.locale; day.dateFormat = L("M月d日")
+        var text = LF("数据日期 %@", day.string(from: q.timestamp))
+        if let s = q.source { text += LF("，来源 %@", s) }
+        if let at = cache.fetched { text += LF("；获取于 %@", f.string(from: at)) }
+        if cache.failed { text += L("。最近一次刷新失败，正在显示缓存。") }
         return text
     }
 }

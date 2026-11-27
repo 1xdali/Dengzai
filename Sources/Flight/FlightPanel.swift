@@ -4,13 +4,14 @@ import AppKit
 struct FlightControl: View {
     @ObservedObject private var flights = FlightStore.shared
     @ObservedObject private var plugins=PluginManager.shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var showsBackground = true
     var iconTint:Color = .white.opacity(0.65)
     let open: () -> Void
     var body: some View {
         if plugins.installed.contains("flight") { Button(action:open) {
             FlightControlLabel(elapsed: flights.elapsedText, active: flights.flying && !flights.waiting, tint: iconTint)
-        }.buttonStyle(ClockToolButtonStyle(filled:showsBackground)).accessibilityLabel("专注航程").accessibilityValue(flights.title + " " + flights.elapsedText)
+        }.buttonStyle(ClockToolButtonStyle(filled:showsBackground)).accessibilityLabel(L("专注航程")).accessibilityValue(flights.title + " " + flights.elapsedText)
         }
     }
 }
@@ -44,6 +45,7 @@ enum FlightPanelTab { case flight, tickets, souvenirs }
 struct FlightPanel: View {
     @ObservedObject var flights: FlightStore = .shared
     @ObservedObject var presentation:FlightPanelPresentation
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var mapEnabled = true
     let close: () -> Void
     private var tab:FlightPanelTab { presentation.tab }
@@ -55,26 +57,26 @@ struct FlightPanel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
             HStack(alignment:.firstTextBaseline) {
-                Text("FLIGHT / 航程记录").font(.system(size:9,weight:.medium,design:.monospaced))
+                Text(L("FLIGHT / 航程记录")).font(.system(size:9,weight:.medium,design:.monospaced))
                 Spacer()
                 dayNightSwitch
             }.padding(.bottom,3)
             HStack {
                 HStack(spacing:2) {
-                    headerTab("航程",icon:"airplane",selected:tab == .flight) { presentation.tab = .flight }
-                    headerTab("机票",icon:"ticket",count:flights.ledger.tickets.count,selected:tab == .tickets) { presentation.tab = .tickets }
-                    headerTab("纪念品",icon:"star",count:earnedSouvenirsCount,selected:tab == .souvenirs) { presentation.tab = .souvenirs }
+                    headerTab(L("航程"),accessibilityTitle:L("当前行程"),icon:"airplane",selected:tab == .flight) { presentation.tab = .flight }
+                    headerTab(L("机票"),accessibilityTitle:L("机票历史"),icon:"ticket",count:flights.ledger.tickets.count,selected:tab == .tickets) { presentation.tab = .tickets }
+                    headerTab(L("纪念品"),accessibilityTitle:L("旅途纪念品"),icon:"star",count:earnedSouvenirsCount,selected:tab == .souvenirs) { presentation.tab = .souvenirs }
                 }.padding(3).background(palette.ink.opacity(0.025),in:RoundedRectangle(cornerRadius:3))
                     .overlay(RoundedRectangle(cornerRadius:3).stroke(palette.ink.opacity(0.3),lineWidth:0.5))
                 Spacer(minLength:4)
-                Button(action:close) { Text("收起").font(.system(size:10)).padding(.horizontal,8).frame(height:26).background(palette.ink.opacity(0.07),in:RoundedRectangle(cornerRadius:8)) }.buttonStyle(.plain)
+                Button(action:close) { Text(L("收起")).font(.system(size:10)).padding(.horizontal,8).frame(height:26).background(palette.ink.opacity(0.07),in:RoundedRectangle(cornerRadius:8)) }.buttonStyle(.plain)
             }
             ZStack(alignment:.top) {
                 // Keep the map mounted at full size while other tabs are open:
                 // collapsing it to zero height would tear down the MKMapView and
                 // reload tiles when switching back, which reads as a flash.
                 if flights.isLoading {
-                    ProgressView("正在读取航程…").frame(maxWidth:.infinity,minHeight:172,maxHeight:.infinity)
+                    ProgressView(L("正在读取航程…")).frame(maxWidth:.infinity,minHeight:172,maxHeight:.infinity)
                 } else {
                     currentFlight.opacity(tab == .flight ? 1 : 0)
                         .allowsHitTesting(tab == .flight).accessibilityHidden(tab != .flight)
@@ -90,9 +92,9 @@ struct FlightPanel: View {
                 HStack {
                     Text("ROUTE  /  " + flights.departure.id + " → " + flights.destination.id)
                     Spacer()
-                    Text("灯仔 · 专注航程")
+                    Text(L("灯仔 · 专注航程"))
                 }.font(.system(size:8,design:.monospaced))
-                Text("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。")
+                Text(L("虚拟航线按约 750km/h 匹配邻近城市，非真实航班。"))
                     .font(.system(size:9)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true)
             }.padding(7).overlay(Rectangle().stroke(palette.ink.opacity(0.28),lineWidth:0.5))
         }.padding(16).frame(minWidth:300,maxWidth:.infinity,minHeight:460,maxHeight:.infinity,alignment:.topLeading).foregroundStyle(palette.ink).background(palette.paper)
@@ -113,7 +115,7 @@ struct FlightPanel: View {
                     Spacer()
                     Text(flights.destination.id)
                 }.font(.system(size:27,weight:.medium,design:.monospaced))
-                HStack { Text(flights.departure.name); Spacer(); Text(flights.destination.name) }
+                HStack { Text(flights.departure.localizedName); Spacer(); Text(flights.destination.localizedName) }
                     .font(.system(size:11)).foregroundStyle(palette.muted)
             }
             Rectangle().fill(palette.ink.opacity(0.25)).frame(height:0.5)
@@ -122,16 +124,16 @@ struct FlightPanel: View {
                 destination:flights.destination,
                 elapsed:flights.elapsed,sampledAt:flights.now,duration:flights.ledger.cycle.map { max($0.workGoal,$0.workSeconds) },tint:palette.accent,
                 moving:flights.flying && !flights.waiting && flights.phase != .awaitingActivity, active:tab == .flight && presentation.presented, time:flights.actionText ?? (flights.ledger.mode == .scheduled ? flights.countdown : flights.elapsedText),
-                timeLabel:flights.resting ? "休息剩余" : flights.ledger.mode == .scheduled ? "专注剩余" : "本段已投入",palette:palette)
+                timeLabel:flights.resting ? L("休息剩余") : flights.ledger.mode == .scheduled ? L("专注剩余") : L("本段已投入"),palette:palette)
             } else { FlightDraftingRouteDiagram(origin:flights.departure.id,destination:flights.destination.id,palette:palette).frame(minHeight:172,maxHeight:.infinity) }
             HStack {
-                Text(flights.resting ? "休息阶段 · 下一步继续工作" : flights.waiting ? "等待下一步" : "已到访 \(flights.visitedCityCount) 城")
+                Text(flights.resting ? L("休息阶段 · 下一步继续工作") : flights.waiting ? L("等待下一步") : LF("已到访 %d 城", flights.visitedCityCount))
                 Spacer(minLength:0)
                 if let action = flights.actionText { Button(action) { flights.advance() }.buttonStyle(.plain).foregroundStyle(palette.accent) }
             }.font(.system(size:10,design:.monospaced)).foregroundStyle(palette.muted)
             if let ticket = flights.ledger.tickets.last {
                 Rectangle().fill(palette.accent.opacity(0.2)).frame(height:1)
-                Text("上一趟已抵达 \(ticket.destination.name) · \(Int(ticket.duration/60)) 分钟")
+                Text(LF("上一趟已抵达 %@ · %d 分钟", ticket.destination.localizedName, Int(ticket.duration/60)))
                     .font(.system(size:10,design:.monospaced)).foregroundStyle(palette.muted)
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
@@ -141,7 +143,7 @@ struct FlightPanel: View {
             if flights.ledger.tickets.isEmpty {
                 VStack(spacing:12) {
                     Image(systemName:"ticket").font(.system(size:26)).foregroundStyle(palette.accent)
-                    Text("第一张机票正在路上").font(.system(size:12,design:.monospaced))
+                    Text(L("第一张机票正在路上")).font(.system(size:12,design:.monospaced))
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(.vertical,24)
             } else {
                 ScrollViewReader { proxy in
@@ -179,10 +181,10 @@ struct FlightPanel: View {
             .overlay(Rectangle().stroke(palette.ink.opacity(0.35),lineWidth:0.5))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
-            .accessibilityLabel("日间与夜间模式").accessibilityValue(night ? "夜间" : "日间")
-            .accessibilityLabel(night ? "切换到日间模式" : "切换到夜间模式")
+            .accessibilityLabel(L("日间与夜间模式")).accessibilityValue(night ? L("夜间") : L("日间"))
+            .accessibilityLabel(night ? L("切换到日间模式") : L("切换到夜间模式"))
     }
-    private func headerTab(_ title:String,icon:String,count:Int? = nil,selected:Bool,action:@escaping ()->Void) -> some View {
+    private func headerTab(_ title:String,accessibilityTitle:String,icon:String,count:Int? = nil,selected:Bool,action:@escaping ()->Void) -> some View {
         Button(action:action) {
             HStack(spacing:3) {
                 Image(systemName:icon).font(.system(size:9.5,weight:.medium))
@@ -192,7 +194,7 @@ struct FlightPanel: View {
                 .padding(.horizontal,6).frame(height:24)
                 .background(selected ? palette.accent.opacity(0.09) : .clear,in:RoundedRectangle(cornerRadius:2))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(title == "航程" ? "当前行程" : title == "机票" ? "机票历史" : "旅途纪念品")
+        }.buttonStyle(.plain).accessibilityLabel(accessibilityTitle)
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -211,10 +213,10 @@ private struct FlightTicketRows:View,Equatable {
                     .id(ticket.id)
             }
             if hasMore {
-                Button("加载更多",action:loadMore)
+                Button(L("加载更多"),action:loadMore)
                     .font(.system(size:11)).buttonStyle(.plain)
                     .padding(.vertical,10).frame(maxWidth:.infinity)
-                    .accessibilityHint("再显示十张机票")
+                    .accessibilityHint(L("再显示十张机票"))
             }
         }
     }
@@ -222,6 +224,7 @@ private struct FlightTicketRows:View,Equatable {
 
 struct FlightPreferences: View {
     @ObservedObject private var flights = FlightStore.shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     let palette: ThemePalette
     /// Expanded rows are flattened so a settings section can divide them.
     var expanded = false
@@ -231,19 +234,19 @@ struct FlightPreferences: View {
     }
     @ViewBuilder private var rows: some View {
         HStack {
-            label("起始城市",detail:"下一程从这里出发")
+            label(L("起始城市"),detail:L("下一程从这里出发"))
             Spacer()
-            SettingsMenuPicker(title:"起始城市",selection:Binding(
+            SettingsMenuPicker(title:L("起始城市"),selection:Binding(
                 get:{ flights.ledger.startingCityID },
                 set:{ flights.chooseCity($0) }
             )) {
                 ForEach(FlightCity.all) { city in
-                    Text(city.name + " · " + city.id).tag(city.id)
+                    Text(city.localizedName + " · " + city.id).tag(city.id)
                 }
             }
         }.frame(minHeight:expanded ? SettingsMetrics.rowHeight : nil)
         HStack(spacing:8) {
-            label("航程模式",detail:flights.ledger.mode == .automatic ? "Mac 可用时自动累计，离开后结算" : "按设定的专注与休息时长交替")
+            label(L("航程模式"),detail:flights.ledger.mode == .automatic ? L("Mac 可用时自动累计，离开后结算") : L("按设定的专注与休息时长交替"))
             Spacer(minLength:4)
             HStack(spacing:2) {
                 ForEach(FocusFlightMode.allCases,id:\.self) { mode in
@@ -260,19 +263,19 @@ struct FlightPreferences: View {
 
         if flights.ledger.mode == .scheduled {
             if expanded {
-                minuteRow("专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240)
-                minuteRow("休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60)
+                minuteRow(L("专注时长"),value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240)
+                minuteRow(L("休息时长"),value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60)
             } else {
                 VStack(spacing:8) {
-                    minuteRow("专注时长",value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240)
-                    minuteRow("休息时长",value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60)
+                    minuteRow(L("专注时长"),value:Binding(get:{ flights.ledger.configuredFocus },set:{ flights.setFocusMinutes($0) }),range:1...240)
+                    minuteRow(L("休息时长"),value:Binding(get:{ flights.ledger.configuredBreak },set:{ flights.setBreakMinutes($0) }),range:1...60)
                 }.padding(.leading,12).padding(.top,3)
                     .overlay(alignment:.leading) { Rectangle().fill(palette.ink.opacity(0.12)).frame(width:1).padding(.vertical,2) }
             }
         }
 
         if !expanded {
-            Text(flights.ledger.mode == .automatic ? "自动记录专注，离开后结算。" : "定时专注与休息，点击时间继续。")
+            Text(flights.ledger.mode == .automatic ? L("自动记录专注，离开后结算。") : L("定时专注与休息，点击时间继续。"))
                 .font(.system(size:10)).foregroundStyle(palette.muted)
                 .fixedSize(horizontal:false,vertical:true).padding(.top,3)
         }
@@ -318,8 +321,8 @@ struct FlightMinuteInput: View {
                 .onChange(of:focused) { if !$0 { commit() } }
                 .onChange(of:value) { if !focused { draft = String($0) } }
                 .onAppear { draft = String(value) }
-                .accessibilityLabel(title + "分钟数").accessibilityHint("输入 \(range.lowerBound)–\(range.upperBound) 分钟，下一班生效")
-            Text("分钟").font(.system(size:expanded ? 13 : 10)).foregroundStyle(palette.muted).frame(width:expanded ? 30 : nil,alignment:.trailing)
+                .accessibilityLabel(LF("%@分钟数", title)).accessibilityHint(LF("输入 %d–%d 分钟，下一班生效", range.lowerBound, range.upperBound))
+            Text(L("分钟")).font(.system(size:expanded ? 13 : 10)).foregroundStyle(palette.muted).frame(minWidth:expanded ? 30 : nil,alignment:.trailing)
         }.fixedSize()
     }
 }
@@ -449,13 +452,14 @@ struct AnimatedFlightRoute: View {
                         .position(x:x,y:y)
                 }
             }
-        }.accessibilityLabel("动态飞行航线")
+        }.accessibilityLabel(L("动态飞行航线"))
     }
 }
 
 struct BoardingPassCard: View {
     let ticket: FocusFlight
     @Binding var expanded: Bool
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     private let foldY: CGFloat = 112
     private let lowerHeight: CGFloat = 86
@@ -465,14 +469,14 @@ struct BoardingPassCard: View {
             // Rotating 180 degrees around this fixed hinge folds it behind the top.
             VStack(spacing:0) {
                 HStack(alignment:.top,spacing:0) {
-                    boardingField("VIP 座位", value: ticket.vipSeat)
+                    boardingField(L("VIP 座位"), value: ticket.vipSeat)
                     Spacer()
-                    boardingField("距离", value: "\(ticket.kilometers) km", alignment:.trailing)
+                    boardingField(L("距离"), value: "\(ticket.kilometers) km", alignment:.trailing)
                 }.padding(.horizontal,14)
                 HStack(alignment:.top,spacing:0) {
-                    boardingField("登机时间", value: ticket.startedAt.formatted(.dateTime.hour(.twoDigits(amPM:.omitted)).minute(.twoDigits)))
+                    boardingField(L("登机时间"), value: ticket.startedAt.formatted(.dateTime.hour(.twoDigits(amPM:.omitted)).minute(.twoDigits)))
                     Spacer()
-                    boardingField("日期", value: ticket.startedAt.formatted(.dateTime.year().month().day()), alignment:.trailing)
+                    boardingField(L("日期"), value: ticket.startedAt.formatted(Date.FormatStyle(locale: languageStore.locale).year().month().day()), alignment:.trailing)
                 }.padding(.horizontal,14).padding(.top,8)
                 Spacer().frame(height:14)
 
@@ -493,7 +497,7 @@ struct BoardingPassCard: View {
                         .font(.system(size:7.5,weight:.semibold,design:.monospaced))
                         .foregroundStyle(Color.black.opacity(0.35))
                     Spacer()
-                    Text("已抵达")
+                    Text(L("已抵达"))
                         .font(.system(size:7.5,weight:.medium,design:.monospaced))
                         .foregroundStyle(Color.black.opacity(0.35))
                 }.padding(.horizontal,14).padding(.top,12).padding(.bottom,8)
@@ -503,7 +507,7 @@ struct BoardingPassCard: View {
                         Text(ticket.origin.id)
                             .font(.system(size:32,weight:.bold,design:.monospaced))
                             .foregroundStyle(Color.black)
-                        Text(ticket.origin.name)
+                        Text(ticket.origin.localizedName)
                             .font(.system(size:10))
                             .foregroundStyle(Color.black.opacity(0.5))
                     }
@@ -521,7 +525,7 @@ struct BoardingPassCard: View {
                         Text(ticket.destination.id)
                             .font(.system(size:32,weight:.bold,design:.monospaced))
                             .foregroundStyle(Color.black)
-                        Text(ticket.destination.name)
+                        Text(ticket.destination.localizedName)
                             .font(.system(size:10))
                             .foregroundStyle(Color.black.opacity(0.5))
                     }
@@ -549,8 +553,8 @@ struct BoardingPassCard: View {
         .onTapGesture(perform:toggle)
         .accessibilityElement(children:.combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(ticket.origin.id) 到 \(ticket.destination.id) 机票")
-        .accessibilityValue(expanded ? "已展开" : "已折叠")
+        .accessibilityLabel(LF("%@ 到 %@ 机票", ticket.origin.id, ticket.destination.id))
+        .accessibilityValue(expanded ? L("已展开") : L("已折叠"))
         .accessibilityAction { toggle() }
     }
     private func toggle() {

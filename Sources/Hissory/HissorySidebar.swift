@@ -141,7 +141,7 @@ enum HissoryDockGeometry {
     }
     private func showDrag(at point:NSPoint) {
         if dragPanel == nil {
-            let panel = makeDockPanel(title:"拖动时间小蛇 · 灯仔")
+            let panel = makeDockPanel(title:L("拖动时间小蛇 · 灯仔"))
             panel.ignoresMouseEvents = true; panel.hasShadow = true
             let host = NotchHostingView(rootView:HissoryPocketDevice(accent:Color(hex:model.theme.glow)))
             host.sizingOptions = []
@@ -158,7 +158,7 @@ enum HissoryDockGeometry {
             edgePanel?.orderOut(nil); entryPanel?.orderOut(nil); return
         }
         if edgePanel == nil {
-            let panel = makeDockPanel(title:"侧边小蛇 · 灯仔")
+            let panel = makeDockPanel(title:L("侧边小蛇 · 灯仔"))
             panel.cancel = { [weak self] in self?.summary = false; self?.refreshEdge() }
             edgePanel = panel
         }
@@ -175,7 +175,7 @@ enum HissoryDockGeometry {
             let frames = HissoryDockGeometry.summaryFrames(in:screen.frame,visible:area,side:side,centerY:y)
             edgePanel?.setFrame(frames.body,display:true)
             if entryPanel == nil {
-                let panel = makeDockPanel(title:"时间小蛇入口 · 灯仔")
+                let panel = makeDockPanel(title:L("时间小蛇入口 · 灯仔"))
                 let host = NotchHostingView(rootView:HissoryDockEntry(model:model,expand:{ [weak self] in self?.expand() }))
                 host.sizingOptions = []
                 panel.contentView = host
@@ -192,7 +192,7 @@ enum HissoryDockGeometry {
     private func ensurePanel() {
         guard panel == nil else { return }
         let panel = ControlFloatingPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        panel.title = "时间小蛇 · 灯仔"; panel.isOpaque = false; panel.backgroundColor = .clear
+        panel.title = L("时间小蛇 · 灯仔"); panel.isOpaque = false; panel.backgroundColor = .clear
         panel.isReleasedWhenClosed = false; panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
         panel.cancel = { [weak self] in self?.detail = false; self?.refresh() }

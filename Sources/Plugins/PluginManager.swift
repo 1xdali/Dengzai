@@ -33,10 +33,10 @@ enum PluginFiles {
     }
 
     static func validate(_ data: Data, listing: PluginListing) throws -> PluginPackage {
-        guard data.count <= limit, digest(data) == listing.sha256 else { throw NoteError(message: "插件校验失败，未安装。") }
+        guard data.count <= limit, digest(data) == listing.sha256 else { throw NoteError(message: L("插件校验失败，未安装。")) }
         let package = try JSONDecoder().decode(PluginPackage.self, from: data)
         guard package.id == listing.id, package.version == listing.version, package.api == api, !package.executable.isEmpty else {
-            throw NoteError(message: "插件与灯仔版本不兼容。")
+            throw NoteError(message: L("插件与灯仔版本不兼容。"))
         }
         return package
     }
@@ -47,19 +47,19 @@ enum PluginFiles {
         let worker = directory.appendingPathComponent("worker")
         let attributes = try worker.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey])
         guard attributes.isSymbolicLink != true, attributes.fileSize == package.executable.count,
-              try Data(contentsOf: worker) == package.executable else { throw NoteError(message: "插件文件已改变，请重新安装。") }
+              try Data(contentsOf: worker) == package.executable else { throw NoteError(message: L("插件文件已改变，请重新安装。")) }
         return worker
     }
 
     static func readPackage(_ file: URL) throws -> Data {
-        guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= limit else { throw NoteError(message: "插件包过大。") }
+        guard (try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= limit else { throw NoteError(message: L("插件包过大。")) }
         return try Data(contentsOf: file)
     }
 
     static func bundledPackage(for listing: PluginListing, directory: URL?) throws -> Data {
         let bundled = directory?.appendingPathComponent("\(listing.id)-\(listing.version).dzplugin")
         let file = listing.url.isFileURL ? listing.url : bundled
-        guard let file, FileManager.default.fileExists(atPath: file.path) else { throw NoteError(message: "未找到插件安装包。") }
+        guard let file, FileManager.default.fileExists(atPath: file.path) else { throw NoteError(message: L("未找到插件安装包。")) }
         return try readPackage(file)
     }
 
@@ -115,7 +115,7 @@ enum PluginFiles {
                             try PluginFiles.writePackage(data, listing: entry, root: directory)
                         }
                         valid.insert(entry.id)
-                    } catch { failures[entry.id] = "无法载入内置插件：\(error.localizedDescription)" }
+                    } catch { failures[entry.id] = LF("无法载入内置插件：%@", error.localizedDescription) }
                 }
                 return (valid, failures)
             }.value

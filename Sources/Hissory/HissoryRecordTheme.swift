@@ -8,7 +8,7 @@ struct HissoryRecordPalette {
 enum HissoryRecordTheme: String {
     case crt, interstellar
 
-    var name: String { self == .crt ? "CRT" : "星际穿越" }
+    var name: String { self == .crt ? "CRT" : L("星际穿越") }
     var next: Self { self == .crt ? .interstellar : .crt }
     var palette: HissoryRecordPalette { self == .crt ? Self.terminal : Self.starlight }
 
@@ -31,10 +31,10 @@ struct HissoryThemeToggle: View {
              .contentShape(Rectangle())
              .overlay(Rectangle().stroke(theme.palette.line, lineWidth: 0.7))
         }.buttonStyle(.plain)
-         .help("当前：\(theme.name) · 点击切换到\(theme.next.name)")
-         .accessibilityLabel("主题切换")
+         .help(LF("当前：%@ · 点击切换到%@", theme.name, theme.next.name))
+         .accessibilityLabel(L("主题切换"))
          .accessibilityValue(theme.name)
-         .accessibilityHint("切换到\(theme.next.name)主题")
+         .accessibilityHint(LF("切换到%@主题", theme.next.name))
          .accessibilityIdentifier("hissory-theme-toggle")
     }
 }

@@ -7,7 +7,7 @@ enum MusicProvider: String, CaseIterable {
         switch self {
         case .appleMusic: return "Apple Music"
         case .spotify: return "Spotify"
-        case .podcasts: return "播客"
+        case .podcasts: return L("播客")
         case .mygoMusic: return "MyGo Music"
         }
     }

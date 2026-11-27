@@ -12,6 +12,7 @@ struct ClockModeView: View {
     var installedPluginsOverride: Set<String>? = nil
     @ObservedObject private var plugins = PluginManager.shared
     @ObservedObject private var flights = FlightStore.shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     /// Same tracker that drives the edge companion; the snake face reads it, never its own sampler.
     var hissory: HissoryTracker? = nil
     let write: () -> Void
@@ -19,6 +20,7 @@ struct ClockModeView: View {
     private let scale: CGFloat = 1
     private var instrumentStyle: ClockInstrumentStyle { model.theme.instrument }
     var body: some View {
+        let _ = languageStore.effective
         VStack(spacing: ClockInstrumentLayout.rowGap * scale) {
             if let market { ClockMarketMarquee(store: market, width: displayWidth - 4, enabledOverride: marketDisplayOverride) }
             HStack(alignment: .center, spacing: ClockInstrumentLayout.screenGap * scale) {
@@ -54,28 +56,28 @@ struct ClockModeView: View {
     private func flightScreen(active visible: Bool) -> some View {
         Button(action: openFlight) {
             ClockFlightDisplay(scale: scale,
-                status: !plugins.installed.contains("flight") ? "未安装" : flights.isLoading ? "读取中" : flights.storageError != nil ? "暂不可用" : flights.title,
+                status: !plugins.installed.contains("flight") ? L("未安装") : flights.isLoading ? L("读取中") : flights.storageError != nil ? L("暂不可用") : flights.title,
                 readout: !plugins.installed.contains("flight") || flights.isLoading || flights.storageError != nil ? "—" : flights.scheduled ? flights.countdown : flights.elapsedText,
                 active: plugins.installed.contains("flight") && flights.flying && !flights.waiting,
-                route: !plugins.installed.contains("flight") ? "点击安装" : flights.isLoading ? "正在加载" : flights.storageError != nil ? "点击查看" : flights.departure.id + " → " + flights.destination.id,
+                route: !plugins.installed.contains("flight") ? L("点击安装") : flights.isLoading ? L("正在加载") : flights.storageError != nil ? L("点击查看") : flights.departure.id + " → " + flights.destination.id,
                 chrome: false)
         }.buttonStyle(.plain).clockPointerAction(openFlight, enabled: visible)
-            .accessibilityLabel("专注航程")
-            .accessibilityValue(plugins.installed.contains("flight") ? flights.title + " " + (flights.scheduled ? flights.countdown : flights.elapsedText) : "未安装，点击打开插件设置")
+            .accessibilityLabel(L("专注航程"))
+            .accessibilityValue(plugins.installed.contains("flight") ? flights.title + " " + (flights.scheduled ? flights.countdown : flights.elapsedText) : L("未安装，点击打开插件设置"))
     }
     private func snakeScreen(active visible: Bool) -> some View {
         Button(action: openSnake) {
             ClockSnakeDisplay(tracker: hissory, installed: installedScreens.contains(.snake), scale: scale, animating: visible)
         }.buttonStyle(.plain).clockPointerAction(openSnake, enabled: visible)
-            .accessibilityLabel("时间小蛇")
+            .accessibilityLabel(L("时间小蛇"))
             .accessibilityValue(snakeValue)
     }
     private var snakeValue: String {
-        guard installedScreens.contains(.snake) else { return "未安装，点击打开插件设置" }
-        guard let hissory else { return "正在加载" }
-        if hissory.isLoading { return "正在加载" }
-        if hissory.storageError != nil { return "记录暂不可用" }
-        return ClockSnakeReadout.text(total: ClockSnakeReadout.total(hissory)) + "，" + (hissory.idle ? "打盹" : hissory.current)
+        guard installedScreens.contains(.snake) else { return L("未安装，点击打开插件设置") }
+        guard let hissory else { return L("正在加载") }
+        if hissory.isLoading { return L("正在加载") }
+        if hissory.storageError != nil { return L("记录暂不可用") }
+        return ClockSnakeReadout.text(total: ClockSnakeReadout.total(hissory)) + "，" + (hissory.idle ? L("打盹") : hissory.current)
     }
     private func toggleSound() { AppleMusicStore.shared.toggleClockSound(model) }
     private func openFlight() {
@@ -122,21 +124,21 @@ struct ClockControlDeck: View {
 
     var body: some View {
         HStack(spacing: ClockInstrumentLayout.keyGap) {
-            modeKey("创作", label: "开始创作", primary: true, action: actions?.write)
-            modeKey("陪伴", label: "切换到陪伴", primary: false, action: actions?.companion)
-            Spacer(minLength: 6)
+            modeKey(L("创作"), label: L("开始创作"), primary: true, action: actions?.write)
+            modeKey(L("陪伴"), label: L("切换到陪伴"), primary: false, action: actions?.companion)
+            Spacer(minLength: 4)
             HStack(spacing: ClockInstrumentLayout.controlGap) {
                 if let actions {
                     HStack(spacing: 0) {
                         Button(action: actions.toggleSound) { speaker }
                             .buttonStyle(.plain).clockPointerAction(actions.toggleSound)
-                            .accessibilityLabel(muted ? "开启声音" : "关闭声音")
+                            .accessibilityLabel(muted ? L("开启声音") : L("关闭声音"))
                         ClockSoundSwitch(isOn: !muted, changed: actions.setSound)
                             .frame(width: Self.controlSize, height: Self.controlSize).clockNativeControl()
-                    }.accessibilityHint(callActive ? "通话中暂时静音" : "向右开启声音，向左关闭")
+                    }.accessibilityHint(callActive ? L("通话中暂时静音") : L("向右开启声音，向左关闭"))
                     Button(action: actions.settings) { gear }
                         .buttonStyle(ClockRecessedKeyStyle()).clockPointerAction(actions.settings)
-                        .accessibilityLabel("时钟设置")
+                        .accessibilityLabel(L("时钟设置"))
                 } else {
                     HStack(spacing: 0) {
                         speaker

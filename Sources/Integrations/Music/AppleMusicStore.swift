@@ -129,7 +129,7 @@ struct SystemMusicExecutor: MusicExecuting {
         var error: NSDictionary?
         guard let script = NSAppleScript(source: source) else { throw NSError(domain:"AppleMusic",code:1) }
         let result = script.executeAndReturnError(&error)
-        if let error { throw NSError(domain:"AppleMusic",code:(error[NSAppleScript.errorNumber] as? Int) ?? 1,userInfo:[NSLocalizedDescriptionKey:(error[NSAppleScript.errorMessage] as? String) ?? "音乐控制失败"]) }
+        if let error { throw NSError(domain:"AppleMusic",code:(error[NSAppleScript.errorNumber] as? Int) ?? 1,userInfo:[NSLocalizedDescriptionKey:(error[NSAppleScript.errorMessage] as? String) ?? L("音乐控制失败")]) }
         guard result.numberOfItems == 2, let shuffle = result.atIndex(1), let mode = result.atIndex(2)?.stringValue else { throw NSError(domain:"AppleMusic",code:2) }
         return try JSONSerialization.data(withJSONObject:["shuffle":shuffle.booleanValue,"repeatMode":mode])
     }
@@ -171,7 +171,7 @@ struct SystemMusicExecutor: MusicExecuting {
                     process.waitUntilExit(); deadline.cancel()
                     let detail = errors.fileHandleForReading.readDataToEndOfFile()
                     guard process.terminationStatus == 0 else {
-                        throw NSError(domain: "MusicAutomation", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: String(data: detail, encoding: .utf8) ?? "音乐控制失败"])
+                        throw NSError(domain: "MusicAutomation", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: String(data: detail, encoding: .utf8) ?? L("音乐控制失败")])
                     }
                     if writesArtwork {
                         let size = (try? FileManager.default.attributesOfItem(atPath: artworkURL.path)[.size] as? NSNumber)?.intValue ?? 0
@@ -314,7 +314,7 @@ struct SystemMusicExecutor: MusicExecuting {
         if player == .appleMusic { openMusic(); return }
         Task {
             if !(await openPlayer(player, true)), provider == player {
-                message = "请先安装 \(player.name)，再连接。"
+                message = LF("请先安装 %@，再连接。", player.name)
             }
         }
     }
@@ -324,7 +324,7 @@ struct SystemMusicExecutor: MusicExecuting {
         let player = provider
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).isEmpty else { return (player, MusicSnapshot()) }
         if player.playbackNotification != nil, !SystemMusicExecutor.canAutomateWithoutPrompt(player) {
-            throw NoteError(message: "未获播放器自动化授权。")
+            throw NoteError(message: L("未获播放器自动化授权。"))
         }
         let next = try JSONDecoder().decode(MusicSnapshot.self, from: await executor.execute(.status))
         guard connected, provider == player, !shuttingDown else { return nil }
@@ -349,7 +349,7 @@ struct SystemMusicExecutor: MusicExecuting {
                         throw MusicAccessibilityError.permission
                     }
                     guard await openPlayer(provider, false) else {
-                        message = "请先安装 \(provider.name)，再连接。"
+                        message = LF("请先安装 %@，再连接。", provider.name)
                         return
                     }
                     let next = try await readConnectionStatus()
@@ -431,7 +431,7 @@ struct SystemMusicExecutor: MusicExecuting {
                 }
                 let detail = error.localizedDescription
                 if command.playbackOption && !detail.contains("1743") && !detail.localizedCaseInsensitiveContains("not authorized") {
-                    message = "播放模式未更改，请重试。"
+                    message = L("播放模式未更改，请重试。")
                 } else { fail(error) }
             }
         }
@@ -557,14 +557,14 @@ struct SystemMusicExecutor: MusicExecuting {
         let text = error.localizedDescription
         resetConnection()
         if case MusicAccessibilityError.permission = error {
-            message = "请在系统设置 → 隐私与安全性 → 辅助功能中允许灯仔控制 \(provider.name)，然后重试连接。"
+            message = LF("请在系统设置 → 隐私与安全性 → 辅助功能中允许灯仔控制 %@，然后重试连接。", provider.name)
             return
         }
         if case MusicAccessibilityError.controlsUnavailable = error, provider.playbackNotification == nil {
-            message = "找不到 \(provider.name) 的播放控制，请打开播放器主窗口后重试。"
+            message = LF("找不到 %@ 的播放控制，请打开播放器主窗口后重试。", provider.name)
             return
         }
-        message = text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized") ? "请在系统设置 → 隐私与安全性 → 自动化中允许灯仔控制 \(provider.name)。" : "无法读取音乐，请确认 \(provider.name) 已打开，再重试连接。"
+        message = text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized") ? LF("请在系统设置 → 隐私与安全性 → 自动化中允许灯仔控制 %@。", provider.name) : LF("无法读取音乐，请确认 %@ 已打开，再重试连接。", provider.name)
     }
     private func resetConnection() {
         statusGeneration = UUID()

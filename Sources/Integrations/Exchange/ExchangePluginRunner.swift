@@ -42,7 +42,7 @@ enum ExchangePluginRunner {
                         defer { deadline.cancel() }
                         let data=output.fileHandleForReading.readDataToEndOfFile()
                         process.waitUntilExit()
-                        guard process.terminationStatus==0,data.count<65536 else { throw NoteError(message:"汇率插件未正常响应。") }
+                        guard process.terminationStatus==0,data.count<65536 else { throw NoteError(message: L("汇率插件未正常响应。")) }
                         continuation.resume(returning:try JSONDecoder().decode(ExchangePluginReply.self,from:data))
                     } catch { continuation.resume(throwing:error) }
                 }
@@ -53,7 +53,7 @@ enum ExchangePluginRunner {
 struct PluginForeignExchangeProvider:ForeignExchangeProviding {
     var dailyReference:Bool { true }
     func fetch() async throws->ForeignExchangeQuote {
-        let (listing,root)=try await MainActor.run { try PluginManager.shared.location(of: "exchange", missing: "请先安装汇率插件。") }
+        let (listing,root)=try await MainActor.run { try PluginManager.shared.location(of: "exchange", missing: L("请先安装汇率插件。")) }
         let worker=try await Task.detached(priority:.utility) { try PluginFiles.verifiedWorker(listing:listing,root:root) }.value
         let reply=try await ExchangePluginRunner.run(worker)
         try Task.checkCancellation()

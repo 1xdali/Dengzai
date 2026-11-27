@@ -52,9 +52,9 @@ enum LoginItemState {
             } else if service.state.requested {
                 try await service.unregister()
             }
-            if enabled && !service.state.requested { message = "系统尚未启用，请在登录项中检查。" }
+            if enabled && !service.state.requested { message = L("系统尚未启用，请在登录项中检查。") }
         } catch {
-            message = "未能更新开机自启动，请稍后重试。"
+            message = L("未能更新开机自启动，请稍后重试。")
         }
     }
 }

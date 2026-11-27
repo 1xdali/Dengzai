@@ -45,6 +45,7 @@ struct SouvenirFlipCard: View {
     let souvenir: FlightSouvenir
     let reduceMotion: Bool
     var palette: ThemePalette? = nil
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     @State private var isBack = false
 
     var body: some View {
@@ -65,9 +66,9 @@ struct SouvenirFlipCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(souvenir.name)
-        .accessibilityValue(isBack ? "背面，城市像素画" : "正面，像素纪念品")
-        .accessibilityHint(isBack ? "点击返回像素纪念品" : "点击翻面查看城市像素画")
+        .accessibilityLabel(souvenir.localizedName)
+        .accessibilityValue(isBack ? L("背面，城市像素画") : L("正面，像素纪念品"))
+        .accessibilityHint(isBack ? L("点击返回像素纪念品") : L("点击翻面查看城市像素画"))
     }
 
     private var front: some View { face(scene: false) }
@@ -110,7 +111,7 @@ struct SouvenirFlipCard: View {
             .frame(maxWidth: .infinity).frame(height: 162)
             .clipped()
             .overlay(Rectangle().stroke(ink.opacity(0.22), lineWidth: 0.5))
-            Text(souvenir.name)
+            Text(souvenir.localizedName)
                 .font(.system(size: 12, weight: .medium)).lineLimit(1)
                 .foregroundStyle(ink)
                 .frame(height: 18)
@@ -181,14 +182,15 @@ struct FlightSouvenirCollection:View {
     let tickets:[FocusFlight]
     var palette: ThemePalette? = nil
     var prepared:[FlightSouvenir]? = nil
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var body:some View {
         let items = prepared ?? FlightSouvenir.earned(tickets:tickets)
         if items.isEmpty {
             VStack(spacing:12) {
                 Image(systemName:"ticket").font(.system(size:26)).foregroundStyle(palette?.accent ?? Color(hex:0xA6FFBC))
-                Text("还没有旅途纪念").font(.system(size:12,weight:.medium,design:.monospaced))
+                Text(L("还没有旅途纪念")).font(.system(size:12,weight:.medium,design:.monospaced))
                     .foregroundStyle(palette?.ink ?? Color(hex:0xA6FFBC))
-                Text("每次专注满 25 分钟出票后，\n抵达的城市会留下像素纪念品。")
+                Text(L("每次专注满 25 分钟出票后，\n抵达的城市会留下像素纪念品。"))
                     .font(.system(size:10.5)).multilineTextAlignment(.center)
                     .foregroundStyle(palette?.muted ?? Color(hex:0x74DC8F))
             }.frame(maxWidth:.infinity,maxHeight:.infinity)

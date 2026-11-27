@@ -117,7 +117,7 @@ final class MCPUnixSocket {
             guard slots.wait(timeout: .now()) == .success else {
                 // A new connection's send buffer is empty; never wait on the accept queue.
                 if fcntl(client, F_SETFL, O_NONBLOCK) == 0 {
-                    _ = Self.writeFrame(DengzaiMCP.Result(status: "busy", message: "灯仔正在处理其他请求，请稍后再试。"), to: client)
+                    _ = Self.writeFrame(DengzaiMCP.Result(status: "busy", message: L("灯仔正在处理其他请求，请稍后再试。")), to: client)
                 }
                 close(client)
                 return

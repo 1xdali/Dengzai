@@ -72,7 +72,9 @@ struct ExpandableNotchView: View {
     let settings: () -> Void
     @ObservedObject var plugins = PluginManager.shared
     @ObservedObject private var planetPrefs = WaterDropPlanetPreferences.shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var body: some View {
+        let _ = languageStore.effective
         let shown = preferences.layout.visible(installed: plugins.installed)
         let hasPlanet = plugins.installed.contains("water-drop")
         let planetByDefault = hasPlanet && planetPrefs.enabled
@@ -84,7 +86,7 @@ struct ExpandableNotchView: View {
                         if planetByDefault { expansion.toggleWaterDrop() } else { expansion.toggleTray() }
                     } label: {
                         Color.clear.frame(width: geometry.size.width, height: geometry.height).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel(expansion.expanded ? "收起陪伴控制" : "展开陪伴控制")
+                    }.buttonStyle(.plain).accessibilityLabel(expansion.expanded ? L("收起陪伴控制") : L("展开陪伴控制"))
                 }
                 CompanionBarContent(model: model, preferences: preferences, music: music, market: market, geometry: geometry,
                                     layout: preferences.layout, showsSession: !shown.expandable,

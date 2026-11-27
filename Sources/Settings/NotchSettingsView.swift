@@ -22,7 +22,7 @@ struct NotchDisplaySettingsCard: View {
         SettingsSection(title: "音乐", palette: palette) {
             SettingsRow(title: "音乐播放器") {
                 if musicIcons.isEmpty {
-                    Text("未安装支持的播放器").foregroundStyle(.secondary)
+                    Text(L("未安装支持的播放器")).foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: SettingsAppIconChoice.spacing) {
                         ForEach(MusicProvider.allCases, id: \.self) { provider in

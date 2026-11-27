@@ -39,7 +39,7 @@ struct PixelToggle: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "开启" : "关闭")
+        .accessibilityValue(isOn ? L("开启") : L("关闭"))
     }
 }
 

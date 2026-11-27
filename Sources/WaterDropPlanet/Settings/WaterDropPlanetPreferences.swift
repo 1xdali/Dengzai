@@ -4,7 +4,7 @@ import Combine
 enum AquariumQuality: String, CaseIterable, Identifiable {
     case high, balanced, saver
     var id: String { rawValue }
-    var name: String { switch self { case .high: return "精细"; case .balanced: return "均衡"; case .saver: return "省电" } }
+    var name: String { switch self { case .high: return L("精细"); case .balanced: return L("均衡"); case .saver: return L("省电") } }
     var particleScale: Double { switch self { case .high: return 1; case .balanced: return 0.6; case .saver: return 0.25 } }
 }
 

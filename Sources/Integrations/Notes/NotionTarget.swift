@@ -27,12 +27,12 @@ struct NotionTarget: Codable, Equatable {
         if let url = URLComponents(string: value), let scheme = url.scheme {
             guard ["https", "http"].contains(scheme.lowercased()), let host = url.host,
                   host == "notion.so" || host.hasSuffix(".notion.so") || host.hasSuffix(".notion.site") else {
-                throw NoteError(message: "请粘贴 Notion 数据库链接或 ID。")
+                throw NoteError(message: L("请粘贴 Notion 数据库链接或 ID。"))
             }
             path = url.path
         } else { path = value }
         let pattern = "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{32})$"
-        guard let range = path.range(of: pattern, options: .regularExpression) else { throw NoteError(message: "无法识别数据库 ID，请复制数据库链接。") }
+        guard let range = path.range(of: pattern, options: .regularExpression) else { throw NoteError(message: L("无法识别数据库 ID，请复制数据库链接。")) }
         let raw = String(path[range]).replacingOccurrences(of: "-", with: "")
         let chunks = [8, 4, 4, 4, 12]
         var offset = raw.startIndex
@@ -46,7 +46,7 @@ struct NotionTarget: Codable, Equatable {
         guard let id = object["id"] as? String,
               let properties = object["properties"] as? [String: [String: Any]],
               let title = properties.first(where: { $0.value["type"] as? String == "title" }) else {
-            throw NoteError(message: "无法读取目标库的标题列，请确认这是数据库。")
+            throw NoteError(message: L("无法读取目标库的标题列，请确认这是数据库。"))
         }
         let name = (object["title"] as? [[String: Any]] ?? []).map { ($0["plain_text"] as? String) ?? (($0["text"] as? [String: Any])?["content"] as? String ?? "") }.joined()
         // Notion calls link-valued properties `url`; names are user-defined.
@@ -55,7 +55,7 @@ struct NotionTarget: Codable, Equatable {
             guard field["type"] as? String == "url" else { return nil }
             return field["id"] as? String ?? name
         }.sorted().first
-        return Self(dataSource: id, name: name.isEmpty ? "Notion 数据库" : name,
+        return Self(dataSource: id, name: name.isEmpty ? L("Notion 数据库") : name,
                     titleProperty: title.value["id"] as? String ?? title.key,
                     linkProperty: link)
     }

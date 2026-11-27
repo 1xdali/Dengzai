@@ -20,7 +20,7 @@ import SwiftUI
     func show() {
         if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true); return }
         let panel = NSWindow(contentRect:NSRect(x:0,y:0,width:860,height:530),styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
-        panel.title = "欢迎使用灯仔"
+        panel.title = L("欢迎使用灯仔")
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.titlebarSeparatorStyle = .none
@@ -50,6 +50,7 @@ import SwiftUI
 }
 
 private struct OnboardingView: View {
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     @State private var presentation: Int
     let done: (Int?) -> Void
 
@@ -62,6 +63,7 @@ private struct OnboardingView: View {
     private var accent:Color { nightLamp.accent }
     private var ink:Color { nightLamp.ink }
     var body: some View {
+        let _ = languageStore.effective
         VStack(spacing: 0) {
             Spacer(minLength: 24)
             logo.frame(width: 82, height: 82)
@@ -72,20 +74,20 @@ private struct OnboardingView: View {
                         .frame(width: 270, height: 270).allowsHitTesting(false)
                 }
                 .padding(.bottom, 16)
-            Text("很高兴，陪你在这里。")
+            Text(L("很高兴，陪你在这里。"))
                 .font(.system(size: 30, weight: .medium)).tracking(-0.7)
-            Text("从哪个界面开始？之后可以随时切换。")
+            Text(L("从哪个界面开始？之后可以随时切换。"))
                 .font(.system(size: 13)).foregroundStyle(ink.opacity(0.66)).padding(.top, 9)
             modes.padding(.top, 24)
             Spacer(minLength: 20)
             HStack {
                 Button { done(nil) } label: {
-                    Text("跳过").foregroundStyle(ink.opacity(0.66))
+                    Text(L("跳过")).foregroundStyle(ink.opacity(0.66))
                         .frame(width: 92, height: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 Spacer()
                 Button { done(presentation) } label: {
-                    Text("开启灯仔").font(.system(size: 14, weight: .semibold))
+                    Text(L("开启灯仔")).font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color(hex: 0x352A1D))
                         .frame(width: 110, height: 44)
                         .background(accent, in: Capsule()).contentShape(Rectangle())
@@ -109,26 +111,26 @@ private struct OnboardingView: View {
         return NSWorkspace.shared.icon(forFile:Bundle.main.bundlePath)
     }()
     private var logo:some View {
-        Image(nsImage:Self.appLogo).resizable().interpolation(.high).scaledToFit().accessibilityLabel("灯仔 Logo")
+        Image(nsImage:Self.appLogo).resizable().interpolation(.high).scaledToFit().accessibilityLabel(L("灯仔 Logo"))
     }
     private var modes:some View {
         HStack(spacing:14) {
-            modeCard(0,"陪伴","把时间和常用操作留在屏幕顶部。") {
+            modeCard(0,L("陪伴"),L("把时间和常用操作留在屏幕顶部。")) {
                 miniScreen(alignment:.top) {
                     HStack(spacing:0) { Image(systemName:"music.note").font(.system(size:10,weight:.semibold));Spacer();Text("09:41").font(.system(size:10,weight:.medium)).monospacedDigit() }
                         .foregroundStyle(.white).padding(.horizontal,12).frame(width:132,height:24)
                         .background(.black,in:RoundedRectangle(cornerRadius:9,style:.continuous)).padding(.top,-6)
                 }
             }
-            modeCard(1,"时钟","桌上的小钟，可以拖动，也可以换肤。") {
+            modeCard(1,L("时钟"),L("桌上的小钟，可以拖动，也可以换肤。")) {
                 miniScreen(alignment:.center) {
                     ClockThemeThumbnail(theme:clockThemes[0]).padding(.horizontal,12)
                 }
             }
-            modeCard(2,"创作","打开一页短笔记，随手写下想法。") {
+            modeCard(2,L("创作"),L("打开一页短笔记，随手写下想法。")) {
                 miniScreen(alignment:.center) {
                     VStack(alignment:.leading,spacing:8) {
-                        Text("今天的一个想法").font(.system(size:11,weight:.medium)).foregroundStyle(ink)
+                        Text(L("今天的一个想法")).font(.system(size:11,weight:.medium)).foregroundStyle(ink)
                         ForEach(0..<3) { i in Capsule().fill(ink.opacity(0.2)).frame(width:i == 2 ? 60 : 104,height:3) }
                     }.padding(14).background(nightLamp.paper,in:RoundedRectangle(cornerRadius:10,style:.continuous))
                         .overlay(RoundedRectangle(cornerRadius:10,style:.continuous).stroke(ink.opacity(0.12),lineWidth:0.5))

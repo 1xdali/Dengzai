@@ -6,13 +6,13 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
     var id:String { rawValue }
     var title:String {
         switch self {
-        case .classic:return "经典"
-        case .peek:return "探头"
-        case .pixel:return "像素"
-        case .vinyl:return "软胶"
-        case .face:return "灯脸"
-        case .retro:return "暖阳"
-        case .blueprint:return "蓝图"
+        case .classic:return L("经典")
+        case .peek:return L("探头")
+        case .pixel:return L("像素")
+        case .vinyl:return L("软胶")
+        case .face:return L("灯脸")
+        case .retro:return L("暖阳")
+        case .blueprint:return L("蓝图")
         }
     }
 }
@@ -96,7 +96,7 @@ struct AppIconGallery:View {
     var body:some View {
         VStack(spacing:0) {
             HStack {
-                Text("应用图标").font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
+                Text(L("应用图标")).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
                 Spacer()
                 Text("\(focusedIndex+1) / \(styles.count)").font(SettingsMetrics.caption).monospacedDigit()
                     .foregroundStyle(SettingsMetrics.muted)
@@ -105,25 +105,25 @@ struct AppIconGallery:View {
                          reducedMotion:reduceMotion,reducedTransparency:reduceTransparency,
                          browse:{ index in browsing=styles[index] },use:{ index in icons.select(styles[index]) })
                 .frame(height:190)
-                .accessibilityLabel("应用图标展示台")
+                .accessibilityLabel(L("应用图标展示台"))
                 .accessibilityAdjustableAction { direction in
                     if direction == .increment { browse(to:focusedIndex+1) }
                     if direction == .decrement { browse(to:focusedIndex-1) }
                 }
 
             HStack(spacing:20) {
-                navigationButton("chevron.left",label:"上一个图标",enabled:focusedIndex > 0) { browse(to:focusedIndex-1) }
+                navigationButton("chevron.left",label:L("上一个图标"),enabled:focusedIndex > 0) { browse(to:focusedIndex-1) }
                 VStack(spacing:7) {
                     Text(focused.title).font(.system(size:16,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
                     Button { if !inUse { icons.select(focused) } } label: {
                         HStack(spacing:4) {
                             if inUse { Image(systemName:"checkmark").font(.system(size:11,weight:.semibold)) }
-                            Text(inUse ? "正在使用" : "使用此图标").font(.system(size:12,weight:.medium))
+                            Text(inUse ? L("正在使用") : L("使用此图标")).font(.system(size:12,weight:.medium))
                         }.foregroundStyle(inUse ? Color(hex:0xBA6847) : SettingsMetrics.muted)
                             .frame(minWidth:100,minHeight:22).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }.frame(width:132)
-                navigationButton("chevron.right",label:"下一个图标",enabled:focusedIndex < styles.count-1) { browse(to:focusedIndex+1) }
+                navigationButton("chevron.right",label:L("下一个图标"),enabled:focusedIndex < styles.count-1) { browse(to:focusedIndex+1) }
             }
             .padding(.top,1)
             HStack(spacing:7) {
@@ -131,10 +131,10 @@ struct AppIconGallery:View {
                     Button { browse(to:index) } label: {
                         Circle().fill(index == focusedIndex ? Color(hex:0xBA6847) : Color.black.opacity(0.16))
                             .frame(width:4,height:4).frame(width:13,height:18).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("预览"+icon.title)
+                    }.buttonStyle(.plain).accessibilityLabel(LF("预览%@", icon.title))
                 }
             }.padding(.top,10)
-            Text("应用到 Dock 和应用切换器。")
+            Text(L("应用到 Dock 和应用切换器。"))
                 .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                 .frame(maxWidth:.infinity,alignment:.leading).padding(.top,12)
         }

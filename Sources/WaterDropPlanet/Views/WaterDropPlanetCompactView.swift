@@ -12,6 +12,7 @@ struct WaterDropPlanetCompactView: View {
     static let floatingTankHeight: CGFloat = 256
     @ObservedObject var store: PlanetStore = .shared
     @ObservedObject var preferences: WaterDropPlanetPreferences = .shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var width: CGFloat = 560
     var surface: Surface = .notch
     var popOut: (() -> Void)? = nil
@@ -38,7 +39,7 @@ struct WaterDropPlanetCompactView: View {
                 HStack(spacing: 5) {
                     WaterDropGlyph(size: 13)
                         .foregroundStyle(store.sandboxActive ? PlanetPalette.gold : PlanetPalette.water)
-                    Text("水滴星球")
+                    Text(L("水滴星球"))
                         .font(PlanetFont.pixel(12))
                         .foregroundStyle(PlanetPalette.ink)
                 }
@@ -47,13 +48,13 @@ struct WaterDropPlanetCompactView: View {
                     tint: store.sandboxActive ? PlanetPalette.gold : PlanetPalette.water,
                     filled: true
                 )
-                Text(container.name)
+                Text(container.localizedName)
                     .font(PlanetFont.pixel(11))
                     .foregroundStyle(PlanetPalette.muted)
                     .lineLimit(1)
                 if store.sandboxActive {
-                    PixelTag(text: "∞ 沙盒", tint: PlanetPalette.gold)
-                        .accessibilityLabel("无限水源沙盒模式")
+                    PixelTag(text: L("∞ 沙盒"), tint: PlanetPalette.gold)
+                        .accessibilityLabel(L("无限水源沙盒模式"))
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 4) {
@@ -71,7 +72,7 @@ struct WaterDropPlanetCompactView: View {
                         }
                     }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.gold, prominent: true))
-                    .accessibilityLabel("\(world.pendingEggs.count) 枚鱼蛋待孵化，打开水世界")
+                    .accessibilityLabel(LF("%d 枚鱼蛋待孵化，打开水世界", world.pendingEggs.count))
                 }
                 if let openSettings {
                     Button(action: openSettings) {
@@ -79,8 +80,8 @@ struct WaterDropPlanetCompactView: View {
                             .frame(width: 18, height: 18)
                     }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
-                    .accessibilityLabel("水滴星球设置")
-                    .help("打开设置")
+                    .accessibilityLabel(L("水滴星球设置"))
+                    .help(L("打开设置"))
                 }
                 if let popOut {
                     Button(action: popOut) {
@@ -89,8 +90,8 @@ struct WaterDropPlanetCompactView: View {
                             .frame(width: 18, height: 18)
                     }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.water))
-                    .accessibilityLabel("弹出为独立悬浮窗")
-                    .help("弹出为独立悬浮窗")
+                    .accessibilityLabel(L("弹出为独立悬浮窗"))
+                    .help(L("弹出为独立悬浮窗"))
                 }
                 if let close {
                     Button(action: close) {
@@ -99,8 +100,8 @@ struct WaterDropPlanetCompactView: View {
                             .frame(width: 18, height: 18)
                     }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.coral))
-                    .accessibilityLabel("关闭悬浮窗")
-                    .help("关闭悬浮窗")
+                    .accessibilityLabel(L("关闭悬浮窗"))
+                    .help(L("关闭悬浮窗"))
                 }
             }
             .frame(height: 24)
@@ -142,7 +143,7 @@ struct WaterDropPlanetCompactView: View {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 4) {
-                        Text(store.sandboxActive ? "虚拟" : "今日")
+                        Text(store.sandboxActive ? L("虚拟") : L("今日"))
                             .font(PlanetFont.pixel(10))
                             .foregroundStyle(PlanetPalette.muted)
                         Text((store.sandboxActive ? store.sandbox?.virtualWaterML ?? 0 : store.todaySummary.totalML).planetML)
@@ -163,7 +164,7 @@ struct WaterDropPlanetCompactView: View {
                     }
                     PixelProgressBar(fraction: progress.fraction, tint: store.sandboxActive ? PlanetPalette.gold : PlanetPalette.xp, segments: 20)
                         .frame(width: 146, height: 7)
-                        .help(progress.next.map { "距离「\($0.name)」还需 \($0.requiredXP - world.totalXP) XP" } ?? "生态扩张中")
+                        .help(progress.next.map { LF("距离「%@」还需 %d XP", $0.localizedName, $0.requiredXP - world.totalXP) } ?? L("生态扩张中"))
                 }
                 .frame(minWidth: 148, alignment: .leading)
 
@@ -172,7 +173,7 @@ struct WaterDropPlanetCompactView: View {
                 ForEach(store.archive.profile.favorites(for: .compact)) { amount in
                     Button { store.record(amount) } label: {
                         HStack(spacing: 3) {
-                            Text(amount.name).font(PlanetFont.pixel(10)).lineLimit(1).fixedSize()
+                            Text(amount.localizedName).font(PlanetFont.pixel(10)).lineLimit(1).fixedSize()
                             Text("\(amount.volumeML)")
                                 .font(PlanetFont.body(9, weight: .semibold))
                                 .foregroundStyle(PlanetPalette.water.opacity(0.75))
@@ -182,18 +183,18 @@ struct WaterDropPlanetCompactView: View {
                     }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.water))
                     .disabled(!store.canEdit || cooldown > 0)
-                    .accessibilityLabel("记录\(amount.name) \(amount.volumeML) 毫升")
+                    .accessibilityLabel(LF("记录%@ %d 毫升", amount.localizedName, amount.volumeML))
                 }
 
                 Button { openWorld() } label: {
                     HStack(spacing: 3) {
-                        Text("水世界").font(PlanetFont.pixel(10)).fixedSize()
+                        Text(L("水世界")).font(PlanetFont.pixel(10)).fixedSize()
                         PhosphorIcon("arrow-up-right", size: 11)
                     }
                 }
                 .buttonStyle(PixelButtonStyle(tint: PlanetPalette.xp, prominent: true))
-                .accessibilityLabel("进入完整水世界")
-                .help("进入完整水世界")
+                .accessibilityLabel(L("进入完整水世界"))
+                .help(L("进入完整水世界"))
             }
             .frame(height: 30)
         }
@@ -227,23 +228,23 @@ struct WaterDropPlanetCompactView: View {
 
     private var intro: some View {
         HStack(alignment: .top, spacing: 8) {
-            Text("点下方按钮记录饮水，积累经验，让玻璃杯慢慢长成鱼缸。")
+            Text(L("点下方按钮记录饮水，积累经验，让玻璃杯慢慢长成鱼缸。"))
                 .font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.ink).fixedSize(horizontal: false, vertical: true)
-            Button("知道了") { preferences.introDismissed = true; store.markWelcomed() }.buttonStyle(PixelButtonStyle(prominent: true))
+            Button(L("知道了")) { preferences.introDismissed = true; store.markWelcomed() }.buttonStyle(PixelButtonStyle(prominent: true))
         }.padding(8).pixelPanel(fill: Color(hex: 0x0C1322).opacity(0.92), accent: PlanetPalette.water, notch: 3)
             .padding(6).frame(maxWidth: 360, alignment: .leading)
     }
 
     private func fishText(world: AquariumWorldState, capacity: Int) -> String {
-        capacity == 0 ? "\(world.fishCollection.count) 条" : "\(world.displayedFish.count)/\(capacity)"
+        capacity == 0 ? LF("%d 条", world.fishCollection.count) : "\(world.displayedFish.count)/\(capacity)"
     }
 
     private func react(_ event: PlanetEvent) {
         switch event {
         case .drink(let volume, _): flash("+\(volume) mL")
         case .xp(let xp): flash((floater.map { $0 + " · " } ?? "") + "+\(xp) XP")
-        case .levelUp(let level): show(banner: "容器进化 · \(PlanetCatalog.container(level: level).name)")
-        case .egg: show(banner: "获得一枚鱼蛋")
+        case .levelUp(let level): show(banner: LF("容器进化 · %@", PlanetCatalog.container(level: level).localizedName))
+        case .egg: show(banner: L("获得一枚鱼蛋"))
         default: break
         }
     }

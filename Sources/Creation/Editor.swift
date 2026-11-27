@@ -223,7 +223,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         ]
         // 与正文同一条基线：按行手动定位，占位符不会比光标低半行
         let font = PaperStyle.body
-        for (index, line) in ["刚刚想到什么？", "先放在这里。"].enumerated() {
+        for (index, line) in [L("刚刚想到什么？"), L("先放在这里。")].enumerated() {
             let top = textContainerOrigin.y + CGFloat(index) * bodyFixedLineHeight
             let y = top + PaperStyle.baseline(font, lineHeight: bodyFixedLineHeight) - font.ascender
             (line as NSString).draw(at: NSPoint(x: textContainerOrigin.x, y: y), withAttributes: attrs)
@@ -694,7 +694,7 @@ struct PaperEditor: NSViewRepresentable {
         editor.textContainer?.widthTracksTextView = true
         editor.applyBodyTypography(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags)
         editor.delegate = context.coordinator
-        editor.setAccessibilityLabel("笔记正文")
+        editor.setAccessibilityLabel(L("笔记正文"))
         context.coordinator.editor = editor
         editor.showsNotebookLines = notebookLines
         editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
@@ -715,6 +715,7 @@ struct PaperEditor: NSViewRepresentable {
         context.coordinator.editor = editor
         editor.showsNotebookLines = notebookLines
         editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
+        editor.setAccessibilityLabel(L("笔记正文"))
         editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
         // 打字时 text 正是刚从编辑器回传的值，先比长度再比内容，省掉大多数整串比较
@@ -739,7 +740,7 @@ struct PaperEditor: NSViewRepresentable {
         func pasteImage(_ data: Data, type: UTType) {
             guard let editor else { return }
             guard parent.acceptsLocalImages else {
-                parent.onImageError("flomo 不支持粘贴图片。可切换到 Apple 备忘录、Notion 或 Obsidian。")
+                parent.onImageError(L("flomo 不支持粘贴图片。可切换到 Apple 备忘录、Notion 或 Obsidian。"))
                 return
             }
             do {
@@ -759,7 +760,7 @@ struct PaperEditor: NSViewRepresentable {
                     // This unique file was just created and never referenced.
                     let unused = try MediaFiles.imageURL(relative, directory: disk.directory)
                     try? FileManager.default.removeItem(at: unused)
-                    parent.onImageError("正文剩余空间不足以插入图片，请删减后再粘贴，或在保存目标中编辑。")
+                    parent.onImageError(L("正文剩余空间不足以插入图片，请删减后再粘贴，或在保存目标中编辑。"))
                 }
             } catch {
                 parent.onImageError(error.localizedDescription)

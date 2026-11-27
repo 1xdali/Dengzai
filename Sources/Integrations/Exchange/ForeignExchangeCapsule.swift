@@ -12,8 +12,8 @@ struct ForeignExchangeCapsule: View {
         let selection = Array(ForeignExchangeCurrency.selection(selectionRaw).prefix(1))
         capsule(selection[0])
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("外币兑人民币汇率")
-        .accessibilityValue(store.quote.map { q in selection.map { $0.name + " " + $0.label(q) }.joined(separator: "，") + "，" + (q.isReference ? "日参考汇率" : "已缓存汇率") } ?? "暂无报价")
+        .accessibilityLabel(L("外币兑人民币汇率"))
+        .accessibilityValue(store.quote.map { q in selection.map { L($0.name) + " " + $0.label(q) }.joined(separator: "，") + "，" + (q.isReference ? L("日参考汇率") : L("已缓存汇率")) } ?? L("暂无报价"))
     }
     private func capsule(_ currency: ForeignExchangeCurrency) -> some View {
         let design: Font.Design = (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : .rounded

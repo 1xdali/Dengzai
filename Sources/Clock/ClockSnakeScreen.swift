@@ -27,7 +27,7 @@ struct ClockSnakeDisplay: View {
             if installed, let tracker {
                 ClockSnakeLive(tracker: tracker, scale: scale, animating: animating, chrome: chrome)
             } else {
-                ClockSnakeFace(scale: scale, readout: nil, caption: installed ? "正在加载" : "点击安装",
+                ClockSnakeFace(scale: scale, readout: nil, caption: installed ? L("正在加载") : L("点击安装"),
                     live: false, animating: false, chrome: chrome)
             }
         }
@@ -43,9 +43,9 @@ private struct ClockSnakeLive: View {
         let ready = !tracker.isLoading && tracker.storageError == nil
         ClockSnakeFace(scale: scale,
             readout: ready ? ClockSnakeReadout.text(total: ClockSnakeReadout.total(tracker)) : nil,
-            caption: tracker.isLoading ? "正在加载" : tracker.storageError != nil ? "暂不可用" : "今日",
+            caption: tracker.isLoading ? L("正在加载") : tracker.storageError != nil ? L("暂不可用") : L("今日"),
             live: true, animating: animating, chrome: chrome)
-            .help(ready ? (tracker.idle ? "小蛇在打盹" : tracker.current) : "点击查看时间小蛇")
+            .help(ready ? (tracker.idle ? L("小蛇在打盹") : tracker.current) : L("点击查看时间小蛇"))
     }
 }
 

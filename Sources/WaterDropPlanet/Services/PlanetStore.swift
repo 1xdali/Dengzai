@@ -57,9 +57,9 @@ private struct BoxedRNG: RandomNumberGenerator {
         }
         setArchive(result.archive, recordsChanged: true)
         sandbox = result.sandbox
-        if !result.recoveredFrom.isEmpty { notice = "部分存档无法读取，原文件已另存为 \(result.recoveredFrom.joined(separator: "、"))。" }
+        if !result.recoveredFrom.isEmpty { notice = LF("部分存档无法读取，原文件已另存为 %@。", result.recoveredFrom.joined(separator: "、")) }
         if !result.blockedFiles.isEmpty {
-            storageError = "无法安全读取存档（\(result.blockedFiles.joined(separator: "、"))），原文件已保留，本次打开暂不保存改动。"
+            storageError = LF("无法安全读取存档（%@），原文件已保留，本次打开暂不保存改动。", result.blockedFiles.joined(separator: "、"))
         }
         loaded = true
         refreshDay()
@@ -107,11 +107,11 @@ private struct BoxedRNG: RandomNumberGenerator {
     func sinceLastDrinkText(at date: Date? = nil) -> String? {
         guard !sandboxActive, let last = lastDrinkTimestamp else { return nil }
         let mins = max(0, Int((date ?? now()).timeIntervalSince(last) / 60))
-        if mins < 1 { return "刚刚喝过" }
-        if mins < 60 { return "\(mins) 分钟前喝过" }
+        if mins < 1 { return L("刚刚喝过") }
+        if mins < 60 { return LF("%d 分钟前喝过", mins) }
         let hours = mins / 60
         let rem = mins % 60
-        return rem == 0 ? "\(hours) 小时前喝过" : "\(hours) 小时 \(rem) 分钟前喝过"
+        return rem == 0 ? LF("%d 小时前喝过", hours) : LF("%d 小时 %d 分钟前喝过", hours, rem)
     }
 
     // MARK: Hydration
@@ -125,8 +125,8 @@ private struct BoxedRNG: RandomNumberGenerator {
             let rem = drinkCooldownRemaining()
             if rem > 0 {
                 let m = rem / 60, s = rem % 60
-                let waitStr = m > 0 ? "\(m) 分 \(s) 秒" : "\(s) 秒"
-                notice = "刚刚喝过水啦，\(waitStr)后再记下一口（避免短时间连续过量饮水）"
+                let waitStr = m > 0 ? LF("%d 分 %d 秒", m, s) : LF("%d 秒", s)
+                notice = LF("刚刚喝过水啦，%@后再记下一口（避免短时间连续过量饮水）", waitStr)
                 return false
             }
         }
@@ -137,8 +137,8 @@ private struct BoxedRNG: RandomNumberGenerator {
             let rem = store.drinkCooldownRemaining(at: date)
             if rem > 0 {
                 let m = rem / 60, s = rem % 60
-                let waitStr = m > 0 ? "\(m) 分 \(s) 秒" : "\(s) 秒"
-                store.notice = "刚刚喝过水啦，\(waitStr)后再记下一口（避免短时间连续过量饮水）"
+                let waitStr = m > 0 ? LF("%d 分 %d 秒", m, s) : LF("%d 秒", s)
+                store.notice = LF("刚刚喝过水啦，%@后再记下一口（避免短时间连续过量饮水）", waitStr)
                 return
             }
             if store.notice != nil { store.notice = nil }
@@ -509,11 +509,11 @@ private struct BoxedRNG: RandomNumberGenerator {
                 refreshDay()
                 completion(nil)
             case .failed:
-                completion("无法保存重置结果，原有进度已保留。请检查磁盘空间和文件权限。")
+                completion(L("无法保存重置结果，原有进度已保留。请检查磁盘空间和文件权限。"))
             case .sandboxRestoreFailed:
                 sandbox = nil
                 preferences.sandboxActive = false
-                completion("饮水记录和正常进度已保留，沙盒存档未能恢复。请检查磁盘空间和文件权限。")
+                completion(L("饮水记录和正常进度已保留，沙盒存档未能恢复。请检查磁盘空间和文件权限。"))
             }
         }
     }
@@ -528,12 +528,12 @@ private struct BoxedRNG: RandomNumberGenerator {
 
     private func commit(_ next: PlanetArchive, recordsChanged: Bool = false) {
         setArchive(next, recordsChanged: recordsChanged)
-        disk.write(archive: next) { [weak self] saved in if !saved { self?.notice = "未能保存水滴星球存档，请检查磁盘空间。" } }
+        disk.write(archive: next) { [weak self] saved in if !saved { self?.notice = L("未能保存水滴星球存档，请检查磁盘空间。") } }
     }
 
     private func commitSandbox(_ next: SandboxProfile) {
         sandbox = next
-        disk.write(sandbox: next) { [weak self] saved in if !saved { self?.notice = "未能保存沙盒存档。" } }
+        disk.write(sandbox: next) { [weak self] saved in if !saved { self?.notice = L("未能保存沙盒存档。") } }
     }
 
     private func commitWorld(_ world: AquariumWorldState) {

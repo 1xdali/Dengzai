@@ -7,13 +7,13 @@ enum DrinkType: String, Codable, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var name: String {
         switch self {
-        case .water: return "白水"
-        case .tea: return "茶"
-        case .coffee: return "咖啡"
-        case .milkTea: return "奶茶"
-        case .milk: return "牛奶"
-        case .juice: return "果汁"
-        case .other: return "其他饮品"
+        case .water: return L("白水")
+        case .tea: return L("茶")
+        case .coffee: return L("咖啡")
+        case .milkTea: return L("奶茶")
+        case .milk: return L("牛奶")
+        case .juice: return L("果汁")
+        case .other: return L("其他饮品")
         }
     }
     /// Game reward tuning. The hydration log always uses the actual volume.
@@ -59,6 +59,7 @@ struct QuickAmount: Codable, Equatable, Identifiable, Sendable {
     var volumeML: Int
     var drinkType: DrinkType
     var custom = false
+    var localizedName: String { custom ? name : L(name) }
 
     static let defaults: [QuickAmount] = [
         .init(id: "sip", name: "一小口", volumeML: 15, drinkType: .water),
@@ -123,12 +124,13 @@ struct ContainerDefinition: Codable, Equatable, Identifiable, Sendable {
     var assetID: String
     var biomeCompatibility: [String]
     var id: String { containerID }
+    var localizedName: String { L(name) }
 }
 
 enum FishRarity: String, Codable, CaseIterable, Comparable, Sendable {
     case common, rare, epic, legendary
     var name: String {
-        switch self { case .common: return "普通"; case .rare: return "稀有"; case .epic: return "史诗"; case .legendary: return "传说" }
+        switch self { case .common: return L("普通"); case .rare: return L("稀有"); case .epic: return L("史诗"); case .legendary: return L("传说") }
     }
     var rank: Int { FishRarity.allCases.firstIndex(of: self)! }
     static func < (a: Self, b: Self) -> Bool { a.rank < b.rank }
@@ -145,16 +147,16 @@ enum FishBehavior: String, Codable, Sendable {
     case schooling, surface, slow, solitary, fast, longFin, dart, cruise, glide, bottom
     var name: String {
         switch self {
-        case .schooling: return "群游"
-        case .surface: return "上层游动"
-        case .slow: return "慢游"
-        case .solitary: return "独游"
-        case .fast: return "快游"
-        case .longFin: return "长鳍游动"
-        case .dart: return "冲刺"
-        case .cruise: return "优雅巡游"
-        case .glide: return "滑翔"
-        case .bottom: return "底层活动"
+        case .schooling: return L("群游")
+        case .surface: return L("上层游动")
+        case .slow: return L("慢游")
+        case .solitary: return L("独游")
+        case .fast: return L("快游")
+        case .longFin: return L("长鳍游动")
+        case .dart: return L("冲刺")
+        case .cruise: return L("优雅巡游")
+        case .glide: return L("滑翔")
+        case .bottom: return L("底层活动")
         }
     }
 }
@@ -182,6 +184,8 @@ struct FishSpeciesDefinition: Codable, Equatable, Identifiable, Sendable {
     var unlockCondition: String?
     var lore: String = ""
     var id: String { speciesID }
+    var localizedName: String { L(name) }
+    var localizedLore: String { L(lore) }
 }
 
 struct BiomeDefinition: Codable, Equatable, Identifiable, Sendable {
@@ -193,6 +197,17 @@ struct BiomeDefinition: Codable, Equatable, Identifiable, Sendable {
     var phase: Int
     var available: Bool
     var id: String { biomeID }
+    var localizedName: String { L(name) }
+    var localizedSummary: String { L(summary) }
+    var localizedShortName: String {
+        switch biomeID {
+        case "freshwater": return L("淡水")
+        case "coral": return L("珊瑚")
+        case "deep": return L("深海")
+        case "fantasy": return L("传奇")
+        default: return L(name)
+        }
+    }
 }
 
 struct DecorationDefinition: Codable, Equatable, Identifiable, Sendable {
@@ -203,6 +218,7 @@ struct DecorationDefinition: Codable, Equatable, Identifiable, Sendable {
     var requiredLevel: Int
     var assetID: String
     var id: String { decorationID }
+    var localizedName: String { L(name) }
 }
 
 struct DecorationPlacement: Codable, Equatable, Identifiable, Sendable {
@@ -221,10 +237,10 @@ enum AchievementCategory: String, Codable, CaseIterable, Identifiable, Sendable 
     var id: String { rawValue }
     var name: String {
         switch self {
-        case .hydration: return "饮水"
-        case .growth: return "成长"
-        case .collection: return "收藏"
-        case .aquascape: return "造景"
+        case .hydration: return L("饮水")
+        case .growth: return L("成长")
+        case .collection: return L("收藏")
+        case .aquascape: return L("造景")
         }
     }
 }
@@ -237,6 +253,8 @@ struct AchievementDefinition: Codable, Equatable, Identifiable, Sendable {
     var rewardScales: Int
     var rewardEggs: Int
     var id: String { achievementID }
+    var localizedTitle: String { L(title) }
+    var localizedDetail: String { L(detail) }
 }
 
 struct UnlockedAchievement: Codable, Equatable, Identifiable, Sendable {
@@ -264,13 +282,13 @@ enum EggSource: String, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .dailyGoal: "每日目标"
-        case .levelUp: "容器升级"
-        case .sandbox: "沙盒"
-        case .welcome: "第一口水"
-        case .achievement: "成就"
-        case .xpMilestone: "全景成长"
-        case .biomeUnlock: "生态解锁"
+        case .dailyGoal: L("每日目标")
+        case .levelUp: L("容器升级")
+        case .sandbox: L("沙盒")
+        case .welcome: L("第一口水")
+        case .achievement: L("成就")
+        case .xpMilestone: L("全景成长")
+        case .biomeUnlock: L("生态解锁")
         }
     }
 }
@@ -309,6 +327,7 @@ struct AquariumState: Codable, Equatable, Identifiable, Sendable {
     var placedDecorations: [DecorationPlacement]
     var environmentSettings: [String: String]
     var id: String { aquariumID }
+    var localizedName: String { L(name) }
 
     init(aquariumID: String, name: String = "主鱼缸", biomeID: String, containerLevel: Int,
          displayedInstanceIDs: [UUID], decorations: [String] = [], placedDecorations: [DecorationPlacement] = [],

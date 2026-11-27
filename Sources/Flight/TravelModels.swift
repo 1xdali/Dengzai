@@ -178,3 +178,13 @@ struct FlightSouvenir: Equatable, Identifiable {
         return latest.values.sorted(by:moreRecent).compactMap { catalogByID[$0.destination.id] }
     }
 }
+
+#if !FEATURE_WORKER
+extension FlightSouvenir {
+    var localizedName: String {
+        let city = FlightCity.city(id).localizedName
+        let item = Self.entries[id].map { L($0.item) } ?? L("纪念章")
+        return "\(city) · \(item)"
+    }
+}
+#endif

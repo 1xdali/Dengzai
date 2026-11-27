@@ -10,13 +10,23 @@ enum AmbientLightState: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
+    var localizedTitle: String {
+        switch self {
+        case .calm: return L("深息")
+        case .flow: return L("心流")
+        case .restless: return L("急脉")
+        case .drowsy: return L("余烬")
+        case .idle: return L("暂眠")
+        }
+    }
+
     var summary: String {
         switch self {
-        case .calm: return "空灵深呼吸，α 波（~10 Hz）轻盈沉浸"
-        case .flow: return "沉稳双峰脉搏，碳硅共振与清晰专注（~11.2 Hz）"
-        case .restless: return "焦躁感知，声音渐进降频至 8 Hz α 波带你静下来"
-        case .drowsy: return "晚间 21:00 起渐入余烬，θ→δ 波柔和助眠"
-        case .idle: return "短暂离席时收拢为极静的光子微核"
+        case .calm: return L("空灵深呼吸，α 波（~10 Hz）轻盈沉浸")
+        case .flow: return L("沉稳双峰脉搏，碳硅共振与清晰专注（~11.2 Hz）")
+        case .restless: return L("焦躁感知，声音渐进降频至 8 Hz α 波带你静下来")
+        case .drowsy: return L("晚间 21:00 起渐入余烬，θ→δ 波柔和助眠")
+        case .idle: return L("短暂离席时收拢为极静的光子微核")
         }
     }
 }
@@ -27,6 +37,14 @@ enum AmbientLightPresence: String, CaseIterable, Codable, Identifiable, Sendable
     case warm = "温暖"
 
     var id: String { rawValue }
+
+    var localizedTitle: String {
+        switch self {
+        case .subtle: return L("隐约")
+        case .balanced: return L("适中")
+        case .warm: return L("温暖")
+        }
+    }
 
     var intensityMultiplier: Float {
         switch self {
@@ -53,15 +71,15 @@ enum AmbientLightDragMode: String, CaseIterable, Codable, Identifiable, Sendable
 
     var title: String {
         switch self {
-        case .directCore: return "直接拖拽光核"
-        case .optionOnly: return "全穿透（按住 ⌥ 拖动）"
+        case .directCore: return L("直接拖拽光核")
+        case .optionOnly: return L("全穿透（按住 ⌥ 拖动）")
         }
     }
 
     var detail: String {
         switch self {
-        case .directCore: return "外围光晕始终点击穿透，按住中心光核可来回拖拽安放"
-        case .optionOnly: return "日常 100% 点击穿透并轻柔避让光标，按住 ⌥ 键时可拖动换位"
+        case .directCore: return L("外围光晕始终点击穿透，按住中心光核可来回拖拽安放")
+        case .optionOnly: return L("日常 100% 点击穿透并轻柔避让光标，按住 ⌥ 键时可拖动换位")
         }
     }
 }
@@ -94,19 +112,19 @@ struct AmbientLightProfile: Codable, Equatable, Sendable {
     /// Poetic 3-dimension summary reflecting the light's learned local temperament (no gamey numbers).
     var temperamentSummary: String {
         let warmthText: String
-        if warmthGene < 0.35 { warmthText = "晨雾清润" }
-        else if warmthGene > 0.62 { warmthText = "暖琥珀" }
-        else { warmthText = "温润香槟" }
+        if warmthGene < 0.35 { warmthText = L("晨雾清润") }
+        else if warmthGene > 0.62 { warmthText = L("暖琥珀") }
+        else { warmthText = L("温润香槟") }
 
         let cadenceText: String
-        if cadenceGene > 0.62 { cadenceText = "缓息从容" }
-        else if cadenceGene < 0.38 { cadenceText = "轻快灵动" }
-        else { cadenceText = "呼吸匀净" }
+        if cadenceGene > 0.62 { cadenceText = L("缓息从容") }
+        else if cadenceGene < 0.38 { cadenceText = L("轻快灵动") }
+        else { cadenceText = L("呼吸匀净") }
 
         let poiseText: String
-        if poiseGene > 0.65 { poiseText = "深厚默契" }
-        else if poiseGene > 0.25 { poiseText = "渐生熟稔" }
-        else { poiseText = "初见相伴" }
+        if poiseGene > 0.65 { poiseText = L("深厚默契") }
+        else if poiseGene > 0.25 { poiseText = L("渐生熟稔") }
+        else { poiseText = L("初见相伴") }
 
         return "\(warmthText) · \(cadenceText) · \(poiseText)"
     }

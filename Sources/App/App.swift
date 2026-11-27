@@ -102,7 +102,7 @@ import Combine
         do { try DengzaiData.current.migrateLegacyFolders() }
         catch {
             let alert = NSAlert(error: error)
-            alert.messageText = "无法迁移灯仔的本机数据"
+            alert.messageText = L("无法迁移灯仔的本机数据")
             alert.runModal()
             NSApp.terminate(nil)
             return
@@ -131,9 +131,10 @@ import Combine
         PluginManager.shared.$installed.sink { [weak self] _ in
             DispatchQueue.main.async { self?.syncFeaturePlugins();self?.updateDataVisibility();self?.scheduleModeUpdate(clockOnly:true) }
         }.store(in:&modeSubscriptions)
+        _ = AppLanguageStore.shared
         _ = ThemeStore.shared
         window = DengzaiPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 420), styleMask: [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
-        window.title = "灯仔"
+        window.title = L("灯仔")
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
@@ -239,13 +240,16 @@ import Combine
         appearanceObserver = NSApp.observe(\.effectiveAppearance) { _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { ThemeStore.shared.applySystemAppearance() } }
         }
+        AppLanguageStore.shared.$effective.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refreshLanguage() }
+        }.store(in: &modeSubscriptions)
         ThemeStore.shared.applySystemAppearance()
         configureHotKeys()
         if !UserDefaults.standard.bool(forKey:OnboardingController.completionKey) {
             showOnboarding()
         } else { applyMode() }
         mcpSocket = MCPUnixSocket { [weak self] call in
-            await self?.handleMCP(call) ?? .init(status: "unavailable", message: "灯仔未运行。")
+            await self?.handleMCP(call) ?? .init(status: "unavailable", message: L("灯仔未运行。"))
         }
     }
     @objc func showOnboarding() {
@@ -332,7 +336,7 @@ import Combine
                 ]
                 for (action, store, shortcut) in requests {
                     if !self.hotKeys.register(recording ? nil : shortcut, for: action) {
-                        store.message = "这个快捷键无法注册，可能已被占用，请换一个。"
+                        store.message = L("这个快捷键无法注册，可能已被占用，请换一个。")
                     }
                 }
             }
@@ -431,32 +435,37 @@ import Combine
     func buildMenu() {
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "关于灯仔", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        appMenu.addItem(withTitle: "新手引导…", action: #selector(showOnboarding), keyEquivalent: "").target = self
-        appMenu.addItem(withTitle:"随手投递…",action:#selector(showAgentDispatch),keyEquivalent:"").target=self
-        let bookMenuItem = appMenu.addItem(withTitle: "答案之书…", action: #selector(showAnswerBook), keyEquivalent: "")
+        appMenu.addItem(withTitle: L("关于灯仔"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: L("新手引导…"), action: #selector(showOnboarding), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle:L("随手投递…"),action:#selector(showAgentDispatch),keyEquivalent:"").target=self
+        let bookMenuItem = appMenu.addItem(withTitle: L("答案之书…"), action: #selector(showAnswerBook), keyEquivalent: "")
         bookMenuItem.target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "设置…", action: #selector(settings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: L("设置…"), action: #selector(settings), keyEquivalent: ",").target = self
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "退出灯仔", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("退出灯仔"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let root = NSMenuItem(); root.submenu = appMenu; menu.addItem(root)
-        let fileMenu = NSMenu(title: "文件")
-        fileMenu.addItem(withTitle: "保存笔记", action: #selector(saveNote), keyEquivalent: "s").target = self
-        fileMenu.addItem(withTitle: "收回时钟", action: #selector(returnToClock), keyEquivalent: "").target = self
-        let fileItem = NSMenuItem(title: "文件", action: nil, keyEquivalent: ""); fileItem.submenu = fileMenu; menu.addItem(fileItem)
-        let edit = NSMenu(title: "编辑")
-        for (title, action, key) in [("撤销", Selector(("undo:")), "z"), ("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"), ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
-        let editItem = NSMenuItem(title: "编辑", action: nil, keyEquivalent: ""); editItem.submenu = edit; menu.addItem(editItem)
-        let windowMenu = NSMenu(title: "窗口")
-        windowMenu.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windowMenu.addItem(withTitle: "显示灯仔", action: #selector(show), keyEquivalent: "").target = self
-        let windowItem = NSMenuItem(title: "窗口", action: nil, keyEquivalent: ""); windowItem.submenu = windowMenu; menu.addItem(windowItem)
+        let fileMenu = NSMenu(title: L("文件"))
+        fileMenu.addItem(withTitle: L("保存笔记"), action: #selector(saveNote), keyEquivalent: "s").target = self
+        fileMenu.addItem(withTitle: L("收回时钟"), action: #selector(returnToClock), keyEquivalent: "").target = self
+        let fileItem = NSMenuItem(title: L("文件"), action: nil, keyEquivalent: ""); fileItem.submenu = fileMenu; menu.addItem(fileItem)
+        let edit = NSMenu(title: L("编辑"))
+        for (title, action, key) in [("撤销", Selector(("undo:")), "z"), ("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"), ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: L(title), action: action, keyEquivalent: key) }
+        let editItem = NSMenuItem(title: L("编辑"), action: nil, keyEquivalent: ""); editItem.submenu = edit; menu.addItem(editItem)
+        let windowMenu = NSMenu(title: L("窗口"))
+        windowMenu.addItem(withTitle: L("最小化"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: L("显示灯仔"), action: #selector(show), keyEquivalent: "").target = self
+        let windowItem = NSMenuItem(title: L("窗口"), action: nil, keyEquivalent: ""); windowItem.submenu = windowMenu; menu.addItem(windowItem)
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = menu
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = DengzaiStatusIcon.image
-        item.button?.setAccessibilityLabel("灯仔")
+        if item == nil {
+            item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.image = DengzaiStatusIcon.image
+            AppPresenceStore.shared.$mode.sink { [weak self] mode in
+                DispatchQueue.main.async { self?.applyAppPresence(mode) }
+            }.store(in:&modeSubscriptions)
+        }
+        item.button?.setAccessibilityLabel(L("灯仔"))
         let statusMenu = NSMenu()
         for (title, action) in [
             ("开始创作", #selector(show)),
@@ -464,29 +473,31 @@ import Combine
             ("专注航程", #selector(showFlightFromMenu)),
             ("时间小蛇", #selector(showHissoryFromMenu))
         ] {
-            statusMenu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+            statusMenu.addItem(withTitle: L(title), action: action, keyEquivalent: "").target = self
         }
-        let bookStatusItem = statusMenu.addItem(withTitle: "答案之书", action: #selector(showAnswerBook), keyEquivalent: "")
+        let bookStatusItem = statusMenu.addItem(withTitle: L("答案之书"), action: #selector(showAnswerBook), keyEquivalent: "")
         bookStatusItem.target = self
         answerBookItems = [bookMenuItem, bookStatusItem]
         syncAnswerBookMenu()
-        let planetItem = statusMenu.addItem(withTitle: "水滴星球", action: #selector(showWaterDropPlanet), keyEquivalent: "")
+        let planetItem = statusMenu.addItem(withTitle: L("水滴星球"), action: #selector(showWaterDropPlanet), keyEquivalent: "")
         planetItem.target = self
         planetItem.isHidden = !PluginManager.shared.installed.contains("water-drop")
         waterDropItem = planetItem
-        let calcItem = statusMenu.addItem(withTitle: "投资算盘", action: #selector(showCalcPad), keyEquivalent: "")
+        let calcItem = statusMenu.addItem(withTitle: L("投资算盘"), action: #selector(showCalcPad), keyEquivalent: "")
         calcItem.target = self
         calcItem.isHidden = !PluginManager.shared.installed.contains("calc-pad")
         calcPadItem = calcItem
-        let lightItem = statusMenu.addItem(withTitle: "生命微光", action: #selector(toggleAmbientLight), keyEquivalent: "")
+        let lightItem = statusMenu.addItem(withTitle: L("生命微光"), action: #selector(toggleAmbientLight), keyEquivalent: "")
         lightItem.target = self
         lightItem.isHidden = !PluginManager.shared.installed.contains("ambient-light")
         ambientLightItem = lightItem
-        statusMenu.addItem(withTitle: "设置", action: #selector(settings), keyEquivalent: "").target = self
+        statusMenu.addItem(withTitle: L("设置"), action: #selector(settings), keyEquivalent: "").target = self
         item.menu = statusMenu
-        AppPresenceStore.shared.$mode.sink { [weak self] mode in
-            DispatchQueue.main.async { self?.applyAppPresence(mode) }
-        }.store(in:&modeSubscriptions)
+    }
+    private func refreshLanguage() {
+        window?.title = L("灯仔")
+        buildMenu()
+        scheduleModeUpdate(clockOnly: true)
     }
     func applyAppPresence(_ mode:AppPresence) {
         // Keep one launcher available before hiding the other.
@@ -533,7 +544,7 @@ import Combine
     private func clearLocalDataAndQuit() {
         guard !terminationPending else { return }
         if !PluginManager.shared.busy.isEmpty {
-            showClearDataError("插件正在处理，请稍后再试。")
+            showClearDataError(L("插件正在处理，请稍后再试。"))
             return
         }
         clearDataOnQuit = true
@@ -543,7 +554,7 @@ import Combine
     private func showClearDataError(_ detail: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "无法清空本机数据"
+        alert.messageText = L("无法清空本机数据")
         alert.informativeText = detail
         alert.runModal()
     }
@@ -593,7 +604,7 @@ import Combine
                 do { try DengzaiData.current.trashLocalData() }
                 catch { showClearDataError(error.localizedDescription) }
             } else {
-                showClearDataError("本机数据仍在保存。请重新打开灯仔后再试。")
+                showClearDataError(L("本机数据仍在保存。请重新打开灯仔后再试。"))
             }
         }
         sender.reply(toApplicationShouldTerminate: true)

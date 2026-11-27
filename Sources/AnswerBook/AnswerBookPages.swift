@@ -228,15 +228,18 @@ enum BookPrint {
     }
 
     /// The closed cover as seen from above, laid on the half canvas with its spine at x = 0.
-    @MainActor private static let simplifiedCover = coverFace(.simplified)
-    @MainActor private static let traditionalCover = coverFace(.traditional)
+    @MainActor private static var coverCache: [String: CGImage] = [:]
 
-    @MainActor static func cover(for script: BookScript) -> CGImage? {
-        script == .traditional ? traditionalCover : simplifiedCover
+    @MainActor static func cover(for script: BookScript, language: AppLanguage = AppLocalization.shared.current) -> CGImage? {
+        let key = "\(script.rawValue)-\(language.rawValue)"
+        if let cached = coverCache[key] { return cached }
+        guard let image = coverFace(script, language: language) else { return nil }
+        coverCache[key] = image
+        return image
     }
 
-    @MainActor private static func coverFace(_ script: BookScript) -> CGImage? {
-        let cover = swiftUI(BookCover(script: script), size: BookGeometry.board)
+    @MainActor private static func coverFace(_ script: BookScript, language: AppLanguage) -> CGImage? {
+        let cover = swiftUI(BookCover(script: script, language: language), size: BookGeometry.board)
         return render(BookGeometry.half) { context in
             upright(cover, in: CGRect(origin: CGPoint(x: 0, y: BookGeometry.pageTop - BookGeometry.square), size: BookGeometry.board), context)
         }

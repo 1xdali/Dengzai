@@ -58,7 +58,9 @@ struct NotchView: View {
     let settings: () -> Void
     var toggleWaterDrop: () -> Void = {}
     @ObservedObject var plugins = PluginManager.shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var body: some View {
+        let _ = languageStore.effective
         CompanionBarContent(model: model, preferences: preferences, music: music, market: market, geometry: geometry,
                             layout: preferences.layout, showsSession: true, write: write, settings: settings, close: {},
                             toggleWaterDrop: toggleWaterDrop, plugins: plugins)
@@ -87,7 +89,7 @@ struct CompanionBarContent: View {
         let layout = self.layout.visible(installed: plugins.installed)
         HStack(spacing: 0) {
             wing(layout, side: .left, width: geometry.wing)
-            Color.clear.frame(width: geometry.gap).allowsHitTesting(false).accessibilityLabel("摄像头避让区域")
+            Color.clear.frame(width: geometry.gap).allowsHitTesting(false).accessibilityLabel(L("摄像头避让区域"))
             wing(layout, side: .right, width: geometry.rightWing ?? geometry.wing)
         }.frame(height: geometry.height)
     }
@@ -149,7 +151,7 @@ struct CompanionItemView: View {
             Group {
                 if music.connected || !bar {
                     let waiting = music.waitingForMyGoTrack
-                    let waitingLabel = "等待 MyGo 数据"
+                    let waitingLabel = L("等待 MyGo 数据")
                     let myGoIcon = waiting ? music.installedApplications[.mygoMusic].map {
                         NSWorkspace.shared.icon(forFile: $0.path)
                     } : nil
@@ -166,28 +168,28 @@ struct CompanionItemView: View {
                                 artist: music.snapshot.artist, context: context)
                         }
                     }.buttonStyle(.plain)
-                        .accessibilityLabel(waiting ? waitingLabel : "在 \(music.provider.name) 中打开当前音乐")
+                        .accessibilityLabel(waiting ? waitingLabel : LF("在 %@ 中打开当前音乐", music.provider.name))
                 } else {
                     Button { music.connect() } label: {
-                        Label(music.busy ? "连接中" : "连接 \(music.provider.name)", systemImage: "music.note")
+                        Label(music.busy ? L("连接中") : LF("连接 %@", music.provider.name), systemImage: "music.note")
                             .lineLimit(1).minimumScaleFactor(0.85)
                     }
                         .buttonStyle(.plain).font(.system(size: 10)).disabled(music.busy)
-                        .help(music.message ?? "连接 \(music.provider.name)")
+                        .help(music.message ?? LF("连接 %@", music.provider.name))
                 }
             }.companionMusicSlot(context)
         case .musicControls:
             if !bar && !music.connected {
-                Button(music.busy ? "连接中" : "连接 \(music.provider.name)") { music.connect() }
+                Button(music.busy ? L("连接中") : LF("连接 %@", music.provider.name)) { music.connect() }
                     .buttonStyle(.plain).font(.system(size: 11)).disabled(music.busy)
-                    .help(music.message ?? "连接 \(music.provider.name)")
+                    .help(music.message ?? LF("连接 %@", music.provider.name))
             } else {
                 HStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        musicTool("skip-back", music.provider == .podcasts ? "后退" : "上一首",
+                        musicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"),
                                   systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
-                        musicTool(music.snapshot.playing ? "pause" : "play", "播放或暂停") { music.perform(.playPause) }
-                        musicTool("skip-forward", music.provider == .podcasts ? "快进" : "下一首",
+                        musicTool(music.snapshot.playing ? "pause" : "play", L("播放或暂停")) { music.perform(.playPause) }
+                        musicTool("skip-forward", music.provider == .podcasts ? L("快进") : L("下一首"),
                                   systemIcon: music.provider == .podcasts ? "goforward" : nil) { music.perform(.next) }
                     }.disabled(!music.connected).foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
                     if music.provider.supportsPlaylists {
@@ -292,9 +294,9 @@ struct NotchMarketView: View {
             CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price,
                 artwork: store.artworks[preferences.marketAsset])
         }.buttonStyle(.plain)
-            .accessibilityLabel(preferences.marketAsset.name+" 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView")
+            .accessibilityLabel(LF("%@ 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView", preferences.marketAsset.name))
 
-            .alert("无法打开 TradingView", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button("好") { notice = nil } } message: { Text(notice ?? "") }
+            .alert(L("无法打开 TradingView"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button(L("好")) { notice = nil } } message: { Text(notice ?? "") }
     }
 }
 
@@ -318,7 +320,7 @@ struct MusicArtworkView: View {
         Group {
             if let image { Image(nsImage: image).resizable().scaledToFill() }
             else { Image(systemName: "music.note").font(.system(size: 11)).foregroundStyle(.gray).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white.opacity(0.08)) }
-        }.frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 3)).accessibilityLabel("音乐封面")
+        }.frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 3)).accessibilityLabel(L("音乐封面"))
     }
 }
 
@@ -353,13 +355,13 @@ struct NotchTimeButton: View {
     private var displayedTime: String { wallTime }
     private var color: Color { NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor) }
     private var help: String {
-        if flights.scheduled { return (flights.actionText != nil ? flights.clockHelp : "点击切换 12／24 小时制") + "；剩余 " + flights.countdown + "；当前时间 " + wallTime }
-        return reminder != nil ? "点击切换工作／活动状态" : "点击切换 12／24 小时制"
+        if flights.scheduled { return LF("%@；剩余 %@；当前时间 %@", flights.actionText != nil ? flights.clockHelp : L("点击切换 12／24 小时制"), flights.countdown, wallTime) }
+        return reminder != nil ? L("点击切换工作／活动状态") : L("点击切换 12／24 小时制")
     }
     private func click() {
         if let action = flights.actionText {
             flights.advance()
-            model.celebrate(action == "起来活动" ? "动一动，松一松" : "本轮完成，继续加油 ✓",at:Date())
+            model.celebrate(action == "起来活动" || action == L("起来活动") ? L("动一动，松一松") : L("本轮完成，继续加油 ✓"), at: Date())
         }
         else if !flights.scheduled && model.postureDue { model.togglePosture() }
         else { model.use24Hour.toggle() }
@@ -368,7 +370,7 @@ struct NotchTimeButton: View {
         Button(action:click) {
             CompanionTimeLabel(time: displayedTime, reminder: reminder, color: color, alignment: alignment)
         }.buttonStyle(.plain)
-            .accessibilityLabel(reminder ?? ("当前时间 " + wallTime))
+            .accessibilityLabel(reminder ?? LF("当前时间 %@", wallTime))
             .accessibilityHint(help)
     }
 }

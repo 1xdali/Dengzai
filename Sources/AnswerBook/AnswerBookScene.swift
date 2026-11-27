@@ -62,6 +62,12 @@ private struct BookEngraving: View {
 
 struct BookCover: View {
     let script: BookScript
+    var language: AppLanguage = AppLocalization.shared.current
+
+    private func coverText(_ localized: String) -> String {
+        language == .simplifiedChinese ? script.display(localized) : localized
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7).fill(LinearGradient(colors: [Color(red: 0.31, green: 0.12, blue: 0.095),
@@ -76,12 +82,15 @@ struct BookCover: View {
             RoundedRectangle(cornerRadius: 3).strokeBorder(BookPalette.gold.opacity(0.68), lineWidth: 0.8).padding(.init(top: 14, leading: 24, bottom: 14, trailing: 15))
             RoundedRectangle(cornerRadius: 2).strokeBorder(BookPalette.gold.opacity(0.27), lineWidth: 0.7).padding(.init(top: 18, leading: 28, bottom: 18, trailing: 19))
             VStack(spacing: 0) {
-                Text(script.display("心  问")).font(BookPalette.serif(12, script: script)).tracking(2).padding(.top, 25)
-                Text(script.display("答案之书")).font(BookPalette.serif(35, script: script)).tracking(2).padding(.top, 13)
+                Text(coverText(L("心  问"))).font(language == .english ? .custom("Baskerville", size: 11, relativeTo: .caption) : BookPalette.serif(12, script: script)).tracking(2).padding(.top, 25)
+                Text(coverText(L("答案之书")))
+                    .font(language == .english ? .custom("Baskerville", size: 22, relativeTo: .title) : BookPalette.serif(35, script: script))
+                    .multilineTextAlignment(.center)
+                    .tracking(language == .english ? 1 : 2).padding(.top, 13).padding(.horizontal, 20)
                     .shadow(color: .black.opacity(0.7), radius: 0, y: 1)
                 BookEngraving().padding(.top, 11)
                 Spacer(minLength: 0)
-                Text(script.display("一念 · 一页")).font(BookPalette.serif(11, script: script)).tracking(2).padding(.bottom, 24)
+                Text(coverText(L("一念 · 一页"))).font(language == .english ? .custom("Baskerville-Italic", size: 10, relativeTo: .caption2) : BookPalette.serif(11, script: script)).tracking(language == .english ? 0.5 : 2).padding(.bottom, 24)
             }.foregroundStyle(BookPalette.gold).offset(x: 4)
         }.clipShape(RoundedRectangle(cornerRadius: 7))
     }

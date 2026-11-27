@@ -12,14 +12,14 @@ struct ClockWeatherScreen: View {
     private var symbol: String { reading?.condition.symbol ?? "cloud.sun" }
     private var usesPixels: Bool { style.isPixel || style.isCRT }
     private var detail: String {
-        if !store.networkAllowed { return "联网已关闭" }
-        if store.city == nil { return "选择城市" }
-        if store.failed { return reading == nil ? "暂不可用" : "更新延迟" }
-        return reading?.condition.title ?? "正在更新"
+        if !store.networkAllowed { return L("联网已关闭") }
+        if store.city == nil { return L("选择城市") }
+        if store.failed { return reading == nil ? L("暂不可用") : L("更新延迟") }
+        return reading?.condition.title ?? L("正在更新")
     }
 
     private var description: String {
-        [store.city?.name, reading.map { "\(Int($0.temperature.rounded())) 摄氏度" }, detail]
+        [store.city?.name, reading.map { LF("%d 摄氏度", Int($0.temperature.rounded())) }, detail]
             .compactMap { $0 }.joined(separator: "，")
     }
 
@@ -41,7 +41,7 @@ struct ClockWeatherScreen: View {
                     if store.failed, reading != nil {
                         Image(systemName: "clock.arrow.circlepath").font(.system(size: 8))
                     }
-                    caption(reading == nil ? detail : store.city?.name ?? "天气", size: 9)
+                    caption(reading == nil ? detail : store.city?.name ?? L("天气"), size: 9)
                 }.opacity(0.8)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,10 +49,10 @@ struct ClockWeatherScreen: View {
             .foregroundStyle(Color(hex: style.flightInk))
         }
         .buttonStyle(.plain).clockPointerAction(settings)
-        .accessibilityLabel("天气")
+        .accessibilityLabel(L("天气"))
         .accessibilityValue(description)
         .help(description)
-        .accessibilityHint("打开时钟设置")
+        .accessibilityHint(L("打开时钟设置"))
         .background(WindowVisibilityReader(state: visibility))
         .task(id: cityToRefresh) {
             if let city = cityToRefresh { await store.refreshWhileVisible(city) }

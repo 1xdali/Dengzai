@@ -15,11 +15,12 @@ struct ClockSoundSwitch: NSViewRepresentable {
         slider.focusRingType = .none
         slider.target = slider
         slider.action = #selector(ClockSoundSlider.commit)
-        slider.setAccessibilityLabel("时钟声音")
+        slider.setAccessibilityLabel(L("时钟声音"))
         return slider
     }
     func updateNSView(_ slider: ClockSoundSlider, context: Context) {
         (slider.cell as? ClockSoundSliderCell)?.style = style
+        slider.setAccessibilityLabel(L("时钟声音"))
         slider.needsDisplay = true
         slider.changed = changed
         if !slider.tracking { slider.doubleValue = isOn ? 1 : 0 }
@@ -288,7 +289,7 @@ struct ClockEngravedText: View {
     let text: String
     var body: some View {
         Text(text).font(style.font(size: 8))
-            .lineLimit(1).frame(height: Self.height)
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false).frame(height: Self.height)
             .foregroundStyle(Color(hex: style.ink))
             .shadow(color: .white.opacity(!style.isMetal ? 0 : style.engravedLight), radius: 0, y: 0.6)
             .shadow(color: .black.opacity(!style.isMetal ? 0 : 0.2), radius: 0.25, y: -0.3)

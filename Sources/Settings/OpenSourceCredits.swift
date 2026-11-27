@@ -30,35 +30,35 @@ struct OpenSourceCreditsView:View {
 
     var body: some View {
         VStack(alignment:.leading,spacing:5) {
-            Text("感谢开源").font(SettingsMetrics.caption.weight(.medium)).foregroundStyle(SettingsMetrics.muted)
+            Text(L("感谢开源")).font(SettingsMetrics.caption.weight(.medium)).foregroundStyle(SettingsMetrics.muted)
             VStack(spacing:0) {
                 ForEach(OpenSourceCredits.all) { credit in
                     Button { selected=credit } label: {
                         HStack(spacing:6) {
-                            Text(credit.name).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.ink)
+                            Text(L(credit.name)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.ink)
                             Spacer(minLength:12)
-                            Text(credit.license).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted)
+                            Text(L(credit.license)).font(.system(size:11)).foregroundStyle(SettingsMetrics.muted)
                             Image(systemName:"chevron.right").font(.system(size:8,weight:.semibold)).foregroundStyle(SettingsMetrics.muted)
                                 .accessibilityHidden(true)
                         }.frame(minHeight:25).contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                        .accessibilityLabel(credit.name)
-                        .accessibilityValue(credit.license)
-                        .accessibilityHint("查看项目和许可")
+                        .accessibilityLabel(L(credit.name))
+                        .accessibilityValue(L(credit.license))
+                        .accessibilityHint(L("查看项目和许可"))
                 }
             }
         }.sheet(item:$selected) { credit in
             VStack(alignment:.leading,spacing:12) {
-                Text(credit.name).font(.headline)
-                Text(credit.author+" · "+credit.usage).foregroundStyle(SettingsMetrics.muted)
+                Text(L(credit.name)).font(.headline)
+                Text(credit.author+" · "+L(credit.usage)).foregroundStyle(SettingsMetrics.muted)
                 ScrollView {
                     Text(credit.notice).font(.system(size:11,design:.monospaced)).textSelection(.enabled)
                         .frame(maxWidth:.infinity,alignment:.leading).padding(12)
                 }.frame(height:210).background(SettingsMetrics.page,in:RoundedRectangle(cornerRadius:8))
                 HStack {
-                    if let url=URL(string:credit.url) { Link("项目主页",destination:url) }
+                    if let url=URL(string:credit.url) { Link(L("项目主页"),destination:url) }
                     Spacer()
-                    Button("完成") { selected=nil }.keyboardShortcut(.defaultAction)
+                    Button(L("完成")) { selected=nil }.keyboardShortcut(.defaultAction)
                 }
             }.padding(20).frame(width:470)
         }

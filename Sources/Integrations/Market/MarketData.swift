@@ -23,7 +23,7 @@ struct MarketAsset: RawRepresentable, Hashable, Identifiable, Codable, Sendable 
     }
     var id: String { rawValue }
     var symbol: String { rawValue + "USDT" }
-    var name: String { self == .xau ? "黄金" : rawValue }
+    var name: String { self == .xau ? L("黄金") : rawValue }
     var iconLabel: String { String(rawValue.prefix(1)) }
     var precision: Int { self == .hype ? 3 : 2 }
 }

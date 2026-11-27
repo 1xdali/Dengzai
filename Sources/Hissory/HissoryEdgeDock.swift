@@ -4,6 +4,7 @@ import SwiftUI
 /// Edge companion and App summary. The time-window entry has its own panel.
 struct HissoryDockView: View {
     @ObservedObject var model:ClockModel
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     let previous:HissorySession?
     let current:HissorySession?
     var summary = false
@@ -31,8 +32,8 @@ struct HissoryDockView: View {
                     if let current {
                         HissoryDockAppIcon(bundle:current.bundle).frame(width:17,height:17)
                             .padding(.horizontal,3).padding(.vertical,4).overlay(HissoryOrbitHighlight(color:accent))
-                            .accessibilityLabel("正在记录："+current.app)
-                    } else { Image(systemName:"pause").frame(width:25,height:25).accessibilityLabel("暂停记录") }
+                            .accessibilityLabel(LF("正在记录：%@", current.app))
+                    } else { Image(systemName:"pause").frame(width:25,height:25).accessibilityLabel(L("暂停记录")) }
                 }
             } else {
                 HissoryEfficientSnake(color:bodyColor,accent:.white.opacity(0.7),scale:1,wideLoop:false).frame(width:16,height:56)
@@ -43,7 +44,7 @@ struct HissoryDockView: View {
             .mask { HissoryDockOutline().scale(x:right ? -1 : 1,y:1) }
             .contentShape(Rectangle())
             .overlay { if !summary { HissoryPointerSurface(embedded:false) } }
-            .accessibilityLabel(summary ? "时间小蛇的应用摘要" : "时间小蛇，点击展开应用摘要")
+            .accessibilityLabel(summary ? L("时间小蛇的应用摘要") : L("时间小蛇，点击展开应用摘要"))
             .task(id:Set([previous?.bundle,current?.bundle].compactMap { $0 })) { await colors.load(Set([previous?.bundle,current?.bundle].compactMap { $0 })) }
     }
 }
@@ -123,6 +124,7 @@ struct HissoryLiveDockView:View {
 /// Independent control: no snake pointer surface, so a click cannot begin a dock drag.
 struct HissoryDockEntry:View {
     @ObservedObject var model:ClockModel
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     let expand:()->Void
     var body:some View {
         Button(action:expand) {
@@ -132,7 +134,7 @@ struct HissoryDockEntry:View {
                 .background(.black,in:Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.14),lineWidth:0.5))
                 .contentShape(Circle())
-        }.buttonStyle(.plain).help("查看使用记录")
-            .accessibilityLabel("查看使用记录")
+        }.buttonStyle(.plain).help(L("查看使用记录"))
+            .accessibilityLabel(L("查看使用记录"))
     }
 }

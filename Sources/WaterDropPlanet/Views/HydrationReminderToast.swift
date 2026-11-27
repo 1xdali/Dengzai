@@ -139,6 +139,7 @@ import SwiftUI
 
 private struct HydrationReminderToastView: View {
     @ObservedObject var store: PlanetStore = .shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     let onRecord: (QuickAmount) -> Void
     let onSnooze: () -> Void
     let onDismiss: () -> Void
@@ -160,18 +161,20 @@ private struct HydrationReminderToastView: View {
                 WaterDropGlyph(size: 16)
                     .foregroundStyle(PlanetPalette.water)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(confirmedText ?? "水滴星球 · 该喝口水啦")
+                    Text(confirmedText ?? L("水滴星球 · 该喝口水啦"))
                         .font(PlanetFont.pixel(13))
                         .foregroundStyle(confirmedText == nil ? PlanetPalette.ink : PlanetPalette.xp)
-                    Text("今日已喝 \(store.todaySummary.totalML) mL\(store.archive.profile.dailyGoalML.map { " / \($0) mL" } ?? "") · 点一下直接记录")
+                    Text(store.archive.profile.dailyGoalML.map {
+                        LF("今日已喝 %d mL / %d mL · 点一下直接记录", store.todaySummary.totalML, $0)
+                    } ?? LF("今日已喝 %d mL · 点一下直接记录", store.todaySummary.totalML))
                         .font(PlanetFont.body(10))
                         .foregroundStyle(PlanetPalette.muted)
                         .monospacedDigit()
                 }
                 Spacer(minLength: 4)
-                Button("稍后") { onSnooze() }
+                Button(L("稍后")) { onSnooze() }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
-                    .help("15 分钟后再提醒")
+                    .help(L("15 分钟后再提醒"))
                 Button { onDismiss() } label: {
                     Text("✕").font(PlanetFont.pixel(10)).foregroundStyle(PlanetPalette.coral)
                         .frame(width: 22, height: 22)
@@ -179,7 +182,7 @@ private struct HydrationReminderToastView: View {
                         .overlay(PixelNotchShape(notch: 2).strokeBorder(PlanetPalette.coral.opacity(0.5), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("关闭喝水提醒")
+                .accessibilityLabel(L("关闭喝水提醒"))
             }
 
             HStack(spacing: 8) {
@@ -187,13 +190,13 @@ private struct HydrationReminderToastView: View {
                     let tint = Color(hex: UInt(amount.drinkType.tint))
                     Button {
                         withAnimation(.easeOut(duration: 0.15)) {
-                            confirmedText = "已记录 \(amount.name) +\(amount.volumeML) mL ✓"
+                            confirmedText = LF("已记录 %@ +%d mL ✓", amount.localizedName, amount.volumeML)
                         }
                         onRecord(amount)
                     } label: {
                         HStack(spacing: 5) {
                             PixelArtImage(canvas: PlanetIcons.drink(amount.drinkType), scale: 1.35)
-                            Text(amount.name).font(PlanetFont.pixel(11)).lineLimit(1)
+                            Text(amount.localizedName).font(PlanetFont.pixel(11)).lineLimit(1)
                             Text("\(amount.volumeML)mL")
                                 .font(PlanetFont.body(9, weight: .semibold))
                                 .foregroundStyle(tint.opacity(0.9))
@@ -204,7 +207,7 @@ private struct HydrationReminderToastView: View {
                     }
                     .buttonStyle(PixelArcadeButtonStyle(tint: tint, prominent: false))
                     .disabled(confirmedText != nil)
-                    .accessibilityLabel("\(amount.name) \(amount.volumeML) 毫升")
+                    .accessibilityLabel(LF("%@ %d 毫升", amount.localizedName, amount.volumeML))
                 }
             }
         }

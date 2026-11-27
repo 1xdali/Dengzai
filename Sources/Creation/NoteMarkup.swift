@@ -124,7 +124,7 @@ enum NoteMarkup {
                 } else if deferLocalImages {
                     result.append(["object": "block", "type": "image", localImageKey: path])
                 } else {
-                    throw NoteError(message: "找不到本地图片 \(path)，请重新粘贴后再保存。")
+                    throw NoteError(message: LF("找不到本地图片 %@，请重新粘贴后再保存。", path))
                 }
             }
         }

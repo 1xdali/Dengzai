@@ -391,7 +391,7 @@ import Foundation
             let decoded = try JSONDecoder().decode(AmbientLightProfile.self, from: data)
             if decoded.version > AmbientLightProfile.currentVersion {
                 allowWrites = false
-                archiveError = "记忆文件版本较新，已保留原文件并暂停写入。"
+                archiveError = L("记忆文件版本较新，已保留原文件并暂停写入。")
                 return
             }
             profile = decoded
@@ -399,7 +399,7 @@ import Foundation
             archiveError = nil
         } catch {
             allowWrites = false
-            archiveError = "记忆文件读取失败，已保留原文件。"
+            archiveError = L("记忆文件读取失败，已保留原文件。")
         }
     }
 

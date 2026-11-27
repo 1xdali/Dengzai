@@ -25,7 +25,7 @@ import SwiftUI
             let p = ControlFloatingPanel(contentRect:NSRect(x:0,y:0,width:300,height:460),styleMask:[.borderless,.resizable,.nonactivatingPanel],backing:.buffered,defer:false)
             p.minSize = NSSize(width:300,height:460)
             p.maxSize = NSSize(width:900,height:1000)
-            p.title = "专注航程 · 灯仔"; p.isReleasedWhenClosed = false
+            p.title = L("专注航程 · 灯仔"); p.isReleasedWhenClosed = false
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
             p.hidesOnDeactivate = false
             p.level = .statusBar; p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
@@ -40,6 +40,7 @@ import SwiftUI
             p.setFrame(Self.placed(size:NSSize(width:300,height:460),saved:saved,area:area),display:false)
             panel = p
         }
+        panel?.title = L("专注航程 · 灯仔")
         panel?.makeKeyAndOrderFront(nil)
         if !presentation.presented { presentation.presented = true }
     }

@@ -20,8 +20,8 @@ final class WritingActivity: ObservableObject {
 enum CompanionColorMode: String, CaseIterable {
     case contrast, theme
 
-    var title: String { self == .contrast ? "强烈反差" : "跟随主题" }
-    var compactTitle: String { self == .contrast ? "反差" : "主题" }
+    var title: String { self == .contrast ? L("强烈反差") : L("跟随主题") }
+    var compactTitle: String { self == .contrast ? L("反差") : L("主题") }
 }
 
 /// Both styles preserve a readable silhouette and independently contrasted eyes.

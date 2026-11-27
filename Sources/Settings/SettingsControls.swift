@@ -8,7 +8,7 @@ struct SettingsMenuPicker<Selection:Hashable,Content:View>:View {
     @Binding var selection:Selection
     @ViewBuilder let content:Content
     var body:some View {
-        Picker(title,selection:$selection) { content }
+        Picker(L(title),selection:$selection) { content }
             .labelsHidden().pickerStyle(.menu).fixedSize()
     }
 }
@@ -86,8 +86,8 @@ struct SettingsRow<Accessory:View>:View {
     var body:some View {
         HStack(spacing:16) {
             VStack(alignment:.leading,spacing:3) {
-                Text(title).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
-                if let detail { Text(detail).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true) }
+                Text(L(title)).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
+                if let detail { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true) }
             }
             Spacer(minLength:16)
             accessory
@@ -106,8 +106,8 @@ struct SettingsIdentityRow<Icon:View,Accessory:View>:View {
         HStack(spacing:12) {
             icon.frame(width:40,height:40)
             VStack(alignment:.leading,spacing:3) {
-                Text(title).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
-                Text(subtitle).font(.system(size:13)).foregroundStyle(subtitleColor).lineLimit(2)
+                Text(L(title)).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
+                Text(L(subtitle)).font(.system(size:13)).foregroundStyle(subtitleColor).lineLimit(2)
             }
             Spacer(minLength:16)
             accessory
@@ -133,7 +133,7 @@ struct SettingsToggleRow:View {
     @Binding var value:Bool
     var body:some View {
         SettingsRow(title:title,detail:detail) {
-            Toggle(title,isOn:$value).labelsHidden().toggleStyle(.switch).controlSize(.regular).fixedSize()
+            Toggle(L(title),isOn:$value).labelsHidden().toggleStyle(.switch).controlSize(.regular).fixedSize()
         }
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor final class AnswerBookWindow: NSObject, NSWindowDelegate {
     static let shared = AnswerBookWindow()
-    static let title = "答案之书 · 灯仔"
+    static var title: String { L("答案之书 · 灯仔") }
     private static let size = NSSize(width: 548, height: 450)
     /// Where the answers come from; the app points this at the installed `answer-book` plugin.
     static var catalog: (@Sendable () async throws -> [BookAnswer])?
@@ -28,6 +28,7 @@ import SwiftUI
     func show(model: AnswerBookModel) {
         self.model = model
         let window = self.window ?? makeWindow()
+        window.title = Self.title
         if window.contentViewController == nil {
             let host = NSHostingController(rootView: AnswerBookView(model: model) { [weak self] in self?.window?.close() })
             host.sizingOptions = []
@@ -105,7 +106,8 @@ private struct BookAction: ButtonStyle {
 private struct BookToolbarAction: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 12, weight: .medium))
-            .frame(width: 74, height: 28)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 74).frame(height: 28)
             .background(.white.opacity(configuration.isPressed ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
     }
@@ -116,16 +118,30 @@ private struct BookToolbarAction: ButtonStyle {
 struct BookPageInk: View {
     let reading: BookReading
     let script: BookScript
+    var language: AppLanguage = AppLocalization.shared.current
+
+    private var prefersEnglishPrimary: Bool {
+        language == .english && !reading.answer.english.isEmpty
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             VStack(spacing: 12) {
-                Text(script.display(reading.answer.text)).font(BookPalette.serif(reading.answer.text.count > 12 ? 20 : 24, script: script))
-                    .foregroundStyle(BookPalette.ink).lineSpacing(5)
-                if !reading.answer.english.isEmpty {
-                    Text(reading.answer.english).font(.custom("Baskerville-Italic", size: 13.5, relativeTo: .body))
-                        .foregroundStyle(BookPalette.ink.opacity(0.72)).lineSpacing(2)
+                if prefersEnglishPrimary {
+                    Text(reading.answer.english)
+                        .font(.custom("Baskerville", size: reading.answer.english.count > 28 ? 18 : 22, relativeTo: .body))
+                        .foregroundStyle(BookPalette.ink).lineSpacing(4)
+                    Text(script.display(reading.answer.text))
+                        .font(BookPalette.serif(13, script: script))
+                        .foregroundStyle(BookPalette.ink.opacity(0.62)).lineSpacing(2)
+                } else {
+                    Text(script.display(reading.answer.text)).font(BookPalette.serif(reading.answer.text.count > 12 ? 20 : 24, script: script))
+                        .foregroundStyle(BookPalette.ink).lineSpacing(5)
+                    if !reading.answer.english.isEmpty {
+                        Text(reading.answer.english).font(.custom("Baskerville-Italic", size: 13.5, relativeTo: .body))
+                            .foregroundStyle(BookPalette.ink.opacity(0.72)).lineSpacing(2)
+                    }
                 }
             }.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 26).offset(y: -6)
@@ -140,6 +156,7 @@ struct BookPageInk: View {
 struct AnswerBookView: View {
     private enum Page: Equatable { case book, question, history, detail(BookQuestion) }
     @ObservedObject var model: AnswerBookModel
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     let hide: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = Page.book
@@ -148,6 +165,9 @@ struct AnswerBookView: View {
     @State private var peek = false
     @FocusState private var editing: Bool
     private func text(_ value: String) -> String { model.script.display(value) }
+    private func ui(_ localized: String) -> String {
+        languageStore.effective == .simplifiedChinese ? model.script.display(localized) : localized
+    }
 
     var body: some View {
         VStack(spacing: 6) {
@@ -164,6 +184,7 @@ struct AnswerBookView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshDate() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in model.refreshDate() }
         .onChange(of: model.script) { _ in peek = false }
+        .onChange(of: languageStore.effective) { _ in peek = false }
         .onChange(of: model.questions) { entries in
             if case .detail(let entry) = page, !entries.contains(where: { $0.id == entry.id }) { page = .history }
         }
@@ -173,7 +194,7 @@ struct AnswerBookView: View {
     private var toolbar: some View {
         HStack(spacing: 8) {
             if page != .book {
-                Button(text(page == .history || page == .question ? "返回书页" : "返回记录")) {
+                Button(ui(page == .history || page == .question ? L("返回书页") : L("返回记录"))) {
                     if case .detail = page { page = .history } else { page = .book }
                 }.buttonStyle(BookToolbarAction()).disabled(model.writing)
             }
@@ -192,7 +213,7 @@ struct AnswerBookView: View {
                 }
             }.padding(2).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                 .disabled(!model.canChangeScript)
-            Button(text("收起"), action: foldOrHide).buttonStyle(BookToolbarAction())
+            Button(ui(L("收起")), action: foldOrHide).buttonStyle(BookToolbarAction())
                 .keyboardShortcut(.cancelAction)
         }
     }
@@ -216,13 +237,13 @@ struct AnswerBookView: View {
         switch model.face {
         case .closed:
             Button(action: { peek = false; model.turn() }) { Color.clear.frame(width: BookGeometry.board.width, height: BookGeometry.board.height).contentShape(Rectangle()) }
-                .buttonStyle(.plain).accessibilityLabel(text("翻开答案之书")).disabled(!model.ready)
+                .buttonStyle(.plain).accessibilityLabel(ui(L("翻开答案之书"))).disabled(!model.ready)
                 .onHover { hovering in peek = hovering && model.ready; (hovering ? NSCursor.pointingHand : NSCursor.arrow).set() }
                 .offset(x: 0, y: BookGeometry.answerOffset.height)
         case .revealed:
             HStack(spacing: 0) {
-                pageHandle(.backward, label: "向前翻页").frame(width: leaf.width, height: leaf.height)
-                pageHandle(.forward, label: "向后翻页").frame(width: leaf.width, height: leaf.height)
+                pageHandle(.backward, label: ui(L("向前翻页"))).frame(width: leaf.width, height: leaf.height)
+                pageHandle(.forward, label: ui(L("向后翻页"))).frame(width: leaf.width, height: leaf.height)
                     .onHover { peek = $0 && model.canTurnPage(.forward) }
             }.offset(y: BookGeometry.answerOffset.height)
         default: EmptyView()
@@ -240,7 +261,7 @@ struct AnswerBookView: View {
                 peek = false
                 model.turn(direction)
             })
-            .accessibilityElement().accessibilityLabel(text(label)).accessibilityAddTraits(.isButton)
+            .accessibilityElement().accessibilityLabel(label).accessibilityAddTraits(.isButton)
             .accessibilityAction { if available { peek = false; model.turn(direction) } }
             .disabled(!available)
     }
@@ -253,7 +274,7 @@ struct AnswerBookView: View {
         VStack(spacing: 0) {
             ZStack {
                 BookScene(face: model.face, script: model.script, reduceMotion: reduceMotion, peek: peek, finished: finished)
-                    .id(model.script)
+                    .id("\(model.script.rawValue)-\(languageStore.effective.rawValue)")
                     .accessibilityHidden(true)
                 pageHandles
                 if case .revealed(let reading) = model.face {
@@ -266,20 +287,20 @@ struct AnswerBookView: View {
             VStack(spacing: 8) {
                 switch model.face {
                 case .closed:
-                    Text(text("心中默念你的问题，然后翻开书。")).font(BookPalette.serif(15, script: model.script)).foregroundStyle(BookPalette.cream)
-                    Button(text("翻阅")) { model.turn() }.buttonStyle(.link).tint(BookPalette.gold).keyboardShortcut(.defaultAction).disabled(!model.ready)
+                    Text(ui(L("心中默念你的问题，然后翻开书。"))).font(languageStore.effective == .english ? .custom("Baskerville", size: 15, relativeTo: .body) : BookPalette.serif(15, script: model.script)).foregroundStyle(BookPalette.cream)
+                    Button(ui(L("翻阅"))) { model.turn() }.buttonStyle(.link).tint(BookPalette.gold).keyboardShortcut(.defaultAction).disabled(!model.ready)
                 case .turning, .closing:
                     Text(" ").accessibilityHidden(true)
                 case .revealed:
                     HStack(spacing: 10) {
                         Button { model.turn() } label: {
-                            Label(text("再翻一次"), systemImage: "book")
+                            Label(ui(L("再翻一次")), systemImage: "book")
                         }
                         .buttonStyle(BookAction(primary: true, minWidth: 112))
                         .disabled(!model.ready || model.writing)
                         if model.offerRecord {
                             Button { question = ""; page = .question } label: {
-                                Label(text("记录问题"), systemImage: "square.and.pencil")
+                                Label(ui(L("记录问题")), systemImage: "square.and.pencil")
                             }
                             .buttonStyle(BookAction(minWidth: 112))
                             .disabled(model.writing)
@@ -287,12 +308,12 @@ struct AnswerBookView: View {
                     }.padding(.top, 6)
                 }
             }.frame(height: 53, alignment: .top)
-            if let error = model.error { Text(text(error)).font(.system(size: 11)).foregroundStyle(.orange).frame(height: 18) }
+            if let error = model.error { Text(ui(error)).font(.system(size: 11)).foregroundStyle(.orange).frame(height: 18) }
             else {
                 HStack(spacing: 8) {
-                    Text(text("今日翻阅 \(model.count) 次"))
+                    Text(ui(LF("今日翻阅 %d 次", model.count)))
                     Text("·")
-                    Button(text("问题记录")) { page = .history }.buttonStyle(.link).tint(BookPalette.muted).disabled(isAnimating || model.writing)
+                    Button(ui(L("问题记录"))) { page = .history }.buttonStyle(.link).tint(BookPalette.muted).disabled(isAnimating || model.writing)
                 }.font(.system(size: 11)).foregroundStyle(BookPalette.muted).frame(height: 18)
             }
             Spacer(minLength: 0)
@@ -304,20 +325,20 @@ struct AnswerBookView: View {
             switch page {
             case .book: EmptyView()
             case .question:
-                title("记录问题", subtitle: "写下刚才默念的问题，答案会一起保存。")
+                title(ui(L("记录问题")), subtitle: ui(L("写下刚才默念的问题，答案会一起保存。")))
                 TextEditor(text: $question).font(.system(size: 16)).focused($editing).scrollContentBackground(.hidden)
                     .padding(9).frame(height: 112).background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel(text("刚才的问题")).onAppear { editing = true }
+                    .accessibilityLabel(ui(L("刚才的问题"))).onAppear { editing = true }
                 if case .revealed(let reading) = model.face { quote(reading.answer) }
                 HStack {
-                    Button("取消") { page = .book }.buttonStyle(BookAction()).disabled(model.writing)
-                    Button(text("保存问题")) { model.saveQuestion(question) { if $0 { page = .book; question = "" } } }
+                    Button(ui(L("取消"))) { page = .book }.buttonStyle(BookAction()).disabled(model.writing)
+                    Button(ui(L("保存问题"))) { model.saveQuestion(question) { if $0 { page = .book; question = "" } } }
                         .buttonStyle(BookAction(primary: true)).disabled(model.writing || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             case .history:
-                title("问题记录", subtitle: "仅保存在这台 Mac · \(model.questions.count) 条")
+                title(ui(L("问题记录")), subtitle: ui(LF("仅保存在这台 Mac · %d 条", model.questions.count)))
                 if model.questions.isEmpty {
-                    Text(text("还没有问题记录")).font(BookPalette.serif(19, script: model.script)).foregroundStyle(BookPalette.muted)
+                    Text(ui(L("还没有问题记录"))).font(languageStore.effective == .english ? .custom("Baskerville", size: 19, relativeTo: .body) : BookPalette.serif(19, script: model.script)).foregroundStyle(BookPalette.muted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -328,43 +349,52 @@ struct AnswerBookView: View {
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(date(entry.revealedAt)).font(.system(size: 11)).foregroundStyle(BookPalette.muted)
                                             Text(entry.question).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                                            Text(text(entry.answer.text)).font(BookPalette.serif(13, script: model.script)).foregroundStyle(BookPalette.muted).lineLimit(1)
+                                            if languageStore.effective == .english && !entry.answer.english.isEmpty {
+                                                Text(entry.answer.english).font(.custom("Baskerville", size: 13, relativeTo: .body)).foregroundStyle(BookPalette.muted).lineLimit(1)
+                                            } else {
+                                                Text(text(entry.answer.text)).font(BookPalette.serif(13, script: model.script)).foregroundStyle(BookPalette.muted).lineLimit(1)
+                                            }
                                         }
                                         Spacer(); Image(systemName: "chevron.right").font(.system(size: 10)).accessibilityHidden(true)
                                     }.padding(10).contentShape(Rectangle())
                                 }.buttonStyle(.plain).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))
-                                    .accessibilityLabel(entry.question).accessibilityHint(text("查看完整记录"))
+                                    .accessibilityLabel(entry.question).accessibilityHint(ui(L("查看完整记录")))
                             }
                         }
                     }
                 }
             case .detail(let entry):
-                title("完整记录", subtitle: date(entry.revealedAt))
+                title(ui(L("完整记录")), subtitle: date(entry.revealedAt))
                 ScrollView {
                     VStack(alignment: .leading, spacing: 13) {
                         Text(entry.question).font(.system(size: 16)).textSelection(.enabled)
                         quote(entry.answer)
-                        Text(text("第 \(entry.answer.page) 页")).font(.system(size: 11)).foregroundStyle(BookPalette.muted)
+                        Text(ui(LF("第 %d 页", entry.answer.page))).font(.system(size: 11)).foregroundStyle(BookPalette.muted)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Button(text("删除记录")) { deleting = entry }.buttonStyle(BookAction()).disabled(model.writing)
+                Button(ui(L("删除记录"))) { deleting = entry }.buttonStyle(BookAction()).disabled(model.writing)
             }
-            if let error = model.error { Text(text(error)).font(.system(size: 11)).foregroundStyle(.orange) }
+            if let error = model.error { Text(ui(error)).font(.system(size: 11)).foregroundStyle(.orange) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 12)
     }
 
     private func title(_ label: String, subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(text(label)).font(BookPalette.serif(28, script: model.script))
-            Text(text(subtitle)).font(.system(size: 12)).foregroundStyle(BookPalette.muted)
+            Text(label).font(languageStore.effective == .english ? .custom("Baskerville", size: 26, relativeTo: .title) : BookPalette.serif(28, script: model.script))
+            Text(subtitle).font(.system(size: 12)).foregroundStyle(BookPalette.muted)
         }
     }
 
     private func quote(_ answer: BookAnswer) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(text(answer.text)).font(BookPalette.serif(18, script: model.script))
-            if !answer.english.isEmpty {
-                Text(answer.english).font(.custom("Baskerville-Italic", size: 13, relativeTo: .body)).opacity(0.72)
+            if languageStore.effective == .english && !answer.english.isEmpty {
+                Text(answer.english).font(.custom("Baskerville", size: 17, relativeTo: .body))
+                Text(text(answer.text)).font(BookPalette.serif(13, script: model.script)).opacity(0.72)
+            } else {
+                Text(text(answer.text)).font(BookPalette.serif(18, script: model.script))
+                if !answer.english.isEmpty {
+                    Text(answer.english).font(.custom("Baskerville-Italic", size: 13, relativeTo: .body)).opacity(0.72)
+                }
             }
         }.textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading).padding(12)
@@ -378,7 +408,8 @@ struct AnswerBookView: View {
     }
 
     private func date(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: model.script.locale))
+        let locale = languageStore.effective == .simplifiedChinese ? model.script.locale : languageStore.locale
+        return date.formatted(Date.FormatStyle(date: .numeric, time: .shortened, locale: locale))
     }
 }
 
@@ -387,6 +418,10 @@ struct AnswerBookView: View {
     @Binding var deleting: BookQuestion?
     let delete: (BookQuestion) -> Void
 
+    private func ui(_ localized: String) -> String {
+        AppLocalization.shared.current == .simplifiedChinese ? model.script.display(localized) : localized
+    }
+
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) {
         guard model.needsConfirmation || deleting != nil else { return }
@@ -394,17 +429,17 @@ struct AnswerBookView: View {
             guard let window = view?.window, window.isVisible, window.attachedSheet == nil else { return }
             if model.needsConfirmation {
                 let alert = NSAlert()
-                alert.messageText = model.script.display("你确定还要再问一次答案之书吗？")
-                alert.informativeText = model.script.display("今天已经翻阅了 \(model.count) 次，这将是今天的第 \(model.count + 1) 次。")
-                alert.addButton(withTitle: model.script.display("继续翻阅"))
-                alert.addButton(withTitle: model.script.display("暂时算了")).keyEquivalent = "\u{1b}"
+                alert.messageText = ui(L("你确定还要再问一次答案之书吗？"))
+                alert.informativeText = ui(LF("今天已经翻阅了 %d 次，这将是今天的第 %d 次。", model.count, model.count + 1))
+                alert.addButton(withTitle: ui(L("继续翻阅")))
+                alert.addButton(withTitle: ui(L("暂时算了"))).keyEquivalent = "\u{1b}"
                 alert.beginSheetModal(for: window) { model.confirm($0 == .alertFirstButtonReturn) }
             } else if let entry = deleting {
                 let alert = NSAlert()
-                alert.messageText = model.script.display("删除这条问题记录？")
-                alert.informativeText = model.script.display("删除后无法恢复，不影响今日翻阅次数。")
-                alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
-                alert.addButton(withTitle: model.script.display("删除记录")).hasDestructiveAction = true
+                alert.messageText = ui(L("删除这条问题记录？"))
+                alert.informativeText = ui(L("删除后无法恢复，不影响今日翻阅次数。"))
+                alert.addButton(withTitle: ui(L("取消"))).keyEquivalent = "\u{1b}"
+                alert.addButton(withTitle: ui(L("删除记录"))).hasDestructiveAction = true
                 alert.beginSheetModal(for: window) { response in
                     deleting = nil
                     if response == .alertSecondButtonReturn { delete(entry) }

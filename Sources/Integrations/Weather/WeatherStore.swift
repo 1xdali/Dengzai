@@ -24,15 +24,15 @@ struct WeatherReading: Decodable, Equatable, Sendable {
 
     var condition: (symbol: String, title: String) {
         switch code {
-        case 0: return (isDay == 1 ? "sun.max.fill" : "moon.stars.fill", "晴")
-        case 1, 2: return (isDay == 1 ? "cloud.sun.fill" : "cloud.moon.fill", "少云")
-        case 3: return ("cloud.fill", "阴")
-        case 45, 48: return ("cloud.fog.fill", "雾")
-        case 51...57: return ("cloud.drizzle.fill", "毛毛雨")
-        case 61...67, 80...82: return ("cloud.rain.fill", "有雨")
-        case 71...77, 85, 86: return ("cloud.snow.fill", "有雪")
-        case 95...99: return ("cloud.bolt.rain.fill", "雷雨")
-        default: return ("cloud", "天气")
+        case 0: return (isDay == 1 ? "sun.max.fill" : "moon.stars.fill", L("晴"))
+        case 1, 2: return (isDay == 1 ? "cloud.sun.fill" : "cloud.moon.fill", L("少云"))
+        case 3: return ("cloud.fill", L("阴"))
+        case 45, 48: return ("cloud.fog.fill", L("雾"))
+        case 51...57: return ("cloud.drizzle.fill", L("毛毛雨"))
+        case 61...67, 80...82: return ("cloud.rain.fill", L("有雨"))
+        case 71...77, 85, 86: return ("cloud.snow.fill", L("有雪"))
+        case 95...99: return ("cloud.bolt.rain.fill", L("雷雨"))
+        default: return ("cloud", L("天气"))
         }
     }
 }

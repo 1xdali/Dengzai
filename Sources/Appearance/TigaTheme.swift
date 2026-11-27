@@ -476,8 +476,8 @@ struct TigaCover: View {
         let palette = ThemePalette.tiga(dark: dark)
         CollaborationCardShell(
             name: name,
-            badge: dark ? "闪耀夜" : "复合型",
-            subtitle: "光之巨人联名",
+            badge: dark ? L("闪耀夜") : L("复合型"),
+            subtitle: L("光之巨人联名"),
             spineColors: [TigaColors.crimson, TigaColors.gold, TigaColors.violet, TigaColors.cyan],
             dotColors: [TigaColors.crimson, TigaColors.gold, TigaColors.violet, TigaColors.cyan],
             badgeFill: dark ? TigaColors.cyan : TigaColors.violet,

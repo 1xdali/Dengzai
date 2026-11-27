@@ -5,8 +5,8 @@ enum FlomoError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .rejected: return "flomo 拒绝了保存。请检查记录 API 地址、会员状态或稍后重试。草稿已保留。"
-        case .unconfirmed: return "无法确认 flomo 是否已保存。请到 flomo 核对；灯仔不会自动重发。"
+        case .rejected: return L("flomo 拒绝了保存。请检查记录 API 地址、会员状态或稍后重试。草稿已保留。")
+        case .unconfirmed: return L("无法确认 flomo 是否已保存。请到 flomo 核对；灯仔不会自动重发。")
         }
     }
 }
@@ -29,9 +29,9 @@ struct FlomoClient {
 
     static func content(for draft: Draft) throws -> String {
         let body = NoteMarkup.normalizedLines(draft.body).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { throw NoteError(message: "请先填写正文。") }
+        guard !body.isEmpty else { throw NoteError(message: L("请先填写正文。")) }
         guard NoteMarkup.localImagePaths(NoteMarkup.parse(body)).isEmpty else {
-            throw NoteError(message: "flomo 记录 API 不支持本地图片。原稿和图片已保留；请移除图片标记，或切换到 Apple 备忘录、Notion 或 Obsidian。")
+            throw NoteError(message: L("flomo 记录 API 不支持本地图片。原稿和图片已保留；请移除图片标记，或切换到 Apple 备忘录、Notion 或 Obsidian。"))
         }
         return body
     }

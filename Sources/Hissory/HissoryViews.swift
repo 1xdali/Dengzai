@@ -16,6 +16,7 @@ struct HissoryButtonStyle: ButtonStyle {
 }
 struct HissoryContentView: View {
  @ObservedObject var tracker: HissoryTracker
+ @ObservedObject private var languageStore = AppLanguageStore.shared
  @StateObject private var colors = HissoryAppColors()
  @StateObject private var boardCache = HissoryBoardCache()
  var collapse: () -> Void = {}
@@ -36,45 +37,45 @@ struct HissoryContentView: View {
   VStack(spacing:0) {
    HStack(spacing:4) {
     ForEach(["时间轴","数码宠物"],id:\.self) { item in
-     Button { mode = item; hovered = nil; calendarOpen = false } label: { Text(item == "数码宠物" ? "时间块" : item) }
+     Button { mode = item; hovered = nil; calendarOpen = false } label: { Text(item == "数码宠物" ? L("时间块") : L("时间轴")) }
       .buttonStyle(HissoryButtonStyle(selected:mode == item || (item == "数码宠物" && mode == "蛇"),theme:theme))
     }
     Spacer(minLength:2)
     appFilter
     HissoryThemeToggle(theme:$theme)
-    Button("收起",action:collapse).buttonStyle(HissoryButtonStyle(theme:theme))
+    Button(L("收起"),action:collapse).buttonStyle(HissoryButtonStyle(theme:theme))
    }.padding(8)
    HStack(spacing:6) {
     Button { calendarOpen.toggle() } label: { Image(systemName:"calendar") }
-     .accessibilityLabel("选择日期")
+     .accessibilityLabel(L("选择日期"))
     Button { tracker.shift(-1) } label: {
      Image(systemName:"chevron.left").font(.system(size:9)).frame(width:23,height:22)
       .overlay(RoundedRectangle(cornerRadius:5).stroke(palette.secondary.opacity(0.35),lineWidth:0.7))
       .contentShape(Rectangle())
-    }.accessibilityLabel("前一天")
+    }.accessibilityLabel(L("前一天"))
     Spacer(minLength:0)
-    Text(tracker.day,format:.dateTime.month().day()).font(.system(size:11,design:.monospaced))
+    Text(tracker.day.formatted(Date.FormatStyle(locale: languageStore.locale).month().day())).font(.system(size:11,design:.monospaced))
     Spacer(minLength:0)
     Button { tracker.shift(1) } label: {
      Image(systemName:"chevron.right").font(.system(size:9)).frame(width:23,height:22)
       .overlay(RoundedRectangle(cornerRadius:5).stroke(palette.secondary.opacity(0.35),lineWidth:0.7))
       .contentShape(Rectangle())
-    }.disabled(Calendar.current.isDateInToday(tracker.day)).accessibilityLabel("后一天")
+    }.disabled(Calendar.current.isDateInToday(tracker.day)).accessibilityLabel(L("后一天"))
     Button { tracker.day = Calendar.current.startOfDay(for:Date()); hovered = nil; calendarOpen = false } label: {
      Image(systemName:"scope").font(.system(size:11))
       .padding(.horizontal,6).padding(.vertical,4)
     }
-     .accessibilityLabel("回到今天")
+     .accessibilityLabel(L("回到今天"))
    }.buttonStyle(.plain).foregroundStyle(palette.secondary).padding(.horizontal,12).padding(.bottom,10)
     Rectangle().fill(palette.line).frame(height:0.5)
     if tracker.isLoading {
-     ProgressView("正在读取使用记录…").frame(maxWidth:.infinity,maxHeight:.infinity)
+     ProgressView(L("正在读取使用记录…")).frame(maxWidth:.infinity,maxHeight:.infinity)
     } else if calendarOpen {
      HissoryPetCalendar(tracker:tracker,colors:colors,selected:$tracker.day,choose:{ mode = "数码宠物"; hovered = nil; calendarOpen = false },theme:theme)
       .frame(maxHeight:.infinity,alignment:.top)
-    } else if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? "时间正在留下轨迹" : "这一天还没有记录"); Text("只记录前台应用，不读取内容").font(.system(size:9,design:.monospaced)).foregroundColor(palette.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
+    } else if tracker.visible.isEmpty { VStack(spacing:12) { Text("· · ·").font(.system(size:24,design:.monospaced)); Text(Calendar.current.isDateInToday(tracker.day) ? L("时间正在留下轨迹") : L("这一天还没有记录")); Text(L("只记录前台应用，不读取内容")).font(.system(size:9,design:.monospaced)).foregroundColor(palette.muted) }.font(.system(size:11,design:.monospaced)).frame(maxWidth:.infinity,maxHeight:.infinity) }
     else if mode == "时间轴" {
-     if dayFilter.isSelectionEmpty { Text("所选 App 当日无记录").font(.system(size:11,design:.monospaced)).foregroundStyle(palette.muted).frame(maxWidth:.infinity,maxHeight:.infinity) }
+     if dayFilter.isSelectionEmpty { Text(L("所选 App 当日无记录")).font(.system(size:11,design:.monospaced)).foregroundStyle(palette.muted).frame(maxWidth:.infinity,maxHeight:.infinity) }
      else { timeline }
     } else { snake }
     Rectangle().fill(palette.line).frame(height:0.5)
@@ -106,7 +107,7 @@ struct HissoryContentView: View {
   VStack(spacing:0) {
    HStack(alignment:.bottom) {
     VStack(alignment:.leading,spacing:3) {
-     Text(selectedName.map { $0 + " · 当日总用时" } ?? hoveredCell.map { $0.session.app + " · 格内占时" } ?? (hovered?.app ?? "活跃时间")).font(.system(size:10,design:.monospaced)).foregroundStyle(palette.muted).lineLimit(1)
+     Text(selectedName.map { LF("%@ · 当日总用时", $0) } ?? hoveredCell.map { LF("%@ · 格内占时", $0.session.app) } ?? (hovered?.app ?? L("活跃时间"))).font(.system(size:10,design:.monospaced)).foregroundStyle(palette.muted).lineLimit(1)
       .frame(height:12,alignment:.leading)
      Text(hissoryDurationText(selectedApp != nil ? dayFilter.total : (hoveredCell?.duration ?? hovered?.duration ?? tracker.total)))
       .font(.system(size:22,weight:.medium,design:.monospaced)).monospacedDigit()
@@ -127,7 +128,7 @@ struct HissoryContentView: View {
  }
  private var hoverDetail:String {
   if let cell = hoveredCell {
-   return "格内 " + hissoryDurationText(cell.duration) + " · " + cell.start.formatted(date:.omitted,time:.shortened) + " — " + cell.end.formatted(date:.omitted,time:.shortened)
+   return LF("格内 %@ · %@ — %@", hissoryDurationText(cell.duration), cell.start.formatted(date:.omitted,time:.shortened), cell.end.formatted(date:.omitted,time:.shortened))
   }
   if let session = hovered {
    return hissoryDurationText(session.duration) + " · " + session.start.formatted(date:.omitted,time:.shortened) + " — " + session.end.formatted(date:.omitted,time:.shortened)
@@ -144,7 +145,7 @@ struct HissoryContentView: View {
     if let app { HissoryDockAppIcon(bundle:app.bundle).frame(width:18,height:18) }
     else { Image(systemName:"square.grid.2x2").frame(width:18,height:18) }
     VStack(alignment:.leading,spacing:2) {
-     Text(app?.name ?? "全部 App").lineLimit(1)
+     Text(app?.name ?? L("全部 App")).lineLimit(1)
      if let app,dayFilter.apps.filter({ $0.name == app.name }).count > 1 {
       Text(app.bundle).font(.system(size:9,design:.monospaced)).foregroundStyle(palette.muted).lineLimit(1)
      }
@@ -163,7 +164,7 @@ struct HissoryContentView: View {
      .contentShape(Rectangle())
      .overlay(Rectangle().stroke(palette.line,lineWidth:0.7))
    }.buttonStyle(.plain).foregroundStyle(selectedApp == nil ? palette.secondary : palette.ink)
-    .accessibilityLabel("筛选 App：" + (selectedName ?? "全部 App"))
+    .accessibilityLabel(LF("筛选 App：%@", selectedName ?? L("全部 App")))
     .accessibilityIdentifier("hissory-app-filter")
     .popover(isPresented:$filterOpen,arrowEdge:.bottom) {
      VStack(spacing:0) {
@@ -305,7 +306,7 @@ struct HissoryContentView: View {
     .overlay(RoundedRectangle(cornerRadius:9).stroke(theme == .crt ? .black.opacity(0.4) : palette.line,lineWidth:2).allowsHitTesting(false))
    VStack(spacing:7) {
     if selectedApp != nil {
-     Text(dayFilter.isSelectionEmpty ? "所选 App 当日无记录 · 保留全日时间格" : "亮格含所选 App · 淡格为其他 App")
+     Text(dayFilter.isSelectionEmpty ? L("所选 App 当日无记录 · 保留全日时间格") : L("亮格含所选 App · 淡格为其他 App"))
       .foregroundStyle(palette.muted).frame(maxWidth:.infinity,alignment:.leading)
     } else {
      ForEach(Array(dayFilter.apps.prefix(3))) { item in
@@ -377,7 +378,7 @@ struct HissoryPetCalendar:View {
        }.padding(6).background(calendar.isDate(day,inSameDayAs:selected) ? Color.white.opacity(0.13) : Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:8))
         .overlay(RoundedRectangle(cornerRadius:8).stroke(palette.secondary.opacity(calendar.isDate(day,inSameDayAs:selected) ? 0.6 : 0.10),lineWidth:0.7))
       }.buttonStyle(.plain).disabled(day > Date()).opacity(day > Date() ? 0.25 : 1)
-       .accessibilityLabel(day.formatted(date:.complete,time:.omitted)+" 时间块")
+       .accessibilityLabel(LF("%@ 时间块", day.formatted(Date.FormatStyle(date:.complete,time:.omitted,locale:AppLocalization.shared.currentLocale))))
      }
     }
    }

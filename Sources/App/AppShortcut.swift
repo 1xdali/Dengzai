@@ -82,15 +82,15 @@ struct AppShortcutControl:View {
         VStack(alignment:.leading,spacing:5) {
             HStack(spacing:8) {
                 VStack(alignment:.leading,spacing:3) {
-                    Text(title).font(SettingsMetrics.body)
-                    if !detail.isEmpty { Text(detail).font(SettingsMetrics.caption).foregroundStyle(palette.muted) }
+                    Text(L(title)).font(SettingsMetrics.body)
+                    if !detail.isEmpty { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(palette.muted) }
                 }
                 Spacer(minLength:0)
-                Button(store.recording ? "请按组合键…" : store.shortcut?.label ?? "未设置") { begin() }
+                Button(store.recording ? L("请按组合键…") : store.shortcut?.label ?? L("未设置")) { begin() }
                     .buttonStyle(.plain).font(.system(size:13,weight:.medium)).foregroundStyle(palette.accent)
                     .padding(.horizontal,10).frame(minHeight:28).background(Color.white,in:RoundedRectangle(cornerRadius:7)).overlay(RoundedRectangle(cornerRadius:7).stroke(palette.ink.opacity(0.12),lineWidth:0.5))
                 if store.shortcut != nil || store.recording {
-                    Button { stop();store.set(nil) } label:{Image(systemName:"xmark.circle").font(.system(size:12))}.buttonStyle(.plain).accessibilityLabel("清除"+title)
+                    Button { stop();store.set(nil) } label:{Image(systemName:"xmark.circle").font(.system(size:12))}.buttonStyle(.plain).accessibilityLabel(LF("清除%@", L(title)))
                 }
             }.frame(minHeight:SettingsMetrics.rowHeight)
             if let message=store.message { Text(message).font(.system(size:12)).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true) }
@@ -99,15 +99,15 @@ struct AppShortcutControl:View {
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in stop() }
     }
     private func begin() {
-        stop();store.recording=true;store.message="按住 ⌘、⌃、⌥ 或 ⇧，再按一个键。按 Esc 取消。"
+        stop();store.recording=true;store.message=L("按住 ⌘、⌃、⌥ 或 ⇧，再按一个键。按 Esc 取消。")
         monitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown) { event in
             let consumed=MainActor.assumeIsolated {
                 guard store.recording else { return false }
                 if event.keyCode == 53 { stop();return true }
                 guard !event.isARepeat else { return true }
-                guard let shortcut=AppShortcut.from(event) else { store.message="请同时按住 ⌘、⌃、⌥ 或 ⇧。";return true }
+                guard let shortcut=AppShortcut.from(event) else { store.message=L("请同时按住 ⌘、⌃、⌥ 或 ⇧。");return true }
                 guard !AppShortcutStore.all.contains(where: { $0 !== store && shortcut.usesSameKeys(as: $0.shortcut) }) else {
-                    store.message="这个组合键已用于另一项功能，请换一个。";return true
+                    store.message=L("这个组合键已用于另一项功能，请换一个。");return true
                 }
                 stop();store.set(shortcut);return true
             }

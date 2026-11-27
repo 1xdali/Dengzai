@@ -11,7 +11,7 @@ extension SnakePresenceState {
 
 #if !UNIT_TEST && !FEATURE_WORKER
 @MainActor final class HissoryTracker:ObservableObject {
-    @Published private(set) var current="等待应用"
+    @Published private(set) var current=L("等待应用")
     @Published private(set) var currentBundle:String?
     @Published private(set) var idle=false
     @Published var day=Calendar.current.startOfDay(for:Date())
@@ -27,12 +27,12 @@ extension SnakePresenceState {
     func start() {
         guard !started,PluginManager.shared.installedListing("hissory") != nil else { return }
         started=true
-        PluginManager.shared.runtime["hissory"]="正在加载"
+        PluginManager.shared.runtime["hissory"]=L("正在加载")
         isLoading=true
-        engine.onError={ [weak self] message in PluginManager.shared.runtime["hissory"]=message;self?.storageError=message;self?.isLoading=false;self?.started=false }
+        engine.onError={ [weak self] message in PluginManager.shared.runtime["hissory"]=L(message);self?.storageError=L(message);self?.isLoading=false;self?.started=false }
         engine.start(id:"hissory",as:HissoryPluginState.self) { [weak self] state in
             guard let self else { return }
-            let status=state.error ?? (state.loading ? "正在加载" : "运行中")
+            let status=state.error.map { L($0) } ?? (state.loading ? L("正在加载") : L("运行中"))
             if PluginManager.shared.runtime["hissory"] != status { PluginManager.shared.runtime["hissory"]=status }
             self.apply(state)
         }
@@ -52,13 +52,15 @@ extension SnakePresenceState {
             if previousDay != today { merge([previous],on:previousDay) }
         }
         merge(state.today,on:today)
-        if current != state.current { current=state.current }
+        let localizedCurrent = (state.current == "等待应用" || state.current == "暂停记录") ? L(state.current) : state.current
+        if current != localizedCurrent { current=localizedCurrent }
         if currentBundle != state.bundle { currentBundle=state.bundle }
         if idle != state.idle { idle=state.idle }
         if currentSession != state.currentSession { currentSession=state.currentSession }
         if previousSession != state.previousSession { previousSession=state.previousSession }
         if isLoading != state.loading { isLoading=state.loading }
-        if storageError != state.error { storageError=state.error }
+        let localizedError = state.error.map { L($0) }
+        if storageError != localizedError { storageError=localizedError }
         let snake=SnakePresenceState.shared
         if snake.mood != state.mood { snake.mood=state.mood }
         snake.updatePace(today:days[today] ?? [],now:state.date)

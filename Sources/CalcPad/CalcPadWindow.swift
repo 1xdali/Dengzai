@@ -32,7 +32,7 @@ import SwiftUI
             backing: .buffered,
             defer: false
         )
-        win.title = "投资算盘"
+        win.title = L("投资算盘")
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.isMovableByWindowBackground = true
@@ -195,6 +195,7 @@ private enum CalcSidePanel: Equatable {
 
 private struct CalcPadRootView: View {
     @ObservedObject var store: CalcPadStore
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     let onThemeChanged: (Bool) -> Void
     let onCollapse: () -> Void
 
@@ -242,7 +243,7 @@ private struct CalcPadRootView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                             if (store.activeSheet?.content ?? "").isEmpty {
-                                Text("试试：10万 存 30天 12% APR")
+                                Text(L("试试：10万 存 30天 12% APR"))
                                     .font(.system(size: SoulverTextView.fontSize))
                                     .foregroundStyle(theme.secondaryText.opacity(0.7))
                                     .padding(.leading, 17 + (store.showLineNumbers ? SoulverNSTextView.gutterWidth(lineCount: 1) : 0))
@@ -292,7 +293,7 @@ private struct CalcPadRootView: View {
                 }
 
                 if store.archiveUnreadable {
-                    Text("无法读取算稿。原文件已保留，本次编辑不会保存。")
+                    Text(L("无法读取算稿。原文件已保留，本次编辑不会保存。"))
                         .font(.system(size: 11)).foregroundStyle(theme.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12).padding(.vertical, 4)
@@ -307,6 +308,10 @@ private struct CalcPadRootView: View {
             guard let index else { return }
             withAnimation(.easeOut(duration: 0.18)) { panel = .detail(index) }
             store.inspectRequest = nil
+        }
+        .onChange(of: languageStore.effective) { _ in
+            store.recompute()
+            CalcPadWindow.shared.window?.title = L("投资算盘")
         }
         .ignoresSafeArea(.all, edges: .top)
         .preferredColorScheme(store.isDarkTheme ? .dark : .light)
@@ -327,7 +332,7 @@ private struct CalcPadRootView: View {
         guard !text.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        sync.showToast("已复制 \(text)")
+        sync.showToast(LF("已复制 %@", text))
     }
 
     // MARK: Sheet Title + Themed Dropdown
@@ -343,8 +348,8 @@ private struct CalcPadRootView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(ChromePressStyle(theme: theme))
-            .help(store.showLineNumbers ? "隐藏行号" : "显示行号")
-            .accessibilityLabel(store.showLineNumbers ? "隐藏行号" : "显示行号")
+            .help(store.showLineNumbers ? L("隐藏行号") : L("显示行号"))
+            .accessibilityLabel(store.showLineNumbers ? L("隐藏行号") : L("显示行号"))
             if renaming {
                 TextField("", text: $renameDraft)
                     .textFieldStyle(.plain)
@@ -361,7 +366,7 @@ private struct CalcPadRootView: View {
                     withAnimation(.easeOut(duration: 0.14)) { showSheetMenu.toggle() }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(store.activeSheet?.title ?? "投资算盘")
+                        Text(store.activeSheet?.title ?? L("投资算盘"))
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(theme.primaryText)
                             .lineLimit(1)
@@ -374,7 +379,7 @@ private struct CalcPadRootView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(ChromePressStyle(theme: theme))
-                .help("切换、新建或重命名算稿")
+                .help(L("切换、新建或重命名算稿"))
             }
             Spacer()
         }
@@ -395,18 +400,18 @@ private struct CalcPadRootView: View {
                         }
                     }
                     Rectangle().fill(theme.divider).frame(height: 1).padding(.vertical, 4).padding(.horizontal, 8)
-                    MenuRow(theme: theme, title: "新建算稿", icon: "plus", hint: "⌘N") {
+                    MenuRow(theme: theme, title: L("新建算稿"), icon: "plus", hint: "⌘N") {
                         _ = store.addSheet()
                         closeSheetMenu()
                     }
-                    MenuRow(theme: theme, title: "重命名", icon: "pencil-simple") {
+                    MenuRow(theme: theme, title: L("重命名"), icon: "pencil-simple") {
                         renameDraft = store.activeSheet?.title ?? ""
                         closeSheetMenu()
                         renaming = true
                         DispatchQueue.main.async { renameFocused = true }
                     }
                     if store.sheets.count > 1, let active = store.activeSheet {
-                        MenuRow(theme: theme, title: "删除当前算稿", icon: "trash", destructive: true) {
+                        MenuRow(theme: theme, title: L("删除当前算稿"), icon: "trash", destructive: true) {
                             store.deleteSheet(active.id)
                             closeSheetMenu()
                         }
@@ -443,13 +448,13 @@ private struct CalcPadRootView: View {
     private var rightTopBar: some View {
         HStack(spacing: 2) {
             Spacer()
-            ChromeButton(theme: theme, help: "公式与写法  ⌘/", active: panel == .formula) {
+            ChromeButton(theme: theme, help: L("公式与写法  ⌘/"), active: panel == .formula) {
                 withAnimation(.easeOut(duration: 0.18)) { panel = panel == .formula ? nil : .formula }
             } label: {
                 PhosphorIcon("function", size: 15).frame(width: 24)
             }
             .keyboardShortcut("/", modifiers: .command)
-            ChromeButton(theme: theme, help: store.isDarkTheme ? "切换浅色" : "切换深色") {
+            ChromeButton(theme: theme, help: store.isDarkTheme ? L("切换浅色") : L("切换深色")) {
                 withAnimation(.easeInOut(duration: 0.22)) {
                     store.isDarkTheme.toggle()
                 }
@@ -460,7 +465,7 @@ private struct CalcPadRootView: View {
             Button {
                 onCollapse()
             } label: {
-                Text("收起")
+                Text(L("收起"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(theme.primaryText.opacity(0.8))
                     .padding(.horizontal, 9)
@@ -469,7 +474,7 @@ private struct CalcPadRootView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(ChromePressStyle(theme: theme))
-            .help("收起窗口  esc")
+            .help(L("收起窗口  esc"))
             .padding(.leading, 3)
         }
         .padding(.trailing, 10)
@@ -488,7 +493,7 @@ private struct CalcPadRootView: View {
                     .tracking(1.4)
                     .foregroundStyle(theme.secondaryText)
                 Spacer()
-                ChromeButton(theme: theme, help: "返回结果") {
+                ChromeButton(theme: theme, help: L("返回结果")) {
                     withAnimation(.easeOut(duration: 0.18)) { self.panel = nil }
                 } label: {
                     PhosphorIcon("x", size: 11).frame(width: 22)
@@ -546,14 +551,14 @@ private struct CalcPadRootView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 4)
             ForEach([
-                ("12% APR to APY", "年化互转"),
-                ("0.05% 日化 to 月化", "周期换算"),
-                ("100 usd to cny", "汇率币价"),
-                ("100 to 120 as %", "涨跌幅"),
-                ("胜率 40% 盈亏比 2:1", "交易期望"),
-                ("亏损 30% 回本", "回本涨幅"),
-                ("本金 = 10万", "变量"),
-                ("dca 再按 Tab 键", "逐项填写参数"),
+                ("12% APR to APY", L("年化互转")),
+                ("0.05% 日化 to 月化", L("周期换算")),
+                ("100 usd to cny", L("汇率币价")),
+                ("100 to 120 as %", L("涨跌幅")),
+                ("胜率 40% 盈亏比 2:1", L("交易期望")),
+                ("亏损 30% 回本", L("回本涨幅")),
+                ("本金 = 10万", L("变量")),
+                (L("dca 再按 Tab 键"), L("逐项填写参数")),
             ], id: \.0) { example, note in
                 VStack(alignment: .leading, spacing: 0) {
                     Text(example)
@@ -626,7 +631,7 @@ private struct CalcPadRootView: View {
                         }
                     }
                 }                .padding(.top, 4)
-                Button("复制结果") { copy(line.copyText) }
+                Button(L("复制结果")) { copy(line.copyText) }
                     .buttonStyle(ChromePressStyle(theme: theme))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(theme.accent)
@@ -635,7 +640,7 @@ private struct CalcPadRootView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 12)
         } else {
-            Text("这一行已没有结果")
+            Text(L("这一行已没有结果"))
                 .font(.system(size: 11))
                 .foregroundStyle(theme.secondaryText)
                 .padding(14)
@@ -656,7 +661,7 @@ private struct CalcPadRootView: View {
                     .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                     .tracking(1.6)
                     .foregroundStyle(theme.secondaryText)
-                Text(total == nil ? "暂无金额" : "\(store.evaluation.numericCount) 项\(beamHover ? " · 点按复制" : "")")
+                Text(total == nil ? L("暂无金额") : (beamHover ? LF("%d 项 · 点按复制", store.evaluation.numericCount) : LF("%d 项", store.evaluation.numericCount)))
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(theme.secondaryText.opacity(0.75))
                     .animation(.easeOut(duration: 0.14), value: beamHover)
@@ -680,7 +685,7 @@ private struct CalcPadRootView: View {
             (beamHover ? NSCursor.pointingHand : NSCursor.arrow).set()
         }
         .onTapGesture { copy(store.evaluation.numericSumCopy ?? "") }
-        .help("点按复制合计（均价、R 值和比率不计入）")
+        .help(L("点按复制合计（均价、R 值和比率不计入）"))
     }
 }
 
@@ -1053,7 +1058,7 @@ private struct AnswerRowsLayer: View, Equatable {
                             .foregroundStyle(theme.secondaryText)
                     }
                     .buttonStyle(.plain)
-                    .help("移除小计")
+                    .help(L("移除小计"))
                 } else if optionHeld || hovered {
                     Text("L\(lineNo)")
                         .font(.system(size: 10.5, weight: .medium, design: .monospaced))
@@ -1091,17 +1096,17 @@ private struct AnswerRowsLayer: View, Equatable {
         }
         .onTapGesture { actions.insert(lineNo) }
         .contextMenu {
-            Button("引用到左侧") { actions.insert(lineNo) }
-            Button("复制结果") { actions.copy(line.copyText) }
+            Button(L("引用到左侧")) { actions.insert(lineNo) }
+            Button(L("复制结果")) { actions.copy(line.copyText) }
             if isSubtotal {
-                Button("移除小计") { actions.toggleSubtotal(index) }
+                Button(L("移除小计")) { actions.toggleSubtotal(index) }
             }
             if !line.details.isEmpty {
                 Divider()
-                Button("查看分层明细") { actions.inspect(index) }
+                Button(L("查看分层明细")) { actions.inspect(index) }
             }
         }
-        .help(line.subtitle.map { "\($0)\n点按引用到左侧，右键复制或看明细" } ?? "点按引用到左侧，右键复制或看明细")
+        .help(line.subtitle.map { LF("%@\n点按引用到左侧，右键复制或看明细", $0) } ?? L("点按引用到左侧，右键复制或看明细"))
     }
 
     private func blankRow(_ index: Int) -> some View {
@@ -1111,7 +1116,7 @@ private struct AnswerRowsLayer: View, Equatable {
                 .fill(hovered ? theme.currentLine : Color.clear)
                 .padding(.horizontal, 6)
             if hovered {
-                Text("双击添加小计")
+                Text(L("双击添加小计"))
                     .font(.system(size: 11))
                     .foregroundStyle(theme.secondaryText)
                     .padding(.trailing, 14)

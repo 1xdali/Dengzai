@@ -13,7 +13,7 @@ private enum AgentDispatchRunner {
             try input.fileHandleForWriting.write(contentsOf:JSONEncoder().encode(request)+Data([10]))
             try input.fileHandleForWriting.close()
             let data=output.fileHandleForReading.readDataToEndOfFile();process.waitUntilExit()
-            guard process.terminationStatus == 0,data.count<131072 else {throw NoteError(message:"插件未正常返回。若正在投递，请先到目标 App 核对。")}
+            guard process.terminationStatus == 0,data.count<131072 else {throw NoteError(message:L("插件未正常返回。若正在投递，请先到目标 App 核对。"))}
             return try JSONDecoder().decode(AgentDispatchReply.self,from:data)
         }.value
     }
@@ -114,7 +114,7 @@ private enum AgentDiscovery {
         }
     }
     func addApp() {
-        let picker=NSOpenPanel();picker.canChooseDirectories=false;picker.allowedContentTypes=[.application];picker.directoryURL=URL(fileURLWithPath:"/Applications");picker.prompt="添加目标"
+        let picker=NSOpenPanel();picker.canChooseDirectories=false;picker.allowedContentTypes=[.application];picker.directoryURL=URL(fileURLWithPath:"/Applications");picker.prompt=L("添加目标")
         guard picker.runModal() == .OK,let url=picker.url,let bundle=Bundle(url:url),let id=bundle.bundleIdentifier else {return}
         dismissed.remove(id)
         if let existing=targets.first(where:{$0.bundleID == id}) {editing=existing.id;return}
@@ -127,7 +127,7 @@ private enum AgentDiscovery {
         if inspected == target.id {inspected=nil;windows=[];controls=[]}
         targets.removeAll {$0.id == target.id}
     }
-    func acknowledge() {pending=nil;message="已解除重发保护。"}
+    func acknowledge() {pending=nil;message=L("已解除重发保护。")}
     func clearMessage() {if !busy {message="";submitted=false}}
     /// Used by the panel: unconfigured targets open settings instead of failing.
     func dispatch(_ target:AgentDispatchTarget) {
@@ -137,14 +137,14 @@ private enum AgentDiscovery {
             (NSApp.delegate as? AppDelegate)?.showDispatchSettings()
             return
         }
-        guard !draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {message="先写下要投递的内容。";submitted=false;return}
+        guard !draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {message=L("先写下要投递的内容。");submitted=false;return}
         perform("send",target:target)
     }
     private func worker() async throws->URL {
-        guard let listing=plugins.installedListing("agent-dispatch") else {throw NoteError(message:"找不到插件，请重新安装。")}
+        guard let listing=plugins.installedListing("agent-dispatch") else {throw NoteError(message:L("找不到插件，请重新安装。"))}
         let root=plugins.root
         let worker=try await Task.detached {try PluginFiles.verifiedWorker(listing:listing,root:root)}.value
-        guard plugins.installedListing("agent-dispatch")?.sha256 == listing.sha256 else { throw NoteError(message:"插件正在更新，请稍后重试。") }
+        guard plugins.installedListing("agent-dispatch")?.sha256 == listing.sha256 else { throw NoteError(message:L("插件正在更新，请稍后重试。")) }
         return worker
     }
     /// Accessibility trust belongs to the worker process, so only the worker can answer.
@@ -172,7 +172,7 @@ private enum AgentDiscovery {
             guard pending == nil,!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return}
             sending=target.id
         } else {inspected=target.id}
-        busy=true;submitted=false;message=action == "send" ? "正在投递给 "+target.name+"…" : "正在识别…";windows=[];controls=[]
+        busy=true;submitted=false;message=action == "send" ? LF("正在投递给 %@…", target.name) : L("正在识别…");windows=[];controls=[]
         let text=draft
         Task {
             defer {busy=false;sending=nil}
@@ -181,16 +181,16 @@ private enum AgentDiscovery {
                 let pid:Int32
                 var route:(url:URL,prefilled:Bool)?
                 if action == "send" && !target.conversation.isEmpty {
-                    guard let found=AgentDispatchRoute.url(bundleID:target.bundleID,conversation:target.conversation,text:text) else {throw NoteError(message:"对话链接无法识别，请到设置中检查。")}
-                    guard let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:target.bundleID) else {throw NoteError(message:"未找到目标 App，请重新选择。")}
+                    guard let found=AgentDispatchRoute.url(bundleID:target.bundleID,conversation:target.conversation,text:text) else {throw NoteError(message:L("对话链接无法识别，请到设置中检查。"))}
+                    guard let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:target.bundleID) else {throw NoteError(message:L("未找到目标 App，请重新选择。"))}
                     let configuration=NSWorkspace.OpenConfiguration();configuration.activates=true
                     // A cold app may drop the link's prefilled text (ChatGPT, 2026-11) or show its start page before the link navigates; start it first.
                     if NSRunningApplication.runningApplications(withBundleIdentifier:target.bundleID).isEmpty {
-                        message="正在启动 "+target.name+"…"
+                        message=LF("正在启动 %@…", target.name)
                         let launched=try await NSWorkspace.shared.openApplication(at:url,configuration:configuration)
                         let ready=try await AgentDispatchRunner.run(.init(action:"wait",pid:launched.processIdentifier,target:target),worker:worker)
                         guard ready.submitted else {throw NoteError(message:ready.message)}
-                        message="正在投递给 "+target.name+"…"
+                        message=LF("正在投递给 %@…", target.name)
                     }
                     // Open with the target app explicitly; another app may also claim the scheme.
                     pid=try await NSWorkspace.shared.open([found.url],withApplicationAt:url,configuration:configuration).processIdentifier
@@ -198,7 +198,7 @@ private enum AgentDiscovery {
                 }
                 else if let app=NSRunningApplication.runningApplications(withBundleIdentifier:target.bundleID).first {pid=app.processIdentifier}
                 else {
-                    guard let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:target.bundleID) else {throw NoteError(message:"未找到目标 App，请重新选择。")}
+                    guard let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:target.bundleID) else {throw NoteError(message:L("未找到目标 App，请重新选择。"))}
                     let configuration=NSWorkspace.OpenConfiguration();configuration.activates=false
                     let app=try await NSWorkspace.shared.openApplication(at:url,configuration:configuration)
                     pid=app.processIdentifier
@@ -210,7 +210,7 @@ private enum AgentDiscovery {
                 if action == "send" {
                     if result.submitted {
                         if draft == text {draft=""}
-                        preferred=target.id;pending=nil;submitted=true;message="已投递给 "+target.name
+                        preferred=target.id;pending=nil;submitted=true;message=LF("已投递给 %@", target.name)
                         AgentDispatchWindow.shared.submitted()
                     }
                     else if !result.uncertain {pending=nil}
@@ -252,6 +252,7 @@ private final class DispatchPanel:NSPanel {
         guard PluginManager.shared.installed.contains("agent-dispatch") else {return}
         AgentDispatchStore.shared.clearMessage()
         let panel=self.panel ?? make()
+        panel.title=L("随手投递 · 灯仔")
         if !panel.isVisible {
             panel.setFrame(NSRect(origin:savedOrigin() ?? defaultOrigin(on:mouseScreen()),size:NSSize(width:Self.width,height:height)),display:false)
             panel.alphaValue=0
@@ -295,7 +296,7 @@ private final class DispatchPanel:NSPanel {
     }
     private func make()->DispatchPanel {
         let panel=DispatchPanel(contentRect:NSRect(x:0,y:0,width:Self.width,height:height),styleMask:[.borderless],backing:.buffered,defer:false)
-        panel.title="随手投递 · 灯仔"
+        panel.title=L("随手投递 · 灯仔")
         panel.isFloatingPanel=true;panel.level=NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue+2)
         panel.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary,.transient,.ignoresCycle]
         // The card draws its own shadow; a window shadow would outline the transparent margin.
@@ -441,7 +442,7 @@ enum DispatchTheme:String,CaseIterable {
     case typewriter
     /// The earlier plain card: opaque window colour, system font, flat icons.
     case classic
-    var title:String {self == .typewriter ? "打字机" : "经典"}
+    var title:String {self == .typewriter ? L("打字机") : L("经典")}
 }
 
 private enum DispatchStyle {
@@ -568,7 +569,7 @@ private struct DispatchTextView:NSViewRepresentable {
         view.isVerticallyResizable=true;view.isHorizontallyResizable=false;view.autoresizingMask=[.width]
         view.textContainer?.widthTracksTextView=true
         view.isAutomaticQuoteSubstitutionEnabled=false;view.isAutomaticDashSubstitutionEnabled=false;view.isAutomaticTextReplacementEnabled=false
-        view.setAccessibilityLabel("要投递的内容")
+        view.setAccessibilityLabel(L("要投递的内容"))
         view.delegate=context.coordinator
         apply(to:view,context:context)
         scroll.documentView=view
@@ -577,6 +578,7 @@ private struct DispatchTextView:NSViewRepresentable {
     func updateNSView(_ scroll:NSScrollView,context:Context) {
         context.coordinator.parent=self
         guard let view=scroll.documentView as? NSTextView else {return}
+        view.setAccessibilityLabel(L("要投递的内容"))
         if context.coordinator.theme != theme {apply(to:view,context:context)}
         else if view.string != text && !view.hasMarkedText() {set(text,in:view)}
     }
@@ -599,6 +601,7 @@ private struct DispatchTextView:NSViewRepresentable {
 struct AgentDispatchComposer:View {
     var onHeight:(CGFloat)->Void = {_ in}
     @ObservedObject private var store=AgentDispatchStore.shared
+    @ObservedObject private var languageStore=AppLanguageStore.shared
     private typealias S=DispatchStyle
     private var theme:DispatchTheme {store.theme}
     private var shown:[AgentDispatchTarget] {Array(store.enabled.prefix(7))}
@@ -619,6 +622,7 @@ struct AgentDispatchComposer:View {
         AgentDispatchWindow.margin*2+cardHeight+S.statusHeight+S.statusGap
     }
     var body:some View {
+        let _ = languageStore.effective
         let stacked=stacked
         VStack(alignment:.leading,spacing:S.statusGap) {
             // Reserve the notification lane even when idle. Status updates must never resize
@@ -668,13 +672,13 @@ struct AgentDispatchComposer:View {
     /// The ↩ glyph sits high in American Typewriter and PingFang, so key names use symbols aligned to the text baseline.
     private func key(_ name:String)->Text {Text(Image(systemName:name)).font(.system(size:11,weight:.medium)).baselineOffset(-0.5)}
     private var hint:Text {
-        let shift=key("shift")+key("return")+Text(" 换行")
+        let shift=key("shift")+key("return")+Text(" "+L("换行"))
         guard let target=store.defaultTarget else {return shift}
-        return key("return")+Text(" 交给 \(target.name)  ·  ⌘1–⌘\(min(9,shown.count)) 选择  ·  ")+shift
+        return key("return")+Text(" "+LF("交给 %@  ·  ⌘1–⌘%d 选择  ·  ", target.name, min(9,shown.count)))+shift
     }
     private var placeholder:Text {
-        guard let target=store.defaultTarget else {return Text("写下一句话，交给 AI…")}
-        return Text("写下一句话，")+Text(Image(systemName:"return")).font(.system(size:14,weight:.regular)).baselineOffset(-1)+Text(" 交给 "+target.name)
+        guard let target=store.defaultTarget else {return Text(L("写下一句话，交给 AI…"))}
+        return Text(L("写下一句话，"))+Text(Image(systemName:"return")).font(.system(size:14,weight:.regular)).baselineOffset(-1)+Text(" "+LF("交给 %@", target.name))
     }
     private var editor:some View {
         DispatchTextView(text:$store.draft,theme:theme)
@@ -692,9 +696,9 @@ struct AgentDispatchComposer:View {
             else if store.submitted {Image(systemName:"checkmark.circle.fill").foregroundStyle(Color(hex:0x7BC47F))}
             Text(status).lineLimit(1).truncationMode(.tail)
             if store.pending != nil && !store.busy {
-                Button("已核对") {store.acknowledge()}.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(link).underline(typewriter).accessibilityHint("确认已到目标 App 检查过上一条消息")
+                Button(L("已核对")) {store.acknowledge()}.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(link).underline(typewriter).accessibilityHint(L("确认已到目标 App 检查过上一条消息"))
             } else if store.defaultTarget == nil && !store.busy {
-                Button("去设置") {AgentDispatchWindow.shared.hide();(NSApp.delegate as? AppDelegate)?.showDispatchSettings()}.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(link).underline(typewriter)
+                Button(L("去设置")) {AgentDispatchWindow.shared.hide();(NSApp.delegate as? AppDelegate)?.showDispatchSettings()}.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(link).underline(typewriter)
             }
         }
         .font(typewriter ? S.labelFont(theme) : .system(size:12.5)).foregroundStyle(typewriter ? AnyShapeStyle(S.engraving) : AnyShapeStyle(.secondary))
@@ -706,9 +710,9 @@ struct AgentDispatchComposer:View {
     /// Shown only when there is something to say; idle state is just the typewriter.
     private var status:String? {
         if !store.message.isEmpty {return store.message}
-        if let pending=store.pending {return "上次投递给「\(pending)」结果不明确，请先到 App 核对"}
-        if store.enabled.isEmpty {return "还没有投递目标"}
-        if store.defaultTarget == nil {return "目标 App 还需配置"}
+        if let pending=store.pending {return LF("上次投递给「%@」结果不明确，请先到 App 核对", pending)}
+        if store.enabled.isEmpty {return L("还没有投递目标")}
+        if store.defaultTarget == nil {return L("目标 App 还需配置")}
         return nil
     }
 }
@@ -771,11 +775,11 @@ private struct DispatchTargetButton:View {
         }
         .onHover {value in withAnimation(.easeOut(duration:0.12)) {hover=value}}
         .accessibilityHint(helpText)
-        .accessibilityLabel(ready ? "投递给 \(name)" : "配置 \(name)")
+        .accessibilityLabel(ready ? LF("投递给 %@", name) : LF("配置 %@", name))
     }
     private var helpText:String {
-        guard ready else {return "到设置中配置 \(name)"}
-        return index<9 ? "投递给 \(name)  ⌘\(index+1)" : "投递给 \(name)"
+        guard ready else {return LF("到设置中配置 %@", name)}
+        return index<9 ? LF("投递给 %@  ⌘%d", name, index+1) : LF("投递给 %@", name)
     }
 }
 
@@ -783,36 +787,38 @@ struct AgentDispatchSettings:View {
     let palette:ThemePalette
     @ObservedObject private var store=AgentDispatchStore.shared
     @ObservedObject private var plugins=PluginManager.shared
+    @ObservedObject private var languageStore=AppLanguageStore.shared
     @State private var modes:[String:Mode]=[:]
     @State private var advanced:Set<String>=[]
     private var installed:Bool {plugins.installed.contains("agent-dispatch")}
     var body:some View {
+        let _ = languageStore.effective
         ScrollView {
             VStack(alignment:.leading,spacing:SettingsMetrics.sectionGap) {
                 SettingsCard {
-                    SettingsIdentityRow(title:"随手投递",subtitle:installed ? "按快捷键唤出输入框，点右侧图标交给 AI App" : "请先到「插件」安装随手投递") {PluginArtwork(id:"agent-dispatch",size:40)} accessory:{
+                    SettingsIdentityRow(title:L("随手投递"),subtitle:installed ? L("按快捷键唤出输入框，点右侧图标交给 AI App") : L("请先到「插件」安装随手投递")) {PluginArtwork(id:"agent-dispatch",size:40)} accessory:{
                         if plugins.catalog.first(where:{$0.id == "agent-dispatch"})?.isExperimental ?? true { PluginLabBadge() }
                     }
                 }
                 if installed {
                     SettingsCard {
-                        AppShortcutControl(palette:palette,store:.dispatch,title:"唤起快捷键",detail:"")
-                        SettingsToggleRow(title:store.trusted == true ? "已开启辅助功能授权" : "未开启辅助功能授权",value:Binding(get:{store.trusted == true},set:{store.setTrusted($0)}))
+                        AppShortcutControl(palette:palette,store:.dispatch,title:L("唤起快捷键"),detail:"")
+                        SettingsToggleRow(title:store.trusted == true ? L("已开启辅助功能授权") : L("未开启辅助功能授权"),value:Binding(get:{store.trusted == true},set:{store.setTrusted($0)}))
                         HStack(spacing:12) {
-                            Text("输入框外观").font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
+                            Text(L("输入框外观")).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
                             Spacer(minLength:12)
-                            Picker("输入框外观",selection:$store.theme) {
+                            Picker(L("输入框外观"),selection:$store.theme) {
                                 ForEach(DispatchTheme.allCases,id:\.self) {Text($0.title).tag($0)}
                             }.labelsHidden().pickerStyle(.segmented).fixedSize()
                         }.frame(minHeight:SettingsMetrics.rowHeight)
                     }
-                    SettingsSection(title:"投递目标",footer:"已自动识别常见 AI App。只在识别或投递时读取目标 App 的控件；不模拟键盘、不使用剪贴板、不记录消息。",palette:palette) {
+                    SettingsSection(title:L("投递目标"),footer:L("已自动识别常见 AI App。只在识别或投递时读取目标 App 的控件；不模拟键盘、不使用剪贴板、不记录消息。"),palette:palette) {
                         ForEach($store.targets) {$target in
                             row($target)
                             if store.editing == target.id {configuration($target)}
                         }
                         Button {store.addApp()} label: {
-                            Label("添加 App…",systemImage:"plus").font(SettingsMetrics.body).frame(maxWidth:.infinity,minHeight:SettingsMetrics.rowHeight,alignment:.leading).contentShape(Rectangle())
+                            Label(L("添加 App…"),systemImage:"plus").font(SettingsMetrics.body).frame(maxWidth:.infinity,minHeight:SettingsMetrics.rowHeight,alignment:.leading).contentShape(Rectangle())
                         }.buttonStyle(.plain).foregroundStyle(Color(hex:0x0A72F5))
                     }
                 }
@@ -837,9 +843,9 @@ struct AgentDispatchSettings:View {
     }
     private func summary(_ target:AgentDispatchTarget)->(String,Bool) {
         switch mode(target) {
-        case .new:return ("每次投递到新聊天",false)
-        case .conversation:return store.isReady(target) ? ("指定对话",false) : ("待填写对话链接",true)
-        case .window:return target.windowTitle.isEmpty ? ("待选择窗口",true) : ("窗口：" + target.windowTitle,false)
+        case .new:return (L("每次投递到新聊天"),false)
+        case .conversation:return store.isReady(target) ? (L("指定对话"),false) : (L("待填写对话链接"),true)
+        case .window:return target.windowTitle.isEmpty ? (L("待选择窗口"),true) : (LF("窗口：%@", target.windowTitle),false)
         }
     }
     private func row(_ target:Binding<AgentDispatchTarget>)->some View {
@@ -851,22 +857,22 @@ struct AgentDispatchSettings:View {
                 Text(detail).font(SettingsMetrics.caption).foregroundStyle(warning ? Color(hex:0xC45A00) : SettingsMetrics.muted).lineLimit(1)
             }
             Spacer(minLength:12)
-            Toggle("启用",isOn:target.enabled).labelsHidden().toggleStyle(.switch).fixedSize().accessibilityLabel("启用 "+value.name)
+            Toggle(L("启用"),isOn:target.enabled).labelsHidden().toggleStyle(.switch).fixedSize().accessibilityLabel(LF("启用 %@", value.name))
             Image(systemName:"chevron.right").font(.system(size:11,weight:.semibold)).foregroundStyle(SettingsMetrics.muted.opacity(0.7))
                 .rotationEffect(.degrees(open ? 90 : 0)).frame(width:14)
         }
         .frame(minHeight:36).contentShape(Rectangle())
         .onTapGesture {withAnimation(.easeOut(duration:0.16)) {store.editing=open ? nil : value.id}}
-        .accessibilityAddTraits(.isButton).accessibilityHint(open ? "收起配置" : "展开配置")
+        .accessibilityAddTraits(.isButton).accessibilityHint(open ? L("收起配置") : L("展开配置"))
     }
     private func placeholder(_ bundleID:String)->String {
         switch AgentDispatchRoute.kind(bundleID) {
-        case .chatGPT:return "codex://threads/… 或对话 ID"
-        case .grok:return "Bot ID，例如 2f2fad96-…"
-        case .claude:return "https://claude.ai/chat/… 或对话 ID"
-        case .alma:return "alma://thread/… 或对话 ID"
-        case .doubao:return "doubao.com/chat/… 或对话 ID，如 6631536386"
-        case .generic:return "App 的对话链接，例如 app://…"
+        case .chatGPT:return L("codex://threads/… 或对话 ID")
+        case .grok:return L("Bot ID，例如 2f2fad96-…")
+        case .claude:return L("https://claude.ai/chat/… 或对话 ID")
+        case .alma:return L("alma://thread/… 或对话 ID")
+        case .doubao:return L("doubao.com/chat/… 或对话 ID，如 6631536386")
+        case .generic:return L("App 的对话链接，例如 app://…")
         }
     }
     private func configuration(_ target:Binding<AgentDispatchTarget>)->some View {
@@ -882,28 +888,28 @@ struct AgentDispatchSettings:View {
         let link=Binding<String>(get:{value.conversation == "new" ? "" : value.conversation},set:{target.wrappedValue.conversation=$0.trimmingCharacters(in:.whitespacesAndNewlines)})
         let showAdvanced=advanced.contains(value.id)
         return VStack(alignment:.leading,spacing:9) {
-            field("名称",text:target.name,prompt:"名称")
+            field(L("名称"),text:target.name,prompt:L("名称"))
             HStack(spacing:12) {
-                Text("投递到").font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).frame(width:80,alignment:.leading)
-                Picker("投递到",selection:modeBinding) {
-                    if AgentDispatchRoute.supportsNewChat(value.bundleID) {Text("新聊天").tag(Mode.new)}
-                    Text("指定对话").tag(Mode.conversation)
-                    Text("固定窗口").tag(Mode.window)
+                Text(L("投递到")).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).frame(width:80,alignment:.leading)
+                Picker(L("投递到"),selection:modeBinding) {
+                    if AgentDispatchRoute.supportsNewChat(value.bundleID) {Text(L("新聊天")).tag(Mode.new)}
+                    Text(L("指定对话")).tag(Mode.conversation)
+                    Text(L("固定窗口")).tag(Mode.window)
                 }.labelsHidden().pickerStyle(.segmented).fixedSize()
                 Spacer(minLength:0)
             }
             switch current {
             case .new:
-                note("每次打开一个新聊天，填好文字后自动发送。投递时会切到该 App。")
+                note(L("每次打开一个新聊天，填好文字后自动发送。投递时会切到该 App。"))
             case .conversation:
-                field("对话链接",text:link,prompt:placeholder(value.bundleID))
-                if !value.conversation.isEmpty && !store.isReady(value) {note("无法识别这个链接，请检查是否复制完整。",warning:true)}
-                else {note("在该 App 里复制对话链接（或对话 ID）粘贴到这里。投递时会打开这段对话并切到该 App。")}
+                field(L("对话链接"),text:link,prompt:placeholder(value.bundleID))
+                if !value.conversation.isEmpty && !store.isReady(value) {note(L("无法识别这个链接，请检查是否复制完整。"),warning:true)}
+                else {note(L("在该 App 里复制对话链接（或对话 ID）粘贴到这里。投递时会打开这段对话并切到该 App。"))}
             case .window:
-                field("窗口标题",text:target.windowTitle,prompt:"点下方「识别窗口」后选择")
-                note("适合没有对话链接的 App：先在该 App 打开要投递的聊天，再点「识别窗口」，从列出的标题中选一个。标题变化后（例如换了聊天）不会投递。")
+                field(L("窗口标题"),text:target.windowTitle,prompt:L("点下方「识别窗口」后选择"))
+                note(L("适合没有对话链接的 App：先在该 App 打开要投递的聊天，再点「识别窗口」，从列出的标题中选一个。标题变化后（例如换了聊天）不会投递。"))
                 HStack(spacing:8) {
-                    Button("识别窗口") {store.perform("inspect",target:value)}.buttonStyle(SettingsActionStyle()).disabled(store.busy)
+                    Button(L("识别窗口")) {store.perform("inspect",target:value)}.buttonStyle(SettingsActionStyle()).disabled(store.busy)
                     if store.busy && inspected {ProgressView().controlSize(.small)}
                 }.padding(.leading,92)
                 if inspected && !store.windows.isEmpty {
@@ -915,29 +921,29 @@ struct AgentDispatchSettings:View {
             } label: {
                 HStack(spacing:6) {
                     Image(systemName:"chevron.right").font(.system(size:9,weight:.bold)).rotationEffect(.degrees(showAdvanced ? 90 : 0))
-                    Text("输入框与发送按钮")
-                    Text(value.inputHint.isEmpty && value.sendTitle.isEmpty ? "自动识别" : "已自定义").foregroundStyle(SettingsMetrics.muted)
+                    Text(L("输入框与发送按钮"))
+                    Text(value.inputHint.isEmpty && value.sendTitle.isEmpty ? L("自动识别") : L("已自定义")).foregroundStyle(SettingsMetrics.muted)
                 }.font(SettingsMetrics.caption).contentShape(Rectangle())
             }.buttonStyle(.plain).foregroundStyle(SettingsMetrics.ink).padding(.leading,92)
             if showAdvanced {
-                note("一般不用填。灯仔会自动找到目标 App 的输入框和「发送」按钮。只有投递时提示找不到输入框或发送按钮，才需要在这里指定：先在该 App 打开聊天界面，点「识别控件」，再点选下面列出的名称。")
-                field("输入框",text:target.inputHint,prompt:"自动")
-                field("发送按钮",text:target.sendTitle,prompt:"自动")
+                note(L("一般不用填。灯仔会自动找到目标 App 的输入框和「发送」按钮。只有投递时提示找不到输入框或发送按钮，才需要在这里指定：先在该 App 打开聊天界面，点「识别控件」，再点选下面列出的名称。"))
+                field(L("输入框"),text:target.inputHint,prompt:L("自动"))
+                field(L("发送按钮"),text:target.sendTitle,prompt:L("自动"))
                 HStack(spacing:8) {
-                    Button("识别控件") {store.perform("inspect",target:value)}.buttonStyle(SettingsActionStyle()).disabled(store.busy)
+                    Button(L("识别控件")) {store.perform("inspect",target:value)}.buttonStyle(SettingsActionStyle()).disabled(store.busy)
                     if !value.inputHint.isEmpty || !value.sendTitle.isEmpty {
-                        Button("恢复自动") {target.wrappedValue.inputHint="";target.wrappedValue.sendTitle=""}.buttonStyle(SettingsActionStyle())
+                        Button(L("恢复自动")) {target.wrappedValue.inputHint="";target.wrappedValue.sendTitle=""}.buttonStyle(SettingsActionStyle())
                     }
                     if store.busy && inspected {ProgressView().controlSize(.small)}
                 }.padding(.leading,92)
                 if inspected && !store.busy {
                     let found=controls(store.controls)
                     if !found.inputs.isEmpty {
-                        label("点选输入框")
+                        label(L("点选输入框"))
                         chips(found.inputs,selected:value.inputHint) {target.wrappedValue.inputHint=$0}
                     }
                     if !found.buttons.isEmpty {
-                        label("点选发送按钮")
+                        label(L("点选发送按钮"))
                         chips(found.buttons,selected:value.sendTitle) {target.wrappedValue.sendTitle=$0}
                     }
                 }
@@ -945,7 +951,7 @@ struct AgentDispatchSettings:View {
             if inspected && !store.message.isEmpty && !store.busy {note(store.message)}
             HStack {
                 Spacer()
-                Button("移除") {DispatchQueue.main.async {store.remove(value)}}.buttonStyle(SettingsActionStyle(role:.destructive))
+                Button(L("移除")) {DispatchQueue.main.async {store.remove(value)}}.buttonStyle(SettingsActionStyle(role:.destructive))
             }
         }.padding(.vertical,4).padding(.leading,40)
     }
@@ -990,7 +996,7 @@ struct AgentDispatchSettings:View {
 extension AgentDispatchWindow {
     func preparePluginRemoval() throws {
         guard !AgentDispatchStore.shared.busy else {
-            throw NoteError(message: "投递正在进行，请完成后再更新或卸载插件。")
+            throw NoteError(message: L("投递正在进行，请完成后再更新或卸载插件。"))
         }
         hide()
     }

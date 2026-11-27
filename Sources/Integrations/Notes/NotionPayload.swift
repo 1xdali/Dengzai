@@ -44,12 +44,12 @@ enum Payload {
 
     /// 校验标题与链接，生成页面属性。
     static func properties(_ draft: Draft, target: NotionTarget = .legacy) throws -> [String: Any] {
-        guard !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteError(message: "先写下一点感想，再保存。") }
+        guard !draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NoteError(message: L("先写下一点感想，再保存。")) }
         let title = resolvedTitle(draft)
-        guard !title.isEmpty, title.utf16.count <= 2000 else { throw NoteError(message: "标题不能超过 2,000 字符。") }
+        guard !title.isEmpty, title.utf16.count <= 2000 else { throw NoteError(message: L("标题不能超过 2,000 字符。")) }
         let link = target.linkProperty == nil ? "" : draft.link.trimmingCharacters(in: .whitespacesAndNewlines)
         if !link.isEmpty {
-            guard link.utf16.count <= 2000, let url = URLComponents(string: link), ["https", "http"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { throw NoteError(message: "请填写完整的 http 或 https 链接，或将链接留空。") }
+            guard link.utf16.count <= 2000, let url = URLComponents(string: link), ["https", "http"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { throw NoteError(message: L("请填写完整的 http 或 https 链接，或将链接留空。")) }
         }
         var result: [String: Any] = [target.titleProperty: ["title": rich(title)]]
         if let property = target.linkProperty { result[property] = ["url": link.isEmpty ? NSNull() : link as Any] }
@@ -77,14 +77,14 @@ enum Payload {
             "properties": try properties(draft, target: target),
             "children": children
         ])
-        guard data.count < 490_000 else { throw NoteError(message: "单段内容超过 Notion 单次保存容量，请适当缩短。草稿已保留。") }
+        guard data.count < 490_000 else { throw NoteError(message: L("单段内容超过 Notion 单次保存容量，请适当缩短。草稿已保留。")) }
         return data
     }
 
     /// 追加请求：`PATCH blocks/{id}/children`。
     static func append(_ children: [[String: Any]]) throws -> Data {
         let data = try JSONSerialization.data(withJSONObject: ["children": children])
-        guard data.count < 490_000 else { throw NoteError(message: "单段内容超过 Notion 单次保存容量，请适当缩短。草稿已保留。") }
+        guard data.count < 490_000 else { throw NoteError(message: L("单段内容超过 Notion 单次保存容量，请适当缩短。草稿已保留。")) }
         return data
     }
 

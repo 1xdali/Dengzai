@@ -4,7 +4,7 @@ import SwiftUI
 /// The full native water world. It is an independent window, not another Notch mode.
 @MainActor final class WaterDropPlanetWindow: NSObject, NSWindowDelegate {
     static let shared = WaterDropPlanetWindow()
-    static let title = "水滴星球 · 灯仔"
+    static var title: String { L("水滴星球 · 灯仔") }
     private(set) var window: NSWindow?
     let navigation = PlanetNavigation()
     var isKey: Bool { window?.isKeyWindow == true }
@@ -104,6 +104,7 @@ import SwiftUI
 enum PlanetPage: String, CaseIterable, Identifiable {
     case world = "水世界", history = "饮水记录", aquascape = "造景工坊", dex = "鱼类图鉴", ecology = "生态建设", collection = "成就收藏"
     var id: String { rawValue }
+    var localizedTitle: String { L(rawValue) }
 }
 
 @MainActor final class PlanetNavigation: ObservableObject {
@@ -120,6 +121,7 @@ enum PlanetPage: String, CaseIterable, Identifiable {
 /// game HUD controls opening floating modal overlays (图鉴、造景、生态、记录、成就、沙盒、孵化).
 struct WaterDropPlanetRootView: View {
     @ObservedObject var navigation: PlanetNavigation
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     private let store = PlanetStore.shared
     @State private var sandboxActive = PlanetStore.shared.sandboxActive
     @State private var achievementToast: AchievementDefinition?
@@ -154,11 +156,13 @@ struct WaterDropPlanetRootView: View {
                         HStack(spacing: 10) {
                             PixelArtImage(canvas: PlanetIcons.medal(index: 4, unlocked: true), scale: 2.2)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("★ 成就解锁 · \(ach.title)").font(PlanetFont.pixel(12)).foregroundStyle(PlanetPalette.gold)
-                                Text("\(ach.detail)（+\(ach.rewardScales) 鱼鳞\(ach.rewardEggs > 0 ? " · +\(ach.rewardEggs) 鱼蛋" : "")）")
+                                Text(LF("★ 成就解锁 · %@", ach.localizedTitle)).font(PlanetFont.pixel(12)).foregroundStyle(PlanetPalette.gold)
+                                Text(ach.rewardEggs > 0
+                                     ? LF("%@（+%d 鱼鳞 · +%d 鱼蛋）", ach.localizedDetail, ach.rewardScales, ach.rewardEggs)
+                                     : LF("%@（+%d 鱼鳞）", ach.localizedDetail, ach.rewardScales))
                                     .font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.ink)
                                 if ach.achievementID == PlanetCatalog.firstDrinkAchievementID {
-                                    Text("去孵化巢看看你的第一枚鱼蛋")
+                                    Text(L("去孵化巢看看你的第一枚鱼蛋"))
                                         .font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.gold)
                                 }
                             }
@@ -182,6 +186,9 @@ struct WaterDropPlanetRootView: View {
         .onReceive(store.$sandbox.combineLatest(store.preferences.$sandboxActive) { $0 != nil && $1 }.removeDuplicates()) { active in
             sandboxActive = active
             if !active && navigation.sandboxDrawerOpen { navigation.sandboxDrawerOpen = false }
+        }
+        .onChange(of: languageStore.effective) { _ in
+            WaterDropPlanetWindow.shared.window?.title = WaterDropPlanetWindow.title
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in store.refreshDay() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in store.refreshDay() }
@@ -210,7 +217,7 @@ struct WaterDropPlanetRootView: View {
                         Button { navigation.page = tab } label: {
                             HStack(spacing: 6) {
                                 PixelArtImage(canvas: PlanetIcons.page(tab, active: active), scale: 1.4)
-                                Text(tab.rawValue).font(PlanetFont.pixel(12))
+                                Text(tab.localizedTitle).font(PlanetFont.pixel(12))
                             }
                         }
                         .buttonStyle(PixelArcadeButtonStyle(tint: active ? (sandboxActive ? PlanetPalette.gold : PlanetPalette.water) : PlanetPalette.muted, prominent: active))
@@ -220,11 +227,11 @@ struct WaterDropPlanetRootView: View {
                     Button { navigation.page = .world } label: {
                         HStack(spacing: 4) {
                             Text("✕").font(PlanetFont.pixel(12))
-                            Text("返回鱼缸").font(PlanetFont.pixel(11))
+                            Text(L("返回鱼缸")).font(PlanetFont.pixel(11))
                         }
                     }
                     .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.coral))
-                    .accessibilityLabel("返回鱼缸")
+                    .accessibilityLabel(L("返回鱼缸"))
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
@@ -279,7 +286,7 @@ struct PlanetGameWorldCanvas: View {
         let world = store.world
         let tank = world.activeAquarium
         let progress = GrowthEngine.progress(xp: world.totalXP)
-        let activeBiome = PlanetCatalog.biome(tank.biomeID)?.name ?? "淡水世界"
+        let activeBiome = PlanetCatalog.biome(tank.biomeID)?.localizedName ?? L("淡水世界")
         let inspectedFish = navigation.inspectedFishID.flatMap { id in world.fishCollection.first { $0.instanceID == id } }
         let hudHidden = navigation.zenMode
         let hudOpacity: Double = hudHidden ? 0 : (hoveringWindow || editingFavorites || navigation.eggsDrawerOpen || navigation.sandboxDrawerOpen ? 1.0 : 0.34)
@@ -367,13 +374,13 @@ struct PlanetGameWorldCanvas: View {
             // 5. Pixel Confirm Overlay for Sandbox Reset (replaces native macOS alert)
             if confirmSandboxReset {
                 PixelConfirmOverlay(
-                    title: "重置沙盒世界？",
-                    message: "只重置沙盒存档，正常模式的真实饮水记录、经验与鱼类完全不受影响。",
+                    title: L("重置沙盒世界？"),
+                    message: L("只重置沙盒存档，正常模式的真实饮水记录、经验与鱼类完全不受影响。"),
                     accent: PlanetPalette.gold,
                     actions: [
-                        .init(title: "取消", tint: PlanetPalette.muted, prominent: false) {},
-                        .init(title: "复制正常世界", tint: PlanetPalette.water, prominent: false) { store.resetSandbox(copyNormalWorld: true) },
-                        .init(title: "从空白开始", tint: PlanetPalette.coral, prominent: true) { store.resetSandbox(copyNormalWorld: false) }
+                        .init(title: L("取消"), tint: PlanetPalette.muted, prominent: false) {},
+                        .init(title: L("复制正常世界"), tint: PlanetPalette.water, prominent: false) { store.resetSandbox(copyNormalWorld: true) },
+                        .init(title: L("从空白开始"), tint: PlanetPalette.coral, prominent: true) { store.resetSandbox(copyNormalWorld: false) }
                     ],
                     onDismiss: { confirmSandboxReset = false }
                 )
@@ -398,7 +405,7 @@ struct PlanetGameWorldCanvas: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
                 PixelTag(text: "LV.\(String(format: "%02d", progress.current.level))", tint: store.sandboxActive ? PlanetPalette.gold : PlanetPalette.water, filled: true)
-                Text(tank.name)
+                Text(tank.localizedName)
                     .font(PlanetFont.pixel(15))
                     .foregroundStyle(.white)
                     .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
@@ -407,7 +414,7 @@ struct PlanetGameWorldCanvas: View {
                     .foregroundStyle(Color.white.opacity(0.82))
                     .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
                 if store.sandboxActive {
-                    PixelTag(text: "∞ 沙盒", tint: PlanetPalette.gold, filled: true)
+                    PixelTag(text: L("∞ 沙盒"), tint: PlanetPalette.gold, filled: true)
                 }
             }
             HStack(spacing: 7) {
@@ -426,7 +433,7 @@ struct PlanetGameWorldCanvas: View {
                     ForEach(world.aquariums) { aq in
                         let selected = aq.aquariumID == world.activeAquariumID
                         Button { store.selectAquarium(aq.aquariumID) } label: {
-                            Text(aq.name).font(PlanetFont.pixel(10))
+                            Text(aq.localizedName).font(PlanetFont.pixel(10))
                         }
                         .buttonStyle(PixelButtonStyle(tint: PlanetPalette.water, prominent: selected))
                     }
@@ -442,9 +449,9 @@ struct PlanetGameWorldCanvas: View {
         let firstEgg = eggs.count == 1 && eggs.first?.source == .welcome
         return HStack(spacing: 10) {
             hudChip(icon: PlanetIcons.fishIcon(), text: "\(world.displayedFish.count)/\(DisplayArrangement.capacity(world))", tint: .white)
-                .help("当前鱼缸展示鱼数量 / 容量")
+                .help(L("当前鱼缸展示鱼数量 / 容量"))
             hudChip(icon: PlanetIcons.scaleIcon(), text: "\(world.scales)", tint: Color(hex: 0xFFE68A))
-                .help("鱼鳞（用于解锁造景装饰）")
+                .help(L("鱼鳞（用于解锁造景装饰）"))
 
             // Eggs Nest Button
             Button {
@@ -456,12 +463,12 @@ struct PlanetGameWorldCanvas: View {
             } label: {
                 HStack(spacing: 5) {
                     formalEggThumb(rarity: eggs.first?.rarity ?? .common, size: 15)
-                    Text(firstEgg ? "孵化第一枚鱼蛋" : eggs.isEmpty ? "孵化巢" : "×\(eggs.count)")
+                    Text(firstEgg ? L("孵化第一枚鱼蛋") : eggs.isEmpty ? L("孵化巢") : "×\(eggs.count)")
                         .font(PlanetFont.pixel(11))
                 }
             }
             .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: !eggs.isEmpty))
-            .accessibilityLabel(firstEgg ? "孵化第一枚鱼蛋" : "孵化巢")
+            .accessibilityLabel(firstEgg ? L("孵化第一枚鱼蛋") : L("孵化巢"))
 
             if store.sandboxActive {
                 Button {
@@ -469,11 +476,11 @@ struct PlanetGameWorldCanvas: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("∞").font(PlanetFont.pixel(12))
-                        Text(navigation.sandboxDrawerOpen ? "收起沙盒台" : "沙盒台").font(PlanetFont.pixel(11))
+                        Text(navigation.sandboxDrawerOpen ? L("收起沙盒台") : L("沙盒台")).font(PlanetFont.pixel(11))
                     }
                 }
                 .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: true))
-                .accessibilityLabel(navigation.sandboxDrawerOpen ? "收起沙盒台" : "沙盒台")
+                .accessibilityLabel(navigation.sandboxDrawerOpen ? L("收起沙盒台") : L("沙盒台"))
             }
 
             // Settings Gear Button (opens 灯仔设置 → 水滴星球)
@@ -487,8 +494,8 @@ struct PlanetGameWorldCanvas: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("水滴星球设置")
-            .accessibilityLabel("水滴星球设置")
+            .help(L("水滴星球设置"))
+            .accessibilityLabel(L("水滴星球设置"))
         }
     }
 
@@ -496,11 +503,11 @@ struct PlanetGameWorldCanvas: View {
 
     private func bottomRightMenuDock(world: AquariumWorldState) -> some View {
         HStack(spacing: 6) {
-            cornerMenuButton(.history, label: "记录")
-            cornerMenuButton(.aquascape, label: "造景")
-            cornerMenuButton(.dex, label: "图鉴", badge: "\(world.discoveredSpecies.count)/\(PlanetCatalog.species.count)")
-            cornerMenuButton(.ecology, label: "生态")
-            cornerMenuButton(.collection, label: "成就")
+            cornerMenuButton(.history, label: L("记录"))
+            cornerMenuButton(.aquascape, label: L("造景"))
+            cornerMenuButton(.dex, label: L("图鉴"), badge: "\(world.discoveredSpecies.count)/\(PlanetCatalog.species.count)")
+            cornerMenuButton(.ecology, label: L("生态"))
+            cornerMenuButton(.collection, label: L("成就"))
         }
     }
 
@@ -519,7 +526,7 @@ struct PlanetGameWorldCanvas: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(page.rawValue)
+        .accessibilityLabel(page.localizedTitle)
         .accessibilityIdentifier("planet-dock-\(page.rawValue)")
     }
 
@@ -533,25 +540,25 @@ struct PlanetGameWorldCanvas: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(species.name).font(PlanetFont.pixel(13))
+                    Text(species.localizedName).font(PlanetFont.pixel(13))
                     PixelTag(text: species.rarity.name, tint: tint, filled: true)
                     Text(species.behaviorType.name).font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.muted)
                 }
-                Text(species.lore).font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.ink.opacity(0.88)).lineLimit(2)
-                Text("获得于 \(fish.acquiredAt.formatted(date: .abbreviated, time: .shortened))")
+                Text(species.localizedLore).font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.ink.opacity(0.88)).lineLimit(2)
+                Text(LF("获得于 %@", fish.acquiredAt.formatted(date: .abbreviated, time: .shortened)))
                     .font(PlanetFont.body(9)).foregroundStyle(PlanetPalette.muted)
             }
             Spacer(minLength: 4)
             VStack(spacing: 4) {
-                Button("收回收藏") {
+                Button(L("收回收藏")) {
                     _ = store.setDisplayed(fish.instanceID, false)
                     navigation.inspectedFishID = nil
                 }
                 .buttonStyle(PixelButtonStyle(tint: PlanetPalette.coral))
                 HStack(spacing: 4) {
-                    Button("图鉴") { navigation.inspectedFishID = nil; navigation.page = .dex }
+                    Button(L("图鉴")) { navigation.inspectedFishID = nil; navigation.page = .dex }
                         .buttonStyle(PixelButtonStyle(tint: tint))
-                    Button("关闭") { navigation.inspectedFishID = nil }
+                    Button(L("关闭")) { navigation.inspectedFishID = nil }
                         .buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
                 }
             }
@@ -566,28 +573,28 @@ struct PlanetGameWorldCanvas: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 formalEggThumb(rarity: eggs.first?.rarity ?? .common, size: 18)
-                Text("鱼蛋孵化巢").font(PlanetFont.pixel(13))
+                Text(L("鱼蛋孵化巢")).font(PlanetFont.pixel(13))
                 if !eggs.isEmpty {
-                    Text("\(eggs.count) 枚待孵化").font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.muted)
+                    Text(LF("%d 枚待孵化", eggs.count)).font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.muted)
                 }
                 Spacer()
                 if eggs.count > 1 {
-                    Button("全部孵化") { hatchAll(eggs) }.buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: true))
+                    Button(L("全部孵化")) { hatchAll(eggs) }.buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: true))
                 }
-                Button("收起") { navigation.eggsDrawerOpen = false }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
+                Button(L("收起")) { navigation.eggsDrawerOpen = false }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
             }
             if world.mode == .normal {
                 HStack(spacing: 8) {
                     let hint: String = if world.totalXP >= PlanetCatalog.panoramaXP, let biome = GrowthEngine.eggBiome(in: world) {
-                        "下一枚成长蛋：\(biome.name) · 还差 \(GrowthEngine.nextEggXP(after: world.totalXP) - world.totalXP) XP"
+                        LF("下一枚成长蛋：%@ · 还差 %d XP", biome.localizedName, GrowthEngine.nextEggXP(after: world.totalXP) - world.totalXP)
                     } else if let nextContainer = GrowthEngine.nextLevelEggContainer(after: world.totalXP, rules: store.rules) {
-                        "下一枚升级蛋：Lv.\(nextContainer.level) \(nextContainer.name) · 还差 \(nextContainer.requiredXP - world.totalXP) XP"
+                        LF("下一枚升级蛋：Lv.%d %@ · 还差 %d XP", nextContainer.level, nextContainer.localizedName, nextContainer.requiredXP - world.totalXP)
                     } else {
-                        "第一口水、容器升级和成就都会送鱼蛋。到达全景后解锁珊瑚等生态。"
+                        L("第一口水、容器升级和成就都会送鱼蛋。到达全景后解锁珊瑚等生态。")
                     }
                     Text(hint).font(PlanetFont.body(11)).foregroundStyle(PlanetPalette.muted)
                     if world.totalXP >= PlanetCatalog.panoramaXP {
-                        Button("查看生态") {
+                        Button(L("查看生态")) {
                             navigation.eggsDrawerOpen = false
                             navigation.page = .ecology
                         }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.water))
@@ -602,8 +609,8 @@ struct PlanetGameWorldCanvas: View {
                             Button { navigation.hatching = egg } label: {
                                 VStack(spacing: 3) {
                                     formalEggThumb(rarity: egg.rarity, size: 32)
-                                    Text(egg.rarity.name + "蛋").font(PlanetFont.pixel(10))
-                                    Text(egg.source.label + (egg.biomeID.flatMap(PlanetCatalog.biome).map { " · " + $0.name } ?? ""))
+                                    Text(LF("%@蛋", egg.rarity.name)).font(PlanetFont.pixel(10))
+                                    Text(egg.source.label + (egg.biomeID.flatMap(PlanetCatalog.biome).map { " · " + $0.localizedName } ?? ""))
                                         .font(PlanetFont.body(9)).foregroundStyle(PlanetPalette.muted)
                                 }.padding(.horizontal, 8).padding(.vertical, 5)
                             }.buttonStyle(PixelArcadeButtonStyle(tint: tint))
@@ -626,19 +633,19 @@ struct PlanetGameWorldCanvas: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("◆ 常用饮水").font(PlanetFont.pixel(13)).foregroundStyle(PlanetPalette.water)
+                    Text(L("◆ 常用饮水")).font(PlanetFont.pixel(13)).foregroundStyle(PlanetPalette.water)
                     Spacer()
                     Text("\(selectedIDs.count)/\(limit)")
                         .font(PlanetFont.pixel(11)).foregroundStyle(PlanetPalette.muted).monospacedDigit()
                 }
-                Text("最多选择 \(limit) 项，按选中顺序显示在左下角快捷栏。")
+                Text(LF("最多选择 %d 项，按选中顺序显示在左下角快捷栏。", limit))
                     .font(PlanetFont.body(10)).foregroundStyle(PlanetPalette.muted)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(store.archive.profile.quickAmounts) { amount in
                             let on = selectedIDs.contains(amount.id)
                             PixelToggle(
-                                title: "\(amount.name) · \(amount.volumeML) mL",
+                                title: "\(amount.localizedName) · \(amount.volumeML) mL",
                                 isOn: Binding(
                                     get: { store.archive.profile.favorites(for: .world).contains { $0.id == amount.id } },
                                     set: { store.setFavorite(amount.id, selected: $0, for: .world) }
@@ -656,9 +663,9 @@ struct PlanetGameWorldCanvas: View {
 
                 HStack {
                     Spacer()
-                    Button("完成") { editingFavorites = false }
+                    Button(L("完成")) { editingFavorites = false }
                         .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.water, prominent: true))
-                        .accessibilityLabel("完成")
+                        .accessibilityLabel(L("完成"))
                 }
             }
             .padding(16)
@@ -671,53 +678,53 @@ struct PlanetGameWorldCanvas: View {
         let sb = store.sandbox
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                PixelTag(text: "∞ 无限水源控制台", tint: PlanetPalette.gold, filled: true)
+                PixelTag(text: L("∞ 无限水源控制台"), tint: PlanetPalette.gold, filled: true)
                 PixelToggle(
-                    title: "无限水源",
+                    title: L("无限水源"),
                     isOn: Binding(get: { sb?.infiniteWaterEnabled ?? false }, set: { store.setSandboxInfiniteWater($0) }),
                     tint: PlanetPalette.water
                 )
                 PixelToggle(
-                    title: "自动孵化",
+                    title: L("自动孵化"),
                     isOn: Binding(get: { sb?.autoHatchEnabled ?? false }, set: { store.setSandboxAutoHatch($0) }),
                     tint: PlanetPalette.gold
                 )
                 Spacer()
-                Button("全图鉴 48 鱼") { store.sandboxUnlockAllForTesting() }
+                Button(L("全图鉴 48 鱼")) { store.sandboxUnlockAllForTesting() }
                     .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.xp))
-                Button("重置沙盒") { confirmSandboxReset = true }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.coral))
-                Button("收起") { navigation.sandboxDrawerOpen = false }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
+                Button(L("重置沙盒")) { confirmSandboxReset = true }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.coral))
+                Button(L("收起")) { navigation.sandboxDrawerOpen = false }.buttonStyle(PixelButtonStyle(tint: PlanetPalette.muted))
             }
             HStack(spacing: 6) {
-                Text("水量").font(PlanetFont.pixel(11)).foregroundStyle(PlanetPalette.water).frame(width: 32, alignment: .leading)
+                Text(L("水量")).font(PlanetFont.pixel(11)).foregroundStyle(PlanetPalette.water).frame(width: 32, alignment: .leading)
                 ForEach([100, 250, 500, 1000], id: \.self) { ml in
                     Button("+\(ml)mL") { store.pourSandbox(ml) }.buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.water))
                 }
                 Spacer()
-                Text("经验").font(PlanetFont.pixel(11)).foregroundStyle(PlanetPalette.xp)
+                Text(L("经验")).font(PlanetFont.pixel(11)).foregroundStyle(PlanetPalette.xp)
                 ForEach([500, 2000, 10000], id: \.self) { xp in
                     Button("+\(xp)XP") { store.sandboxGrantXP(xp) }.buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.xp))
                 }
             }
             HStack(spacing: 6) {
-                Text("生态").font(PlanetFont.pixel(11)).foregroundStyle(PlanetPalette.gold).frame(width: 32, alignment: .leading)
-                Button("全生态") { sandboxBiomeFilter = nil }
+                Text(L("生态")).font(PlanetFont.pixel(11)).foregroundStyle(PlanetPalette.gold).frame(width: 32, alignment: .leading)
+                Button(L("全生态")) { sandboxBiomeFilter = nil }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.gold, prominent: sandboxBiomeFilter == nil))
                 ForEach(PlanetCatalog.biomes) { b in
-                    Button(b.name.replacingOccurrences(of: "世界", with: "").replacingOccurrences(of: "秘境", with: "")) {
+                    Button(b.localizedShortName) {
                         sandboxBiomeFilter = b.biomeID
                     }
                     .buttonStyle(PixelButtonStyle(tint: PlanetPalette.gold, prominent: sandboxBiomeFilter == b.biomeID))
                 }
                 Spacer()
-                Button("抽 1 枚") { store.sandboxDrawEggs(count: 1, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
+                Button(L("抽 1 枚")) { store.sandboxDrawEggs(count: 1, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
                     .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold))
-                Button("连抽 10 枚") { store.sandboxDrawEggs(count: 10, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
+                Button(L("连抽 10 枚")) { store.sandboxDrawEggs(count: 10, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
                     .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold))
-                Button("连抽 50 枚") { store.sandboxDrawEggs(count: 50, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
+                Button(L("连抽 50 枚")) { store.sandboxDrawEggs(count: 50, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
                     .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold, prominent: true))
-                PixelStepper(value: $customEggCount, range: 1...100, step: 1, tint: PlanetPalette.gold) { "\($0)枚" }
-                Button("抽取") { store.sandboxDrawEggs(count: customEggCount, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
+                PixelStepper(value: $customEggCount, range: 1...100, step: 1, tint: PlanetPalette.gold) { LF("%d枚", $0) }
+                Button(L("抽取")) { store.sandboxDrawEggs(count: customEggCount, biomeID: sandboxBiomeFilter, autoHatch: sb?.autoHatchEnabled ?? false) }
                     .buttonStyle(PixelArcadeButtonStyle(tint: PlanetPalette.gold))
             }
         }
@@ -757,7 +764,7 @@ private struct PlanetHydrationDock: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
                 PixelArtImage(canvas: PlanetIcons.drink(.water), scale: 1.35)
-                Text(store.sandboxActive ? "虚拟水源" : "今日饮水")
+                Text(store.sandboxActive ? L("虚拟水源") : L("今日饮水"))
                     .font(PlanetFont.pixel(11))
                     .foregroundStyle(Color.white.opacity(0.90))
                     .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
@@ -774,7 +781,7 @@ private struct PlanetHydrationDock: View {
                         .shadow(color: shadowColor, radius: 0, x: 1, y: 1)
                 }
                 if cooldown > 0 {
-                    PixelTag(text: String(format: "%d:%02d 后可再记", cooldown / 60, cooldown % 60), tint: PlanetPalette.gold, filled: true)
+                    PixelTag(text: LF("%d:%02d 后可再记", cooldown / 60, cooldown % 60), tint: PlanetPalette.gold, filled: true)
                 } else if let sinceText {
                     Text("· \(sinceText)")
                         .font(PlanetFont.body(10, weight: .semibold))
@@ -796,8 +803,8 @@ private struct PlanetHydrationDock: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("配置常用饮水")
-                .help("配置常用饮水")
+                .accessibilityLabel(L("配置常用饮水"))
+                .help(L("配置常用饮水"))
             }
             if !favorites.isEmpty {
                 ScrollView(.horizontal) { hydrationButtons(favorites, cooldown: cooldown) }
@@ -826,7 +833,7 @@ private struct PlanetHydrationDock: View {
                     HStack(spacing: 5) {
                         PixelArtImage(canvas: PlanetIcons.drink(amount.drinkType), scale: 1.35)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(amount.name).font(PlanetFont.pixel(11)).foregroundStyle(.white).lineLimit(1).fixedSize()
+                            Text(amount.localizedName).font(PlanetFont.pixel(11)).foregroundStyle(.white).lineLimit(1).fixedSize()
                             Text("\(amount.volumeML) mL").font(PlanetFont.body(9, weight: .semibold)).foregroundStyle(Color.white.opacity(0.84)).monospacedDigit().lineLimit(1).fixedSize()
                         }
                     }
@@ -838,7 +845,7 @@ private struct PlanetHydrationDock: View {
                 .buttonStyle(.plain)
                 .opacity(cooldown > 0 ? 0.68 : 1)
                 .disabled(!store.canEdit || cooldown > 0)
-                .accessibilityLabel("记录\(amount.name) \(amount.volumeML) 毫升")
+                .accessibilityLabel(LF("记录%@ %d 毫升", amount.localizedName, amount.volumeML))
                 .accessibilityIdentifier("planet-drink-\(amount.id)")
             }
         }
@@ -876,12 +883,12 @@ private struct PlanetDrinkFeedback: View {
                 VStack(spacing: 4) {
                     Text("★ LEVEL UP ★").font(PlanetFont.pixel(12)).foregroundStyle(Color(hex: 0x08111E))
                     Text(banner).font(PlanetFont.pixel(18)).foregroundStyle(Color(hex: 0x08111E))
-                    Text("点按继续").font(PlanetFont.body(10)).foregroundStyle(Color(hex: 0x08111E).opacity(0.72))
+                    Text(L("点按继续")).font(PlanetFont.body(10)).foregroundStyle(Color(hex: 0x08111E).opacity(0.72))
                 }
                 .padding(.horizontal, 26).padding(.vertical, 12)
                 .pixelPanel(fill: PlanetPalette.gold, accent: Color(hex: 0xFFF2B2), notch: 4, rivets: true)
                 .onTapGesture { self.banner = nil }
-                .accessibilityHint("点按跳过")
+                .accessibilityHint(L("点按跳过"))
             }
         }
         .onReceive(store.events.receive(on: DispatchQueue.main)) { event in
@@ -891,12 +898,12 @@ private struct PlanetDrinkFeedback: View {
             case .xp(let xp): flash("+\(xp) XP", tint: PlanetPalette.gold)
             case .levelUp(let level):
                 if level == PlanetCatalog.containers.count && store.world.mode == .normal {
-                    showBanner("全景水族墙已开放 · 获得珊瑚蛋", duration: 3.4)
+                    showBanner(L("全景水族墙已开放 · 获得珊瑚蛋"), duration: 3.4)
                 } else {
-                    showBanner("容器进化 · \(PlanetCatalog.container(level: level).name)", duration: 2.8)
+                    showBanner(LF("容器进化 · %@", PlanetCatalog.container(level: level).localizedName), duration: 2.8)
                 }
             case .biomeUnlocked(let bid):
-                showBanner("新生态开放 · \(PlanetCatalog.biome(bid)?.name ?? bid)", duration: 3.0)
+                showBanner(LF("新生态开放 · %@", PlanetCatalog.biome(bid)?.localizedName ?? bid), duration: 3.0)
             default: break
             }
         }
@@ -950,10 +957,10 @@ private struct PlanetWindowTitlebar: View {
                 HStack(spacing: 7) {
                     WaterDropGlyph(size: 13)
                         .foregroundStyle(sandbox ? PlanetPalette.gold : PlanetPalette.water)
-                    Text("水滴星球")
+                    Text(L("水滴星球"))
                         .font(PlanetFont.pixel(12))
                         .foregroundStyle(PlanetPalette.ink)
-                    Text(sandbox ? "∞ 无限沙盒" : "DROPLET PLANET")
+                    Text(sandbox ? L("∞ 无限沙盒") : "DROPLET PLANET")
                         .font(PlanetFont.pixel(9))
                         .foregroundStyle(sandbox ? PlanetPalette.gold : PlanetPalette.muted)
                 }
@@ -969,7 +976,7 @@ private struct PlanetWindowTitlebar: View {
                         HStack(spacing: 4) {
                             Image(systemName: zenMode ? "eye.slash" : "eye")
                                 .font(.system(size: 10, weight: .semibold))
-                            Text(zenMode ? "退出发呆" : "纯净观赏")
+                            Text(zenMode ? L("退出发呆") : L("纯净观赏"))
                                 .font(PlanetFont.pixel(10))
                         }
                         .foregroundStyle(zenMode ? Color(hex: 0x08111E) : PlanetPalette.water)
@@ -980,16 +987,16 @@ private struct PlanetWindowTitlebar: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(zenMode ? "恢复界面浮层" : "隐藏四周界面，纯净观赏鱼缸发呆")
-                    .accessibilityLabel(zenMode ? "退出纯净观赏" : "开启纯净观赏")
+                    .help(zenMode ? L("恢复界面浮层") : L("隐藏四周界面，纯净观赏鱼缸发呆"))
+                    .accessibilityLabel(zenMode ? L("退出纯净观赏") : L("开启纯净观赏"))
 
-                    pixelWindowControl(symbol: "—", tint: PlanetPalette.muted, label: "最小化") {
+                    pixelWindowControl(symbol: "—", tint: PlanetPalette.muted, label: L("最小化")) {
                         WaterDropPlanetWindow.shared.performMinimize()
                     }
-                    pixelWindowControl(symbol: "□", tint: PlanetPalette.water, label: "缩放窗口") {
+                    pixelWindowControl(symbol: "□", tint: PlanetPalette.water, label: L("缩放窗口")) {
                         WaterDropPlanetWindow.shared.performZoom()
                     }
-                    pixelWindowControl(symbol: "✕", tint: PlanetPalette.coral, label: "关闭窗口") {
+                    pixelWindowControl(symbol: "✕", tint: PlanetPalette.coral, label: L("关闭窗口")) {
                         WaterDropPlanetWindow.shared.performClose()
                     }
                 }

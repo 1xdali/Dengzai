@@ -13,11 +13,11 @@ extension AppleNotesSaving {
     func richTextDestination(folderID: String?) async throws -> String? { folderID }
 
     @MainActor func importRichText(file: URL?, marker: String, imageCount: Int, since: Date, folderID: String?) async throws -> String {
-        throw NoteError(message: "此备忘录客户端不支持富文本导入。")
+        throw NoteError(message: L("此备忘录客户端不支持富文本导入。"))
     }
 
     func appendImage(noteID:String,url:URL) async throws {
-        throw NoteError(message:"此备忘录客户端不支持附件追加。原图已保留。")
+        throw NoteError(message: L("此备忘录客户端不支持附件追加。原图已保留。"))
     }
 }
 
@@ -81,7 +81,7 @@ struct AppleNotesClient: AppleNotesSaving {
     }
 
     func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String {
-        guard imageURLs.isEmpty else { throw NoteError(message:"图片必须在笔记创建检查点保存后逐张追加。") }
+        guard imageURLs.isEmpty else { throw NoteError(message: L("图片必须在笔记创建检查点保存后逐张追加。")) }
         let html = Self.wrapHTMLDocument(Self.renderHTML(title: title, body: body, link: link))
         let escapedHTML = Self.escapeAppleScript(html)
 
@@ -120,7 +120,7 @@ struct AppleNotesClient: AppleNotesSaving {
         let output = try await Self.runAppleScript(script, timeoutSeconds: 18)
         let noteID = output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !noteID.isEmpty else {
-            throw NoteError(message: "未收到 Apple 备忘录的创建确认。")
+            throw NoteError(message: L("未收到 Apple 备忘录的创建确认。"))
         }
         return noteID
     }
@@ -137,7 +137,7 @@ struct AppleNotesClient: AppleNotesSaving {
         """
         let result=try await Self.runAppleScript(script,timeoutSeconds:18)
         guard result.trimmingCharacters(in:.whitespacesAndNewlines)=="attached" else {
-            throw NoteError(message:"未收到图片追加确认，原图已保留。")
+            throw NoteError(message: L("未收到图片追加确认，原图已保留。"))
         }
     }
 
@@ -350,20 +350,20 @@ struct AppleNotesClient: AppleNotesSaving {
                         let errMessage = String(data: errorData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                         let failureMessage: String
                         if errMessage.contains("没有权限") || errMessage.contains("Not authorized") || errMessage.contains("-1743") {
-                            failureMessage = "未获得 Apple 备忘录控制权限。请在「系统设置 → 隐私与安全性 → 自动化」中允许灯仔控制备忘录。"
+                            failureMessage = L("未获得 Apple 备忘录控制权限。请在「系统设置 → 隐私与安全性 → 自动化」中允许灯仔控制备忘录。")
                         } else if errMessage.contains("目标文件夹已不存在") || errMessage.contains("-1728") || errMessage.contains("-1719") {
-                            failureMessage = "找不到所选的备忘录文件夹或账户（可能已删除、改名，或该账户已停用）。请在设置 → 创作中刷新并重新选择文件夹。草稿已保留。"
+                            failureMessage = L("找不到所选的备忘录文件夹或账户（可能已删除、改名，或该账户已停用）。请在设置 → 创作中刷新并重新选择文件夹。草稿已保留。")
                         } else if errMessage.contains("-600") {
-                            failureMessage = "Apple 备忘录未运行或无响应，请先打开备忘录再试。"
+                            failureMessage = L("Apple 备忘录未运行或无响应，请先打开备忘录再试。")
                         } else if !errMessage.isEmpty {
-                            failureMessage = "Apple 备忘录操作失败：\(errMessage)"
+                            failureMessage = LF("Apple 备忘录操作失败：%@", errMessage)
                         } else {
-                            failureMessage = "Apple 备忘录响应超时或失败。"
+                            failureMessage = L("Apple 备忘录响应超时或失败。")
                         }
                         continuation.resume(throwing: NoteError(message: failureMessage))
                     }
                 } catch {
-                    continuation.resume(throwing: NoteError(message: "无法启动 AppleScript 执行器：\(error.localizedDescription)"))
+                    continuation.resume(throwing: NoteError(message: LF("无法启动 AppleScript 执行器：%@", error.localizedDescription)))
                 }
             }
         }

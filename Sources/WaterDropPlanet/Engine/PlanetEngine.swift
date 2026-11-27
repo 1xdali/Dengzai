@@ -359,7 +359,7 @@ enum AquariumManager {
     static func create(name: String, biomeID: String, in world: inout AquariumWorldState, now: Date) -> AquariumState? {
         guard world.mode == .sandbox || world.unlockedBiomes.contains(biomeID) else { return nil }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = clean.isEmpty ? "\(PlanetCatalog.biome(biomeID)?.name ?? "生态")鱼缸 \(world.aquariums.count + 1)" : String(clean.prefix(16))
+        let title = clean.isEmpty ? LF("%@鱼缸 %d", PlanetCatalog.biome(biomeID)?.localizedName ?? L("生态"), world.aquariums.count + 1) : String(clean.prefix(16))
         let tank = AquariumState(aquariumID: "tank-" + UUID().uuidString.prefix(8).lowercased(),
                                  name: title, biomeID: biomeID, containerLevel: max(5, world.containerLevel),
                                  displayedInstanceIDs: [])

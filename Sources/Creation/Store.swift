@@ -30,15 +30,15 @@ enum Secret {
             var item = query
             item[kSecValueData as String] = Data(value.utf8)
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw NoteError(message: "无法将密钥保存到 Mac 钥匙串。") }
-        } else if status != errSecSuccess { throw NoteError(message: "无法更新 Mac 钥匙串中的密钥。") }
+            guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw NoteError(message: L("无法将密钥保存到 Mac 钥匙串。")) }
+        } else if status != errSecSuccess { throw NoteError(message: L("无法更新 Mac 钥匙串中的密钥。")) }
     }
 }
 
 @MainActor final class NoteStore: ObservableObject {
     @Published var draft: Draft
     @Published var busy = false
-    @Published var message = "草稿留在这台 Mac，点击保存才写入目标服务"
+    @Published var message = L("草稿留在这台 Mac，点击保存才写入目标服务")
     @Published var isError = false
     @Published var connected = false
     @Published private(set) var target: NotionTarget
@@ -50,15 +50,15 @@ enum Secret {
     private let targetDefaults: UserDefaults
     var showsTitle: Bool { service != .flomo }
     var showsLink: Bool { service == .appleNotes || service == .obsidian || (service == .notion && target.linkProperty != nil) }
-    var destinationName: String { service.displayName }
+    var destinationName: String { L(service.displayName) }
     var acceptsLocalImages: Bool { service != .flomo }
     var canChangeTarget: Bool { !busy && !draft.awaitingConfirmation && draft.savedURL == nil }
     func setTarget(_ value: NotionTarget) throws {
-        guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换目标库。") }
+        guard canChangeTarget else { throw NoteError(message: L("请先确认当前笔记的保存结果，再更换目标库。")) }
         target = value; value.persist(defaults: targetDefaults)
     }
     func setService(_ value: NoteService) throws {
-        guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换保存服务。") }
+        guard canChangeTarget else { throw NoteError(message: L("请先确认当前笔记的保存结果，再更换保存服务。")) }
         service = value
         value.persist(defaults: targetDefaults)
         switch value {
@@ -70,20 +70,20 @@ enum Secret {
         updateSaveStatusMessage()
     }
     func setObsidianDirectory(_ url: URL) throws {
-        guard service == .obsidian, canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换文件夹。") }
+        guard service == .obsidian, canChangeTarget else { throw NoteError(message: L("请先确认当前笔记的保存结果，再更换文件夹。")) }
         let directory = try ObsidianExport.directory(url, draftDirectory: disk.directory)
         targetDefaults.set(directory.path, forKey: ObsidianExport.preferenceKey)
         obsidianDirectory = directory
         connected = true
     }
     func setFlomoURL(_ input: String) throws {
-        guard service == .flomo, canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换地址。") }
-        guard let endpoint = FlomoClient.endpoint(input) else { throw NoteError(message: "请粘贴 flomo 网页版提供的完整记录 API 地址。") }
+        guard service == .flomo, canChangeTarget else { throw NoteError(message: L("请先确认当前笔记的保存结果，再更换地址。")) }
+        guard let endpoint = FlomoClient.endpoint(input) else { throw NoteError(message: L("请粘贴 flomo 网页版提供的完整记录 API 地址。")) }
         try writeFlomoURL(endpoint.absoluteString)
         connected = true
     }
     func setAppleNotesTarget(_ value: AppleNotesTarget) throws {
-        guard canChangeTarget else { throw NoteError(message: "请先确认当前笔记的保存结果，再更换目标文件夹。") }
+        guard canChangeTarget else { throw NoteError(message: L("请先确认当前笔记的保存结果，再更换目标文件夹。")) }
         appleNotesTarget = value
         value.persist(defaults: targetDefaults)
     }
@@ -116,7 +116,7 @@ enum Secret {
     }
     private func updateSaveStatusMessage() {
         guard !locked else { return }
-        setStatus("草稿已留在这台 Mac · 尚未保存到 \(destinationName)", error: false)
+        setStatus(LF("草稿已留在这台 Mac · 尚未保存到 %@", destinationName), error: false)
     }
     /// Refresh cached capabilities on editor entry, without changing the selected destination.
     func refreshTargetCapabilities() async {
@@ -166,9 +166,9 @@ enum Secret {
         self.flomoClient = flomoClient
         disk = DraftDisk(directory: directory ?? DengzaiData.current.directory(.drafts))
         do { draft = try disk.load() }
-        catch { draft = Draft(); loadFailed = true; message = "无法读取本地草稿，为保护原文已暂停编辑。请打开草稿文件夹检查。"; isError = true }
+        catch { draft = Draft(); loadFailed = true; message = L("无法读取本地草稿，为保护原文已暂停编辑。请打开草稿文件夹检查。"); isError = true }
         if let pending=draft.pendingService { service=pending }
-        if draft.awaitingConfirmation { message = "上次保存结果尚未确认，原文仍保留。请点击确认保存结果。" }
+        if draft.awaitingConfirmation { message = L("上次保存结果尚未确认，原文仍保留。请点击确认保存结果。") }
         let expectedPrefix = Draft.datePrefix(draft.created, pattern: titleDateFormat)
         currentTitleDatePrefix = Draft.extractTitlePrefix(from: draft.title, expected: expectedPrefix) ?? expectedPrefix
         switch service {
@@ -254,9 +254,9 @@ enum Secret {
     private func writeDraft() {
         do {
             try disk.save(draft)
-            setStatus("草稿已留在这台 Mac · 尚未保存到 \(destinationName)", error: false)
+            setStatus(LF("草稿已留在这台 Mac · 尚未保存到 %@", destinationName), error: false)
         } catch {
-            setStatus("本地草稿保存失败，请先复制正文备份：\(error.localizedDescription)", error: true)
+            setStatus(LF("本地草稿保存失败，请先复制正文备份：%@", error.localizedDescription), error: true)
         }
     }
     /// 状态没变就不发布，免得每次按键都让整个界面重算。
@@ -276,12 +276,12 @@ enum Secret {
             currentTitleDatePrefix = titleIncludesDate ? next.title : ""
             do {
                 try disk.purgeLocalCopies()
-                message = "已保存到 \(dest) · 本地记录已清空"
+                message = LF("已保存到 %@ · 本地记录已清空", dest)
                 isError = false
             } catch {
-                fail(NoteError(message: "已保存到 \(dest)，但部分本地图片未能清除：\(error.localizedDescription)"))
+                fail(NoteError(message: LF("已保存到 %@，但部分本地图片未能清除：%@", dest, error.localizedDescription)))
             }
-        } catch { fail(NoteError(message: "\(dest) 已保存，但本地草稿未能清空。原文保留，请再次点击完成保存。")) }
+        } catch { fail(NoteError(message: LF("%@ 已保存，但本地草稿未能清空。原文保留，请再次点击完成保存。", dest))) }
     }
     func save() async {
         guard !busy, !loadFailed else { return }
@@ -317,7 +317,7 @@ enum Secret {
                 _ = try MediaFiles.imageURL(path, directory: disk.directory)
             }
             var children = try NoteMarkup.children(blocks, deferLocalImages: true)
-            message = "正在核对 Notion…"
+            message = L("正在核对 Notion…")
             var page: NotionPage?
             if let id = draft.remotePageID, let url = draft.remotePageURL { page = NotionPage(id: id, url: url) }
             else { page = try await client.find(draft.id) }
@@ -326,11 +326,11 @@ enum Secret {
                 // 已建页：可能是上次中断，数一下已写入的块，从断点续写
                 sent = try await client.childCount(existing.id)
                 guard sent <= children.count else {
-                    throw NoteError(message: "Notion 中的内容已发生变化，请先打开 Notion 核对。原文已保留，未追加或清空。")
+                    throw NoteError(message: L("Notion 中的内容已发生变化，请先打开 Notion 核对。原文已保留，未追加或清空。"))
                 }
             } else {
                 if draft.awaitingConfirmation {
-                    message = "无法自动确认这篇笔记。请先打开目标库核对；确定未保存后，在连接设置中解除等待，避免重复写入。"
+                    message = L("无法自动确认这篇笔记。请先打开目标库核对；确定未保存后，在连接设置中解除等待，避免重复写入。")
                     isError = true
                     return
                 }
@@ -342,7 +342,7 @@ enum Secret {
                 draft.awaitingConfirmation = true
                 do { try disk.save(draft) } catch { draft.awaitingConfirmation = false; throw error }
                 do {
-                    message = "正在保存到「\(destination.name)」…"
+                    message = LF("正在保存到「%@」…", destination.name)
                     page = try await client.create(payload)
                     draft.remotePageID = page?.id
                     draft.remotePageURL = page?.url
@@ -359,7 +359,7 @@ enum Secret {
             guard let page else { return }
             while sent < children.count {
                 let batch = Payload.nextBatch(children, from: sent)
-                message = "正在写入后续内容（\(sent)/\(children.count)）…"
+                message = LF("正在写入后续内容（%d/%d）…", sent, children.count)
                 try await uploadImages(in: batch, of: &children, client: client)
                 try await client.append(page.id, children: Payload.append(Array(children[batch])))
                 sent = batch.upperBound
@@ -369,7 +369,7 @@ enum Secret {
             finishSavedDraft()
         } catch {
             if draft.awaitingConfirmation && draft.savedURL == nil {
-                message = "保存结果待确认，原文已保留。请点击「确认保存结果」，会从中断处继续，不会重复写入。\n" + error.localizedDescription
+                message = L("保存结果待确认，原文已保留。请点击「确认保存结果」，会从中断处继续，不会重复写入。") + "\n" + error.localizedDescription
                 isError = true
             } else { fail(error) }
         }
@@ -379,13 +379,13 @@ enum Secret {
         for index in range {
             guard let path = children[index][NoteMarkup.localImageKey] as? String else { continue }
             let url = try MediaFiles.imageURL(path, directory: disk.directory)
-            message = "正在上传图片…"
+            message = L("正在上传图片…")
             // File IO must not hold the main actor while the interface animates.
             let directory = disk.directory
             let data = try await Task.detached(priority: .userInitiated) {
                 try MediaFiles.readImage(path, directory: directory)
             }.value
-            guard let mime = MediaFiles.mimeTypes[url.pathExtension.lowercased()] else { throw NoteError(message: "不支持的图片格式，请重新粘贴图片。") }
+            guard let mime = MediaFiles.mimeTypes[url.pathExtension.lowercased()] else { throw NoteError(message: L("不支持的图片格式，请重新粘贴图片。")) }
             let id = try await client.uploadFile(name: url.lastPathComponent, mime: mime, data: data)
             children[index] = NoteMarkup.uploadedImage(id)
         }
@@ -394,10 +394,10 @@ enum Secret {
         busy=true;isError=false
         defer { busy=false }
         if draft.awaitingConfirmation && draft.appleNoteID == nil && draft.appleImport == nil {
-            fail(NoteError(message:"上次创建结果待确认，请先在 Apple 备忘录核对，未自动重建。"));return
+            fail(NoteError(message:L("上次创建结果待确认，请先在 Apple 备忘录核对，未自动重建。")));return
         }
         if draft.appleAttachmentPending == true {
-            fail(NoteError(message:"图片追加结果待确认，请核对 Apple 备忘录；未重复追加，草稿和图片已保留。"));return
+            fail(NoteError(message:L("图片追加结果待确认，请核对 Apple 备忘录；未重复追加，草稿和图片已保留。")));return
         }
         do {
             let blocks = NoteMarkup.parse(draft.body)
@@ -412,7 +412,7 @@ enum Secret {
                 draft.pendingService = .appleNotes
                 draft.awaitingConfirmation=true
                 do { try disk.save(draft) } catch { draft.awaitingConfirmation=false;draft.pendingService=nil;throw error }
-                message="正在创建 Apple 备忘录…"
+                message=L("正在创建 Apple 备忘录…")
                 let id=try await client.createNote(title:draft.title,body:draft.body,link:draft.link,
                     folderID:appleNotesTarget.folderID.isEmpty ? nil : appleNotesTarget.folderID,imageURLs:[])
                 draft.appleNoteID=id
@@ -420,11 +420,11 @@ enum Secret {
             }
             guard let id=draft.appleNoteID else { return }
             let count=draft.appleImagesSaved ?? 0
-            guard count <= urls.count else { throw NoteError(message:"附件检查点与草稿不一致，请手动核对。") }
+            guard count <= urls.count else { throw NoteError(message:L("附件检查点与草稿不一致，请手动核对。")) }
             for index in count..<urls.count {
                 draft.appleAttachmentPending=true
                 try disk.save(draft)
-                message="正在追加图片（\(index+1)/\(urls.count)）…"
+                message=LF("正在追加图片（%d/%d）…", index + 1, urls.count)
                 try await client.appendImage(noteID:id,url:urls[index])
                 draft.appleImagesSaved=index+1
                 draft.appleAttachmentPending=false
@@ -432,9 +432,9 @@ enum Secret {
             }
             draft.savedURL="notes://note/\(id)"
             try disk.save(draft)
-            finishSavedDraft(destinationName:"Apple 备忘录")
+            finishSavedDraft(destinationName:L("Apple 备忘录"))
         } catch {
-            fail(NoteError(message:"Apple 备忘录保存未完成：\(error.localizedDescription)。请核对保存结果，草稿和原图已保留；不会自动重建或重复追加。"))
+            fail(NoteError(message:LF("Apple 备忘录保存未完成：%@。请核对保存结果，草稿和原图已保留；不会自动重建或重复追加。", error.localizedDescription)))
         }
     }
     private func saveAppleNotesRichText(client: any AppleNotesSaving, imageCount: Int) async throws {
@@ -462,7 +462,7 @@ enum Secret {
             }
         }
         guard let pending = draft.appleImport else { return }
-        message = file == nil ? "正在核对备忘录…" : "如备忘录提示，请点「导入」。"
+        message = file == nil ? L("正在核对备忘录…") : L("如备忘录提示，请点「导入」。")
         let id = try await client.importRichText(file: file, marker: "Dengzai-\(pending.id.uuidString)-",
                                                   imageCount: imageCount, since: pending.startedAt, folderID: pending.folderID)
         var saved = draft
@@ -470,13 +470,13 @@ enum Secret {
         saved.savedURL = "notes://note/\(id)"
         try disk.save(saved)
         draft = saved
-        finishSavedDraft(destinationName: "Apple 备忘录")
+        finishSavedDraft(destinationName: L("Apple 备忘录"))
     }
     func confirmAppleNotesSaved() {
         guard !busy,service == .appleNotes,draft.awaitingConfirmation else { return }
         // Explicit user verification permits completing a previously ambiguous write.
         draft.savedURL=draft.appleNoteID.map { "notes://note/"+$0 } ?? "notes://"
-        do { try disk.save(draft);finishSavedDraft(destinationName:"Apple 备忘录") } catch { fail(error) }
+        do { try disk.save(draft);finishSavedDraft(destinationName:L("Apple 备忘录")) } catch { fail(error) }
     }
     private func saveToObsidian() async {
         let recovering = draft.awaitingConfirmation
@@ -498,23 +498,23 @@ enum Secret {
                 draft = pending
             }
             let snapshot = draft
-            message = "正在保存到 Obsidian…"
+            message = L("正在保存到 Obsidian…")
             note = try await Task.detached(priority: .userInitiated) {
                 try ObsidianExport.write(snapshot, to: destination, from: directory)
             }.value
         } catch {
             if !recovering && draft.awaitingConfirmation { resetPendingDraft() }
-            fail(NoteError(message: "Obsidian 保存未完成：\(error.localizedDescription) 草稿和原图已保留。"))
+            fail(NoteError(message: LF("Obsidian 保存未完成：%@ 草稿和原图已保留。", error.localizedDescription)))
             return
         }
         draft.savedURL = note.absoluteString
         do { try disk.save(draft); finishSavedDraft() }
-        catch { fail(NoteError(message: "Obsidian 已保存，但本地草稿未能清空。请再次点击完成保存。")) }
+        catch { fail(NoteError(message: L("Obsidian 已保存，但本地草稿未能清空。请再次点击完成保存。"))) }
     }
 
     private func saveToFlomo() async {
         guard !draft.awaitingConfirmation else {
-            fail(NoteError(message: "请先在 flomo 核对，再到「设置 → 创作」确认已保存或解除等待。原稿仍在，未重发。"))
+            fail(NoteError(message: L("请先在 flomo 核对，再到「设置 → 创作」确认已保存或解除等待。原稿仍在，未重发。")))
             onMissingCredentials?()
             return
         }
@@ -528,7 +528,7 @@ enum Secret {
             pending.awaitingConfirmation = true
             try disk.save(pending)
             draft = pending
-            message = "正在保存到 flomo…"
+            message = L("正在保存到 flomo…")
             do { try await flomoClient.create(endpoint: endpoint, content: content) }
             catch FlomoError.rejected {
                 resetPendingDraft()
@@ -545,7 +545,7 @@ enum Secret {
     private func completeFlomoSave() {
         draft.savedURL = FlomoClient.home.absoluteString
         do { try disk.save(draft); finishSavedDraft() }
-        catch { fail(NoteError(message: "flomo 已保存，但本地草稿未能清空。请再次点击完成保存；不会重发。")) }
+        catch { fail(NoteError(message: L("flomo 已保存，但本地草稿未能清空。请再次点击完成保存；不会重发。"))) }
     }
     func clearPendingAfterVerification() {
         guard !busy else { return }
@@ -569,7 +569,7 @@ enum Secret {
                     try FileManager.default.removeItem(at: item)
                 }
             }
-            try disk.save(next); draft = next; message = "已恢复草稿，请确认后重新保存。"; isError = false
+            try disk.save(next); draft = next; message = L("已恢复草稿，请确认后重新保存。"); isError = false
         }
         catch { fail(error) }
     }

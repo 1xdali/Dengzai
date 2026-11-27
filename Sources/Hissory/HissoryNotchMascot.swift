@@ -37,7 +37,7 @@ import SwiftUI
             if cache[id] == nil, let source = app.icon { cache[id] = Self.downscaled(source) }
             icon = cache[id]
         }
-        name = ownApp ? "灯仔" : app.localizedName
+        name = ownApp ? L("灯仔") : app.localizedName
         bundleID = id
     }
 
@@ -117,7 +117,7 @@ struct HissoryNotchMascot: View {
     }
 
     var accessibilityText: String {
-        "小蛇叼着" + (store.name ?? "当前 App") + "的图标；切换 App 时轻轻咬合并换上新图标。点击查看使用记录，可拖到屏幕左右侧。"
+        LF("小蛇叼着%@的图标；切换 App 时轻轻咬合并换上新图标。点击查看使用记录，可拖到屏幕左右侧。", store.name ?? L("当前 App"))
     }
 }
 

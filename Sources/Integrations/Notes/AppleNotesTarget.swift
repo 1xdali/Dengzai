@@ -25,7 +25,7 @@ struct AppleNotesTarget: Codable, Equatable {
 
     var isDefault: Bool { folderID.isEmpty }
     var displayName: String {
-        if folderName.isEmpty || folderID.isEmpty { return "默认备忘录" }
+        if folderName.isEmpty || folderID.isEmpty { return L("默认备忘录") }
         if accountName.isEmpty || accountName == "iCloud" { return folderName }
         return "\(folderName) (\(accountName))"
     }
@@ -56,7 +56,7 @@ enum NoteService: String, Codable, CaseIterable {
     var displayName: String {
         switch self {
         case .notion: return "Notion"
-        case .appleNotes: return "Apple 备忘录"
+        case .appleNotes: return L("Apple 备忘录")
         case .flomo: return "flomo"
         case .obsidian: return "Obsidian"
         }

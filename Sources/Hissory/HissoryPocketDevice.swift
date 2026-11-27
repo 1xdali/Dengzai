@@ -62,6 +62,6 @@ struct HissoryPocketDevice:View {
             .background(LinearGradient(colors:[Color(white:0.24),Color(white:0.10)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:15))
             .overlay(RoundedRectangle(cornerRadius:15).stroke(.white.opacity(0.3),lineWidth:1))
             .overlay(RoundedRectangle(cornerRadius:12).inset(by:3).stroke(.black.opacity(0.5),lineWidth:1))
-            .accessibilityLabel("时间小蛇的宠物机形态，静态像素蛇")
+            .accessibilityLabel(L("时间小蛇的宠物机形态，静态像素蛇"))
     }
 }

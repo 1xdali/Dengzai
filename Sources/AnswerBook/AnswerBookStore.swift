@@ -138,13 +138,14 @@ enum BookScript: String, CaseIterable, Identifiable {
                 let entries = try await catalog()
                 guard !Task.isCancelled else { return }
                 guard !entries.isEmpty else {
-                    error = "答案库为空。请重新打开窗口重试。"
+                    error = L("答案库为空。请重新打开窗口重试。")
                     return
                 }
                 answers = entries; ready = true
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = ((error as? LocalizedError)?.errorDescription ?? "答案库暂时无法读取。") + " 请重新打开窗口重试。"
+                let detail = (error as? LocalizedError)?.errorDescription ?? L("答案库暂时无法读取。")
+                self.error = LF("%@ 请重新打开窗口重试。", detail)
             }
         }
     }
@@ -157,7 +158,7 @@ enum BookScript: String, CaseIterable, Identifiable {
                 guard let self else { return }
                 archiveTask = nil
                 guard let data else {
-                    archiveError = "无法读取本机记录，原有数据未改动。"
+                    archiveError = L("无法读取本机记录，原有数据未改动。")
                     return
                 }
                 archive = data; archiveLoaded = true; archiveError = nil
@@ -274,7 +275,7 @@ enum BookScript: String, CaseIterable, Identifiable {
                 archive = updated
                 questions = updated.questions.sorted { $0.revealedAt > $1.revealedAt }
                 retryCountWrite = false; error = nil
-            } else { error = "未能保存记录，请重试。" }
+            } else { error = L("未能保存记录，请重试。") }
             writing = false
             completion(success)
         }
@@ -286,7 +287,7 @@ enum BookScript: String, CaseIterable, Identifiable {
         disk.write(archive) { [weak self] success in
             guard let self, countWrite == revision else { return }
             retryCountWrite = !success
-            error = success ? nil : "未能保存今日次数，将在重新打开时重试。"
+            error = success ? nil : L("未能保存今日次数，将在重新打开时重试。")
         }
     }
 

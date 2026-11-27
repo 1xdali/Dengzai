@@ -25,20 +25,20 @@ struct ClockMarketMarquee: View {
                 .background(Color(hex: style.marketGlass), in: RoundedRectangle(cornerRadius: 4))
                 .modifier(ClockRecessedScreen(radius: 4))
                 .background(WindowVisibilityReader(state: visibility))
-                .accessibilityLabel("币安 USDT 永续合约行情，" + store.connection.label)
+                .accessibilityLabel(LF("币安 USDT 永续合约行情，%@", store.connection.label))
                 .accessibilityValue(store.clockAssets.map { asset in
                     asset.rawValue + " " + (store.quotes[asset].map {
                         MarketFormat.price($0.price, asset: asset) + "，" + MarketFormat.change($0.changePercent)
-                            + (store.staleAssets.contains(asset) ? "，更新延迟" : "")
-                    } ?? "暂无报价")
+                            + (store.staleAssets.contains(asset) ? L("，更新延迟") : "")
+                    } ?? L("暂无报价"))
                 }.joined(separator: "；"))
-                .accessibilityHint("打开 TradingView")
-                .alert("无法打开 TradingView", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
-                    Button("好") { notice = nil }
-                } message: { Text(notice ?? "请重试") }
+                .accessibilityHint(L("打开 TradingView"))
+                .alert(L("无法打开 TradingView"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+                    Button(L("好")) { notice = nil }
+                } message: { Text(notice ?? L("请重试")) }
                 .contextMenu {
-                    Text("币安 USDT 永续 · " + store.connection.label)
-                    Button("重新连接行情") { store.retry() }
+                    Text(LF("币安 USDT 永续 · %@", store.connection.label))
+                    Button(L("重新连接行情")) { store.retry() }
                 }
         }
     }

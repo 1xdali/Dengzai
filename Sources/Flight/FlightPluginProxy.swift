@@ -21,20 +21,20 @@ import Combine
     var flying: Bool { scheduled ? (phase == .working || phase == .awaitingActivity) : ledger.active != nil }
     var actionText: String? {
         guard scheduled else { return nil }
-        if phase == .awaitingActivity { return "起来活动" }
-        if phase == .awaitingWork { return "回到工作" }
+        if phase == .awaitingActivity { return L("起来活动") }
+        if phase == .awaitingWork { return L("回到工作") }
         return nil
     }
     var clockHelp: String {
-        if phase == .awaitingActivity { return "专注仍在累计，点击开始休息" }
-        if phase == .awaitingWork { return (ledger.cycle?.workSeconds ?? 0) >= FlightLedger.minimumTicketDuration ? "点击生成本程机票，并开始下一程专注" : "点击开始下一程专注" }
-        return "点击切换 12／24 小时制"
+        if phase == .awaitingActivity { return L("专注仍在累计，点击开始休息") }
+        if phase == .awaitingWork { return (ledger.cycle?.workSeconds ?? 0) >= FlightLedger.minimumTicketDuration ? L("点击生成本程机票，并开始下一程专注") : L("点击开始下一程专注") }
+        return L("点击切换 12／24 小时制")
     }
     var title: String {
         if let actionText { return actionText }
-        if resting { return "活动中" }
-        if waiting { return "已暂停" }
-        return flying ? "飞行中" : "已落地"
+        if resting { return L("活动中") }
+        if waiting { return L("已暂停") }
+        return flying ? L("飞行中") : L("已落地")
     }
     var departure: FlightCity { ledger.cycle?.origin ?? ledger.active?.origin ?? FlightCity.city(ledger.nextOriginID ?? ledger.tickets.last?.destination.id ?? ledger.startingCityID) }
     var destination: FlightCity { ledger.currentDestination(at:now,ticketVisits:ticketVisits) }
@@ -48,13 +48,13 @@ import Combine
 
     func start() {
         guard engine.canStart,PluginManager.shared.installedListing("flight") != nil else { return }
-        PluginManager.shared.runtime["flight"]="正在加载"
+        PluginManager.shared.runtime["flight"]=L("正在加载")
         isLoading=true;storageError=nil
         requestedTicketHistory=false
-        engine.onError={ [weak self] error in PluginManager.shared.runtime["flight"]=error;self?.storageError=error;self?.isLoading=false }
+        engine.onError={ [weak self] error in let message=L(error); PluginManager.shared.runtime["flight"]=message;self?.storageError=message;self?.isLoading=false }
         engine.start(id:"flight",as:FlightPluginState.self) { [weak self] state in
             guard let self else { return }
-            let status=state.error ?? (state.loading ? "正在加载" : "运行中")
+            let status=state.error.map { L($0) } ?? (state.loading ? L("正在加载") : L("运行中"))
             if PluginManager.shared.runtime["flight"] != status { PluginManager.shared.runtime["flight"]=status }
             guard !state.loading else { return }
             guard let ledger=state.applying(to:self.ledger) else {
@@ -69,7 +69,8 @@ import Combine
             if ticketsChanged { self.ticketVisits=ledger.ticketVisitHistory() }
             self.ledger=ledger;self.now=state.now
             if self.isLoading { self.isLoading=false }
-            if self.storageError != state.error { self.storageError=state.error }
+            let localizedError = state.error.map { L($0) }
+            if self.storageError != localizedError { self.storageError=localizedError }
             if ticketsChanged { self.earnedSouvenirs=FlightSouvenir.earned(tickets:ledger.tickets) }
         }
     }

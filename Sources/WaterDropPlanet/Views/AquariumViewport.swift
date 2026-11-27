@@ -10,7 +10,7 @@ struct AquariumViewport: NSViewRepresentable {
         let view = AquariumContainerView(frame: .zero)
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.image)
-        view.setAccessibilityLabel(profile == .compact ? "水滴星球鱼缸" : "水滴星球水世界")
+        view.setAccessibilityLabel(profile == .compact ? L("水滴星球鱼缸") : L("水滴星球水世界"))
         let profile = profile
         view.visibilityProbe.onVisibilityChange = { [weak controller] _ in controller?.updateRenderingActivity() }
         view.onWindowChange = { [weak controller] container in
@@ -130,7 +130,7 @@ struct PixelProgressBar: View {
             .overlay(Rectangle().strokeBorder(PlanetPalette.bevelLight.opacity(0.6), lineWidth: 1))
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .accessibilityElement().accessibilityLabel("成长进度").accessibilityValue("\(Int(fraction * 100))%")
+        .accessibilityElement().accessibilityLabel(L("成长进度")).accessibilityValue("\(Int(fraction * 100))%")
     }
 }
 

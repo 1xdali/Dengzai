@@ -41,12 +41,13 @@ struct HissoryNotchSnake:View {
     @ObservedObject private var dock=HissoryDockState.shared
     @ObservedObject private var plugins=PluginManager.shared
     @ObservedObject private var presence=SnakePresenceState.shared
+    @ObservedObject private var languageStore=AppLanguageStore.shared
     private var moodLabel:String {
         switch presence.mood {
-        case .peeking: return "探头"
-        case .roaming: return "巡游"
-        case .settled: return "安静陪伴"
-        case .sleeping: return "打盹"
+        case .peeking: return L("探头")
+        case .roaming: return L("巡游")
+        case .settled: return L("安静陪伴")
+        case .sleeping: return L("打盹")
         }
     }
     var body:some View {

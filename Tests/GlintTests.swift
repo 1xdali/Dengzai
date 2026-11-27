@@ -270,6 +270,51 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(withPlugins.map(\.id), ["save-note", "dismiss-panel", "open-settings", "calc-pad-new", "calc-pad-help"])
     }
 
+    @MainActor func testAppLocalizationEnglishAndTraditionalChinese() throws {
+        let suite = "dengzai-l10n-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(AppLanguageStore.resolveSystemLanguage(preferred: ["en-US", "zh-Hans-CN"]), .english)
+        XCTAssertEqual(AppLanguageStore.resolveSystemLanguage(preferred: ["zh-Hant-TW", "en-US"]), .traditionalChinese)
+        XCTAssertEqual(AppLanguageStore.resolveSystemLanguage(preferred: ["zh-HK"]), .traditionalChinese)
+        XCTAssertEqual(AppLanguageStore.resolveSystemLanguage(preferred: ["zh-Hans-CN"]), .simplifiedChinese)
+
+        let store = AppLanguageStore(defaults: defaults, preferredLanguages: ["zh-Hans-CN"], syncGlobal: false)
+        XCTAssertEqual(store.selection, .system)
+        XCTAssertEqual(store.effective, .simplifiedChinese)
+        store.set(.english)
+        XCTAssertEqual(store.effective, .english)
+        XCTAssertEqual(AppLanguageStore(defaults: defaults, preferredLanguages: ["zh-Hans-CN"], syncGlobal: false).effective, .english)
+
+        let previous = AppLocalization.shared.current
+        defer { AppLocalization.shared.setEffective(previous) }
+
+        AppLocalization.shared.setEffective(.english)
+        XCTAssertEqual(L("灯仔"), "Delight")
+        XCTAssertEqual(L("灯仔设置"), "Delight Settings")
+        XCTAssertEqual(L("语言"), "Language")
+        XCTAssertEqual(L("跟随系统"), "Follow System")
+        XCTAssertEqual(L("通用"), "General")
+        XCTAssertEqual(L("时钟"), "Clock")
+        XCTAssertEqual(L("纯白"), "Pure White")
+        XCTAssertEqual(L("纯黑"), "Pure Black")
+        XCTAssertEqual(L("交易"), "Trading")
+        XCTAssertTrue(AppLocalization.shared.table(for: "en").count > 2000)
+
+        AppLocalization.shared.setEffective(.traditionalChinese)
+        XCTAssertEqual(L("灯仔"), "燈仔")
+        XCTAssertEqual(L("设置"), "設定")
+        XCTAssertEqual(L("网络与隐私"), "網路與隱私")
+        XCTAssertEqual(L("快捷键"), "快速鍵")
+        XCTAssertEqual(LF("今天已经翻阅了 %d 次", 3), "今天已經翻閱了 3 次")
+        XCTAssertTrue(AppLocalization.shared.table(for: "zh-Hant").count > 2000)
+
+        AppLocalization.shared.setEffective(.simplifiedChinese)
+        XCTAssertEqual(L("灯仔"), "灯仔")
+        XCTAssertEqual(L("设置"), "设置")
+    }
+
     func testClockPreferencesAndTimerBoundaries() throws {
         let name = "dengzai-glint-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

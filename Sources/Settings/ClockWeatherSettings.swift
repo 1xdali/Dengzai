@@ -8,9 +8,9 @@ struct ClockWeatherSettings: View {
         SettingsRow(title: "天气城市", detail: store.city.map { $0.name + ($0.region.isEmpty ? "" : " · " + $0.region) } ?? "选择城市后显示当前天气") {
             HStack(spacing: 8) {
                 if store.city != nil {
-                    Button("清除") { store.select(nil) }.buttonStyle(SettingsActionStyle())
+                    Button(L("清除")) { store.select(nil) }.buttonStyle(SettingsActionStyle())
                 }
-                Button(store.city == nil ? "选择…" : "更换…") { choosing = true }.buttonStyle(SettingsActionStyle())
+                Button(store.city == nil ? L("选择…") : L("更换…")) { choosing = true }.buttonStyle(SettingsActionStyle())
                     .disabled(!store.networkAllowed)
             }
         }
@@ -35,20 +35,20 @@ private struct WeatherCityPicker: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("选择天气城市").font(.system(size: 17, weight: .semibold))
-                    Text("按城市名称查询，无需定位权限。")
+                    Text(L("选择天气城市")).font(.system(size: 17, weight: .semibold))
+                    Text(L("按城市名称查询，无需定位权限。"))
                         .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                 }
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(SettingsActionStyle())
+                Button(L("取消")) { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(SettingsActionStyle())
             }
             HStack {
-                TextField("例如上海或 Shanghai", text: $query).focused($focused).onSubmit(lookup)
-                Button("搜索", action: lookup).buttonStyle(SettingsActionStyle(role: .prominent))
+                TextField(L("例如上海或 Shanghai"), text: $query).focused($focused).onSubmit(lookup)
+                Button(L("搜索"), action: lookup).buttonStyle(SettingsActionStyle(role: .prominent))
                     .disabled(name.count < 2 || name.count > 80 || !store.networkAllowed)
             }
             if busy {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("正在查找城市…") }
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text(L("正在查找城市…")) }
                     .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
             }
             if let message { Text(message).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted) }
@@ -71,7 +71,7 @@ private struct WeatherCityPicker: View {
                 }
             }.background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: 8))
             HStack(spacing: 6) {
-                Text("数据来源").foregroundStyle(SettingsMetrics.muted)
+                Text(L("数据来源")).foregroundStyle(SettingsMetrics.muted)
                 Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
                 Link("GeoNames", destination: URL(string: "https://www.geonames.org/")!)
             }.font(SettingsMetrics.caption)
@@ -94,10 +94,10 @@ private struct WeatherCityPicker: View {
             let cities = try await store.search(request.query)
             guard !Task.isCancelled, search == request else { return }
             results = cities
-            if cities.isEmpty { message = "没找到城市，试试其他拼写。" }
+            if cities.isEmpty { message = L("没找到城市，试试其他拼写。") }
         } catch {
             guard !Task.isCancelled, search == request else { return }
-            message = "暂时无法查找，请稍后重试。"
+            message = L("暂时无法查找，请稍后重试。")
         }
         busy = false
     }

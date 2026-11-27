@@ -52,7 +52,7 @@ struct CompanionToolbarEditor: View {
                     .foregroundStyle(Color(hex: 0xC4314B)).transition(.opacity)
             }
             VStack(alignment: .leading, spacing: 7) {
-                heading("将喜爱的项目拖入陪伴栏…")
+                heading(L("将喜爱的项目拖入陪伴栏…"))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 66), spacing: 6)], alignment: .leading, spacing: 6) {
                     ForEach(CompanionItem.allCases.filter(installed)) { item in tile(item) }
                 }
@@ -60,7 +60,7 @@ struct CompanionToolbarEditor: View {
                 .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.library] = $1 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                heading("…或者使用一组默认项目。")
+                heading(L("…或者使用一组默认项目。"))
                 HStack(spacing: 10) {
                     ForEach(Array(CompanionLayout.presets.enumerated()), id: \.offset) { index, preset in presetCard(index, preset) }
                 }
@@ -101,7 +101,7 @@ struct CompanionToolbarEditor: View {
                     HStack(spacing: 0) {
                         zone(.left, layout: shown, width: geometry.wing, height: geometry.height)
                         if geometry.gap > 0 {
-                            Color.clear.frame(width: geometry.gap).accessibilityLabel("摄像头避让区域")
+                            Color.clear.frame(width: geometry.gap).accessibilityLabel(L("摄像头避让区域"))
                         }
                         zone(.right, layout: shown, width: geometry.rightWing ?? geometry.wing, height: geometry.height)
                     }
@@ -127,7 +127,7 @@ struct CompanionToolbarEditor: View {
         }
         .frame(height: 112)
         .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.well] = $1 }
-        .accessibilityElement(children: .contain).accessibilityLabel("陪伴栏预览")
+        .accessibilityElement(children: .contain).accessibilityLabel(L("陪伴栏预览"))
     }
 
     private static let emptyTrayHeight: CGFloat = 36
@@ -163,11 +163,11 @@ struct CompanionToolbarEditor: View {
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                         .updating($dividerDrag) { value, state, _ in state = delta(value) }
                         .onEnded { save(clamped(saved + delta($0))) })
-                    .help("左右拖动可调整展开区的空间")
+                    .help(L("左右拖动可调整展开区的空间"))
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("展开区分隔线")
+                    .accessibilityLabel(L("展开区分隔线"))
                     .accessibilityIdentifier("companion-tray-divider")
-                    .accessibilityValue("左侧 \(Int(divider / width * 100))%")
+                    .accessibilityValue(LF("左侧 %d%%", Int(divider / width * 100)))
                     .accessibilityAdjustableAction { direction in
                         switch direction {
                         case .increment: save(clamped(saved + 12))
@@ -197,11 +197,11 @@ struct CompanionToolbarEditor: View {
             }
         }
         .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.zone(zone)] = $1 }
-        .accessibilityElement(children: .contain).accessibilityLabel(zone.title)
+        .accessibilityElement(children: .contain).accessibilityLabel(L(zone.title))
     }
 
     private func emptyLabel(_ zone: CompanionZone, color: Color) -> some View {
-        Text(zone.title).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(color)
+        Text(L(zone.title)).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(color)
             .padding(.horizontal, 3).allowsHitTesting(false).accessibilityHidden(true)
     }
 
@@ -211,14 +211,14 @@ struct CompanionToolbarEditor: View {
             .opacity(reserved ? 0.35 : 1)
             .contentShape(Rectangle())
             .modifier(PreviewChipHighlight(reserved: reserved))
-            .help(item.title)
+            .help(L(item.title))
             .anchorPreference(key: DropAnchors.self, value: .bounds) { [.item(item): $0] }
             .contextMenu { menu(for: item) }
-            .accessibilityElement(children: .ignore).accessibilityLabel(item.title).accessibilityValue("位于\(zone.title)")
+            .accessibilityElement(children: .ignore).accessibilityLabel(L(item.title)).accessibilityValue(LF("位于%@", L(zone.title)))
             .accessibilityIdentifier("companion-preview-\(item.rawValue)-\(zone.rawValue)")
             .accessibilityActions {
-                ForEach(CompanionZone.allCases.filter { $0 != zone }) { target in Button("放到\(target.title)") { add(item, to: target) } }
-                Button("移除") { remove(item) }
+                ForEach(CompanionZone.allCases.filter { $0 != zone }) { target in Button(LF("放到%@", L(target.title))) { add(item, to: target) } }
+                Button(L("移除")) { remove(item) }
             }
     }
 
@@ -238,31 +238,31 @@ struct CompanionToolbarEditor: View {
                         .shadow(color: .black.opacity(0.07), radius: 1.5, y: 1)
                 }
             }
-            Text(item.title).font(.system(size: 11)).foregroundStyle(palette.ink).lineLimit(1)
+            Text(L(item.title)).font(.system(size: 11)).foregroundStyle(palette.ink).lineLimit(1)
         }
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity)
         .opacity(placed == nil ? 1 : 0.32)
-        .help(placed.map { "已放在\($0.title)" } ?? item.detail)
+        .help(placed.map { LF("已放在%@", L($0.title)) } ?? L(item.detail))
         .contentShape(Rectangle())
         .anchorPreference(key: DropAnchors.self, value: .bounds) { [.tile(item): $0] }
         .contextMenu { menu(for: item) }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.title)
+        .accessibilityLabel(L(item.title))
         .accessibilityIdentifier("companion-library-\(item.rawValue)")
-        .accessibilityValue(placed.map { "已放在\($0.title)" } ?? "未使用")
-        .accessibilityHint(item.detail)
+        .accessibilityValue(placed.map { LF("已放在%@", L($0.title)) } ?? L("未使用"))
+        .accessibilityHint(L(item.detail))
         .accessibilityActions {
-            ForEach(CompanionZone.allCases) { zone in Button("放到\(zone.title)") { add(item, to: zone) } }
-            if placed != nil { Button("移除") { remove(item) } }
+            ForEach(CompanionZone.allCases) { zone in Button(LF("放到%@", L(zone.title))) { add(item, to: zone) } }
+            if placed != nil { Button(L("移除")) { remove(item) } }
         }
     }
 
     @ViewBuilder private func menu(for item: CompanionItem) -> some View {
         ForEach(CompanionZone.allCases) { zone in
-            Button("放到\(zone.title)") { add(item, to: zone) }.disabled(layout.zone(of: item) == zone)
+            Button(LF("放到%@", L(zone.title))) { add(item, to: zone) }.disabled(layout.zone(of: item) == zone)
         }
-        if layout.contains(item) { Divider(); Button("移除") { remove(item) } }
+        if layout.contains(item) { Divider(); Button(L("移除")) { remove(item) } }
     }
 
     private func presetCard(_ index: Int, _ preset: (name: String, detail: String, layout: CompanionLayout)) -> some View {
@@ -272,14 +272,14 @@ struct CompanionToolbarEditor: View {
                 .anchorPreference(key: DropAnchors.self, value: .bounds) { [.preset(index): $0] }
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(preset.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.ink)
-                    Text(preset.detail).font(.system(size: 11)).foregroundStyle(palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(L(preset.name)).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.ink)
+                    Text(L(preset.detail)).font(.system(size: 11)).foregroundStyle(palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 6)
                 if current {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(hex: 0x0A72F5)).accessibilityLabel("当前")
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(hex: 0x0A72F5)).accessibilityLabel(L("当前"))
                 } else {
-                    Button("使用") { apply(preset.layout) }.buttonStyle(SettingsActionStyle())
+                    Button(L("使用")) { apply(preset.layout) }.buttonStyle(SettingsActionStyle())
                 }
             }
         }
@@ -308,8 +308,8 @@ struct CompanionToolbarEditor: View {
 
     private func title(for payload: Payload) -> String {
         switch payload {
-        case .item(let item): return item.title
-        case .preset(let index): return CompanionLayout.presets[index].name
+        case .item(let item): return L(item.title)
+        case .preset(let index): return L(CompanionLayout.presets[index].name)
         }
     }
 
@@ -365,8 +365,8 @@ struct CompanionToolbarEditor: View {
 
     private func commit(_ change: () throws -> CompanionLayout) {
         do { preferences.setLayout(try change()); message = nil }
-        catch let error as CompanionLayout.EditError { message = error.message }
-        catch { message = "无法完成这次调整。" }
+        catch let error as CompanionLayout.EditError { message = L(error.message) }
+        catch { message = L("无法完成这次调整。") }
     }
 
     private struct PointerSurface: NSViewRepresentable {
@@ -514,11 +514,11 @@ private struct CompactBarWidthSlider: View {
             width.fraction = value
             if !editing { width.save() }
         }), in: 0...1) {
-            Text("收起宽度")
+            Text(L("收起宽度"))
         } minimumValueLabel: {
-            Text("窄").foregroundStyle(muted)
+            Text(L("窄")).foregroundStyle(muted)
         } maximumValueLabel: {
-            Text("宽").foregroundStyle(muted)
+            Text(L("宽")).foregroundStyle(muted)
         } onEditingChanged: { active in
             editing = active
             if !active { width.save() }
@@ -579,7 +579,7 @@ struct CompanionSampleItem: View {
         case .market:
             CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork)
         case .nowPlaying:
-            CompanionNowPlaying(image: HissoryHorizonMark.artwork, title: "星航", artist: "灯仔", context: context, scrollsOnHover: false)
+            CompanionNowPlaying(image: HissoryHorizonMark.artwork, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false)
                 .companionMusicSlot(context)
         case .musicControls:
             HStack(spacing: 0) {

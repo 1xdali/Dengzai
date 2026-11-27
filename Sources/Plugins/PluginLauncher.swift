@@ -105,7 +105,7 @@ enum PluginLaunchTarget: String, CaseIterable {
     static func items(catalog: [PluginListing], installed: Set<String>) -> [Item] {
         catalog.compactMap { listing in
             guard installed.contains(listing.id), let target = PluginLaunchTarget(rawValue: listing.id) else { return nil }
-            return Item(target: target, name: listing.name)
+            return Item(target: target, name: L(listing.name))
         }
     }
 
@@ -130,7 +130,7 @@ enum PluginLaunchTarget: String, CaseIterable {
         let frame = layout.frame(near: pointer, in: screen.visibleFrame)
         let panel = LauncherPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
-        panel.title = "插件启动器 · 灯仔"
+        panel.title = L("插件启动器 · 灯仔")
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         // An AppKit backing surface receives first clicks on this borderless panel.
@@ -301,7 +301,7 @@ enum PluginLaunchTarget: String, CaseIterable {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(item.name)
-                        .accessibilityValue(selected ? "已选中" : "")
+                        .accessibilityValue(selected ? L("已选中") : "")
                         .position(card.iconCenter)
                     }
                     .opacity(card.opacity)

@@ -6,12 +6,12 @@ enum MarketConnection: Equatable {
     case paused, connecting, live, reconnecting, delayed, limited
     var label: String {
         switch self {
-        case .paused: return "已暂停"
-        case .connecting: return "连接中"
-        case .live: return "实时"
-        case .reconnecting: return "重连中"
-        case .delayed: return "更新延迟"
-        case .limited: return "限流暂停"
+        case .paused: return L("已暂停")
+        case .connecting: return L("连接中")
+        case .live: return L("实时")
+        case .reconnecting: return L("重连中")
+        case .delayed: return L("更新延迟")
+        case .limited: return L("限流暂停")
         }
     }
 }

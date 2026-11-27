@@ -23,7 +23,7 @@ extension AppleNotesClient {
         let firstText = NoteMarkup.normalizedLines(body).split(separator: "\n").lazy
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty && NoteMarkup.imagePath($0) == nil }
-        let titleLine = explicitTitle.isEmpty ? String(firstText?.prefix(60) ?? "无标题") : explicitTitle
+        let titleLine = explicitTitle.isEmpty ? (firstText.map { String($0.prefix(60)) } ?? L("无标题")) : explicitTitle
 
         var resources: [(filename: String, mime: String, base64: String)] = []
         let enmlBody = try renderENMLBody(body: body, link: link) { path in
@@ -220,9 +220,9 @@ extension AppleNotesClient {
         end tell
         """).trimmingCharacters(in: .whitespacesAndNewlines)
         if response == "different-account" {
-            throw NoteError(message: "请先在 Apple 备忘录的设置中把目标账户设为默认，再保存这篇带图片的笔记。")
+            throw NoteError(message: L("请先在 Apple 备忘录的设置中把目标账户设为默认，再保存这篇带图片的笔记。"))
         }
-        guard !response.isEmpty else { throw NoteError(message: "未能确认 Apple 备忘录的目标文件夹。") }
+        guard !response.isEmpty else { throw NoteError(message: L("未能确认 Apple 备忘录的目标文件夹。")) }
         return response
     }
 
@@ -246,7 +246,7 @@ extension AppleNotesClient {
         let previousIDs = previous.split(whereSeparator: \.isNewline).map { "\"\(Self.escapeAppleScript(String($0)))\"" }.joined(separator: ", ")
         if let file {
             guard let notes = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Notes") else {
-                throw NoteError(message: "找不到 Apple 备忘录。")
+                throw NoteError(message: L("找不到 Apple 备忘录。"))
             }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
@@ -285,7 +285,7 @@ extension AppleNotesClient {
                             end repeat
                         end if
                     end repeat
-                    if (count of found) > 1 then error "找到多份导入结果，请手动核对。"
+                    if (count of found) > 1 then error "\(Self.escapeAppleScript(L("找到多份导入结果，请手动核对。")))"
                     if (count of found) = 1 then
                         set {noteID, importFolderID, hitCount} to item 1 of found
                         if hitCount = \(imageCount) then
@@ -297,7 +297,7 @@ extension AppleNotesClient {
                                     set n to note id (contents of candidate)
                                     if my matchingImages(n, "\(Self.escapeAppleScript(marker))") = \(imageCount) then set end of relocated to id of n
                                 end repeat
-                                if (count of relocated) is not 1 then error "已导入，无法确认笔记是否已移到目标文件夹。"
+                                if (count of relocated) is not 1 then error "\(Self.escapeAppleScript(L("已导入，无法确认笔记是否已移到目标文件夹。")))"
                                 set noteID to item 1 of relocated
                                 if importFolderID is not in previousIDs then
                                     try
@@ -315,7 +315,7 @@ extension AppleNotesClient {
         end timeout
         """, timeoutSeconds: file == nil ? 18 : 30).trimmingCharacters(in: .whitespacesAndNewlines)
         guard result.hasPrefix("x-coredata://") else {
-            throw NoteError(message: "尚未确认富文本导入。请再点「确认结果」核对，灯仔不会重复导入。")
+            throw NoteError(message: L("尚未确认富文本导入。请再点「确认结果」核对，灯仔不会重复导入。"))
         }
         return result
     }

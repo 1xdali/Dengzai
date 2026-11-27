@@ -32,7 +32,7 @@ struct ClockView: View {
     private func clickTime() {
         if let action = flights.actionText {
             flights.advance()
-            model.celebrate(action == "起来活动" ? "动一动，松一松" : "本轮完成，继续加油 ✓",at:Date())
+            model.celebrate(action == "起来活动" || action == L("起来活动") ? L("动一动，松一松") : L("本轮完成，继续加油 ✓"), at: Date())
         }
         else if !flights.scheduled && model.postureDue { model.togglePosture() }
         else { model.use24Hour.toggle() }
@@ -70,7 +70,7 @@ struct ClockView: View {
     private var minute: Int { Calendar.current.component(.minute, from: model.date) }
     private var hourMinute: String { (model.use24Hour ? Self.hourMinute24 : Self.hourMinute12).string(from: model.date) }
     private var period: String { Self.periodFormatter.string(from: model.date) }
-    private var formatSwitchHelp: String { model.use24Hour ? "点击切换为 12 小时制" : "点击切换为 24 小时制" }
+    private var formatSwitchHelp: String { model.use24Hour ? L("点击切换为 12 小时制") : L("点击切换为 24 小时制") }
 
     var body: some View { normalCard }
 
@@ -98,12 +98,12 @@ struct ClockView: View {
                 }
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
-            .accessibilityLabel(reminder ?? ("当前时间 " + hourMinute))
+            .accessibilityLabel(reminder ?? LF("当前时间 %@", hourMinute))
             .accessibilityHint(clockReadoutHelp)
     }
     private var clockReadoutHelp: String {
-        if flights.scheduled { return (flights.actionText != nil ? flights.clockHelp : formatSwitchHelp) + "；当前时间 " + hourMinute + "；剩余 " + flights.countdown }
-        return reminder != nil ? "点击切换工作／活动状态" : formatSwitchHelp
+        if flights.scheduled { return LF("%@；当前时间 %@；剩余 %@", flights.actionText != nil ? flights.clockHelp : formatSwitchHelp, hourMinute, flights.countdown) }
+        return reminder != nil ? L("点击切换工作／活动状态") : formatSwitchHelp
     }
     private var normalCard: some View {
         let screenRadius = model.theme.mainScreenRadius

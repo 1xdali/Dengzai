@@ -5,7 +5,7 @@ import SwiftUI
 /// and the Notch dropdown, remembers its placement, and releases the SpriteKit view when hidden.
 @MainActor final class WaterDropPlanetFloatingController: NSObject, NSWindowDelegate {
     static let shared = WaterDropPlanetFloatingController()
-    static let title = "水滴星球 · 灯仔"
+    static var title: String { L("水滴星球 · 灯仔") }
     static let frameKey = "waterDrop.floating.frame"
     static let size = NSSize(width: 560, height: WaterDropPlanetCompactView.floatingHeight)
 

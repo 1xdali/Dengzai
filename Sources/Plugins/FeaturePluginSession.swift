@@ -29,7 +29,7 @@ import Darwin
                 let process=Process(),stdin=Pipe(),stdout=Pipe()
                 // A worker can exit while commands are queued. Report EPIPE instead of terminating the host.
                 guard fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
-                    throw NoteError(message:"无法配置插件命令通道。")
+                    throw NoteError(message: L("无法配置插件命令通道。"))
                 }
                 process.executableURL=worker;process.standardInput=stdin;process.standardOutput=stdout;process.standardError=FileHandle.nullDevice
                 try process.run()
@@ -52,7 +52,7 @@ import Darwin
                     DispatchQueue.main.async { [weak self] in
                         guard let self,self.generation==token,!self.stopping else { return }
                         self.process=nil;self.input=nil;self.output=nil;self.writer=nil
-                        self.onError?("插件进程已停止。")
+                        self.onError?(L("插件进程已停止。"))
                     }
                 }
             } catch {
@@ -71,7 +71,7 @@ import Darwin
             catch {
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.generation == token, !self.stopping else { return }
-                    self.onError?("插件暂时无法接收操作。")
+                    self.onError?(L("插件暂时无法接收操作。"))
                 }
             }
         }
@@ -93,10 +93,10 @@ import Darwin
                 DispatchQueue.main.async { [weak self] in
                     guard let self,self.process === finished else { return }
                     self.process=nil;self.output=nil
-                    self.onError?("插件进程已停止。")
+                    self.onError?(L("插件进程已停止。"))
                 }
             }
-            throw NoteError(message:"插件正在保存，请稍后重试；未删除插件或历史数据。")
+            throw NoteError(message: L("插件正在保存，请稍后重试；未删除插件或历史数据。"))
         }
         self.process=nil;output=nil
     }

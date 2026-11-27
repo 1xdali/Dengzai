@@ -30,7 +30,7 @@ struct CalcPadSheet: Codable, Equatable, Identifiable, Sendable {
         [
             CalcPadSheet(
                 id: UUID(),
-                title: "年化换算",
+                title: L("年化换算"),
                 content: """
                 # APR ↔ APY 互转
                 12% APR to APY
@@ -50,7 +50,7 @@ struct CalcPadSheet: Codable, Equatable, Identifiable, Sendable {
             ),
             CalcPadSheet(
                 id: UUID(),
-                title: "建仓算盘",
+                title: L("建仓算盘"),
                 content: """
                 # 金字塔建仓（输入「金字塔」按 Tab 逐项填写）
                 预算 = 10万
@@ -83,53 +83,55 @@ struct CalcPadTemplate: Identifiable, Sendable {
     var subtitle: String
     var snippet: String
 
-    static let all: [CalcPadTemplate] = [
-        .init(id: "apr-apy", title: "APR to APY", subtitle: "年化单利与复利互转", snippet: """
-        12% APR to APY
-        12% APR to APY monthly
-        12.75% APY to APR
-        """),
-        .init(id: "periodic", title: "月化 / 日化", subtitle: "in month · in day · to APR", snippet: """
-        12% APR in month
-        12% APR in day
-        0.05% 日化 to APR
-        """),
-        .init(id: "fx", title: "汇率与币价", subtitle: "USD / CNY / BTC / ETH 实时换算", snippet: """
-        100 usd to cny
-        (1BTC + 40%) to usd
-        """),
-        .init(id: "cagr", title: "持有期年化", subtitle: "本金收益与 CAGR 年化", snippet: """
-        年化(10万, 11.5万, 3年)
-        10万 到 11.5万 按三年 年化
-        1万 存 3年 3%
-        """),
-        .init(id: "change", title: "涨跌幅", subtitle: "两个数之间的百分比变化", snippet: """
-        100 到 120 是百分之多少
-        100 to 120 as %
-        """),
-        .init(id: "pyramid", title: "金字塔建仓", subtitle: "最高价 · 最低价 · 总金额 · 订单数量", snippet: """
-        金字塔 100 到 80 投 10万 分 5 单
-        金字塔(100, 80, 10万, 5) 到 90 是百分之多少
-        """),
-        .init(id: "dca", title: "DCA 加仓", subtitle: "总金额 · 加仓次数 · 触发间隔 · 入场价", snippet: """
-        dca 1万 分 5 次 每跌 5% 从 100
-        dca(1万, 5, 5%, 100)
-        """),
-        .init(id: "avg", title: "自定义多笔补仓", subtitle: "金额@价格 计算持仓均价", snippet: """
-        均价 2万@100 3万@85 5万@72
-        均价(2万@100, 3万@85, 5万@72)
-        """),
-        .init(id: "winrate", title: "胜率与盈亏比", subtitle: "期望收益与保本胜率", snippet: """
-        胜率 40% 盈亏比 2:1
-        盈亏比 3:1 保本胜率
-        """),
-        .init(id: "recover", title: "回本涨幅", subtitle: "亏损后需要涨多少才能回本", snippet: """
-        亏损 30% 回本
-        """),
-        .init(id: "tp", title: "分批止盈 (R)", subtitle: "按比例分批止盈的综合盈亏比", snippet: """
-        止盈(1R, 50%, 2R)
-        """)
-    ]
+    static var all: [CalcPadTemplate] {
+        [
+            .init(id: "apr-apy", title: L("APR to APY"), subtitle: L("年化单利与复利互转"), snippet: """
+            12% APR to APY
+            12% APR to APY monthly
+            12.75% APY to APR
+            """),
+            .init(id: "periodic", title: L("月化 / 日化"), subtitle: L("in month · in day · to APR"), snippet: """
+            12% APR in month
+            12% APR in day
+            0.05% 日化 to APR
+            """),
+            .init(id: "fx", title: L("汇率与币价"), subtitle: L("USD / CNY / BTC / ETH 实时换算"), snippet: """
+            100 usd to cny
+            (1BTC + 40%) to usd
+            """),
+            .init(id: "cagr", title: L("持有期年化"), subtitle: L("本金收益与 CAGR 年化"), snippet: """
+            年化(10万, 11.5万, 3年)
+            10万 到 11.5万 按三年 年化
+            1万 存 3年 3%
+            """),
+            .init(id: "change", title: L("涨跌幅"), subtitle: L("两个数之间的百分比变化"), snippet: """
+            100 到 120 是百分之多少
+            100 to 120 as %
+            """),
+            .init(id: "pyramid", title: L("金字塔建仓"), subtitle: L("最高价 · 最低价 · 总金额 · 订单数量"), snippet: """
+            金字塔 100 到 80 投 10万 分 5 单
+            金字塔(100, 80, 10万, 5) 到 90 是百分之多少
+            """),
+            .init(id: "dca", title: L("DCA 加仓"), subtitle: L("总金额 · 加仓次数 · 触发间隔 · 入场价"), snippet: """
+            dca 1万 分 5 次 每跌 5% 从 100
+            dca(1万, 5, 5%, 100)
+            """),
+            .init(id: "avg", title: L("自定义多笔补仓"), subtitle: L("金额@价格 计算持仓均价"), snippet: """
+            均价 2万@100 3万@85 5万@72
+            均价(2万@100, 3万@85, 5万@72)
+            """),
+            .init(id: "winrate", title: L("胜率与盈亏比"), subtitle: L("期望收益与保本胜率"), snippet: """
+            胜率 40% 盈亏比 2:1
+            盈亏比 3:1 保本胜率
+            """),
+            .init(id: "recover", title: L("回本涨幅"), subtitle: L("亏损后需要涨多少才能回本"), snippet: """
+            亏损 30% 回本
+            """),
+            .init(id: "tp", title: L("分批止盈 (R)"), subtitle: L("按比例分批止盈的综合盈亏比"), snippet: """
+            止盈(1R, 50%, 2R)
+            """)
+        ]
+    }
 }
 
 struct CalcPadArchive: Codable, Equatable, Sendable {
@@ -275,7 +277,7 @@ struct CalcPadArchive: Codable, Equatable, Sendable {
 
     @discardableResult
     func addSheet(title: String? = nil, content: String = "") -> CalcPadSheet {
-        let name = title ?? "草稿 \(sheets.count + 1)"
+        let name = title ?? LF("草稿 %d", sheets.count + 1)
         let sheet = CalcPadSheet(id: UUID(), title: name, content: content, updatedAt: Date())
         sheets.append(sheet)
         activeSheetID = sheet.id
@@ -317,7 +319,7 @@ struct CalcPadArchive: Codable, Equatable, Sendable {
         }
     }
 
-    private func recompute() {
+    func recompute() {
         evaluation = CalcPadEngine.evaluate(
             text: activeSheet?.content ?? "",
             rates: rateContext,

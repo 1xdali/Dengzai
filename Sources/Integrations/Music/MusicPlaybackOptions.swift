@@ -14,7 +14,7 @@ struct MusicPlaylistButton: NSViewRepresentable {
         button.imagePosition = .imageOnly
         button.focusRingType = .none
         button.contentTintColor = .white.withAlphaComponent(0.85)
-        button.setAccessibilityLabel("更换播放列表与播放模式")
+        button.setAccessibilityLabel(L("更换播放列表与播放模式"))
         button.target = context.coordinator
         button.action = #selector(Coordinator.open(_:))
         return button
@@ -23,6 +23,7 @@ struct MusicPlaylistButton: NSViewRepresentable {
         let icon = PhosphorIcon.image("playlist", size: iconSize)
         icon.isTemplate = true
         button.image = icon
+        button.setAccessibilityLabel(L("更换播放列表与播放模式"))
     }
     static func dismantleNSView(_ view: NSButton, coordinator: Coordinator) { coordinator.stop() }
     @MainActor final class Coordinator:NSObject {
@@ -52,22 +53,22 @@ private struct MusicPlaylistPopover:View {
     var body:some View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                Text("播放列表").font(.system(size:12,weight:.semibold))
+                Text(L("播放列表")).font(.system(size:12,weight:.semibold))
                 Spacer()
                 if music.busy { ProgressView().controlSize(.small) }
                 Button { music.refreshPlaylists() } label: { Image(systemName:"arrow.clockwise") }
-                    .buttonStyle(.plain).disabled(music.busy).accessibilityLabel("刷新播放列表")
+                    .buttonStyle(.plain).disabled(music.busy).accessibilityLabel(L("刷新播放列表"))
             }
             if let message = music.message {
                 Text(message).font(.system(size:10)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             if !music.connected && !music.busy {
-                Button("连接 Apple Music") { music.connect() }
+                Button(L("连接 Apple Music")) { music.connect() }
             }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:2) {
                     if music.playlists.isEmpty {
-                        Text(music.busy ? "正在加载播放列表…" : "资料库中暂无播放列表")
+                        Text(music.busy ? L("正在加载播放列表…") : L("资料库中暂无播放列表"))
                             .font(.system(size:11)).foregroundStyle(.secondary).padding(.vertical,10)
                     }
                     ForEach(music.playlists) { playlist in
@@ -82,16 +83,16 @@ private struct MusicPlaylistPopover:View {
             }.frame(height:listHeight)
             Divider()
             HStack(spacing:8) {
-                option("列表循环",on:music.snapshot.repeatMode == "all",command:.repeatMode(music.snapshot.repeatMode == "all" ? .off : .all))
-                option("随机",on:music.snapshot.shuffle == true,command:.shuffle(music.snapshot.shuffle != true))
-                option("单曲",on:music.snapshot.repeatMode == "one",command:.repeatMode(music.snapshot.repeatMode == "one" ? .off : .one))
+                option(L("列表循环"),on:music.snapshot.repeatMode == "all",command:.repeatMode(music.snapshot.repeatMode == "all" ? .off : .all))
+                option(L("随机"),on:music.snapshot.shuffle == true,command:.shuffle(music.snapshot.shuffle != true))
+                option(L("单曲"),on:music.snapshot.repeatMode == "one",command:.repeatMode(music.snapshot.repeatMode == "one" ? .off : .one))
             }.disabled(!music.connected)
         }.padding(12).frame(width:240).fixedSize(horizontal:false,vertical:true).preferredColorScheme(.dark)
     }
     private func option(_ title:String,on:Bool,command:MusicCommand)->some View {
         Button { music.perform(command) } label: {
             Text(title).font(.system(size:10)).padding(5).background(on ? Color.accentColor.opacity(0.3) : Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:4))
-        }.buttonStyle(.plain).accessibilityValue(on ? "已开启" : "已关闭")
+        }.buttonStyle(.plain).accessibilityValue(on ? L("已开启") : L("已关闭"))
     }
 }
 

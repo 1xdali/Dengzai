@@ -11,15 +11,15 @@ enum DengzaiMCP {
         let config = ["mcpServers": ["dengzai": ["command": executable.path, "args": ["--mcp"]] as [String: Any]]]
         guard let data = try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
               let json = String(data: data, encoding: .utf8) else { return nil }
-        return """
+        return LF("""
         请将下面的本机 MCP 配置合并到当前 AI 客户端，保留已有配置。保持灯仔打开，重载客户端后确认 `dengzai` 可用；如果你不能配置，请告诉我该在哪里粘贴。
 
         ```json
-        \(json)
+        %@
         ```
 
         我会直接说「把创作主题换成日落」「把时钟主题换成像素」「列出创作主题」「列出时钟主题」。也可以问「昨天喝了多少水」「昨天用时最久的 App 是哪个」、汇率、航程、正在播放的歌和币价，或请答案之书给一句答案。请按我的请求调用灯仔工具。
-        """
+        """, json)
     }
 
     enum Tool: String, CaseIterable {

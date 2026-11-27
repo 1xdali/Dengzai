@@ -14,6 +14,8 @@ private enum ThemePickerLayout {
 enum ThemePresetGroup: String, CaseIterable {
     case presets = "预设", custom = "定制", collaborations = "联名"
 
+    var localizedTitle: String { L(rawValue) }
+
     var presets: [ThemePreset] {
         switch self {
         case .presets: return ThemePresets.standard
@@ -137,7 +139,7 @@ struct ThemeOrbButton: View {
         .buttonStyle(SiliconeIconButtonStyle())
         .onHover { model.hovering = $0 }
 
-        .accessibilityLabel("创作主题")
+        .accessibilityLabel(L("创作主题"))
         .popover(isPresented: $model.open, arrowEdge: .bottom) {
             ThemePickerPopover(theme: theme, model: model)
         }
@@ -180,14 +182,16 @@ struct ThemePickerPopover: View {
 private struct ThemePickerContent: View {
     @ObservedObject var theme: ThemeStore
     @ObservedObject var model: ThemeOrbModel
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     private var palette: ThemePalette { theme.palette }
 
     var body: some View {
+        let _ = languageStore.effective
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 ThemeGroupTabs(selection: $model.group, palette: palette)
                 Spacer(minLength: 0)
-                Text(ThemePresets.all.first { $0.id == theme.presetID }?.name ?? "自定义")
+                Text(ThemePresets.all.first { $0.id == theme.presetID }?.localizedName ?? L("自定义"))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(palette.muted)
                     .lineLimit(1)
@@ -198,13 +202,13 @@ private struct ThemePickerContent: View {
                         ForEach(model.group.presets) { preset in
                             presetButton(preset) {
                                 if preset.id == ThemePresets.shinchan.id {
-                                    ShinchanCover(name: preset.name, selected: theme.presetID == preset.id, dark: theme.night)
+                                    ShinchanCover(name: preset.localizedName, selected: theme.presetID == preset.id, dark: theme.night)
                                 } else if preset.id == ThemePresets.tiga.id {
-                                    TigaCover(name: preset.name, selected: theme.presetID == preset.id, dark: theme.night)
+                                    TigaCover(name: preset.localizedName, selected: theme.presetID == preset.id, dark: theme.night)
                                 } else if let skin = HeroSkin(rawValue: preset.id) {
-                                    HeroCover(skin: skin, name: preset.name, selected: theme.presetID == preset.id, dark: theme.night)
+                                    HeroCover(skin: skin, name: preset.localizedName, selected: theme.presetID == preset.id, dark: theme.night)
                                 } else {
-                                    Text(preset.name).frame(maxWidth: .infinity, minHeight: 44)
+                                    Text(preset.localizedName).frame(maxWidth: .infinity, minHeight: 44)
                                 }
                             }
                         }
@@ -234,12 +238,12 @@ private struct ThemePickerContent: View {
                 divider
                 HStack(alignment: .top, spacing: ThemePickerLayout.columnGap) {
                     VStack(alignment: .leading, spacing: 8) {
-                        header("颜色", trailing: nil)
+                        header(L("颜色"), trailing: nil)
                         ArcPolarField(theme: theme, model: model)
                             .frame(width: ThemePickerLayout.colorWidth).frame(maxHeight: .infinity)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        header("纸面", trailing: theme.material.title)
+                        header(L("纸面"), trailing: theme.material.title)
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                             ForEach(ThemeMaterial.allCases, id: \.self) { material in
                                 MaterialChip(
@@ -253,7 +257,7 @@ private struct ThemePickerContent: View {
                             }
                         }
                         ThemeSlider(
-                            title: "纹理",
+                            title: L("纹理"),
                             value: theme.grain,
                             colors: [palette.ink.opacity(0.12), palette.ink.opacity(0.55)],
                             palette: palette,
@@ -262,7 +266,7 @@ private struct ThemePickerContent: View {
                             onEnd: { theme.endLiveEdit() }
                         ).padding(.top, 4)
                         ThemeSlider(
-                            title: "染色",
+                            title: L("染色"),
                             value: theme.intensity,
                             colors: theme.colors.map { Color(nsColor: $0) },
                             palette: palette,
@@ -278,7 +282,7 @@ private struct ThemePickerContent: View {
 
             divider
             HStack(alignment: .top, spacing: ThemePickerLayout.columnGap) {
-                stackedOption("外观") {
+                stackedOption(L("外观")) {
                     PillPicker(
                         options: AppearanceMode.allCases.map { ($0, $0.title) },
                         selection: theme.appearance,
@@ -290,7 +294,7 @@ private struct ThemePickerContent: View {
                     }
                 }
                 Spacer(minLength: 0)
-                stackedOption("小形象") {
+                stackedOption(L("小形象")) {
                     PillPicker(options: CompanionColorMode.allCases.map { ($0, $0.compactTitle) },
                         selection: theme.companionColorMode, palette: palette, horizontalPadding: 10) { mode in
                         theme.setCompanionColorMode(mode)
@@ -308,8 +312,8 @@ private struct ThemePickerContent: View {
     private func presetButton<Label: View>(_ preset: ThemePreset, @ViewBuilder label: () -> Label) -> some View {
         Button { theme.applyPreset(preset) } label: { label() }
             .buttonStyle(.plain)
-            .accessibilityLabel("主题：\(preset.name)")
-            .accessibilityValue(theme.presetID == preset.id ? "已选中" : "未选中")
+            .accessibilityLabel(LF("主题：%@", preset.localizedName))
+            .accessibilityValue(theme.presetID == preset.id ? L("已选中") : L("未选中"))
     }
 
     private var divider: some View {
@@ -345,7 +349,7 @@ private struct ThemeGroupTabs: View {
     let palette: ThemePalette
     private let tabWidth: CGFloat = 58
     var body: some View {
-        PillPicker(options: ThemePresetGroup.allCases.map { ($0, $0.rawValue) },
+        PillPicker(options: ThemePresetGroup.allCases.map { ($0, $0.localizedTitle) },
                    selection: selection, palette: palette,
                    itemWidth: tabWidth, itemHeight: 26, fontSize: 12) { selection = $0 }
             .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
@@ -467,7 +471,7 @@ struct MaterialChip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("材质：\(material.title)")
+        .accessibilityLabel(LF("材质：%@", material.title))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -532,7 +536,7 @@ struct ArcPolarField: View {
             }
 
             HStack(spacing: 12) {
-                countButton("minus", enabled: theme.colorCount > 1, help: "减少和谐色") { theme.removeLastColor() }
+                countButton("minus", enabled: theme.colorCount > 1, help: L("减少和谐色")) { theme.removeLastColor() }
                 HStack(spacing: 7) {
                     ForEach(theme.colors.indices, id: \.self) { index in
                         let isPrimary = theme.colorCount == 3 ? index == 1 : index == 0
@@ -543,7 +547,7 @@ struct ArcPolarField: View {
                     }
                 }
                 .frame(minWidth: 44)
-                countButton("plus", enabled: theme.colorCount < 3, help: "增加和谐色") { theme.addColor() }
+                countButton("plus", enabled: theme.colorCount < 3, help: L("增加和谐色")) { theme.addColor() }
             }
             .frame(maxWidth: .infinity)
             .frame(height: footerHeight)

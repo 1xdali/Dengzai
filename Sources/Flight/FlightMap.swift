@@ -43,6 +43,7 @@ struct FlightMapSurface: View {
     let time: String
     let timeLabel: String
     var palette: ThemePalette = .flightDrafting
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     @State private var overview = false
     @State private var failed = false
     @State private var loaded = false
@@ -52,20 +53,20 @@ struct FlightMapSurface: View {
             if failed {
                 VStack(spacing:10) {
                     AnimatedFlightRoute(tint:tint,active:active && moving).frame(height:50)
-                    Text("地图暂不可用").font(.system(size:10)).foregroundStyle(.secondary)
-                    Button("重新加载") { failed = false; loaded = false; attempt += 1 }.buttonStyle(.plain).font(.system(size:10)).foregroundStyle(tint)
+                    Text(L("地图暂不可用")).font(.system(size:10)).foregroundStyle(.secondary)
+                    Button(L("重新加载")) { failed = false; loaded = false; attempt += 1 }.buttonStyle(.plain).font(.system(size:10)).foregroundStyle(tint)
                 }.padding(16).frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
                 NativeFlightMap(origin:origin,destination:destination,elapsed:elapsed,sampledAt:sampledAt,duration:duration,overview:overview,tint:NSColor(tint),moving:moving,active:active,night:palette.isDark,loaded:{ loaded = true },failed:{ failed = true })
                     .id(attempt)
                 if !loaded {
-                    HStack(spacing:6) { ProgressView().controlSize(.mini); Text("正在加载地图").font(.system(size:10)) }
+                    HStack(spacing:6) { ProgressView().controlSize(.mini); Text(L("正在加载地图")).font(.system(size:10)) }
                         .padding(8).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:6)).frame(maxWidth:.infinity,maxHeight:.infinity)
                 }
                 Button { overview.toggle() } label: {
                     Image(systemName:overview ? "location.north.fill" : "map").font(.system(size:11)).foregroundStyle(tint)
                         .frame(width:27,height:27).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:7))
-                }.buttonStyle(.plain).padding(8).accessibilityLabel(overview ? "跟随飞机" : "航线全览")
+                }.buttonStyle(.plain).padding(8).accessibilityLabel(overview ? L("跟随飞机") : L("航线全览"))
                 VStack(alignment:.leading,spacing:2) {
                     Text(time).font(.system(size:21,weight:.medium,design:.monospaced))
                     Text(timeLabel).font(.system(size:9,weight:.medium))

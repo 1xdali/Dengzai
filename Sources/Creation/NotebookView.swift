@@ -124,6 +124,7 @@ struct NotebookView: View {
     @ObservedObject private var chrome: CreationChromeState
     private let updateChrome: (CreationChrome) -> Void
     @ObservedObject var theme = ThemeStore.shared
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     @MainActor init(store: NoteStore, modes: ModeState, foreignExchange: ForeignExchangeStore? = nil,
                     theme: ThemeStore? = nil, chrome: CreationChromeState? = nil,
                     updateChrome: @escaping (CreationChrome) -> Void = { _ in }) {
@@ -144,6 +145,7 @@ struct NotebookView: View {
     }
     private var palette: ThemePalette { theme.palette }
     var body: some View {
+        let _ = languageStore.effective
         ZStack {
             palette.paper
             // 纯白/纯黑是平整纸面：不叠渐变与纸纹
@@ -232,8 +234,8 @@ struct NotebookView: View {
                     }
                     .buttonStyle(SiliconeIconButtonStyle())
 
-                    .accessibilityLabel("置顶")
-                    .accessibilityValue(store.pinned ? "已置顶" : "未置顶")
+                    .accessibilityLabel(L("置顶"))
+                    .accessibilityValue(store.pinned ? L("已置顶") : L("未置顶"))
 
                     ThemeOrbButton(theme: theme) { open in
                         themePopoverOpen = open
@@ -247,7 +249,7 @@ struct NotebookView: View {
                     }
                     .buttonStyle(SiliconeIconButtonStyle())
 
-                    .accessibilityLabel("创作设置")
+                    .accessibilityLabel(L("创作设置"))
                     .keyboardShortcut(",", modifiers: .command)
                     }
                     .background {
@@ -323,11 +325,11 @@ struct NotebookView: View {
     private var noteBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             if store.showsTitle {
-                TextField("笔记标题", text: binding(\.title), prompt: Text(""), axis: .vertical)
+                TextField(L("笔记标题"), text: binding(\.title), prompt: Text(""), axis: .vertical)
                     .font(.system(size: 18, weight: .medium, design: palette.heroSkin == .wukong ? .serif : (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : .rounded)).textFieldStyle(.plain)
                     .foregroundStyle(palette.ink)
-                    .placeholder(store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : "起个标题（留空就用正文第一行）",
-                                 shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading).lineLimit(1...2).disabled(store.locked).accessibilityLabel("笔记标题")
+                    .placeholder(store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : L("起个标题（留空就用正文第一行）"),
+                                 shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading).lineLimit(1...2).disabled(store.locked).accessibilityLabel(L("笔记标题"))
                     .padding(.bottom, 8)
             }
             ZStack(alignment: .topLeading) {
@@ -340,7 +342,7 @@ struct NotebookView: View {
                     maximumLength: ShortNotePolicy.limit,
                     onImagePasted: {
                         store.flush()
-                        store.message = "已插入图片，保存时会添加到 \(store.destinationName)"
+                        store.message = LF("已插入图片，保存时会添加到 %@", store.destinationName)
                         store.isError = false
                     },
                     acceptsLocalImages: store.acceptsLocalImages,
@@ -357,7 +359,7 @@ struct NotebookView: View {
                     Text(store.message).font(.system(size: 10.5)).foregroundStyle(store.isError ? palette.danger : palette.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     if store.draft.appleImport != nil && !store.busy && store.draft.savedURL == nil {
-                        Button("取消导入后恢复编辑") { confirmImportReset = true }
+                        Button(L("取消导入后恢复编辑")) { confirmImportReset = true }
                             .buttonStyle(.link).font(.system(size: 11))
                     }
                 }.padding(.top, 8)
@@ -365,10 +367,10 @@ struct NotebookView: View {
         }
         .padding(.horizontal, contentSideInset)
         .padding(.vertical, noteSectionGap)
-        .alert("确认没有导入这篇笔记？", isPresented: $confirmImportReset) {
-            Button("取消", role: .cancel) {}
-            Button("恢复编辑") { store.clearPendingAfterVerification() }
-        } message: { Text("请先在备忘录中取消导入，并确认目标文件夹和「导入的备忘录」中都没有这篇。") }
+        .alert(L("确认没有导入这篇笔记？"), isPresented: $confirmImportReset) {
+            Button(L("取消"), role: .cancel) {}
+            Button(L("恢复编辑")) { store.clearPendingAfterVerification() }
+        } message: { Text(L("请先在备忘录中取消导入，并确认目标文件夹和「导入的备忘录」中都没有这篇。")) }
         .task { await store.refreshTargetCapabilities() }
     }
 
@@ -379,10 +381,10 @@ struct NotebookView: View {
                     NoteCompanion(palette: palette, writing: writingActivity.isWriting, colorMode: theme.companionColorMode)
                         .frame(width: 20, height: 20)
                     VStack(alignment: .leading, spacing: 2.5) {
-                        Text("\(store.draft.textCount) / 1000 字")
+                        Text(LF("%d / 1000 字", store.draft.textCount))
                             .fontWeight((palette.isTiga || palette.heroSkin != nil) ? .medium : .regular)
                         if store.draft.textCount >= ShortNotePolicy.limit {
-                            Text("长内容请到 \(store.destinationName) 编辑").font(.system(size: 10))
+                            Text(LF("长内容请到 %@ 编辑", store.destinationName)).font(.system(size: 10))
                         } else if palette.isTiga || palette.heroSkin != nil {
                             CollabCapacityBar(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit)
                         }
@@ -398,7 +400,7 @@ struct NotebookView: View {
                                 .controlSize(.mini)
                                 .tint(palette.onAccent)
                         }
-                        Text(store.busy ? "收好中…" : store.draft.savedURL != nil ? "完成保存" : store.draft.awaitingConfirmation ? "确认结果" : "收好")
+                        Text(store.busy ? L("收好中…") : store.draft.savedURL != nil ? L("完成保存") : store.draft.awaitingConfirmation ? L("确认结果") : L("收好"))
                         if !store.busy {
                             if palette.isTiga {
                                 TigaDiamondGlyph(size: 10, color: palette.onAccent, glow: TigaColors.cyan)
@@ -416,7 +418,7 @@ struct NotebookView: View {
                 }
                 .buttonStyle(PressedButton(heroSkin: palette.heroSkin, accent: palette.accent, onAccent: palette.onAccent, enabled: canSave))
 
-                    .accessibilityLabel(store.draft.awaitingConfirmation ? "确认保存结果" : "保存到 \(store.destinationName)")
+                    .accessibilityLabel(store.draft.awaitingConfirmation ? L("确认保存结果") : LF("保存到 %@", store.destinationName))
                     .disabled(!canSave).keyboardShortcut("s", modifiers: .command)
             }
         }
@@ -432,12 +434,12 @@ struct NoteLinkInput: View {
     var body: some View {
         HStack(spacing: 7) {
             linkLeadIcon
-            TextField("原文链接", text: $text, prompt: Text(""))
+            TextField(L("原文链接"), text: $text, prompt: Text(""))
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
                 .foregroundStyle(palette.ink)
-                .placeholder("贴一个链接…", shown: text.isEmpty, color: palette.muted)
-                .disabled(locked).accessibilityLabel("原文链接")
+                .placeholder(L("贴一个链接…"), shown: text.isEmpty, color: palette.muted)
+                .disabled(locked).accessibilityLabel(L("原文链接"))
         }
         .padding(.horizontal, 10)
         .frame(height: 32)

@@ -17,7 +17,7 @@ import Sparkle
 
     enum Badge: Equatable {
         case available, restart
-        var text: String { self == .available ? "有新版本" : "等待重启更新" }
+        var text: String { self == .available ? L("有新版本") : L("等待重启更新") }
         var symbol: String { self == .available ? "arrow.down.circle.fill" : "arrow.clockwise.circle.fill" }
     }
 
@@ -92,7 +92,7 @@ import Sparkle
             downloadAfterCheck = downloadIfFound
             state = .checking
             updater.checkForUpdates()
-        } catch { state = .failure("无法启动更新，请重试。") }
+        } catch { state = .failure(L("无法启动更新，请重试。")) }
     }
     #endif
 
@@ -154,7 +154,7 @@ extension AppUpdates: SPUUserDriver {
 
     func showUpdateFound(with item: SUAppcastItem, state updateState: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
         if item.isInformationOnlyUpdate {
-            state = .failure("该版本无法在应用内安装。")
+            state = .failure(L("该版本无法在应用内安装。"))
             reply(.dismiss)
             return
         }
@@ -173,7 +173,7 @@ extension AppUpdates: SPUUserDriver {
         switch reason?.intValue {
         case Int(SPUNoUpdateFoundReason.systemIsTooOld.rawValue), Int(SPUNoUpdateFoundReason.systemIsTooNew.rawValue),
              Int(SPUNoUpdateFoundReason.hardwareDoesNotSupportARM64.rawValue):
-            state = .failure("暂无适用于这台 Mac 的新版。")
+            state = .failure(L("暂无适用于这台 Mac 的新版。"))
         default:
             state = .current
         }
@@ -182,7 +182,7 @@ extension AppUpdates: SPUUserDriver {
 
     func showUpdaterError(_ error: Error, acknowledgement: @escaping () -> Void) {
         NSLog("灯仔更新失败：%@", String(describing: error))
-        state = .failure("更新失败，请重试。")
+        state = .failure(L("更新失败，请重试。"))
         acknowledgement()
     }
 

@@ -81,9 +81,9 @@ struct CalcRateContext: Equatable, Sendable {
 
     func freshness(_ codes: String...) -> String {
         let upper = codes.map { $0.uppercased() }
-        if upper.allSatisfy({ Self.usdPeggedCodes.contains($0) || liveCodes.contains($0) }) { return "实时" }
-        if upper.allSatisfy({ Self.usdPeggedCodes.contains($0) || liveCodes.contains($0) || cachedCodes.contains($0) }) { return "缓存汇率" }
-        return "离线参考价"
+        if upper.allSatisfy({ Self.usdPeggedCodes.contains($0) || liveCodes.contains($0) }) { return L("实时") }
+        if upper.allSatisfy({ Self.usdPeggedCodes.contains($0) || liveCodes.contains($0) || cachedCodes.contains($0) }) { return L("缓存汇率") }
+        return L("离线参考价")
     }
 
     func rate(from: String, to: String) -> Double? {
@@ -137,13 +137,13 @@ enum CalcPadEngine {
                         results.append(CalcLineResult(
                             lineIndex: idx, rawText: raw, kind: .subtotal, value: block.sum, valueKind: .number,
                             displayText: text, copyText: formatNumber(block.sum),
-                            subtitle: "小计 (\(block.count) 项)", details: [], assignedVariable: nil,
+                            subtitle: LF("小计 (%d 项)", block.count), details: [], assignedVariable: nil,
                             currency: block.currency
                         ))
                     } else {
                         results.append(CalcLineResult(
                             lineIndex: idx, rawText: raw, kind: .subtotal, value: nil, valueKind: .number,
-                            displayText: "—", copyText: "", subtitle: "币种无法合并", details: [], assignedVariable: nil
+                            displayText: "—", copyText: "", subtitle: L("币种无法合并"), details: [], assignedVariable: nil
                         ))
                     }
                 } else {
@@ -578,10 +578,10 @@ enum CalcPadEngine {
             return .value(EvalOutcome(
                 value: need, valueKind: .percent,
                 displayText: formatPercent(need, decimals: 2), copyText: formatPercent(need, decimals: 2),
-                subtitle: "盈亏比 \(ratioLabel(r)) 的保本胜率",
+                subtitle: LF("盈亏比 %@ 的保本胜率", ratioLabel(r)),
                 details: [
-                    .init(label: "盈亏比", value: ratioLabel(r)),
-                    .init(label: "保本胜率", value: formatPercent(need, decimals: 2), note: "高于此胜率才有正期望")
+                    .init(label: L("盈亏比"), value: ratioLabel(r)),
+                    .init(label: L("保本胜率"), value: formatPercent(need, decimals: 2), note: L("高于此胜率才有正期望"))
                 ]
             ))
         case let (p?, nil):
@@ -593,10 +593,10 @@ enum CalcPadEngine {
             return .value(EvalOutcome(
                 value: need, valueKind: .multiple,
                 displayText: ratioLabel(need), copyText: ratioLabel(need),
-                subtitle: "胜率 \(formatPercent(p, decimals: 0)) 的保本盈亏比",
+                subtitle: LF("胜率 %@ 的保本盈亏比", formatPercent(p, decimals: 0)),
                 details: [
-                    .init(label: "胜率", value: formatPercent(p, decimals: 2)),
-                    .init(label: "保本盈亏比", value: ratioLabel(need), note: "高于此盈亏比才有正期望")
+                    .init(label: L("胜率"), value: formatPercent(p, decimals: 2)),
+                    .init(label: L("保本盈亏比"), value: ratioLabel(need), note: L("高于此盈亏比才有正期望"))
                 ]
             ))
         default:
@@ -606,20 +606,20 @@ enum CalcPadEngine {
 
     private static func makeExpectancyOutcome(winRate p: Double, reward r: Double) -> EvalOutcome {
         let ev = p * r - (1.0 - p)
-        let verdict = ev > 1e-9 ? "获利" : (ev < -1e-9 ? "亏损" : "打平")
+        let verdict = ev > 1e-9 ? L("获利") : (ev < -1e-9 ? L("亏损") : L("打平"))
         let breakeven = 1.0 / (1.0 + r)
         var details: [CalcDetailRow] = [
-            .init(label: "胜率", value: formatPercent(p, decimals: 2)),
-            .init(label: "盈亏比", value: ratioLabel(r)),
-            .init(label: "每笔期望", value: signedR(ev), note: verdict),
-            .init(label: "保本胜率", value: formatPercent(breakeven, decimals: 2))
+            .init(label: L("胜率"), value: formatPercent(p, decimals: 2)),
+            .init(label: L("盈亏比"), value: ratioLabel(r)),
+            .init(label: L("每笔期望"), value: signedR(ev), note: verdict),
+            .init(label: L("保本胜率"), value: formatPercent(breakeven, decimals: 2))
         ]
-        if p > 0 { details.append(.init(label: "保本盈亏比", value: ratioLabel((1.0 - p) / p))) }
-        details.append(.init(label: "100 笔期望", value: signedR(ev * 100)))
+        if p > 0 { details.append(.init(label: L("保本盈亏比"), value: ratioLabel((1.0 - p) / p))) }
+        details.append(.init(label: L("100 笔期望"), value: signedR(ev * 100)))
         return EvalOutcome(
             value: ev, valueKind: .multiple,
             displayText: "\(verdict) \(signedR(ev))", copyText: signedR(ev),
-            subtitle: "每笔期望 \(signedR(ev)) · 保本胜率 \(formatPercent(breakeven, decimals: 2))",
+            subtitle: LF("每笔期望 %@ · 保本胜率 %@", signedR(ev), formatPercent(breakeven, decimals: 2)),
             details: details
         )
     }
@@ -643,11 +643,11 @@ enum CalcPadEngine {
         return EvalOutcome(
             value: need, valueKind: .percent,
             displayText: text, copyText: text,
-            subtitle: "亏损 \(formatPercent(loss, decimals: 2)) 后需涨 \(text) 回本",
+            subtitle: LF("亏损 %@ 后需涨 %@ 回本", formatPercent(loss, decimals: 2), text),
             details: [
-                .init(label: "初始损失", value: formatPercent(-loss, decimals: 2)),
-                .init(label: "回本盈利", value: text),
-                .init(label: "示例", value: "100 → \(formatNumber(100 * (1 - loss))) → 100")
+                .init(label: L("初始损失"), value: formatPercent(-loss, decimals: 2)),
+                .init(label: L("回本盈利"), value: text),
+                .init(label: L("示例"), value: "100 → \(formatNumber(100 * (1 - loss))) → 100")
             ]
         )
     }
@@ -657,6 +657,7 @@ enum CalcPadEngine {
     private struct HoldingPeriod {
         var days: Double
         var label: String
+        var isDays: Bool = false
     }
 
     private static let durationRegex = try! NSRegularExpression(
@@ -682,10 +683,10 @@ enum CalcPadEngine {
         guard let n = Double(raw) ?? chineseNumeral(raw), n > 0 else { return nil }
         let count = formatNumber(n, maxDecimals: 2)
         switch ns.substring(with: match.range(at: 2)).lowercased() {
-        case "年", "y", "yr", "yrs", "year", "years": return HoldingPeriod(days: n * 365, label: "\(count) 年")
-        case "月", "个月", "mo", "mos", "month", "months": return HoldingPeriod(days: n * 365 / 12, label: "\(count) 个月")
-        case "周", "星期", "个星期", "wk", "wks", "week", "weeks": return HoldingPeriod(days: n * 7, label: "\(count) 周")
-        default: return HoldingPeriod(days: n, label: "\(count) 天")
+        case "年", "y", "yr", "yrs", "year", "years": return HoldingPeriod(days: n * 365, label: LF("%@ 年", count))
+        case "月", "个月", "mo", "mos", "month", "months": return HoldingPeriod(days: n * 365 / 12, label: LF("%@ 个月", count))
+        case "周", "星期", "个星期", "wk", "wks", "week", "weeks": return HoldingPeriod(days: n * 7, label: LF("%@ 周", count))
+        default: return HoldingPeriod(days: n, label: LF("%@ 天", count), isDays: true)
         }
     }
 
@@ -699,7 +700,7 @@ enum CalcPadEngine {
     }
 
     private static func periodText(_ p: HoldingPeriod) -> String {
-        p.label.hasSuffix("天") ? p.label : "\(p.label) · \(formatNumber(p.days, maxDecimals: 1)) 天"
+        p.isDays ? p.label : LF("%@ · %@ 天", p.label, formatNumber(p.days, maxDecimals: 1))
     }
 
     private static func makeCAGROutcome(cost: Double, current: Double, period: HoldingPeriod) -> EvalOutcome {
@@ -713,15 +714,15 @@ enum CalcPadEngine {
             valueKind: .apy,
             displayText: "\(formatPercent(cagr, decimals: 2)) APY",
             copyText: formatPercent(cagr, decimals: 2),
-            subtitle: "总收益 \(formatPercent(totalReturn, decimals: 2, signed: true)) · 单利 \(formatPercent(simpleAPR, decimals: 2)) APR",
+            subtitle: LF("总收益 %@ · 单利 %@ APR", formatPercent(totalReturn, decimals: 2, signed: true), formatPercent(simpleAPR, decimals: 2)),
             details: [
-                CalcDetailRow(label: "投入成本", value: formatMoney(cost)),
-                CalcDetailRow(label: "当前价值", value: formatMoney(current), note: formatMoney(current - cost)),
-                CalcDetailRow(label: "持有期", value: periodText(period)),
-                CalcDetailRow(label: "总收益率", value: formatPercent(totalReturn, decimals: 2, signed: true)),
-                CalcDetailRow(label: "复利年化 (APY)", value: formatPercent(cagr, decimals: 2)),
-                CalcDetailRow(label: "单利年化 (APR)", value: formatPercent(simpleAPR, decimals: 2)),
-                CalcDetailRow(label: "等效日化", value: formatPercent(dailyRate, decimals: 4))
+                CalcDetailRow(label: L("投入成本"), value: formatMoney(cost)),
+                CalcDetailRow(label: L("当前价值"), value: formatMoney(current), note: formatMoney(current - cost)),
+                CalcDetailRow(label: L("持有期"), value: periodText(period)),
+                CalcDetailRow(label: L("总收益率"), value: formatPercent(totalReturn, decimals: 2, signed: true)),
+                CalcDetailRow(label: L("复利年化 (APY)"), value: formatPercent(cagr, decimals: 2)),
+                CalcDetailRow(label: L("单利年化 (APR)"), value: formatPercent(simpleAPR, decimals: 2)),
+                CalcDetailRow(label: L("等效日化"), value: formatPercent(dailyRate, decimals: 4))
             ]
         )
     }
@@ -766,8 +767,8 @@ enum CalcPadEngine {
             let amount = total * weight / totalWeight
             return (price, amount)
         }
-        return makeLadderOutcome(orders, unit: "单",
-                                 summary: "\(count) 单 · \(formatNumber(high, maxDecimals: 4)) → \(formatNumber(low, maxDecimals: 4))")
+        return makeLadderOutcome(orders, unit: L("单"),
+                                 summary: LF("%d 单 · %@ → %@", count, formatNumber(high, maxDecimals: 4), formatNumber(low, maxDecimals: 4)))
     }
 
     /// DCA: equal amounts, each order `interval` lower than the entry price than the one before.
@@ -782,8 +783,8 @@ enum CalcPadEngine {
             let price = entry * (1 - discount)
             return (price, amount)
         }
-        return makeLadderOutcome(orders, unit: "次",
-                                 summary: "总投 \(formatMoney(total)) · \(count) 次 · 每跌 \(formatNumber(interval * 100, maxDecimals: 2))%")
+        return makeLadderOutcome(orders, unit: L("次"),
+                                 summary: LF("总投 %@ · %d 次 · 每跌 %@", formatMoney(total), count, "\(formatNumber(interval * 100, maxDecimals: 2))%"))
     }
 
     // MARK: - Natural-Language Plans ("金字塔 100 到 80 投 10万 分 5 单")
@@ -863,25 +864,25 @@ enum CalcPadEngine {
             cumCost += order.amount
             cumQty += order.amount / order.price
             rows.append(.init(
-                label: "第 \(i + 1) \(unit) · \(formatNumber(order.price, maxDecimals: 4))",
+                label: LF("第 %d %@ · %@", i + 1, unit, formatNumber(order.price, maxDecimals: 4)),
                 value: formatMoney(order.amount),
-                note: "累计均价 \(formatNumber(cumCost / cumQty, maxDecimals: 4))"
+                note: LF("累计均价 %@", formatNumber(cumCost / cumQty, maxDecimals: 4))
             ))
         }
         let finalAvg = cumCost / cumQty
         let last = orders[orders.count - 1].price
         let rebound = last < finalAvg ? (finalAvg - last) / last : 0
-        rows.append(.init(label: "满仓均价", value: formatNumber(finalAvg, maxDecimals: 4),
-                          note: "总投 \(formatMoney(cumCost)) · 份额 \(formatNumber(cumQty, maxDecimals: 4))"))
+        rows.append(.init(label: L("满仓均价"), value: formatNumber(finalAvg, maxDecimals: 4),
+                          note: LF("总投 %@ · 份额 %@", formatMoney(cumCost), formatNumber(cumQty, maxDecimals: 4))))
         if rebound > 0 {
-            rows.append(.init(label: "末\(unit)反弹回本", value: formatPercent(rebound, decimals: 2, signed: true)))
+            rows.append(.init(label: LF("末%@反弹回本", unit), value: formatPercent(rebound, decimals: 2, signed: true)))
         }
         return EvalOutcome(
             value: finalAvg,
             valueKind: .price,
-            displayText: "均价 \(formatNumber(finalAvg, maxDecimals: 4))",
+            displayText: LF("均价 %@", formatNumber(finalAvg, maxDecimals: 4)),
             copyText: formatNumber(finalAvg, maxDecimals: 4),
-            subtitle: summary + (rebound > 0 ? " · 反弹 \(formatPercent(rebound, decimals: 2, signed: true)) 回本" : ""),
+            subtitle: rebound > 0 ? LF("%@ · 反弹 %@ 回本", summary, formatPercent(rebound, decimals: 2, signed: true)) : summary,
             details: rows
         )
     }
@@ -1027,11 +1028,11 @@ enum CalcPadEngine {
             valueKind: .number,
             displayText: display,
             copyText: copy,
-            subtitle: "1 \(sourceCode) ≈ \(formatCurrencyAmount(rate, code: toCode))\(freshness == "实时" ? "" : " · \(freshness)")",
+            subtitle: "1 \(sourceCode) ≈ \(formatCurrencyAmount(rate, code: toCode))\(freshness == L("实时") ? "" : " · \(freshness)")",
             details: [
-                CalcDetailRow(label: "输入", value: "\(formatNumber(amount, maxDecimals: 4)) \(sourceCode)"),
-                CalcDetailRow(label: "参考汇率", value: "1 \(sourceCode) = \(formatNumber(rate, maxDecimals: 4)) \(toCode)", note: freshness),
-                CalcDetailRow(label: "换算结果", value: display)
+                CalcDetailRow(label: L("输入"), value: "\(formatNumber(amount, maxDecimals: 4)) \(sourceCode)"),
+                CalcDetailRow(label: L("参考汇率"), value: "1 \(sourceCode) = \(formatNumber(rate, maxDecimals: 4)) \(toCode)", note: freshness),
+                CalcDetailRow(label: L("换算结果"), value: display)
             ],
             currency: toCode
         ))
@@ -1138,7 +1139,7 @@ enum CalcPadEngine {
             if let p = holdingPeriodArgument(args[2]) {
                 period = p
             } else if let days = num(args[2]), days > 0 {
-                period = HoldingPeriod(days: days, label: "\(formatNumber(days, maxDecimals: 1)) 天")
+                period = HoldingPeriod(days: days, label: LF("%@ 天", formatNumber(days, maxDecimals: 1)), isDays: true)
             } else {
                 return nil
             }
@@ -1190,24 +1191,24 @@ enum CalcPadEngine {
                 lastPrice = price
                 let cumAvg = totalCost / totalQty
                 rows.append(.init(
-                    label: "第 \(i + 1) 笔 \(formatMoney(cost)) @ \(formatNumber(price, maxDecimals: 4))",
-                    value: "均价 \(formatNumber(cumAvg, maxDecimals: 4))",
-                    note: "份额 \(formatNumber(qty, maxDecimals: 4))"
+                    label: LF("第 %d 笔 %@ @ %@", i + 1, formatMoney(cost), formatNumber(price, maxDecimals: 4)),
+                    value: LF("均价 %@", formatNumber(cumAvg, maxDecimals: 4)),
+                    note: LF("份额 %@", formatNumber(qty, maxDecimals: 4))
                 ))
             }
             guard totalQty > 0 else { return nil }
             let avgPrice = totalCost / totalQty
             let breakeven = lastPrice < avgPrice ? (avgPrice - lastPrice) / lastPrice : 0
-            rows.append(.init(label: "总投入 / 总份额", value: "\(formatMoney(totalCost)) / \(formatNumber(totalQty, maxDecimals: 4))"))
+            rows.append(.init(label: L("总投入 / 总份额"), value: "\(formatMoney(totalCost)) / \(formatNumber(totalQty, maxDecimals: 4))"))
             if breakeven > 0 {
-                rows.append(.init(label: "距末笔回本需涨", value: formatPercent(breakeven, decimals: 2, signed: true)))
+                rows.append(.init(label: L("距末笔回本需涨"), value: formatPercent(breakeven, decimals: 2, signed: true)))
             }
             return EvalOutcome(
                 value: avgPrice,
                 valueKind: .price,
-                displayText: "均价 \(formatNumber(avgPrice, maxDecimals: 4))",
+                displayText: LF("均价 %@", formatNumber(avgPrice, maxDecimals: 4)),
                 copyText: formatNumber(avgPrice, maxDecimals: 4),
-                subtitle: "总投 \(formatMoney(totalCost))\(breakeven > 0 ? " · 回本 \(formatPercent(breakeven, decimals: 2, signed: true))" : "")",
+                subtitle: breakeven > 0 ? LF("总投 %@ · 回本 %@", formatMoney(totalCost), formatPercent(breakeven, decimals: 2, signed: true)) : LF("总投 %@", formatMoney(totalCost)),
                 details: rows
             )
         case "止盈", "tp":
@@ -1265,20 +1266,20 @@ enum CalcPadEngine {
                 let contrib = t.r * normShare
                 blendedR += contrib
                 rows.append(CalcDetailRow(
-                    label: "第 \(i + 1) 批 \(formatPercent(normShare, decimals: 0)) @ \(formatNumber(t.r, maxDecimals: 2))R",
+                    label: LF("第 %d 批 %@ @ %@R", i + 1, formatPercent(normShare, decimals: 0), formatNumber(t.r, maxDecimals: 2)),
                     value: "+\(formatNumber(contrib, maxDecimals: 2))R"
                 ))
             }
             let breakevenWinRate = blendedR > 0 ? 1.0 / (1.0 + blendedR) : 1.0
-            rows.append(CalcDetailRow(label: "综合盈亏比", value: "\(formatNumber(blendedR, maxDecimals: 2))R"))
-            rows.append(CalcDetailRow(label: "保本胜率", value: formatPercent(breakevenWinRate, decimals: 1)))
+            rows.append(CalcDetailRow(label: L("综合盈亏比"), value: "\(formatNumber(blendedR, maxDecimals: 2))R"))
+            rows.append(CalcDetailRow(label: L("保本胜率"), value: formatPercent(breakevenWinRate, decimals: 1)))
             let display = "\(formatNumber(blendedR, maxDecimals: 2))R"
             return EvalOutcome(
                 value: blendedR,
                 valueKind: .multiple,
                 displayText: display,
                 copyText: display,
-                subtitle: "\(tranches.count) 批止盈 · 保本胜率 \(formatPercent(breakevenWinRate, decimals: 1))",
+                subtitle: LF("%d 批止盈 · 保本胜率 %@", tranches.count, formatPercent(breakevenWinRate, decimals: 1)),
                 details: rows
             )
 
@@ -1315,9 +1316,9 @@ enum CalcPadEngine {
             switch self {
             case .apr: return "APR"
             case .apy: return "APY"
-            case .monthly: return "/月"
-            case .daily: return "/天"
-            case .weekly: return "/周"
+            case .monthly: return L("/月")
+            case .daily: return L("/天")
+            case .weekly: return L("/周")
             }
         }
 
@@ -1325,9 +1326,9 @@ enum CalcPadEngine {
             switch self {
             case .apr: return "APR"
             case .apy: return "APY"
-            case .monthly: return "月化"
-            case .daily: return "日化"
-            case .weekly: return "周化"
+            case .monthly: return L("月化")
+            case .daily: return L("日化")
+            case .weekly: return L("周化")
             }
         }
     }
@@ -1394,71 +1395,71 @@ enum CalcPadEngine {
         case (.apr, .monthly):
             let m = rate / 12.0
             let dailyAPY = pow(1.0 + rate / 365.0, 365.0) - 1.0
-            return makePeriodicRateOutcome(rate: m, kind: .monthlyRate, suffix: "/月",
+            return makePeriodicRateOutcome(rate: m, kind: .monthlyRate, suffix: L("/月"),
                                            subtitle: "APR \(formatPercent(rate)) ÷ 12",
                                            extra: [
-                                            CalcDetailRow(label: "年化 (APR)", value: formatPercent(rate)),
-                                            CalcDetailRow(label: "月化 (APR/12)", value: formatPercent(m, decimals: 3)),
-                                            CalcDetailRow(label: "周化 (APR/52)", value: formatPercent(rate / 52.0, decimals: 4)),
-                                            CalcDetailRow(label: "日化 (APR/365)", value: formatPercent(rate / 365.0, decimals: 4)),
-                                            CalcDetailRow(label: "日复利 APY", value: formatPercent(dailyAPY))
+                                            CalcDetailRow(label: L("年化 (APR)"), value: formatPercent(rate)),
+                                            CalcDetailRow(label: L("月化 (APR/12)"), value: formatPercent(m, decimals: 3)),
+                                            CalcDetailRow(label: L("周化 (APR/52)"), value: formatPercent(rate / 52.0, decimals: 4)),
+                                            CalcDetailRow(label: L("日化 (APR/365)"), value: formatPercent(rate / 365.0, decimals: 4)),
+                                            CalcDetailRow(label: L("日复利 APY"), value: formatPercent(dailyAPY))
                                            ])
         case (.apr, .daily):
             let d = rate / 365.0
             let dailyAPY = pow(1.0 + d, 365.0) - 1.0
-            return makePeriodicRateOutcome(rate: d, kind: .dailyRate, suffix: "/天",
+            return makePeriodicRateOutcome(rate: d, kind: .dailyRate, suffix: L("/天"),
                                            subtitle: "APR \(formatPercent(rate)) ÷ 365",
                                            extra: [
-                                            CalcDetailRow(label: "年化 (APR)", value: formatPercent(rate)),
-                                            CalcDetailRow(label: "日化 (APR/365)", value: formatPercent(d, decimals: 4)),
-                                            CalcDetailRow(label: "月化 (APR/12)", value: formatPercent(rate / 12.0, decimals: 3)),
-                                            CalcDetailRow(label: "每万元日收益", value: formatNumber(10_000.0 * d, maxDecimals: 2)),
-                                            CalcDetailRow(label: "日复利 APY", value: formatPercent(dailyAPY))
+                                            CalcDetailRow(label: L("年化 (APR)"), value: formatPercent(rate)),
+                                            CalcDetailRow(label: L("日化 (APR/365)"), value: formatPercent(d, decimals: 4)),
+                                            CalcDetailRow(label: L("月化 (APR/12)"), value: formatPercent(rate / 12.0, decimals: 3)),
+                                            CalcDetailRow(label: L("每万元日收益"), value: formatNumber(10_000.0 * d, maxDecimals: 2)),
+                                            CalcDetailRow(label: L("日复利 APY"), value: formatPercent(dailyAPY))
                                            ])
         case (.apr, .weekly):
             let w = rate / 52.0
-            return makePeriodicRateOutcome(rate: w, kind: .weeklyRate, suffix: "/周",
+            return makePeriodicRateOutcome(rate: w, kind: .weeklyRate, suffix: L("/周"),
                                            subtitle: "APR \(formatPercent(rate)) ÷ 52",
                                            extra: [
-                                            CalcDetailRow(label: "年化 (APR)", value: formatPercent(rate)),
-                                            CalcDetailRow(label: "周化 (APR/52)", value: formatPercent(w, decimals: 4)),
-                                            CalcDetailRow(label: "月化 (APR/12)", value: formatPercent(rate / 12.0, decimals: 3)),
-                                            CalcDetailRow(label: "日化 (APR/365)", value: formatPercent(rate / 365.0, decimals: 4))
+                                            CalcDetailRow(label: L("年化 (APR)"), value: formatPercent(rate)),
+                                            CalcDetailRow(label: L("周化 (APR/52)"), value: formatPercent(w, decimals: 4)),
+                                            CalcDetailRow(label: L("月化 (APR/12)"), value: formatPercent(rate / 12.0, decimals: 3)),
+                                            CalcDetailRow(label: L("日化 (APR/365)"), value: formatPercent(rate / 365.0, decimals: 4))
                                            ])
         case (.apy, .monthly):
             guard rate > -1.0 else { return nil }
             let m = pow(1.0 + rate, 1.0 / 12.0) - 1.0
             let d = pow(1.0 + rate, 1.0 / 365.0) - 1.0
-            return makePeriodicRateOutcome(rate: m, kind: .monthlyRate, suffix: "/月",
-                                           subtitle: "APY \(formatPercent(rate)) 等效月复利",
+            return makePeriodicRateOutcome(rate: m, kind: .monthlyRate, suffix: L("/月"),
+                                           subtitle: LF("APY %@ 等效月复利", formatPercent(rate)),
                                            extra: [
-                                            CalcDetailRow(label: "复利年化 (APY)", value: formatPercent(rate)),
-                                            CalcDetailRow(label: "等效月化", value: formatPercent(m, decimals: 3)),
-                                            CalcDetailRow(label: "等效日化", value: formatPercent(d, decimals: 4)),
-                                            CalcDetailRow(label: "对应日复利 APR", value: formatPercent(365.0 * d))
+                                            CalcDetailRow(label: L("复利年化 (APY)"), value: formatPercent(rate)),
+                                            CalcDetailRow(label: L("等效月化"), value: formatPercent(m, decimals: 3)),
+                                            CalcDetailRow(label: L("等效日化"), value: formatPercent(d, decimals: 4)),
+                                            CalcDetailRow(label: L("对应日复利 APR"), value: formatPercent(365.0 * d))
                                            ])
         case (.apy, .daily):
             guard rate > -1.0 else { return nil }
             let d = pow(1.0 + rate, 1.0 / 365.0) - 1.0
             let m = pow(1.0 + rate, 1.0 / 12.0) - 1.0
-            return makePeriodicRateOutcome(rate: d, kind: .dailyRate, suffix: "/天",
-                                           subtitle: "APY \(formatPercent(rate)) 等效日复利",
+            return makePeriodicRateOutcome(rate: d, kind: .dailyRate, suffix: L("/天"),
+                                           subtitle: LF("APY %@ 等效日复利", formatPercent(rate)),
                                            extra: [
-                                            CalcDetailRow(label: "复利年化 (APY)", value: formatPercent(rate)),
-                                            CalcDetailRow(label: "等效日化", value: formatPercent(d, decimals: 4)),
-                                            CalcDetailRow(label: "每万元首日收益", value: formatNumber(10_000.0 * d, maxDecimals: 2)),
-                                            CalcDetailRow(label: "等效月化", value: formatPercent(m, decimals: 3))
+                                            CalcDetailRow(label: L("复利年化 (APY)"), value: formatPercent(rate)),
+                                            CalcDetailRow(label: L("等效日化"), value: formatPercent(d, decimals: 4)),
+                                            CalcDetailRow(label: L("每万元首日收益"), value: formatNumber(10_000.0 * d, maxDecimals: 2)),
+                                            CalcDetailRow(label: L("等效月化"), value: formatPercent(m, decimals: 3))
                                            ])
         case (.apy, .weekly):
             guard rate > -1.0 else { return nil }
             let w = pow(1.0 + rate, 1.0 / 52.0) - 1.0
             let d = pow(1.0 + rate, 1.0 / 365.0) - 1.0
-            return makePeriodicRateOutcome(rate: w, kind: .weeklyRate, suffix: "/周",
-                                           subtitle: "APY \(formatPercent(rate)) 等效周复利",
+            return makePeriodicRateOutcome(rate: w, kind: .weeklyRate, suffix: L("/周"),
+                                           subtitle: LF("APY %@ 等效周复利", formatPercent(rate)),
                                            extra: [
-                                            CalcDetailRow(label: "复利年化 (APY)", value: formatPercent(rate)),
-                                            CalcDetailRow(label: "等效周化", value: formatPercent(w, decimals: 4)),
-                                            CalcDetailRow(label: "等效日化", value: formatPercent(d, decimals: 4))
+                                            CalcDetailRow(label: L("复利年化 (APY)"), value: formatPercent(rate)),
+                                            CalcDetailRow(label: L("等效周化"), value: formatPercent(w, decimals: 4)),
+                                            CalcDetailRow(label: L("等效日化"), value: formatPercent(d, decimals: 4))
                                            ])
         case (.daily, .apr):
             let apr = rate * 365.0
@@ -1467,12 +1468,12 @@ enum CalcPadEngine {
                 value: apr, valueKind: .apr,
                 displayText: "\(formatPercent(apr)) APR",
                 copyText: formatPercent(apr),
-                subtitle: "日化 \(formatPercent(rate, decimals: 4)) × 365 · 复利 \(formatPercent(apy)) APY",
+                subtitle: LF("日化 %@ × 365 · 复利 %@ APY", formatPercent(rate, decimals: 4), formatPercent(apy)),
                 details: [
-                    CalcDetailRow(label: "日化收益率", value: formatPercent(rate, decimals: 4)),
-                    CalcDetailRow(label: "单利年化 (APR)", value: formatPercent(apr)),
-                    CalcDetailRow(label: "日复利年化 (APY)", value: formatPercent(apy)),
-                    CalcDetailRow(label: "月化 (APR/12)", value: formatPercent(apr / 12.0, decimals: 3))
+                    CalcDetailRow(label: L("日化收益率"), value: formatPercent(rate, decimals: 4)),
+                    CalcDetailRow(label: L("单利年化 (APR)"), value: formatPercent(apr)),
+                    CalcDetailRow(label: L("日复利年化 (APY)"), value: formatPercent(apy)),
+                    CalcDetailRow(label: L("月化 (APR/12)"), value: formatPercent(apr / 12.0, decimals: 3))
                 ]
             )
         case (.daily, .apy):
@@ -1482,11 +1483,11 @@ enum CalcPadEngine {
                 value: apy, valueKind: .apy,
                 displayText: "\(formatPercent(apy)) APY",
                 copyText: formatPercent(apy),
-                subtitle: "日化 \(formatPercent(rate, decimals: 4)) 日复利 · 单利 \(formatPercent(apr)) APR",
+                subtitle: LF("日化 %@ 日复利 · 单利 %@ APR", formatPercent(rate, decimals: 4), formatPercent(apr)),
                 details: [
-                    CalcDetailRow(label: "日化收益率", value: formatPercent(rate, decimals: 4)),
-                    CalcDetailRow(label: "日复利年化 (APY)", value: formatPercent(apy)),
-                    CalcDetailRow(label: "单利年化 (APR)", value: formatPercent(apr))
+                    CalcDetailRow(label: L("日化收益率"), value: formatPercent(rate, decimals: 4)),
+                    CalcDetailRow(label: L("日复利年化 (APY)"), value: formatPercent(apy)),
+                    CalcDetailRow(label: L("单利年化 (APR)"), value: formatPercent(apr))
                 ]
             )
         case (.monthly, .apr):
@@ -1496,12 +1497,12 @@ enum CalcPadEngine {
                 value: apr, valueKind: .apr,
                 displayText: "\(formatPercent(apr)) APR",
                 copyText: formatPercent(apr),
-                subtitle: "月化 \(formatPercent(rate, decimals: 3)) × 12 · 复利 \(formatPercent(apy)) APY",
+                subtitle: LF("月化 %@ × 12 · 复利 %@ APY", formatPercent(rate, decimals: 3), formatPercent(apy)),
                 details: [
-                    CalcDetailRow(label: "月化收益率", value: formatPercent(rate, decimals: 3)),
-                    CalcDetailRow(label: "单利年化 (APR)", value: formatPercent(apr)),
-                    CalcDetailRow(label: "月复利年化 (APY)", value: formatPercent(apy)),
-                    CalcDetailRow(label: "等效日化", value: formatPercent(apr / 365.0, decimals: 4))
+                    CalcDetailRow(label: L("月化收益率"), value: formatPercent(rate, decimals: 3)),
+                    CalcDetailRow(label: L("单利年化 (APR)"), value: formatPercent(apr)),
+                    CalcDetailRow(label: L("月复利年化 (APY)"), value: formatPercent(apy)),
+                    CalcDetailRow(label: L("等效日化"), value: formatPercent(apr / 365.0, decimals: 4))
                 ]
             )
         case (.monthly, .apy):
@@ -1511,11 +1512,11 @@ enum CalcPadEngine {
                 value: apy, valueKind: .apy,
                 displayText: "\(formatPercent(apy)) APY",
                 copyText: formatPercent(apy),
-                subtitle: "月化 \(formatPercent(rate, decimals: 3)) 月复利 · 单利 \(formatPercent(apr)) APR",
+                subtitle: LF("月化 %@ 月复利 · 单利 %@ APR", formatPercent(rate, decimals: 3), formatPercent(apr)),
                 details: [
-                    CalcDetailRow(label: "月化收益率", value: formatPercent(rate, decimals: 3)),
-                    CalcDetailRow(label: "月复利年化 (APY)", value: formatPercent(apy)),
-                    CalcDetailRow(label: "单利年化 (APR)", value: formatPercent(apr))
+                    CalcDetailRow(label: L("月化收益率"), value: formatPercent(rate, decimals: 3)),
+                    CalcDetailRow(label: L("月复利年化 (APY)"), value: formatPercent(apy)),
+                    CalcDetailRow(label: L("单利年化 (APR)"), value: formatPercent(apr))
                 ]
             )
         case (.weekly, .apr):
@@ -1525,7 +1526,7 @@ enum CalcPadEngine {
                 value: apr, valueKind: .apr,
                 displayText: "\(formatPercent(apr)) APR",
                 copyText: formatPercent(apr),
-                subtitle: "周化 \(formatPercent(rate, decimals: 4)) × 52 · 复利 \(formatPercent(apy)) APY"
+                subtitle: LF("周化 %@ × 52 · 复利 %@ APY", formatPercent(rate, decimals: 4), formatPercent(apy))
             )
         case (.weekly, .apy):
             let apy = pow(1.0 + rate, 52.0) - 1.0
@@ -1534,7 +1535,7 @@ enum CalcPadEngine {
                 value: apy, valueKind: .apy,
                 displayText: "\(formatPercent(apy)) APY",
                 copyText: formatPercent(apy),
-                subtitle: "周化 \(formatPercent(rate, decimals: 4)) 周复利 · 单利 \(formatPercent(apr)) APR"
+                subtitle: LF("周化 %@ 周复利 · 单利 %@ APR", formatPercent(rate, decimals: 4), formatPercent(apr))
             )
         default:
             if sourceUnit == targetUnit {
@@ -1550,12 +1551,12 @@ enum CalcPadEngine {
             let factor = "×\(Int(ps))/\(Int(pt))"
             return makePeriodicRateOutcome(
                 rate: converted, kind: targetUnit.kind, suffix: targetUnit.suffix,
-                subtitle: "按年化折算 (\(factor)) · 复利 \(formatPercent(compound, decimals: 3))",
+                subtitle: LF("按年化折算 (%@) · 复利 %@", factor, formatPercent(compound, decimals: 3)),
                 extra: [
-                    CalcDetailRow(label: "\(sourceUnit.label)收益率", value: formatPercent(rate, decimals: 4)),
-                    CalcDetailRow(label: "单利年化 (APR)", value: formatPercent(rate * ps)),
-                    CalcDetailRow(label: "\(targetUnit.label) (单利 \(factor))", value: formatPercent(converted, decimals: 4)),
-                    CalcDetailRow(label: "\(targetUnit.label) (复利)", value: formatPercent(compound, decimals: 4))
+                    CalcDetailRow(label: LF("%@收益率", sourceUnit.label), value: formatPercent(rate, decimals: 4)),
+                    CalcDetailRow(label: L("单利年化 (APR)"), value: formatPercent(rate * ps)),
+                    CalcDetailRow(label: LF("%@ (单利 %@)", targetUnit.label, factor), value: formatPercent(converted, decimals: 4)),
+                    CalcDetailRow(label: LF("%@ (复利)", targetUnit.label), value: formatPercent(compound, decimals: 4))
                 ]
             )
         }
@@ -1566,7 +1567,7 @@ enum CalcPadEngine {
         let label: String
         if periods.isInfinite {
             apy = expm1(apr)
-            label = "连续复利"
+            label = L("连续复利")
         } else {
             let periodicRate = apr / periods
             apy = periodicRate > -1 ? expm1(periods * log1p(periodicRate)) : pow(1.0 + periodicRate, periods) - 1.0
@@ -1577,15 +1578,15 @@ enum CalcPadEngine {
             valueKind: .apy,
             displayText: "\(formatPercent(apy, decimals: 2)) APY",
             copyText: formatPercent(apy, decimals: 2),
-            subtitle: "\(label) · 复利增益 \(formatPercent(apy - apr, decimals: 2, signed: true))",
+            subtitle: LF("%@ · 复利增益 %@", label, formatPercent(apy - apr, decimals: 2, signed: true)),
             details: [
-                CalcDetailRow(label: "输入 APR", value: formatPercent(apr, decimals: 2)),
-                CalcDetailRow(label: "复利方式", value: label),
-                CalcDetailRow(label: "折合 APY", value: formatPercent(apy, decimals: 3)),
-                CalcDetailRow(label: "月化 (APR/12)", value: formatPercent(apr / 12.0, decimals: 3)),
-                CalcDetailRow(label: "日化 (APR/365)", value: formatPercent(apr / 365.0, decimals: 4)),
-                CalcDetailRow(label: "按月复利 APY", value: formatPercent(pow(1.0 + apr / 12.0, 12.0) - 1.0, decimals: 3)),
-                CalcDetailRow(label: "按日复利 APY", value: formatPercent(pow(1.0 + apr / 365.0, 365.0) - 1.0, decimals: 3))
+                CalcDetailRow(label: L("输入 APR"), value: formatPercent(apr, decimals: 2)),
+                CalcDetailRow(label: L("复利方式"), value: label),
+                CalcDetailRow(label: L("折合 APY"), value: formatPercent(apy, decimals: 3)),
+                CalcDetailRow(label: L("月化 (APR/12)"), value: formatPercent(apr / 12.0, decimals: 3)),
+                CalcDetailRow(label: L("日化 (APR/365)"), value: formatPercent(apr / 365.0, decimals: 4)),
+                CalcDetailRow(label: L("按月复利 APY"), value: formatPercent(pow(1.0 + apr / 12.0, 12.0) - 1.0, decimals: 3)),
+                CalcDetailRow(label: L("按日复利 APY"), value: formatPercent(pow(1.0 + apr / 365.0, 365.0) - 1.0, decimals: 3))
             ]
         )
     }
@@ -1596,7 +1597,7 @@ enum CalcPadEngine {
         let label: String
         if periods.isInfinite {
             apr = log1p(apy)
-            label = "连续复利"
+            label = L("连续复利")
         } else {
             apr = periods * expm1(log1p(apy) / periods)
             label = periodName(periods)
@@ -1606,13 +1607,13 @@ enum CalcPadEngine {
             valueKind: .apr,
             displayText: "\(formatPercent(apr, decimals: 2)) APR",
             copyText: formatPercent(apr, decimals: 2),
-            subtitle: "\(label)反推 · 日化 \(formatPercent(apr / 365.0, decimals: 4))",
+            subtitle: LF("%@反推 · 日化 %@", label, formatPercent(apr / 365.0, decimals: 4)),
             details: [
-                .init(label: "输入 APY", value: formatPercent(apy, decimals: 2)),
-                .init(label: "复利方式", value: label),
-                .init(label: "折合 APR", value: formatPercent(apr, decimals: 3)),
-                .init(label: "月化 (APR/12)", value: formatPercent(apr / 12.0, decimals: 3)),
-                .init(label: "日化 (APR/365)", value: formatPercent(apr / 365.0, decimals: 4))
+                .init(label: L("输入 APY"), value: formatPercent(apy, decimals: 2)),
+                .init(label: L("复利方式"), value: label),
+                .init(label: L("折合 APR"), value: formatPercent(apr, decimals: 3)),
+                .init(label: L("月化 (APR/12)"), value: formatPercent(apr / 12.0, decimals: 3)),
+                .init(label: L("日化 (APR/365)"), value: formatPercent(apr / 365.0, decimals: 4))
             ]
         )
     }
@@ -1663,12 +1664,12 @@ enum CalcPadEngine {
 
     private static func periodName(_ n: Double) -> String {
         switch n.rounded() {
-        case 365: return "按日复利 (365)"
-        case 52: return "按周复利 (52)"
-        case 12: return "按月复利 (12)"
-        case 4: return "按季复利 (4)"
-        case 8760: return "按小时复利"
-        default: return "复利 \(formatNumber(n.rounded(.towardZero), maxDecimals: 0)) 次/年"
+        case 365: return L("按日复利 (365)")
+        case 52: return L("按周复利 (52)")
+        case 12: return L("按月复利 (12)")
+        case 4: return L("按季复利 (4)")
+        case 8760: return L("按小时复利")
+        default: return LF("复利 %@ 次/年", formatNumber(n.rounded(.towardZero), maxDecimals: 0))
         }
     }
 
@@ -1717,14 +1718,14 @@ enum CalcPadEngine {
                 value: profit, valueKind: .number,
                 displayText: "+\(formatAmount(profit, currency: currency))",
                 copyText: formatNumber(profit),
-                subtitle: "本息 \(formatMoney(total)) · 日均 \(formatMoney(profit / days))",
+                subtitle: LF("本息 %@ · 日均 %@", formatMoney(total), formatMoney(profit / days)),
                 details: [
-                    .init(label: "本金", value: formatMoney(principal)),
-                    .init(label: "复利年化 (APY)", value: formatPercent(apy)),
-                    .init(label: "持有期", value: periodText(period)),
-                    .init(label: "预期收益", value: "+\(formatMoney(profit))"),
-                    .init(label: "到期本息", value: formatMoney(total)),
-                    .init(label: "平均每日收益", value: formatMoney(profit / days))
+                    .init(label: L("本金"), value: formatMoney(principal)),
+                    .init(label: L("复利年化 (APY)"), value: formatPercent(apy)),
+                    .init(label: L("持有期"), value: periodText(period)),
+                    .init(label: L("预期收益"), value: "+\(formatMoney(profit))"),
+                    .init(label: L("到期本息"), value: formatMoney(total)),
+                    .init(label: L("平均每日收益"), value: formatMoney(profit / days))
                 ],
                 currency: currency
             ))
@@ -1746,15 +1747,15 @@ enum CalcPadEngine {
             valueKind: .number,
             displayText: "+\(formatAmount(simpleProfit, currency: currency))",
             copyText: formatNumber(simpleProfit),
-            subtitle: "本息 \(formatMoney(total)) · 日复利 +\(formatMoney(compoundProfit))",
+            subtitle: LF("本息 %@ · 日复利 +%@", formatMoney(total), formatMoney(compoundProfit)),
             details: [
-                .init(label: "本金", value: formatMoney(principal)),
-                .init(label: "单利年化 (APR)", value: formatPercent(apr)),
-                .init(label: "持有期", value: period.map(periodText) ?? "\(formatNumber(days, maxDecimals: 1)) 天"),
-                .init(label: "单利收益", value: "+\(formatMoney(simpleProfit))"),
-                .init(label: "日复利收益", value: "+\(formatMoney(compoundProfit))"),
-                .init(label: "到期本息 (单利)", value: formatMoney(total)),
-                .init(label: "每日收益", value: formatMoney(simpleProfit / max(1, days)))
+                .init(label: L("本金"), value: formatMoney(principal)),
+                .init(label: L("单利年化 (APR)"), value: formatPercent(apr)),
+                .init(label: L("持有期"), value: period.map(periodText) ?? LF("%@ 天", formatNumber(days, maxDecimals: 1))),
+                .init(label: L("单利收益"), value: "+\(formatMoney(simpleProfit))"),
+                .init(label: L("日复利收益"), value: "+\(formatMoney(compoundProfit))"),
+                .init(label: L("到期本息 (单利)"), value: formatMoney(total)),
+                .init(label: L("每日收益"), value: formatMoney(simpleProfit / max(1, days)))
             ],
             currency: currency
         )
@@ -1772,7 +1773,7 @@ enum CalcPadEngine {
     private static func evaluateArithmetic(_ expr: String, scope: Scope) -> EvalOutcome? {
         guard let v = evaluateValue(expr, scope: scope) else { return nil }
         var result = outcome(for: v)
-        if v.converted, let code = v.currency { result.subtitle = "按汇率合并为 \(code)" }
+        if v.converted, let code = v.currency { result.subtitle = LF("按汇率合并为 %@", code) }
         return result
     }
 
@@ -1791,13 +1792,13 @@ enum CalcPadEngine {
             display = "\(formatPercent(val, decimals: 2)) APY"
             copy = formatPercent(val, decimals: 2)
         case .monthlyRate:
-            display = "\(formatPercent(val, decimals: 3)) /月"
+            display = "\(formatPercent(val, decimals: 3)) \(L("/月"))"
             copy = formatPercent(val, decimals: 3)
         case .dailyRate:
-            display = "\(formatPercent(val, decimals: 4)) /天"
+            display = "\(formatPercent(val, decimals: 4)) \(L("/天"))"
             copy = formatPercent(val, decimals: 4)
         case .weeklyRate:
-            display = "\(formatPercent(val, decimals: 4)) /周"
+            display = "\(formatPercent(val, decimals: 4)) \(L("/周"))"
             copy = formatPercent(val, decimals: 4)
         case .number:
             display = formatAmount(val, currency: v.currency)
@@ -2171,6 +2172,7 @@ final class CalcEvaluationCache {
     }
 
     private var rates: CalcRateContext?
+    private var language: AppLanguage?
     private var previous: [String: [Entry]] = [:]
     private var current: [String: [Entry]] = [:]
     private var previousPrepared: [String: CalcPadEngine.PreparedLine] = [:]
@@ -2180,8 +2182,10 @@ final class CalcEvaluationCache {
 
     /// Starts a pass; only entries used by the last pass survive, so the cache never outgrows one sheet.
     fileprivate func begin(rates: CalcRateContext) {
-        previous = self.rates == rates ? current : [:]
+        let activeLang = AppLocalization.shared.current
+        previous = (self.rates == rates && self.language == activeLang) ? current : [:]
         self.rates = rates
+        self.language = activeLang
         current = [:]
         current.reserveCapacity(previous.count)
         previousPrepared = currentPrepared

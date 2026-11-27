@@ -119,17 +119,17 @@ enum HeroSkin: String, CaseIterable {
 
     var subtitle: String {
         switch self {
-        case .ironMan: return "战甲座舱"
-        case .wukong: return "大圣战甲"
-        case .batman: return "暗夜骑士"
+        case .ironMan: return L("战甲座舱")
+        case .wukong: return L("大圣战甲")
+        case .batman: return L("暗夜骑士")
         }
     }
 
     var collabLabel: String {
         switch self {
-        case .ironMan: return "斯塔克联名"
-        case .wukong: return "齐天大圣联名"
-        case .batman: return "哥谭暗夜联名"
+        case .ironMan: return L("斯塔克联名")
+        case .wukong: return L("齐天大圣联名")
+        case .batman: return L("哥谭暗夜联名")
         }
     }
 

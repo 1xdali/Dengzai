@@ -7,39 +7,39 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .market: return "行情"
-        case .nowPlaying: return "正在播放"
-        case .musicControls: return "播放控制"
-        case .time: return "时间"
-        case .sound: return "时钟声音"
-        case .flight: return "专注航程"
-        case .hissory: return "时间小蛇"
-        case .dispatch: return "随手投递"
-        case .answerBook: return "答案之书"
-        case .waterDrop: return "水滴星球"
-        case .calcPad: return "投资算盘"
-        case .settings: return "设置"
-        case .clock: return "切换到时钟"
-        case .write: return "开始创作"
+        case .market: return L("行情")
+        case .nowPlaying: return L("正在播放")
+        case .musicControls: return L("播放控制")
+        case .time: return L("时间")
+        case .sound: return L("时钟声音")
+        case .flight: return L("专注航程")
+        case .hissory: return L("时间小蛇")
+        case .dispatch: return L("随手投递")
+        case .answerBook: return L("答案之书")
+        case .waterDrop: return L("水滴星球")
+        case .calcPad: return L("投资算盘")
+        case .settings: return L("设置")
+        case .clock: return L("切换到时钟")
+        case .write: return L("开始创作")
         }
     }
 
     var detail: String {
         switch self {
-        case .market: return "所选交易对价格，点按打开 TradingView"
-        case .nowPlaying: return "封面与曲名，未连接时显示连接按钮"
-        case .musicControls: return "上一首、播放／暂停、下一首与歌单"
-        case .time: return "点按时间切换 12／24 小时制"
-        case .sound: return "开关时钟声音"
-        case .flight: return "航程状态与计时，点按打开航程浮窗"
-        case .hissory: return "点按小蛇打开使用记录，可拖到屏幕侧边"
-        case .dispatch: return "打开随手投递浮窗"
-        case .answerBook: return "打开答案之书"
-        case .waterDrop: return "展开水滴星球小鱼缸，快捷记录饮水"
-        case .calcPad: return "打开投资算盘"
-        case .settings: return "打开设置"
-        case .clock: return "从顶部陪伴切换为桌面时钟"
-        case .write: return "打开创作便签"
+        case .market: return L("所选交易对价格，点按打开 TradingView")
+        case .nowPlaying: return L("封面与曲名，未连接时显示连接按钮")
+        case .musicControls: return L("上一首、播放／暂停、下一首与歌单")
+        case .time: return L("点按时间切换 12／24 小时制")
+        case .sound: return L("开关时钟声音")
+        case .flight: return L("航程状态与计时，点按打开航程浮窗")
+        case .hissory: return L("点按小蛇打开使用记录，可拖到屏幕侧边")
+        case .dispatch: return L("打开随手投递浮窗")
+        case .answerBook: return L("打开答案之书")
+        case .waterDrop: return L("展开水滴星球小鱼缸，快捷记录饮水")
+        case .calcPad: return L("打开投资算盘")
+        case .settings: return L("打开设置")
+        case .clock: return L("从顶部陪伴切换为桌面时钟")
+        case .write: return L("打开创作便签")
         }
     }
 
@@ -80,10 +80,10 @@ enum CompanionZone: String, Codable, CaseIterable, Identifiable, Sendable {
     var isLeft: Bool { self == .left || self == .trayLeft }
     var title: String {
         switch self {
-        case .left: return "顶栏左侧"
-        case .right: return "顶栏右侧"
-        case .trayLeft: return "展开区左侧"
-        case .trayRight: return "展开区右侧"
+        case .left: return L("顶栏左侧")
+        case .right: return L("顶栏右侧")
+        case .trayLeft: return L("展开区左侧")
+        case .trayRight: return L("展开区右侧")
         }
     }
 }
@@ -124,10 +124,12 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     static let compact = CompanionLayout(left: [.market], right: [.time, .hissory],
                                          trayLeft: [.nowPlaying, .musicControls], trayRight: [.sound, .flight, .settings, .clock, .write])
 
-    static let presets: [(name: String, detail: String, layout: CompanionLayout)] = [
-        ("标准", "行情、音乐、时间和常用按钮都在顶栏", .standard()),
-        ("简洁", "行情、时间和小蛇在顶栏，点按展开其余按钮", .compact)
-    ]
+    static var presets: [(name: String, detail: String, layout: CompanionLayout)] {
+        [
+            (L("标准"), L("行情、音乐、时间和常用按钮都在顶栏"), .standard()),
+            (L("简洁"), L("行情、时间和小蛇在顶栏，点按展开其余按钮"), .compact)
+        ]
+    }
 
     subscript(zone: CompanionZone) -> [CompanionItem] {
         get { switch zone { case .left: return left; case .right: return right; case .trayLeft: return trayLeft; case .trayRight: return trayRight } }
@@ -181,8 +183,8 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         case emptyBar
         var message: String {
             switch self {
-            case .wingFull(let zone): return "\(zone.title)空间不够，先移走一些项目。"
-            case .emptyBar: return "陪伴栏至少保留一个项目。"
+            case .wingFull(let zone): return LF("%@空间不够，先移走一些项目。", zone.title)
+            case .emptyBar: return L("陪伴栏至少保留一个项目。")
             }
         }
     }

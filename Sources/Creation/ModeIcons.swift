@@ -43,11 +43,11 @@ struct ModeJumpControl: View {
         HStack(spacing: 3) {
             Button { ClockClick.perform(clock) } label: {
                 FloatingClockIcon(size: 18).frame(width: 26, height: 26).contentShape(Rectangle())
-            }.accessibilityLabel("切换到时钟")
+            }.accessibilityLabel(L("切换到时钟"))
             modeDivider
             Button { ClockClick.perform(notch) } label: {
                 NotchModeIcon(size: 20).frame(width: 26, height: 26).contentShape(Rectangle())
-            }.accessibilityLabel("切换到陪伴")
+            }.accessibilityLabel(L("切换到陪伴"))
         }.buttonStyle(SiliconeIconButtonStyle(verticalInset: 2)).padding(.horizontal, 5).foregroundStyle(ink)
             .background {
                 if let silicone {

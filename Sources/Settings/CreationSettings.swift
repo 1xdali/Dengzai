@@ -44,10 +44,10 @@ struct CreationSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
-                sectionHeader("保存目标")
+                sectionHeader(L("保存目标"))
                 group {
                     row {
-                        Text("保存到")
+                        Text(L("保存到"))
                             .font(settingsRowFont)
                             .foregroundStyle(palette.ink.opacity(0.9))
                         Spacer(minLength: 12)
@@ -57,8 +57,8 @@ struct CreationSettingsView: View {
                                     NoteServiceIcon(service: service, size: SettingsAppIconChoice.iconSize)
                                 }
                                 .buttonStyle(SettingsAppIconChoice(selected: store.service == service, accent: palette.accent))
-                                .help(service.displayName)
-                                .accessibilityLabel(service.displayName)
+                                .help(L(service.displayName))
+                                .accessibilityLabel(L(service.displayName))
                                 .accessibilityAddTraits(store.service == service ? .isSelected : [])
                             }
                         }
@@ -74,13 +74,13 @@ struct CreationSettingsView: View {
                 case .obsidian: obsidianSettings
                 }
 
-                sectionHeader("编辑与草稿").padding(.top,10)
+                sectionHeader(L("编辑与草稿")).padding(.top,10)
                 // Shared editing preferences
                 group {
                     row {
-                        label("标题自动带日期", detail: store.titleIncludesDate ? "新笔记的标题以当天日期开头" : "关闭后，未填写标题时使用正文第一行")
+                        label(L("标题自动带日期"), detail: store.titleIncludesDate ? L("新笔记的标题以当天日期开头") : L("关闭后，未填写标题时使用正文第一行"))
                         Spacer(minLength: 0)
-                        Toggle("标题自动带日期", isOn: Binding(
+                        Toggle(L("标题自动带日期"), isOn: Binding(
                             get: { store.titleIncludesDate },
                             set: { on in
                                 withAnimation(.easeInOut(duration: 0.18)) {
@@ -97,7 +97,7 @@ struct CreationSettingsView: View {
                         separator
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 8) {
-                                Text("日期格式")
+                                Text(L("日期格式"))
                                     .font(settingsRowFont)
                                     .foregroundStyle(palette.ink.opacity(0.9))
                                     .fixedSize()
@@ -116,7 +116,7 @@ struct CreationSettingsView: View {
                             }
                             HStack(spacing: 4) {
                                 Spacer(minLength:0)
-                                Text("标题预览")
+                                Text(L("标题预览"))
                                     .font(.system(size: 12))
                                     .foregroundStyle(palette.muted)
                                 Text(Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat))
@@ -130,21 +130,21 @@ struct CreationSettingsView: View {
                     }
                     separator
                     row {
-                        label("显示书写横线", detail: "正文区域显示笔记本式横线")
+                        label(L("显示书写横线"), detail: L("正文区域显示笔记本式横线"))
                         Spacer(minLength: 0)
-                        Toggle("显示书写横线", isOn: $notebookLines).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(palette.accent)
+                        Toggle(L("显示书写横线"), isOn: $notebookLines).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(palette.accent)
                     }
                     separator
                     row {
-                        label("禅模式", detail: "收起窗口上下两栏，指针移到对应边缘时展开")
+                        label(L("禅模式"), detail: L("收起窗口上下两栏，指针移到对应边缘时展开"))
                         Spacer(minLength: 0)
-                        Toggle("禅模式", isOn: $zenMode).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(palette.accent)
+                        Toggle(L("禅模式"), isOn: $zenMode).labelsHidden().toggleStyle(.switch).controlSize(.regular).tint(palette.accent)
                     }
                     separator
                     row {
-                        label("本地草稿", detail: "编辑内容自动存在本机，保存成功后清除副本")
+                        label(L("本地草稿"), detail: L("编辑内容自动存在本机，保存成功后清除副本"))
                         Spacer(minLength: 0)
-                        Button("在访达中显示") { NSWorkspace.shared.open(store.disk.directory) }
+                        Button(L("在访达中显示")) { NSWorkspace.shared.open(store.disk.directory) }
                             .buttonStyle(SettingsActionStyle())
                     }
                 }
@@ -152,17 +152,17 @@ struct CreationSettingsView: View {
                 if store.draft.awaitingConfirmation {
                     group {
                         if store.service == .appleNotes {
-                            Button("已核对完整保存，完成收好") { form.confirmAppleCompleted=true }
+                            Button(L("已核对完整保存，完成收好")) { form.confirmAppleCompleted=true }
                                 .disabled(store.busy)
                         }
                         if store.service == .flomo {
-                            Button("已在 flomo 核对，完成收好") { form.confirmFlomoCompleted = true }
+                            Button(L("已在 flomo 核对，完成收好")) { form.confirmFlomoCompleted = true }
                                 .disabled(store.busy)
                         }
                         row {
-                            label("保存结果待确认", detail: store.service == .appleNotes ? "先核对备忘录正文与所有图片" : "核对 \(store.destinationName) 里确实没有这篇后再解除", color: palette.danger)
+                            label(L("保存结果待确认"), detail: store.service == .appleNotes ? L("先核对备忘录正文与所有图片") : LF("核对 %@ 里确实没有这篇后再解除", store.destinationName), color: palette.danger)
                             Spacer(minLength: 0)
-                            Button("解除等待") { form.confirmReset = true }
+                            Button(L("解除等待")) { form.confirmReset = true }
                                 .buttonStyle(GhostButton(ink: palette.danger, accent: palette.danger, enabled: !store.busy))
                                 .disabled(store.busy)
                         }
@@ -191,36 +191,36 @@ struct CreationSettingsView: View {
                 await loadAppleFolders()
             }
         }
-        .alert("已确认 \(store.destinationName) 中没有这篇笔记？", isPresented: $form.confirmReset) {
-            Button("取消", role: .cancel) {}
-            Button("确认未保存，恢复编辑") { store.clearPendingAfterVerification() }
-        } message: { Text("请先在保存目标中核对确实没有这篇，再解除等待，以免重复保存。") }
-        .alert("确认备忘录已完整保存？",isPresented:$form.confirmAppleCompleted) {
-            Button("取消",role:.cancel) {}
-            Button("确认，清理本地草稿与图片") { store.confirmAppleNotesSaved() }
-        } message: { Text("请核对正文和每张附件均已存在；确认后将清理本地副本。") }
-        .alert("确认 flomo 已保存这篇笔记？",isPresented:$form.confirmFlomoCompleted) {
-            Button("取消",role:.cancel) {}
-            Button("确认，清理本地草稿") { store.confirmFlomoSaved() }
-        } message: { Text("确认后将清理本地副本，不会重新提交。") }
+        .alert(LF("已确认 %@ 中没有这篇笔记？", store.destinationName), isPresented: $form.confirmReset) {
+            Button(L("取消"), role: .cancel) {}
+            Button(L("确认未保存，恢复编辑")) { store.clearPendingAfterVerification() }
+        } message: { Text(L("请先在保存目标中核对确实没有这篇，再解除等待，以免重复保存。")) }
+        .alert(L("确认备忘录已完整保存？"),isPresented:$form.confirmAppleCompleted) {
+            Button(L("取消"),role:.cancel) {}
+            Button(L("确认，清理本地草稿与图片")) { store.confirmAppleNotesSaved() }
+        } message: { Text(L("请核对正文和每张附件均已存在；确认后将清理本地副本。")) }
+        .alert(L("确认 flomo 已保存这篇笔记？"),isPresented:$form.confirmFlomoCompleted) {
+            Button(L("取消"),role:.cancel) {}
+            Button(L("确认，清理本地草稿")) { store.confirmFlomoSaved() }
+        } message: { Text(L("确认后将清理本地副本，不会重新提交。")) }
 
     }
 
     private var obsidianSettings: some View {
         group {
             row {
-                label("Obsidian", detail: "将 Markdown 存到仓库内的文件夹，无需 API 密钥")
+                label("Obsidian", detail: L("将 Markdown 存到仓库内的文件夹，无需 API 密钥"))
                 Spacer(minLength: 12)
-                Button(store.obsidianDirectory == nil ? "选择文件夹…" : "更换文件夹…", action: chooseObsidianDirectory)
+                Button(store.obsidianDirectory == nil ? L("选择文件夹…") : L("更换文件夹…"), action: chooseObsidianDirectory)
                     .buttonStyle(SettingsActionStyle())
                     .disabled(!store.canChangeTarget)
             }
             if let directory = store.obsidianDirectory {
                 separator
                 row {
-                    label("目标文件夹", detail: directory.path)
+                    label(L("目标文件夹"), detail: directory.path)
                     Spacer(minLength: 12)
-                    Button("在访达中显示") { NSWorkspace.shared.open(directory) }
+                    Button(L("在访达中显示")) { NSWorkspace.shared.open(directory) }
                         .buttonStyle(SettingsActionStyle())
                 }
             }
@@ -233,8 +233,8 @@ struct CreationSettingsView: View {
     private func chooseObsidianDirectory() {
         guard let window = NSApp.keyWindow else { return }
         let panel = NSOpenPanel()
-        panel.message = "选择 Obsidian 仓库或仓库内接收笔记的文件夹"
-        panel.prompt = "选择"
+        panel.message = L("选择 Obsidian 仓库或仓库内接收笔记的文件夹")
+        panel.prompt = L("选择")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
@@ -249,14 +249,14 @@ struct CreationSettingsView: View {
     private var flomoSettings: some View {
         group {
             row {
-                label("flomo", detail: "记录 API 需要 PRO 权益；只发送文本，不上传本地图片。")
+                label("flomo", detail: L("记录 API 需要 PRO 权益；只发送文本，不上传本地图片。"))
                 Spacer(minLength: 12)
                 if !store.connected || form.editingFlomoURL {
-                    Link("获取 API 地址", destination: FlomoClient.setup)
+                    Link(L("获取 API 地址"), destination: FlomoClient.setup)
                 }
                 if store.connected {
-                    Text("已配置").font(SettingsMetrics.caption).foregroundStyle(palette.success)
-                    Button(form.editingFlomoURL ? "收起" : "更换地址") {
+                    Text(L("已配置")).font(SettingsMetrics.caption).foregroundStyle(palette.success)
+                    Button(form.editingFlomoURL ? L("收起") : L("更换地址")) {
                         form.editingFlomoURL.toggle()
                         form.flomoURL = ""
                         form.flomoStatus = ""
@@ -268,10 +268,10 @@ struct CreationSettingsView: View {
             if !store.connected || form.editingFlomoURL {
                 separator
                 row {
-                    SecureField("粘贴 flomo 记录 API 地址", text: $form.flomoURL)
-                        .accessibilityLabel("flomo 记录 API 地址")
+                    SecureField(L("粘贴 flomo 记录 API 地址"), text: $form.flomoURL)
+                        .accessibilityLabel(L("flomo 记录 API 地址"))
                         .disabled(!store.canChangeTarget)
-                    Button("使用") {
+                    Button(L("使用")) {
                         do {
                             try store.setFlomoURL(form.flomoURL)
                             form.flomoURL = ""
@@ -298,11 +298,11 @@ struct CreationSettingsView: View {
     private var notionSettings: some View {
         group {
             row {
-                label("Notion", detail: "保存到所选的 Notion 数据库")
+                label("Notion", detail: L("保存到所选的 Notion 数据库"))
                 Spacer(minLength:16)
                 statusBadge
                 if store.connected {
-                    Button(form.editingKey ? "收起" : "更新密钥") {
+                    Button(form.editingKey ? L("收起") : L("更新密钥")) {
                         withAnimation(.easeInOut(duration: 0.15)) { form.editingKey.toggle(); form.status = "" }
                     }
                     .buttonStyle(SettingsActionStyle())
@@ -317,14 +317,14 @@ struct CreationSettingsView: View {
         group {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text("目标数据库")
+                    Text(L("目标数据库"))
                         .font(settingsRowFont)
                         .foregroundStyle(palette.ink.opacity(0.9))
                         .fixedSize()
                     Spacer(minLength:16)
                     SettingsMenuPicker(title:"保存数据库",selection:notionTargetSelection) {
                         if !form.choices.contains(where:{ $0.id == form.selectedID }) {
-                            Text(form.selectedID.isEmpty ? "选择数据库" : store.target.name).tag(form.selectedID)
+                            Text(form.selectedID.isEmpty ? L("选择数据库") : store.target.name).tag(form.selectedID)
                         }
                         ForEach(form.choices) { choice in Text(choiceLabel(choice)).tag(choice.id) }
                     }
@@ -335,11 +335,11 @@ struct CreationSettingsView: View {
                         else { Image(systemName: "arrow.clockwise").font(.system(size: settingsAccessorySize, weight: .medium)).frame(width: 22, height: 28) }
                     }
                     .buttonStyle(.plain).foregroundStyle(palette.muted)
-                    .accessibilityLabel("刷新数据库列表")
+                    .accessibilityLabel(L("刷新数据库列表"))
                     .disabled(form.checking || !hasCredential)
                 }
                 if !store.canChangeTarget {
-                    Text("请先核对当前保存结果，再更换数据库。")
+                    Text(L("请先核对当前保存结果，再更换数据库。"))
                         .font(.system(size: 12)).foregroundStyle(palette.muted)
                 }
                 if !showsKeyForm && !form.status.isEmpty {
@@ -357,10 +357,10 @@ struct CreationSettingsView: View {
     private var appleNotesSettings: some View {
         group {
             row {
-                label("Apple 备忘录", detail: "保存到所选文件夹，同步由备忘录 App 负责")
+                label(L("Apple 备忘录"), detail: L("保存到所选文件夹，同步由备忘录 App 负责"))
                 Spacer(minLength:16)
                 statusBadge
-                Button("打开备忘录") {
+                Button(L("打开备忘录")) {
                     AppleNotesClient.openNotesApp()
                 }
                 .buttonStyle(SettingsActionStyle())
@@ -370,13 +370,13 @@ struct CreationSettingsView: View {
         group {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text("目标文件夹")
+                    Text(L("目标文件夹"))
                         .font(settingsRowFont)
                         .foregroundStyle(palette.ink.opacity(0.9))
                         .fixedSize()
                     Spacer(minLength:16)
                     SettingsMenuPicker(title:"保存文件夹",selection:appleFolderSelection) {
-                        Text("默认文件夹").tag("")
+                        Text(L("默认文件夹")).tag("")
                         if !store.appleNotesTarget.folderID.isEmpty && !form.appleFolders.contains(where:{ $0.id == store.appleNotesTarget.folderID }) {
                             Text(store.appleNotesTarget.displayName).tag(store.appleNotesTarget.folderID)
                         }
@@ -396,11 +396,11 @@ struct CreationSettingsView: View {
                         }
                     }
                     .buttonStyle(.plain).foregroundStyle(palette.muted)
-                    .accessibilityLabel("刷新备忘录文件夹")
+                    .accessibilityLabel(L("刷新备忘录文件夹"))
                     .disabled(form.checkingAppleNotes)
                 }
                 if !store.canChangeTarget {
-                    Text("请先核对当前保存结果，再更换文件夹。")
+                    Text(L("请先核对当前保存结果，再更换文件夹。"))
                         .font(.system(size: 12)).foregroundStyle(palette.muted)
                 }
                 if !form.appleNotesStatus.isEmpty {
@@ -416,11 +416,11 @@ struct CreationSettingsView: View {
     /// 三步各占一行，链接贴在行尾；密钥框和按钮同一行。
     private var keyForm: some View {
         VStack(alignment: .leading, spacing: 7) {
-            step(1, "创建内部集成，允许读取和插入内容", link: ("创建", "https://www.notion.so/profile/integrations"))
-            step(2, "在数据库的「连接」中添加此集成", link: ("打开", store.target.url))
-            step(3, "粘贴集成密钥（仅保存在本机钥匙串）", link: nil)
+            step(1, L("创建内部集成，允许读取和插入内容"), link: (L("创建"), "https://www.notion.so/profile/integrations"))
+            step(2, L("在数据库的「连接」中添加此集成"), link: (L("打开"), store.target.url))
+            step(3, L("粘贴集成密钥（仅保存在本机钥匙串）"), link: nil)
             HStack(spacing: 8) {
-                SecureField("Notion 集成密钥", text: $form.token, prompt: Text(""))
+                SecureField(L("Notion 集成密钥"), text: $form.token, prompt: Text(""))
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .foregroundStyle(palette.ink)
@@ -488,7 +488,7 @@ struct CreationSettingsView: View {
 
     private var statusBadge: some View {
         let isConnected = store.service == .appleNotes ? true : store.connected
-        let text = store.service == .appleNotes ? "就绪" : (store.connected ? "已连接" : "未连接")
+        let text = store.service == .appleNotes ? L("就绪") : (store.connected ? L("已连接") : L("未连接"))
         return HStack(spacing: 6) {
             Circle()
                 .fill(isConnected ? palette.success : palette.muted.opacity(0.6))
@@ -531,7 +531,7 @@ struct CreationSettingsView: View {
     private var hasCredential: Bool {
         store.service == .notion && (store.connected || !form.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
-    private var verifyTitle: String { form.checking ? "读取中…" : "读取数据库" }
+    private var verifyTitle: String { form.checking ? L("读取中…") : L("读取数据库") }
     private var notionTargetSelection: Binding<String> {
         Binding(get: { form.selectedID }, set: { id in
             guard id != form.selectedID, !id.isEmpty, !form.listToken.isEmpty else { return }
@@ -543,7 +543,7 @@ struct CreationSettingsView: View {
         let duplicates = form.choices.filter { $0.name == choice.name }
         guard duplicates.count > 1 else { return choice.name }
         let index = duplicates.firstIndex(where: { $0.id == choice.id }) ?? 0
-        return choice.name + "（同名 \(index + 1)）"
+        return LF("%@（同名 %d）", choice.name, index + 1)
     }
 
     private var appleFolderSelection: Binding<String> {
@@ -591,11 +591,11 @@ struct CreationSettingsView: View {
             }
             if !candidate.isEmpty && !store.canChangeTarget {
                 form.succeeded = false
-                form.status = "新密钥无法访问当前待确认的数据库。请先核对保存结果，或授权原数据库。"
+                form.status = L("新密钥无法访问当前待确认的数据库。请先核对保存结果，或授权原数据库。")
                 return
             }
             form.succeeded = !choices.isEmpty
-            form.status = choices.isEmpty ? "没有找到可用的数据库。请在 Notion 数据库的「连接」中添加此集成后刷新。" : ""
+            form.status = choices.isEmpty ? L("没有找到可用的数据库。请在 Notion 数据库的「连接」中添加此集成后刷新。") : ""
         } catch {
             guard form.requestID == requestID, !Task.isCancelled else { return }
             form.succeeded = false; form.status = error.localizedDescription
@@ -631,15 +631,15 @@ struct CreationSettingsView: View {
                 let client = NotionClient(token: token, target: NotionTarget(dataSource: selectedID, name: "", titleProperty: "", linkProperty: nil))
                 let destination = try await client.destination()
                 guard form.requestID == requestID else { return }
-                guard !store.busy else { throw NoteError(message: "请等待当前保存结束。") }
+                guard !store.busy else { throw NoteError(message: L("请等待当前保存结束。")) }
                 if !store.canChangeTarget {
                     let pending = store.draft.notionTarget ?? .legacy
-                    guard destination.dataSource == pending.dataSource else { throw NoteError(message: "请先确认当前保存结果，再更换目标库。") }
+                    guard destination.dataSource == pending.dataSource else { throw NoteError(message: L("请先确认当前保存结果，再更换目标库。")) }
                 }
                 try Secret.write(token)
                 if store.canChangeTarget { try store.setTarget(destination) }
                 store.connected = true; form.editingKey = false; form.token = ""
-                form.succeeded = true; form.status = "已使用「\(destination.name)」"
+                form.succeeded = true; form.status = LF("已使用「%@」", destination.name)
             } catch {
                 guard form.requestID == requestID else { return }
                 let fallback = store.draft.notionTarget?.dataSource ?? store.target.dataSource

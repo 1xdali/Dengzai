@@ -51,6 +51,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 dali</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundleLocalizations</key>
+<array>
+<string>zh-Hans</string>
+<string>zh-Hant</string>
+<string>en</string>
+</array>
+<key>LSHasLocalizedDisplayName</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>灯仔需要控制 Apple Music 与 Apple 备忘录，以显示音乐信息及保存笔记。</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
@@ -91,6 +98,11 @@ PY
 # Replace rather than merge: a removed font must not survive from a previous build.
 rm -rf "$APP/Contents/Resources/Fonts"
 ditto Resources/Fonts "$APP/Contents/Resources/Fonts"
+if [[ -d Resources/Localizations ]]; then
+    for lproj in Resources/Localizations/*.lproj(N); do
+        ditto "$lproj" "$APP/Contents/Resources/${lproj:t}"
+    done
+fi
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
 ditto Resources/NoteServiceIcons "$APP/Contents/Resources/NoteServiceIcons"
 rm -rf "$APP/Contents/Resources/WaterDropPlanet"

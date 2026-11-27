@@ -47,6 +47,31 @@ enum AmbientLightCreature: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
+    var localizedName: String {
+        switch self {
+        case .cat: return L("猫")
+        case .dog: return L("狗")
+        case .monkey: return L("猴子")
+        case .crocodile: return L("鳄鱼")
+        case .shark: return L("鲨鱼")
+        case .ox: return L("牛")
+        case .human: return L("人类")
+        case .whale: return L("鲸鱼")
+        case .dolphin: return L("海豚")
+        case .deer: return L("梅花鹿")
+        case .fox: return L("狐狸")
+        case .butterfly: return L("蝴蝶")
+        case .hummingbird: return L("蜂鸟")
+        case .owl: return L("猫头鹰")
+        case .jellyfish: return L("水母")
+        case .turtle: return L("海龟")
+        case .elephant: return L("大象")
+        case .crane: return L("仙鹤")
+        case .wolf: return L("狼")
+        case .horse: return L("奔马")
+        }
+    }
+
     var resourceKey: String {
         switch self {
         case .cat: return "cat"

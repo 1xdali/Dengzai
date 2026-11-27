@@ -41,20 +41,20 @@ let clockThemes: [ClockTheme] = [
 enum FlashIntensity: Int, CaseIterable {
     case subtle, normal, strong
     var scale: Double { [Self.subtle: 0.55, .normal: 0.85, .strong: 1.0][self]! }
-    var label: String { [Self.subtle: "轻", .normal: "标准", .strong: "强"][self]! }
+    var label: String { [Self.subtle: L("轻"), .normal: L("标准"), .strong: L("强")][self]! }
 }
 
 /// Companion seconds preference; hideAll is retained only for migration of older preferences.
 enum NumberVisibility: Int, CaseIterable {
     case full, hideSeconds, hideAll
     var label: String {
-        [Self.full: "全部显示", .hideSeconds: "隐藏秒数", .hideAll: "隐藏全部数字"][self]!
+        [Self.full: L("全部显示"), .hideSeconds: L("隐藏秒数"), .hideAll: L("隐藏全部数字")][self]!
     }
 }
 
 enum ClockFontStyle: Int, CaseIterable {
     case rounded, digital
-    var label: String { self == .rounded ? "圆润" : "电子数码" }
+    var label: String { self == .rounded ? L("圆润") : L("电子数码") }
 }
 
 /// Which live readout fills the clock's left screen, or rotates through it.
@@ -62,13 +62,13 @@ enum ClockScreenContent: String, CaseIterable, Identifiable {
     case flight, snake, weather, alternate
     var id: String { rawValue }
     var label: String {
-        [.flight: "专注航程", .snake: "时间小蛇", .weather: "天气", .alternate: "轮动"][self]!
+        [.flight: L("专注航程"), .snake: L("时间小蛇"), .weather: L("天气"), .alternate: L("轮动")][self]!
     }
     var detail: String {
-        [.flight: "显示本轮航程计时与航线",
-         .snake: "显示小蛇与今天的使用时长",
-         .weather: "显示所选城市的天气和温度",
-         .alternate: "每分钟切换一个小屏内容"][self]!
+        [.flight: L("显示本轮航程计时与航线"),
+         .snake: L("显示小蛇与今天的使用时长"),
+         .weather: L("显示所选城市的天气和温度"),
+         .alternate: L("每分钟切换一个小屏内容")][self]!
     }
     /// Screens the rotation cycles through; single choices hold one still picture.
     var panels: [ClockScreenPanel] {
@@ -211,7 +211,7 @@ final class ClockModel: ObservableObject {
             refreshPostureDue(at: date); if !postureDue { postureNotified = false }; savePosture()
         }
     }
-    var postureReminderText: String { isStanding ? "继续工作" : "起来活动" }
+    var postureReminderText: String { isStanding ? L("继续工作") : L("起来活动") }
     var postureIntervalSeconds: TimeInterval { Double((isStanding ? activityIntervalMinutes : workIntervalMinutes) * 60) }
     private func refreshPostureDue(at now: Date) {
         let due = postureEnabled && (postureDue || postureElapsed(at:now) >= postureIntervalSeconds)
@@ -228,7 +228,7 @@ final class ClockModel: ObservableObject {
     private var standingAccumulated: TimeInterval = 0
     private var activityDay = Date()
 
-    var postureTitle: String { isStanding ? "活动中" : "工作中" }
+    var postureTitle: String { isStanding ? L("活动中") : L("工作中") }
     var cycleSittingElapsed: TimeInterval { isStanding ? cycleSittingSeconds : postureElapsed(at:date) }
     var cycleStandingElapsed: TimeInterval { isStanding ? postureElapsed(at:date) : 0 }
     var standingMinutesToday: Int {
@@ -257,7 +257,7 @@ final class ClockModel: ObservableObject {
         resetPosturePauses(at:now)
         isStanding.toggle(); sessionStart = now; date = now
         postureDue = false; postureNotified = false
-        celebrate(isStanding ? "动一动，松一松" : rewarded ? "本轮完成，继续加油 ✓" : "专心工作，加油", at: now)
+        celebrate(isStanding ? L("动一动，松一松") : rewarded ? L("本轮完成，继续加油 ✓") : L("专心工作，加油"), at: now)
         updateElapsed(at: now); savePosture()
     }
     /// One optional system alert per phase; in-app takeover persists until manual switch.

@@ -7,10 +7,10 @@ enum ThemeMaterial: String, CaseIterable, Codable {
     case grain, sand, denim, tweed
     var title: String {
         switch self {
-        case .grain: return "颗粒"
-        case .sand: return "细沙"
-        case .denim: return "牛仔"
-        case .tweed: return "花呢"
+        case .grain: return L("颗粒")
+        case .sand: return L("细沙")
+        case .denim: return L("牛仔")
+        case .tweed: return L("花呢")
         }
     }
 }
@@ -25,9 +25,9 @@ enum AppearanceMode: String, CaseIterable, Codable {
     case system, light, dark
     var title: String {
         switch self {
-        case .system: return "自动"
-        case .light: return "日间"
-        case .dark: return "夜间"
+        case .system: return L("自动")
+        case .light: return L("日间")
+        case .dark: return L("夜间")
         }
     }
 }
@@ -252,6 +252,8 @@ struct ThemePreset: Identifiable, Equatable {
     let material: ThemeMaterial
     let grain: Double
     var mono: MonoTheme? = nil
+
+    var localizedName: String { L(name) }
 
     var colorField: (hue: Double, radius: Double, count: Int) {
         let primary = colors.count == 3 ? colors[1] : colors[0]

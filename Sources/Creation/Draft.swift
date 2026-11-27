@@ -79,7 +79,7 @@ struct Draft: Codable, Equatable {
     static func titlePlaceholder(date: Date = Date(), pattern: String = Draft.titleDateFormat) -> String {
         let prefix = datePrefix(date, pattern: pattern)
         let spacer = (prefix.hasSuffix(" ") || prefix.hasSuffix("　")) ? "" : " "
-        return prefix + spacer + "想给它起个什么标题？"
+        return prefix + spacer + L("想给它起个什么标题？")
     }
 
     /// 从标题中提取日期前缀部分（若匹配到已有日期前缀则返回该前缀字符串，否则返回 nil）
