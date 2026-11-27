@@ -276,7 +276,6 @@ struct AnswerBookView: View {
                             Label(text("再翻一次"), systemImage: "book")
                         }
                         .buttonStyle(BookAction(primary: true, minWidth: 112))
-                        .keyboardShortcut(.defaultAction)
                         .disabled(!model.ready || model.writing)
                         if model.offerRecord {
                             Button { question = ""; page = .question } label: {

@@ -443,7 +443,7 @@ import Combine
         let root = NSMenuItem(); root.submenu = appMenu; menu.addItem(root)
         let fileMenu = NSMenu(title: "文件")
         fileMenu.addItem(withTitle: "保存笔记", action: #selector(saveNote), keyEquivalent: "s").target = self
-        fileMenu.addItem(withTitle: "收回时钟", action: #selector(returnToClock), keyEquivalent: "w").target = self
+        fileMenu.addItem(withTitle: "收回时钟", action: #selector(returnToClock), keyEquivalent: "").target = self
         let fileItem = NSMenuItem(title: "文件", action: nil, keyEquivalent: ""); fileItem.submenu = fileMenu; menu.addItem(fileItem)
         let edit = NSMenu(title: "编辑")
         for (title, action, key) in [("撤销", Selector(("undo:")), "z"), ("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"), ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")] { edit.addItem(withTitle: title, action: action, keyEquivalent: key) }
@@ -494,7 +494,19 @@ import Combine
         NSApp.setActivationPolicy(mode == .menuBar ? .accessory : .regular)
         if preferences?.isVisible == true || modes.mode == .text { NSApp.activate(ignoringOtherApps:true) }
     }
-    @objc func saveNote() { guard !AnswerBookWindow.shared.isKey, !WaterDropPlanetWindow.shared.isKey, !WaterDropPlanetFloatingController.shared.isKey, !CalcPadWindow.shared.isKey else { return }; show(); Task { await store.save() } }
+    var canPerformSaveNote: Bool {
+        modes.mode == .text
+            && window?.isVisible == true
+            && !AnswerBookWindow.shared.isKey
+            && !WaterDropPlanetWindow.shared.isKey
+            && !WaterDropPlanetFloatingController.shared.isKey
+            && !CalcPadWindow.shared.isKey
+            && preferences?.isKey != true
+    }
+    @objc func saveNote() {
+        guard canPerformSaveNote else { return }
+        Task { await store.save() }
+    }
     @objc func show() {
         if let onboarding { onboarding.show(); return }
         modes.showText()
@@ -611,8 +623,18 @@ import Combine
         if WaterDropPlanetFloatingController.shared.closeIfKey() { return }
         if WaterDropPlanetWindow.shared.closeIfKey() { return }
         if preferences?.closeIfKey() == true { return }
+        guard modes.mode != .clock else { return }
         window.makeFirstResponder(nil)
         modes.showClock(store)
         applyMode()
+    }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(saveNote) {
+            return canPerformSaveNote
+        }
+        return true
     }
 }

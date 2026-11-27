@@ -139,7 +139,7 @@ final class GlintTests: XCTestCase {
 
     func testClockPaletteMatchesInstrument() {
         for clock in clockThemes {
-            XCTAssertEqual(ThemePalette.glint(clock).isDark, clock.isPhosphor || clock.id == "pixel" || clock.id == "blueprint")
+            XCTAssertEqual(ThemePalette.glint(clock).isDark, clock.isPhosphor || clock.id == "pixel" || clock.id == "blueprint" || clock.id == "black" || clock.id == "trading")
         }
     }
 
@@ -175,7 +175,7 @@ final class GlintTests: XCTestCase {
         let name = "dengzai-text-themes-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
-        XCTAssertEqual(clockThemes.map(\.id), ["metal", "terminal", "lamp", "silicone", "pixel", "blueprint"])
+        XCTAssertEqual(clockThemes.map(\.id), ["metal", "terminal", "lamp", "silicone", "pixel", "blueprint", "white", "black", "trading"])
         XCTAssertEqual(ThemePresetGroup.allCases.map(\.rawValue), ["预设", "定制", "联名"])
         XCTAssertFalse(ThemePresets.all.contains { $0.id.hasPrefix("glint-") || $0.id == "metal" })
         for id in ["shinchan", "tiga", "iron-man", "wukong", "batman"] {
@@ -236,6 +236,40 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(store.draft.body, "原来的草稿，不应因切换丢失")
     }
 
+    @MainActor func testSaveShortcutIgnoredInClockModeAndShortcutCatalog() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("dengzai-save-shortcut-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let suite = "dengzai-save-shortcut-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let delegate = AppDelegate(clockModel: ClockModel(defaults: defaults), preferencesFrameName: nil)
+        delegate.store = NoteStore(directory: directory, readToken: { "" })
+        let window = NSWindow(contentRect: NSRect(x: -1600, y: 100, width: 320, height: 220),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        delegate.window = window
+
+        let saveItem = NSMenuItem(title: "保存笔记", action: #selector(AppDelegate.saveNote), keyEquivalent: "s")
+        XCTAssertEqual(delegate.modes.mode, .clock)
+        XCTAssertFalse(delegate.canPerformSaveNote)
+        XCTAssertFalse(delegate.validateMenuItem(saveItem))
+        delegate.saveNote()
+        XCTAssertEqual(delegate.modes.mode, .clock)
+
+        delegate.modes.showText()
+        XCTAssertTrue(delegate.canPerformSaveNote)
+        XCTAssertTrue(delegate.validateMenuItem(saveItem))
+
+        let coreOnly = InAppShortcutItem.visible(installedPlugins: [])
+        XCTAssertEqual(coreOnly.map(\.id), ["save-note", "dismiss-panel", "open-settings"])
+        XCTAssertTrue(coreOnly.contains { $0.id == "save-note" && $0.keys == "⌘S" && $0.scope == "仅创作模式" })
+        let withPlugins = InAppShortcutItem.visible(installedPlugins: ["answer-book", "calc-pad"])
+        XCTAssertEqual(withPlugins.map(\.id), ["save-note", "dismiss-panel", "open-settings", "calc-pad-new", "calc-pad-help"])
+    }
+
     func testClockPreferencesAndTimerBoundaries() throws {
         let name = "dengzai-glint-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -244,7 +278,13 @@ final class GlintTests: XCTestCase {
         XCTAssertTrue(clock.muted)
         XCTAssertEqual(clock.fontStyle, .rounded)
         clock.fontStyle = .digital
-        XCTAssertEqual(clockThemes.map(\.name), ["金属", "终端", "灯仔", "软胶", "像素", "蓝图"])
+        XCTAssertEqual(clockThemes.map(\.name), ["金属", "终端", "灯仔", "软胶", "像素", "蓝图", "纯白", "纯黑", "交易"])
+        clock.themeIndex = 6
+        XCTAssertEqual(ClockModel(defaults: defaults).theme.id, "white")
+        clock.themeIndex = 7
+        XCTAssertEqual(ClockModel(defaults: defaults).theme.id, "black")
+        clock.themeIndex = 8
+        XCTAssertEqual(ClockModel(defaults: defaults).theme.id, "trading")
         clock.themeIndex = 1
         clock.calmMode = true
         clock.nudgeInterval = 25
@@ -255,7 +295,7 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(restored.nudgeInterval, 25)
         // Corrupt persisted theme indices cannot crash the face.
         clock.themeIndex = 999
-        XCTAssertEqual(clock.theme.name, "蓝图")
+        XCTAssertEqual(clock.theme.name, "交易")
         clock.themeIndex = -1
         XCTAssertEqual(clock.theme.name, "金属")
     }

@@ -12,7 +12,7 @@ import SwiftUI
         let domain = "local.dali.dengzai.launcher-probe.\(UUID())"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
-        let shortcutStore = AppShortcutStore(defaults: defaults)
+        let shortcutStore = AppShortcutStore(key: "appShortcut.pluginLauncher", defaults: defaults)
         let keys = AppHotKeys()
         let launcher = PluginLauncher()
         defer { launcher.dismiss(); keys.stop() }
@@ -168,7 +168,7 @@ import SwiftUI
         app.postEvent(key(keyCode, characters: "9", flags: .shift, in: settings), atStart: false)
         wait("shortcut saved") { shortcutStore.shortcut?.key == UInt32(keyCode) }
         precondition(shortcutStore.shortcut?.modifiers == UInt32(shiftKey))
-        let reloaded = AppShortcutStore(defaults: defaults)
+        let reloaded = AppShortcutStore(key: "appShortcut.pluginLauncher", defaults: defaults)
         precondition(reloaded.shortcut == shortcutStore.shortcut)
 
         press("启动")

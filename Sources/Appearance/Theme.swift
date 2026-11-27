@@ -105,7 +105,18 @@ struct ThemePalette: Equatable {
         if theme.id == "silicone" { return .silicone(dark: false) }
         if theme.id == "pixel" { return .pixel(dark: false) }
         if theme.id == "blueprint" { return .blueprint(dark: false) }
+        if theme.id == "white" { return .mono(.white) }
+        if theme.id == "black" { return .mono(.black) }
+        if theme.id == "trading" { return .trading }
         return .metal
+    }
+    static var trading: ThemePalette {
+        let paper = rgb(0x11151C), ink = rgb(0xEEF3F8), accent = rgb(0x26D98B)
+        return ThemePalette(paper: Color(nsColor: paper), paperGlow: Color(hex: 0x181E27),
+            gradientEnd: Color(hex: 0x0B0E14), stops: ClockInstrumentStyle.trading.colors(ClockInstrumentStyle.trading.shell),
+            ink: Color(nsColor: ink), muted: Color(hex: 0x9AA8BA), accent: Color(nsColor: accent),
+            onAccent: Color(hex: 0x07140E), nsPaper: paper, nsInk: ink, nsAccent: accent,
+            isDark: true, isFlat: true)
     }
     /// Warm neutral paper for the clock instrument.
     static func clockLamp(dark: Bool) -> ThemePalette {

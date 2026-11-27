@@ -651,7 +651,6 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
             return super.performKeyEquivalent(with: event)
         }
         switch chars {
-        case "b": wrapSelection(open: "**", close: "**"); return true
         case "i": wrapSelection(open: "*", close: "*"); return true
         default: return super.performKeyEquivalent(with: event)
         }

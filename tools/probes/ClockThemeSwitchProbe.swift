@@ -83,7 +83,7 @@ private struct ThemeProbeMarket: MarketDataProviding {
         var planeReplacements = 0
 
         var samples: [(theme: String, milliseconds: Double)] = []
-        let sequence = pixelStart ? [0, 4, 0, 1, 2, 3, 4, 5, 0] : Array(clockThemes.indices.dropFirst()) + [0, 5, 1, 4, 2, 3, 0]
+        let sequence = pixelStart ? [0, 4, 0] + Array(clockThemes.indices.dropFirst()) + [0] : Array(clockThemes.indices.dropFirst()) + [0, 8, 7, 6, 5, 1, 4, 2, 3, 0]
         for (step, index) in sequence.enumerated() {
             let start = ProcessInfo.processInfo.systemUptime
             model.themeIndex = index

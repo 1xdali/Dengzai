@@ -16,6 +16,9 @@ struct ClockTheme {
         case "silicone": return .silicone
         case "pixel": return .pixel
         case "blueprint": return .blueprint
+        case "white": return .pureWhite
+        case "black": return .pureBlack
+        case "trading": return .trading
         default: return .metal
         }
     }
@@ -29,6 +32,9 @@ let clockThemes: [ClockTheme] = [
     .init(id: "silicone", name: "软胶", baseTop: 0xF2EAE0, baseBottom: 0xE9DED1, glow: 0xA44730),
     .init(id: "pixel", name: "像素", baseTop: 0x0E1430, baseBottom: 0x0E1430, glow: 0xFFD565),
     .init(id: "blueprint", name: "蓝图", baseTop: 0x053878, baseBottom: 0x053170, glow: 0xA5E8FF),
+    .init(id: "white", name: "纯白", baseTop: 0xFAFAFA, baseBottom: 0xF5F5F5, glow: 0x555555),
+    .init(id: "black", name: "纯黑", baseTop: 0x0A0A0A, baseBottom: 0x060606, glow: 0xA8A8A8),
+    .init(id: "trading", name: "交易", baseTop: 0x0A0F16, baseBottom: 0x06090E, glow: 0xF5B041),
 ]
 
 /// How strong the change flashes are.

@@ -106,11 +106,16 @@ final class ClockThemeLeverView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         [mount, stem, grip, bearing].forEach { $0.sublayers = nil }
-        let flat = style.isPaper || style.isPixel || style.isBlueprint
-        let rim = style.isBlueprint ? style.screenHighlight : style.isPaper ? style.ink : style.isSilicone ? style.keySide : style.bevel[0]
+        let flat = style.isPaper || style.isPixel || style.isBlueprint || style.isMonochrome
+        let rim = style.isBlueprint ? style.screenHighlight : style.isPaper ? style.ink : style.isSilicone ? style.keySide : style.isMonochrome ? (style.isPureBlack ? 0x3D3D3D : 0xCCCCCC) : style.bevel[0]
         let pivot = Self.pivot
         if style.isMetal {
             applyMetal(style)
+            CATransaction.commit()
+            return
+        }
+        if style.isTrading {
+            applyTrading(style)
             CATransaction.commit()
             return
         }
@@ -173,6 +178,32 @@ final class ClockThemeLeverView: NSView {
         face(in: grip, rect: grip.bounds, path: sphere,
              colors: [0xFFF1CC, style.primaryKeyFace[0], style.primaryKeyFace[1], 0xA28A56, 0x7F6E49],
              rim: 0x796848, radial: true, rimAlpha: 0.65)
+    }
+
+    private func applyTrading(_ style: ClockInstrumentStyle) {
+        let pivot = Self.pivot
+        let socket = CGRect(x: pivot.x - 4, y: pivot.y - 6.5, width: 26, height: 13)
+        face(in: mount, rect: socket, path: rounded(socket.size, radius: 4.0),
+             colors: [0x26303E, 0x161C25, 0x0C1016], rim: 0x354357, rimAlpha: 0.75)
+
+        let shaft = stem.bounds.insetBy(dx: 1.5, dy: 0)
+        face(in: stem, rect: shaft, path: rounded(shaft.size, radius: 2.5),
+             colors: [0x242C38, 0x526074, 0x7F8FA6, 0x3D4859, 0x1B222C], rim: 0x354357, across: true, rimAlpha: 0.65)
+        let bushing = CGRect(x: pivot.x - 4.5, y: pivot.y - 5, width: 9, height: 10)
+        face(in: bearing, rect: bushing, path: rounded(bushing.size, radius: 3),
+             colors: [0x1D2530, 0x3A475A, 0x151B24], rim: 0x38465A, across: true, rimAlpha: 0.75)
+
+        // Amber-gold trading turret ball with bull-green collar ring.
+        let sphere = CGPath(ellipseIn: grip.bounds, transform: nil)
+        face(in: grip, rect: grip.bounds, path: sphere,
+             colors: [0xFFE8B0, 0xF5B041, 0xC9821E, 0x7D4D0C],
+             rim: 0x6B4109, radial: true, rimAlpha: 0.85)
+        let collar = CAShapeLayer()
+        collar.path = CGPath(ellipseIn: grip.bounds.insetBy(dx: 3.2, dy: 3.2), transform: nil)
+        collar.fillColor = nil
+        collar.strokeColor = color(0x26D98B).copy(alpha: 0.45)
+        collar.lineWidth = 0.7
+        grip.addSublayer(collar)
     }
 
     private func face(in parent: CALayer, rect: CGRect, path: CGPath, colors: [UInt], rim: UInt, across: Bool = false, radial: Bool = false, rimAlpha: CGFloat = 1) {

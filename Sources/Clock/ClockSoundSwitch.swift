@@ -104,6 +104,8 @@ private final class ClockSoundSliderCell: NSSliderCell {
         if style.isSilicone { ClockSoftPixelSwitch.drawSiliconeBar(slotRect, muted: doubleValue < 0.5, marker: style.muteMarker); return }
         if style.isBlueprint { ClockBlueprintSwitch.drawBar(slotRect); return }
         if style.isPixel { ClockSoftPixelSwitch.drawPixelBar(slotRect, muted: doubleValue < 0.5, marker: style.muteMarker); return }
+        if style.isMonochrome { ClockMonochromeSwitch.drawBar(slotRect, muted: doubleValue < 0.5, dark: style.isPureBlack); return }
+        if style.isTrading { ClockTradingSwitch.drawBar(slotRect, muted: doubleValue < 0.5); return }
         if style.isPaper || style.isCRT {
             let paper = style.isPaper
             let groove = NSBezierPath(roundedRect: slotRect, xRadius: paper ? 4 : 2, yRadius: paper ? 4 : 2)
@@ -145,6 +147,8 @@ private final class ClockSoundSliderCell: NSSliderCell {
         if style.isSilicone { ClockSoftPixelSwitch.drawSiliconeKnob(face, on: doubleValue >= 0.5); return }
         if style.isBlueprint { ClockBlueprintSwitch.drawKnob(face, on: doubleValue >= 0.5); return }
         if style.isPixel { ClockSoftPixelSwitch.drawPixelKnob(face, on: doubleValue >= 0.5); return }
+        if style.isMonochrome { ClockMonochromeSwitch.drawKnob(face, on: doubleValue >= 0.5, dark: style.isPureBlack); return }
+        if style.isTrading { ClockTradingSwitch.drawKnob(face, on: doubleValue >= 0.5); return }
         if style.isPaper || style.isCRT {
             let paper = style.isPaper
             // A compact cap leaves a visible well above, below and beside it.
@@ -218,6 +222,8 @@ enum ClockKeyTravel {
     static let paper: CGFloat = 0.8
     static let silicone: CGFloat = 1.1
     static let pixel: CGFloat = 1.5
+    static let monochrome: CGFloat = 0.8
+    static let trading: CGFloat = 0.9
 }
 
 struct ClockRecessedKeyFace: ViewModifier {
@@ -226,10 +232,12 @@ struct ClockRecessedKeyFace: ViewModifier {
     func body(content: Content) -> some View {
         let offset: CGFloat = {
             if style.isCRT { return pressed ? 1 : -0.8 }
+            if style.isTrading { return pressed ? ClockKeyTravel.trading : -0.7 }
             guard pressed else { return 0 }
             if style.isPaper { return ClockKeyTravel.paper }
             if style.isSilicone { return ClockKeyTravel.silicone }
             if style.isPixel { return ClockKeyTravel.pixel }
+            if style.isMonochrome { return ClockKeyTravel.monochrome }
             // A schematic key indicates a press with hatching rather than travel.
             return style.isBlueprint ? 0 : 1
         }()
@@ -243,6 +251,10 @@ struct ClockRecessedKeyFace: ViewModifier {
                     ClockPixelKey(pressed: pressed)
                 } else if style.isBlueprint {
                     ClockBlueprintKey(shape: Circle(), pressed: pressed, centerMarks: true)
+                } else if style.isMonochrome {
+                    ClockMonochromeKey(shape: Circle(), pressed: pressed, dark: style.isPureBlack)
+                } else if style.isTrading {
+                    ClockTradingRoundKey(pressed: pressed)
                 } else if style.isCRT {
                     // Same moulded family as the mode keys: a round cap in a cut socket.
                     let cap = Circle()

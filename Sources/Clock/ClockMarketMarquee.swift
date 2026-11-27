@@ -127,7 +127,7 @@ final class ClockMarketStripView: NSView {
                 let content = HStack(spacing: 4) {
                     if artwork != nil || (NotchPixelAssetIcon.hasArtwork(for: asset) && (style.isPixel || !MarketAsset.presets.contains(asset))) {
                         NotchPixelAssetIcon(asset: asset, size: 12, artwork: artwork)
-                    } else if MarketAsset.presets.contains(asset) && (style.isCRT || style.isBlueprint) {
+                    } else if MarketAsset.presets.contains(asset) && (style.isCRT || style.isBlueprint || style.isMonochrome) {
                         MonochromeMarketAssetIcon(asset: asset, tint: Color(hex: style.marketInk))
                     } else if MarketAsset.presets.contains(asset) { MarketAssetIcon(asset: asset, size: 12) }
                     if !MarketAsset.presets.contains(asset) {

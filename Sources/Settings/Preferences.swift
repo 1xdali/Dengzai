@@ -17,6 +17,7 @@ import Combine
     var clearLocalData:(()->Void)?
     var previewPluginLauncher: (() -> Void)?
     var isVisible:Bool { window?.isVisible == true }
+    var isKey:Bool { window?.isKeyWindow == true }
     var selectedPage: PreferencesPage { navigation.page }
     private let store:NoteStore
     private let model:ClockModel
@@ -175,7 +176,7 @@ enum PreferencesPage:String,CaseIterable {
         }
     }
     /// Also matched by sidebar search, so it names the settings each page holds.
-    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标与本机数据";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .calcPad:return "逐行计算年化、定投均价与金字塔建仓";case .ambientLight:return "桌面悬浮活体微光、拖拽安放、心神呼吸与纯本机记忆";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
+    var detail:String { switch self {case .general:return "登录启动、Dock 与菜单栏、应用图标、本机数据与快捷键";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .calcPad:return "逐行计算年化、定投均价与金字塔建仓";case .ambientLight:return "桌面悬浮活体微光、拖拽安放、心神呼吸与纯本机记忆";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
 private struct SettingsPluginCatalog {
     let official: [PluginListing]
@@ -384,7 +385,6 @@ private struct PreferencesView:View {
                         else { navigation.select(.plugins) }
                     }.buttonStyle(SettingsActionStyle())
                 }
-                AppShortcutControl(palette: palette, store: launcherShortcut, title: "启动器快捷键", detail: "")
             }
             SettingsCard { AppIconGallery() }
             SettingsCard {
@@ -396,6 +396,7 @@ private struct PreferencesView:View {
                     }
                 }
             }
+            GeneralShortcutsSection(palette: palette, launcherShortcut: launcherShortcut, installedPlugins: plugins.installed)
         }
     }
     private var about:some View {
