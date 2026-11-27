@@ -186,7 +186,7 @@ struct NotebookView: View {
                     }, notch: {
                         NotchPreferences.shared.enabled = true; modes.showClock(store)
                     })
-                    if plugins.installed.contains("exchange"), let foreignExchange {
+                    if plugins.isInstalled(.exchange), let foreignExchange {
                         ForeignExchangeCapsule(store: foreignExchange, palette: palette)
                             .fixedSize(horizontal: true, vertical: false)
                             .layoutPriority(1)

@@ -6,7 +6,7 @@ enum AnswerBookPluginRunner {
     private static let deadline: TimeInterval = 10
 
     static func answers() async throws -> [BookAnswer] {
-        let (listing, root) = try await MainActor.run { try PluginManager.shared.location(of: "answer-book", missing: L("请先在「设置 → 插件」安装答案之书。")) }
+        let (listing, root) = try await MainActor.run { try PluginManager.shared.location(of: .answerBook, missing: L("请先在「设置 → 插件」安装答案之书。")) }
         let worker = try await Task.detached(priority: .userInitiated) { try PluginFiles.verifiedWorker(listing: listing, root: root) }.value
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {

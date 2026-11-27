@@ -9,7 +9,7 @@ struct FlightControl: View {
     var iconTint:Color = .white.opacity(0.65)
     let open: () -> Void
     var body: some View {
-        if plugins.installed.contains("flight") { Button(action:open) {
+        if plugins.isInstalled(.flight) { Button(action:open) {
             FlightControlLabel(elapsed: flights.elapsedText, active: flights.flying && !flights.waiting, tint: iconTint)
         }.buttonStyle(ClockToolButtonStyle(filled:showsBackground)).accessibilityLabel(L("专注航程")).accessibilityValue(flights.title + " " + flights.elapsedText)
         }

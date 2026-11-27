@@ -25,7 +25,7 @@ import SwiftUI
         defer { previousApp?.activate(options: []) }
 
         let names = ["专注航程", "实时汇率", "答案之书", "时间小蛇", "水滴星球", "投资算盘", "随手投递"]
-        let targets: [PluginLaunchTarget] = [.flight, .exchange, .answerBook, .hissory, .waterDrop, .calcPad, .dispatch]
+        let targets: [FeaturePluginID] = [.flight, .exchange, .answerBook, .hissory, .waterDrop, .calcPad, .dispatch]
         let packages = directory.appendingPathComponent("bundled", isDirectory: true)
         try FileManager.default.createDirectory(at: packages, withIntermediateDirectories: true)
         let catalog = try zip(targets, names).map { target, name in
@@ -77,8 +77,8 @@ import SwiftUI
             }
         }.first!
 
-        var launched: [PluginLaunchTarget] = []
-        let open: (PluginLaunchTarget) -> Void = { launched.append($0) }
+        var launched: [FeaturePluginID] = []
+        let open: (FeaturePluginID) -> Void = { launched.append($0) }
         let manager = PluginManager(root: directory, catalog: catalog)
         let preferences = PreferencesController(store: NoteStore(directory: directory.appendingPathComponent("drafts"), readToken: { "" }),
                                                 model: ClockModel(), market: nil, frameAutosaveName: nil,

@@ -59,12 +59,12 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
     /// Items backed by a plugin with its own floating window appear only while that plugin is installed.
     var pluginID: String? {
         switch self {
-        case .flight: return "flight"
-        case .hissory: return "hissory"
-        case .dispatch: return "agent-dispatch"
-        case .answerBook: return "answer-book"
-        case .waterDrop: return "water-drop"
-        case .calcPad: return "calc-pad"
+        case .flight: return FeaturePluginID.flight.rawValue
+        case .hissory: return FeaturePluginID.hissory.rawValue
+        case .dispatch: return FeaturePluginID.dispatch.rawValue
+        case .answerBook: return FeaturePluginID.answerBook.rawValue
+        case .waterDrop: return FeaturePluginID.waterDrop.rawValue
+        case .calcPad: return FeaturePluginID.calcPad.rawValue
         default: return nil
         }
     }

@@ -18,14 +18,14 @@ struct ClockSurfaceLayout: Equatable {
         if !modeTransitioning && modes.mode == .clock {
             ThumbnailCache.shared.removeAll()
         }
-        FlightWindowController.shared.setClockVisible(PluginManager.shared.installed.contains("flight") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
+        FlightWindowController.shared.setClockVisible(PluginManager.shared.isInstalled(.flight) && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning)
         let notch = NotchPreferences.shared.enabled
         if !NotchPreferences.shared.layout.contains(.hissory) { hissory.resetDock() }
-        hissory.setClockVisible(PluginManager.shared.installed.contains("hissory") && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen,companion:usesCompanionSnake)
+        hissory.setClockVisible(PluginManager.shared.isInstalled(.hissory) && onboarding == nil && modes.mode == .clock && !NSApp.isHidden && !modeTransitioning,screen:window.screen,companion:usesCompanionSnake)
         let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && (!notch || !companionAutoHide.hidden) && window.occlusionState.contains(.visible)
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
         AppleMusicStore.shared.setVisible(modes.mode == .clock && notch && NotchPreferences.shared.displaysMusic && visible)
-        foreignExchange?.setVisible(PluginManager.shared.installed.contains("exchange") && modes.mode == .text && visible)
+        foreignExchange?.setVisible(PluginManager.shared.isInstalled(.exchange) && modes.mode == .text && visible)
     }
     func windowDidChangeOcclusionState(_ notification: Notification) {
         if !modeTransitioning { updateDataVisibility() }
@@ -132,7 +132,7 @@ struct ClockSurfaceLayout: Equatable {
     func currentNotchGeometry() -> NotchGeometry {
         let installed = PluginManager.shared.installed
         let layout = NotchPreferences.shared.layout.visible(installed: installed)
-        let hasPlanet = installed.contains("water-drop")
+        let hasPlanet = installed.contains(.waterDrop)
         let base = NotchGeometry.resolve(screen: window?.screen ?? NSScreen.main, layout: layout,
             use24Hour: glint.model.use24Hour,
             compactWidth: notchExpansion.mode == .collapsed ? NotchPreferences.shared.compactWidth.fraction : 0)

@@ -111,18 +111,18 @@ import Combine
         store = NoteStore(saveDelay: 0.4)
         #if !UNIT_TEST
         let plugins = PluginManager.shared
-        plugins.registerRemoval(for: "exchange", ExchangePluginRunner.stop)
-        plugins.registerRemoval(for: "agent-dispatch") { try AgentDispatchWindow.shared.preparePluginRemoval() }
-        plugins.registerRemoval(for: "flight") { try await FlightWindowController.shared.preparePluginRemoval() }
-        plugins.registerRemoval(for: "answer-book") { await AnswerBookWindow.shared.unload() }
-        plugins.registerRemoval(for: "water-drop") { [weak self] in
+        plugins.registerRemoval(for: .exchange, ExchangePluginRunner.stop)
+        plugins.registerRemoval(for: .dispatch) { try AgentDispatchWindow.shared.preparePluginRemoval() }
+        plugins.registerRemoval(for: .flight) { try await FlightWindowController.shared.preparePluginRemoval() }
+        plugins.registerRemoval(for: .answerBook) { await AnswerBookWindow.shared.unload() }
+        plugins.registerRemoval(for: .waterDrop) { [weak self] in
             self?.waterDropActive = false
             self?.notchExpansion.collapse()
             await WaterDropPlanetWindow.shared.unload()
         }
-        plugins.registerRemoval(for: "calc-pad") { await CalcPadWindow.shared.unload() }
-        plugins.registerRemoval(for: "ambient-light") { await AmbientLightWindow.shared.unload() }
-        plugins.registerRemoval(for: "hissory") { [weak self] in
+        plugins.registerRemoval(for: .calcPad) { await CalcPadWindow.shared.unload() }
+        plugins.registerRemoval(for: .ambientLight) { await AmbientLightWindow.shared.unload() }
+        plugins.registerRemoval(for: .hissory) { [weak self] in
             guard let self else { return }
             try await self.hissory.preparePluginRemoval(screen: self.window?.screen)
         }
@@ -269,16 +269,16 @@ import Combine
         controller.show()
     }
     func syncAnswerBookMenu() {
-        let installed = PluginManager.shared.installed.contains("answer-book")
+        let installed = PluginManager.shared.isInstalled(.answerBook)
         answerBookItems.forEach { $0.isHidden = !installed }
     }
     func syncFeaturePlugins() {
         syncAnswerBookMenu()
         let plugins = PluginManager.shared
-        let hasPlanet = plugins.installed.contains("water-drop")
+        let hasPlanet = plugins.isInstalled(.waterDrop)
         waterDropItem?.isHidden = !hasPlanet
-        calcPadItem?.isHidden = !plugins.installed.contains("calc-pad")
-        let hasAmbientLight = plugins.installed.contains("ambient-light")
+        calcPadItem?.isHidden = !plugins.isInstalled(.calcPad)
+        let hasAmbientLight = plugins.isInstalled(.ambientLight)
         ambientLightItem?.isHidden = !hasAmbientLight
         #if !UNIT_TEST
         if hasAmbientLight || !plugins.scanning {
@@ -296,8 +296,8 @@ import Combine
             #endif
         }
         #if !UNIT_TEST
-        if PluginManager.shared.installed.contains("flight") { FlightStore.shared.start() }
-        if PluginManager.shared.installed.contains("hissory") { hissory.tracker.start() }
+        if PluginManager.shared.isInstalled(.flight) { FlightStore.shared.start() }
+        if PluginManager.shared.isInstalled(.hissory) { hissory.tracker.start() }
         #endif
     }
     func showPreferences(_ page: PreferencesPage) {
@@ -331,7 +331,7 @@ import Combine
                 guard let self else { return }
                 let recording = send.1 || launch.1
                 let requests: [(AppHotKeys.Action, AppShortcutStore, AppShortcut?)] = [
-                    (.dispatch, dispatch, installed.contains("agent-dispatch") ? send.0 : nil),
+                    (.dispatch, dispatch, installed.contains(.dispatch) ? send.0 : nil),
                     (.pluginLauncher, launcher, launch.0)
                 ]
                 for (action, store, shortcut) in requests {
@@ -349,9 +349,9 @@ import Combine
         pluginLauncher.toggle(items: items) { [weak self] in self?.launchPlugin($0) }
     }
 
-    private func launchPlugin(_ target: PluginLaunchTarget) {
+    private func launchPlugin(_ target: FeaturePluginID) {
         let manager = PluginManager.shared
-        guard manager.installed.contains(target.rawValue), !manager.busy.contains(target.rawValue) else { return }
+        guard manager.isInstalled(target), !manager.isBusy(target) else { return }
         switch target {
         case .flight: showFlightFromMenu()
         case .hissory: showHissoryFromMenu()
@@ -387,28 +387,28 @@ import Combine
         }
     }
     @objc func showAgentDispatch() {
-        if PluginManager.shared.installed.contains("agent-dispatch") {AgentDispatchWindow.shared.show()}
+        if PluginManager.shared.isInstalled(.dispatch) {AgentDispatchWindow.shared.show()}
         else {makePreferences().show(page:.dispatch)}
     }
     @objc func showFlightFromMenu() {
-        guard PluginManager.shared.installed.contains("flight") else { makePreferences().show(page:.flight); return }
+        guard PluginManager.shared.isInstalled(.flight) else { makePreferences().show(page:.flight); return }
         FlightWindowController.shared.setClockVisible(true)
         FlightWindowController.shared.show()
     }
     @objc func showHissoryFromMenu() {
-        guard PluginManager.shared.installed.contains("hissory") else { makePreferences().show(page:.hissory); return }
+        guard PluginManager.shared.isInstalled(.hissory) else { makePreferences().show(page:.hissory); return }
         hissory.setClockVisible(true,screen:window.screen,companion:usesCompanionSnake)
         hissory.expand()
     }
     /// The clock screen's snake face: one click opens the records panel, the next closes it.
     func toggleHissoryRecords() {
-        guard PluginManager.shared.installed.contains("hissory") else { makePreferences().show(page:.hissory); return }
+        guard PluginManager.shared.isInstalled(.hissory) else { makePreferences().show(page:.hissory); return }
         hissory.setClockVisible(true,screen:window.screen)
         hissory.toggle()
     }
     func showDispatchSettings() { makePreferences().show(page:.dispatch) }
     @objc func showAnswerBook() {
-        guard PluginManager.shared.installed.contains("answer-book") else { makePreferences().show(page:.plugins); return }
+        guard PluginManager.shared.isInstalled(.answerBook) else { makePreferences().show(page:.plugins); return }
         AnswerBookWindow.shared.show()
     }
     @objc func showWaterDropPlanet() {
@@ -416,11 +416,11 @@ import Combine
         WaterDropPlanetFloatingController.shared.toggle()
     }
     @objc func showCalcPad() {
-        guard PluginManager.shared.installed.contains("calc-pad") else { makePreferences().show(page: .plugins); return }
+        guard PluginManager.shared.isInstalled(.calcPad) else { makePreferences().show(page: .plugins); return }
         CalcPadWindow.shared.show(market: market)
     }
     @objc func toggleAmbientLight() {
-        guard PluginManager.shared.installed.contains("ambient-light") else { makePreferences().show(page: .plugins); return }
+        guard PluginManager.shared.isInstalled(.ambientLight) else { makePreferences().show(page: .plugins); return }
         AmbientLightWindow.shared.toggleEnabled()
     }
 
@@ -481,15 +481,15 @@ import Combine
         syncAnswerBookMenu()
         let planetItem = statusMenu.addItem(withTitle: L("水滴星球"), action: #selector(showWaterDropPlanet), keyEquivalent: "")
         planetItem.target = self
-        planetItem.isHidden = !PluginManager.shared.installed.contains("water-drop")
+        planetItem.isHidden = !PluginManager.shared.isInstalled(.waterDrop)
         waterDropItem = planetItem
         let calcItem = statusMenu.addItem(withTitle: L("投资算盘"), action: #selector(showCalcPad), keyEquivalent: "")
         calcItem.target = self
-        calcItem.isHidden = !PluginManager.shared.installed.contains("calc-pad")
+        calcItem.isHidden = !PluginManager.shared.isInstalled(.calcPad)
         calcPadItem = calcItem
         let lightItem = statusMenu.addItem(withTitle: L("生命微光"), action: #selector(toggleAmbientLight), keyEquivalent: "")
         lightItem.target = self
-        lightItem.isHidden = !PluginManager.shared.installed.contains("ambient-light")
+        lightItem.isHidden = !PluginManager.shared.isInstalled(.ambientLight)
         ambientLightItem = lightItem
         statusMenu.addItem(withTitle: L("设置"), action: #selector(settings), keyEquivalent: "").target = self
         item.menu = statusMenu

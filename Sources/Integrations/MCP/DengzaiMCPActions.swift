@@ -157,19 +157,19 @@ extension DengzaiMCP {
             return .init(status: "ok", message: "灯仔的内置主题。", surface: args["surface"], themes: themes)
         case .hydration:
             guard let date = args["date"], DengzaiMCP.DayRange(from: date, through: date) != nil else { return invalid }
-            guard PluginManager.shared.installed.contains("water-drop") else { return .init(status: "plugin_missing", message: "未安装水滴星球。") }
+            guard PluginManager.shared.isInstalled(.waterDrop) else { return .init(status: "plugin_missing", message: "未安装水滴星球。") }
             let planet = PlanetStore.shared
             if !planet.loaded { planet.prepare() }
             if !planet.loaded || planet.storageError != nil { return mcpRecordsUnavailable(loading: !planet.loaded) }
             return DengzaiMCP.hydrationResult(date: date, records: planet.archive.records)
         case .focus:
             guard let date = args["date"], let range = DengzaiMCP.DayRange(from: date, through: date) else { return invalid }
-            guard PluginManager.shared.installed.contains("flight") else { return .init(status: "plugin_missing", message: "未安装专注航程。") }
+            guard PluginManager.shared.isInstalled(.flight) else { return .init(status: "plugin_missing", message: "未安装专注航程。") }
             let flights = FlightStore.shared
             if flights.isLoading || flights.storageError != nil { return mcpRecordsUnavailable(loading: flights.isLoading) }
             return DengzaiMCP.focusResult(date: date, range: range, tickets: flights.ledger.tickets)
         case .app, .appRanking:
-            guard PluginManager.shared.installed.contains("hissory") else { return .init(status: "plugin_missing", message: "未安装时间小蛇。") }
+            guard PluginManager.shared.isInstalled(.hissory) else { return .init(status: "plugin_missing", message: "未安装时间小蛇。") }
             let tracker = hissory.tracker
             if tracker.isLoading || tracker.storageError != nil { return mcpRecordsUnavailable(loading: tracker.isLoading) }
             if tool == .appRanking {
@@ -187,14 +187,14 @@ extension DengzaiMCP {
             let base = args["base"]?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
             let target = args["quote"]?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? "CNY"
             guard supported.contains(base), supported.contains(target) else { return invalid }
-            guard let foreignExchange, PluginManager.shared.installed.contains("exchange") else {
+            guard let foreignExchange, PluginManager.shared.isInstalled(.exchange) else {
                 return .init(status: "plugin_missing", message: "请先安装实时汇率插件。")
             }
             await foreignExchange.refreshForQuery()
             return DengzaiMCP.exchangeResult(foreignExchange.quote, base: base, target: target,
                                              stale: foreignExchange.lastRefreshFailed, limited: foreignExchange.queryLimited)
         case .flight:
-            guard PluginManager.shared.installed.contains("flight") else { return .init(status: "plugin_missing", message: "未安装专注航程。") }
+            guard PluginManager.shared.isInstalled(.flight) else { return .init(status: "plugin_missing", message: "未安装专注航程。") }
             let flights = FlightStore.shared
             if flights.isLoading || flights.storageError != nil { return mcpRecordsUnavailable(loading: flights.isLoading) }
             guard flights.flying else {
@@ -227,7 +227,7 @@ extension DengzaiMCP {
                 return .init(status: "rate_limited", message: "行情请求暂时受限，请稍后再查。")
             } catch { return .init(status: "no_data", message: "币安暂未返回该 USDT 永续合约的报价，请检查符号或稍后再试。") }
         case .answer:
-            guard PluginManager.shared.installed.contains("answer-book") else { return .init(status: "plugin_missing", message: "请先安装答案之书插件。") }
+            guard PluginManager.shared.isInstalled(.answerBook) else { return .init(status: "plugin_missing", message: "请先安装答案之书插件。") }
             do {
                 if let answer = try await AnswerBookPluginRunner.answers().randomElement() {
                     return .init(status: "ok", message: answer.text, answer: .init(text: answer.text, english: answer.english))

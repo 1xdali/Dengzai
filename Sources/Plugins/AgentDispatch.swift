@@ -141,15 +141,15 @@ private enum AgentDiscovery {
         perform("send",target:target)
     }
     private func worker() async throws->URL {
-        guard let listing=plugins.installedListing("agent-dispatch") else {throw NoteError(message:L("找不到插件，请重新安装。"))}
+        guard let listing=plugins.installedListing(.dispatch) else {throw NoteError(message:L("找不到插件，请重新安装。"))}
         let root=plugins.root
         let worker=try await Task.detached {try PluginFiles.verifiedWorker(listing:listing,root:root)}.value
-        guard plugins.installedListing("agent-dispatch")?.sha256 == listing.sha256 else { throw NoteError(message:L("插件正在更新，请稍后重试。")) }
+        guard plugins.installedListing(.dispatch)?.sha256 == listing.sha256 else { throw NoteError(message:L("插件正在更新，请稍后重试。")) }
         return worker
     }
     /// Accessibility trust belongs to the worker process, so only the worker can answer.
     func refreshTrust() async {
-        guard plugins.installed.contains("agent-dispatch"),let worker=try? await worker(),
+        guard plugins.isInstalled(.dispatch),let worker=try? await worker(),
               let reply=try? await AgentDispatchRunner.run(.init(action:"status",pid:0,target:.init(name:"",bundleID:"")),worker:worker) else {return}
         if trusted != reply.trusted {trusted=reply.trusted}
     }
@@ -167,7 +167,7 @@ private enum AgentDiscovery {
         }
     }
     func perform(_ action:String,target:AgentDispatchTarget) {
-        guard !busy,plugins.installed.contains("agent-dispatch") else {return}
+        guard !busy,plugins.isInstalled(.dispatch) else {return}
         if action == "send" {
             guard pending == nil,!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else {return}
             sending=target.id
@@ -249,7 +249,7 @@ private final class DispatchPanel:NSPanel {
     var isVisible:Bool {panel?.isVisible == true}
     func toggle() {isVisible ? hide() : show()}
     func show() {
-        guard PluginManager.shared.installed.contains("agent-dispatch") else {return}
+        guard PluginManager.shared.isInstalled(.dispatch) else {return}
         AgentDispatchStore.shared.clearMessage()
         let panel=self.panel ?? make()
         panel.title=L("随手投递 · 灯仔")
@@ -790,14 +790,14 @@ struct AgentDispatchSettings:View {
     @ObservedObject private var languageStore=AppLanguageStore.shared
     @State private var modes:[String:Mode]=[:]
     @State private var advanced:Set<String>=[]
-    private var installed:Bool {plugins.installed.contains("agent-dispatch")}
+    private var installed:Bool {plugins.isInstalled(.dispatch)}
     var body:some View {
         let _ = languageStore.effective
         ScrollView {
             VStack(alignment:.leading,spacing:SettingsMetrics.sectionGap) {
                 SettingsCard {
-                    SettingsIdentityRow(title:L("随手投递"),subtitle:installed ? L("按快捷键唤出输入框，点右侧图标交给 AI App") : L("请先到「插件」安装随手投递")) {PluginArtwork(id:"agent-dispatch",size:40)} accessory:{
-                        if plugins.catalog.first(where:{$0.id == "agent-dispatch"})?.isExperimental ?? true { PluginLabBadge() }
+                    SettingsIdentityRow(title:L("随手投递"),subtitle:installed ? L("按快捷键唤出输入框，点右侧图标交给 AI App") : L("请先到「插件」安装随手投递")) {PluginArtwork(.dispatch,size:40)} accessory:{
+                        if plugins.catalog.first(where:{$0.id == FeaturePluginID.dispatch.rawValue})?.isExperimental ?? true { PluginLabBadge() }
                     }
                 }
                 if installed {

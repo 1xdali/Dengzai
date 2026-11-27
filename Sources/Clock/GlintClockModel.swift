@@ -97,7 +97,7 @@ enum ClockScreenContent: String, CaseIterable, Identifiable {
 enum ClockScreenPanel: String, CaseIterable {
     case flight, snake, weather
     static func installed(in plugins: Set<String>) -> [ClockScreenPanel] {
-        [plugins.contains("flight") ? .flight : nil, plugins.contains("hissory") ? .snake : nil].compactMap { $0 }
+        [plugins.contains(.flight) ? .flight : nil, plugins.contains(.hissory) ? .snake : nil].compactMap { $0 }
     }
     /// The panel that holds the screen during `minute`, so both a rotation and a
     /// single choice are a pure function of the clock's current minute.

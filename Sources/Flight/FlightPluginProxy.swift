@@ -47,15 +47,15 @@ import Combine
     }
 
     func start() {
-        guard engine.canStart,PluginManager.shared.installedListing("flight") != nil else { return }
-        PluginManager.shared.runtime["flight"]=L("正在加载")
+        guard engine.canStart,PluginManager.shared.installedListing(.flight) != nil else { return }
+        PluginManager.shared.setRuntimeStatus(L("正在加载"), for: .flight)
         isLoading=true;storageError=nil
         requestedTicketHistory=false
-        engine.onError={ [weak self] error in let message=L(error); PluginManager.shared.runtime["flight"]=message;self?.storageError=message;self?.isLoading=false }
-        engine.start(id:"flight",as:FlightPluginState.self) { [weak self] state in
+        engine.onError={ [weak self] error in let message=L(error); PluginManager.shared.setRuntimeStatus(message, for: .flight);self?.storageError=message;self?.isLoading=false }
+        engine.start(id:FeaturePluginID.flight.rawValue,as:FlightPluginState.self) { [weak self] state in
             guard let self else { return }
             let status=state.error.map { L($0) } ?? (state.loading ? L("正在加载") : L("运行中"))
-            if PluginManager.shared.runtime["flight"] != status { PluginManager.shared.runtime["flight"]=status }
+            PluginManager.shared.setRuntimeStatus(status, for: .flight)
             guard !state.loading else { return }
             guard let ledger=state.applying(to:self.ledger) else {
                 if !self.requestedTicketHistory {

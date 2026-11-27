@@ -51,7 +51,7 @@ struct HissoryNotchSnake:View {
         }
     }
     var body:some View {
-        if plugins.installed.contains("hissory") && dock.side == .notch {
+        if plugins.isInstalled(.hissory) && dock.side == .notch {
             let mascot = HissoryNotchMascot(color:color)
             mascot
                 .overlay(HissoryPointerSurface(embedded:true))

@@ -53,7 +53,7 @@ enum ExchangePluginRunner {
 struct PluginForeignExchangeProvider:ForeignExchangeProviding {
     var dailyReference:Bool { true }
     func fetch() async throws->ForeignExchangeQuote {
-        let (listing,root)=try await MainActor.run { try PluginManager.shared.location(of: "exchange", missing: L("请先安装汇率插件。")) }
+        let (listing,root)=try await MainActor.run { try PluginManager.shared.location(of: .exchange, missing: L("请先安装汇率插件。")) }
         let worker=try await Task.detached(priority:.utility) { try PluginFiles.verifiedWorker(listing:listing,root:root) }.value
         let reply=try await ExchangePluginRunner.run(worker)
         try Task.checkCancellation()

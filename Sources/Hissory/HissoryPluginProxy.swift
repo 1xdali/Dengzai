@@ -25,15 +25,15 @@ extension SnakePresenceState {
     private var observedToday=Calendar.current.startOfDay(for:Date())
     init(directory:URL?=nil,legacyFile:URL?=nil) {}
     func start() {
-        guard !started,PluginManager.shared.installedListing("hissory") != nil else { return }
+        guard !started,PluginManager.shared.installedListing(.hissory) != nil else { return }
         started=true
-        PluginManager.shared.runtime["hissory"]=L("正在加载")
+        PluginManager.shared.setRuntimeStatus(L("正在加载"), for: .hissory)
         isLoading=true
-        engine.onError={ [weak self] message in PluginManager.shared.runtime["hissory"]=L(message);self?.storageError=L(message);self?.isLoading=false;self?.started=false }
-        engine.start(id:"hissory",as:HissoryPluginState.self) { [weak self] state in
+        engine.onError={ [weak self] message in PluginManager.shared.setRuntimeStatus(L(message), for: .hissory);self?.storageError=L(message);self?.isLoading=false;self?.started=false }
+        engine.start(id:FeaturePluginID.hissory.rawValue,as:HissoryPluginState.self) { [weak self] state in
             guard let self else { return }
             let status=state.error.map { L($0) } ?? (state.loading ? L("正在加载") : L("运行中"))
-            if PluginManager.shared.runtime["hissory"] != status { PluginManager.shared.runtime["hissory"]=status }
+            PluginManager.shared.setRuntimeStatus(status, for: .hissory)
             self.apply(state)
         }
     }

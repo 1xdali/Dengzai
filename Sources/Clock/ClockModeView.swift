@@ -56,14 +56,14 @@ struct ClockModeView: View {
     private func flightScreen(active visible: Bool) -> some View {
         Button(action: openFlight) {
             ClockFlightDisplay(scale: scale,
-                status: !plugins.installed.contains("flight") ? L("未安装") : flights.isLoading ? L("读取中") : flights.storageError != nil ? L("暂不可用") : flights.title,
-                readout: !plugins.installed.contains("flight") || flights.isLoading || flights.storageError != nil ? "—" : flights.scheduled ? flights.countdown : flights.elapsedText,
-                active: plugins.installed.contains("flight") && flights.flying && !flights.waiting,
-                route: !plugins.installed.contains("flight") ? L("点击安装") : flights.isLoading ? L("正在加载") : flights.storageError != nil ? L("点击查看") : flights.departure.id + " → " + flights.destination.id,
+                status: !plugins.isInstalled(.flight) ? L("未安装") : flights.isLoading ? L("读取中") : flights.storageError != nil ? L("暂不可用") : flights.title,
+                readout: !plugins.isInstalled(.flight) || flights.isLoading || flights.storageError != nil ? "—" : flights.scheduled ? flights.countdown : flights.elapsedText,
+                active: plugins.isInstalled(.flight) && flights.flying && !flights.waiting,
+                route: !plugins.isInstalled(.flight) ? L("点击安装") : flights.isLoading ? L("正在加载") : flights.storageError != nil ? L("点击查看") : flights.departure.id + " → " + flights.destination.id,
                 chrome: false)
         }.buttonStyle(.plain).clockPointerAction(openFlight, enabled: visible)
             .accessibilityLabel(L("专注航程"))
-            .accessibilityValue(plugins.installed.contains("flight") ? flights.title + " " + (flights.scheduled ? flights.countdown : flights.elapsedText) : L("未安装，点击打开插件设置"))
+            .accessibilityValue(plugins.isInstalled(.flight) ? flights.title + " " + (flights.scheduled ? flights.countdown : flights.elapsedText) : L("未安装，点击打开插件设置"))
     }
     private func snakeScreen(active visible: Bool) -> some View {
         Button(action: openSnake) {
@@ -81,7 +81,7 @@ struct ClockModeView: View {
     }
     private func toggleSound() { AppleMusicStore.shared.toggleClockSound(model) }
     private func openFlight() {
-        if plugins.installed.contains("flight") { FlightWindowController.shared.toggle() }
+        if plugins.isInstalled(.flight) { FlightWindowController.shared.toggle() }
         else { (NSApp.delegate as? AppDelegate)?.showFlightFromMenu() }
     }
     private func openSnake() { (NSApp.delegate as? AppDelegate)?.toggleHissoryRecords() }

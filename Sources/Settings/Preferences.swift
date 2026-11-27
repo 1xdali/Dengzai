@@ -173,14 +173,14 @@ enum PreferencesPage:String,CaseIterable {
     case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",calcPad="投资算盘",ambientLight="生命微光",about="关于"
     var pluginID:String? {
         switch self {
-        case .exchange:return "exchange"
-        case .flight:return "flight"
-        case .hissory:return "hissory"
-        case .dispatch:return "agent-dispatch"
-        case .answerBook:return "answer-book"
-        case .waterDrop:return "water-drop"
-        case .calcPad:return "calc-pad"
-        case .ambientLight:return "ambient-light"
+        case .exchange:return FeaturePluginID.exchange.rawValue
+        case .flight:return FeaturePluginID.flight.rawValue
+        case .hissory:return FeaturePluginID.hissory.rawValue
+        case .dispatch:return FeaturePluginID.dispatch.rawValue
+        case .answerBook:return FeaturePluginID.answerBook.rawValue
+        case .waterDrop:return FeaturePluginID.waterDrop.rawValue
+        case .calcPad:return FeaturePluginID.calcPad.rawValue
+        case .ambientLight:return FeaturePluginID.ambientLight.rawValue
         default:return nil
         }
     }
@@ -424,16 +424,16 @@ private struct PreferencesView:View {
             CompanionTimeSettings(model:model,palette:palette)
         }
     }
-    private func pluginHeader(_ id:String,page:PreferencesPage,open:(()->Void)?=nil)->some View {
-        let installed=plugins.installed.contains(id)
-        let state=plugins.runtime[id]
+    private func pluginHeader(_ plugin:FeaturePluginID,page:PreferencesPage,open:(()->Void)?=nil)->some View {
+        let installed=plugins.isInstalled(plugin)
+        let state=plugins.runtimeStatus(for:plugin)
         let running=state == "运行中" || state == L("运行中")
         let status = !installed ? L("未安装") : running ? L("正在运行") : (state.map(L) ?? (open == nil ? L("已安装，正在启动") : L("已安装")))
         return SettingsCard {
             SettingsIdentityRow(title:page.localizedTitle,subtitle:status+" · "+page.localizedDetail,subtitleColor:running ? Color(hex:0x248A3D) : SettingsMetrics.muted) {
-                PluginArtwork(id:id,size:40)
+                PluginArtwork(plugin,size:40)
             } accessory: {
-                if let open,installed { Button(L("打开"),action:open).buttonStyle(SettingsActionStyle(role:.prominent)).disabled(plugins.busy.contains(id)) }
+                if let open,installed { Button(L("打开"),action:open).buttonStyle(SettingsActionStyle(role:.prominent)).disabled(plugins.isBusy(plugin)) }
                 else if installed { Button(L("管理插件")) { navigation.select(.plugins) }.buttonStyle(SettingsActionStyle()) }
                 else { Button(L("去安装")) { navigation.select(.plugins) }.buttonStyle(SettingsActionStyle(role:.prominent)) }
             }
@@ -441,32 +441,32 @@ private struct PreferencesView:View {
     }
     private var answerBookPage:some View {
         page {
-            pluginHeader("answer-book",page:.answerBook,open:answerBook.show)
-            if plugins.installed.contains("answer-book") {
+            pluginHeader(.answerBook,page:.answerBook,open:answerBook.show)
+            if plugins.isInstalled(.answerBook) {
                 AnswerBookSettings(model:answerBook.settingsModel,palette:palette)
-                    .disabled(plugins.busy.contains("answer-book"))
+                    .disabled(plugins.isBusy(.answerBook))
             }
         }
     }
     private var ambientLightPage:some View {
         page {
-            pluginHeader("ambient-light",page:.ambientLight,open:{ AmbientLightWindow.shared.showIfInstalled() })
-            if plugins.installed.contains("ambient-light") {
+            pluginHeader(.ambientLight,page:.ambientLight,open:{ AmbientLightWindow.shared.showIfInstalled() })
+            if plugins.isInstalled(.ambientLight) {
                 AmbientLightSettingsView(palette:palette)
-                    .disabled(plugins.busy.contains("ambient-light"))
+                    .disabled(plugins.isBusy(.ambientLight))
             } else { missingPlugin }
         }
     }
     private var exchangePage:some View {
         page {
-            pluginHeader("exchange",page:.exchange)
-            if plugins.installed.contains("exchange") { ForeignExchangeSettingsCard(palette:palette) } else { missingPlugin }
+            pluginHeader(.exchange,page:.exchange)
+            if plugins.isInstalled(.exchange) { ForeignExchangeSettingsCard(palette:palette) } else { missingPlugin }
         }
     }
     private var flightPage:some View {
         page {
-            pluginHeader("flight",page:.flight)
-            if plugins.installed.contains("flight") {
+            pluginHeader(.flight,page:.flight)
+            if plugins.isInstalled(.flight) {
                 #if !UNIT_TEST
                 if FlightStore.shared.canRestart {
                     Button(L("重新启动航程")) { FlightStore.shared.start() }.buttonStyle(SettingsActionStyle())
@@ -478,8 +478,8 @@ private struct PreferencesView:View {
     }
     private var snakePage:some View {
         page {
-            pluginHeader("hissory",page:.hissory)
-            if plugins.installed.contains("hissory") {
+            pluginHeader(.hissory,page:.hissory)
+            if plugins.isInstalled(.hissory) {
                 SettingsSection(title:"记录说明",palette:palette) {
                     SettingsRow(title:"记录内容",detail:"仅记录前台应用名称和使用时长，不读取窗口、网页或键盘输入。") { EmptyView() }
                     SettingsRow(title:"自动暂停",detail:"闲置 2 分钟、锁屏、息屏或睡眠时暂停记录。") { EmptyView() }

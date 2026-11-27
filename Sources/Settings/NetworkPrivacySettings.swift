@@ -25,7 +25,7 @@ struct NetworkPrivacySettingsView: View {
                     }
                     SettingsSection(title: "系统与媒体", divided: false, palette: palette) {
                         PrivacyServiceRow(title: L("随手投递"), detail: L("macOS 辅助功能 · 代发")) {
-                            PluginArtwork(id: "agent-dispatch", size: 24)
+                            PluginArtwork(.dispatch, size: 24)
                         }
                         PrivacyServiceRow(title: L("Apple 地图"), detail: L("MapKit · 加载航图底图")) {
                             Image(nsImage: Self.mapsIcon).resizable().scaledToFit()
@@ -55,7 +55,7 @@ struct NetworkPrivacySettingsView: View {
     private var exchangeSources: some View {
         SettingsSection(title: "汇率来源", palette: palette) {
             PrivacySourceDisclosure(title: L("公开参考汇率"), detail: L("汇率插件按来源回退，投资算盘使用 Open ER API"), sourceLabel: L("汇率数据来源")) {
-                PluginArtwork(id: "exchange", size: 24)
+                PluginArtwork(.exchange, size: 24)
             } accessory: {
                 EmptyView()
             } sources: {

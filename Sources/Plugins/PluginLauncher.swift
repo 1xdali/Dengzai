@@ -58,20 +58,11 @@ struct PluginLauncherLayout {
     }
 }
 
-enum PluginLaunchTarget: String, CaseIterable {
-    case flight, hissory, exchange
-    case answerBook = "answer-book"
-    case waterDrop = "water-drop"
-    case calcPad = "calc-pad"
-    case ambientLight = "ambient-light"
-    case dispatch = "agent-dispatch"
-}
-
 @MainActor final class PluginLauncher: NSObject, NSWindowDelegate {
     struct Item: Identifiable {
-        let target: PluginLaunchTarget
+        let target: FeaturePluginID
         let name: String
-        var id: PluginLaunchTarget { target }
+        var id: FeaturePluginID { target }
     }
 
     private final class Presentation: ObservableObject {
@@ -104,12 +95,12 @@ enum PluginLaunchTarget: String, CaseIterable {
 
     static func items(catalog: [PluginListing], installed: Set<String>) -> [Item] {
         catalog.compactMap { listing in
-            guard installed.contains(listing.id), let target = PluginLaunchTarget(rawValue: listing.id) else { return nil }
+            guard installed.contains(listing.id), let target = FeaturePluginID(rawValue: listing.id) else { return nil }
             return Item(target: target, name: L(listing.name))
         }
     }
 
-    func toggle(items: [Item], open: @escaping (PluginLaunchTarget) -> Void) {
+    func toggle(items: [Item], open: @escaping (FeaturePluginID) -> Void) {
         if let panel {
             if isClosing && onClose == nil {
                 panel.makeKeyAndOrderFront(nil)
@@ -123,7 +114,7 @@ enum PluginLaunchTarget: String, CaseIterable {
     }
 
     func show(items: [Item], near pointer: CGPoint = NSEvent.mouseLocation,
-              open: @escaping (PluginLaunchTarget) -> Void) {
+              open: @escaping (FeaturePluginID) -> Void) {
         dismiss()
         guard !items.isEmpty, let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main else { return }
         let layout = PluginLauncherLayout(count: items.count, opensRight: pointer.x <= screen.frame.midX)

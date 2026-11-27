@@ -24,7 +24,7 @@ struct WaterDropPlanetHostSettingsView: View {
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
                 SettingsCard {
                     SettingsIdentityRow(title: L("水滴星球"), subtitle: L("喝水养鱼的像素水族馆"), subtitleColor: SettingsMetrics.muted) {
-                        PluginArtwork(id: "water-drop", size: 40)
+                        PluginArtwork(.waterDrop, size: 40)
                     } accessory: {
                         Button(L("打开")) { WaterDropPlanetWindow.shared.show(page: .world) }
                             .buttonStyle(SettingsActionStyle(role: .prominent))

@@ -91,6 +91,19 @@ enum PluginFiles {
     func registerRemoval(for id: String, _ prepare: @escaping @MainActor () async throws -> Void) {
         prepareRemoval[id] = prepare
     }
+    func registerRemoval(for id: FeaturePluginID, _ prepare: @escaping @MainActor () async throws -> Void) {
+        registerRemoval(for: id.rawValue, prepare)
+    }
+    func isInstalled(_ id: FeaturePluginID) -> Bool { installed.contains(id.rawValue) }
+    func isBusy(_ id: FeaturePluginID) -> Bool { busy.contains(id.rawValue) }
+    func installedListing(_ id: FeaturePluginID) -> PluginListing? { installedListing(id.rawValue) }
+    func location(of id: FeaturePluginID, missing: String) throws -> (PluginListing, URL) {
+        try location(of: id.rawValue, missing: missing)
+    }
+    func runtimeStatus(for id: FeaturePluginID) -> String? { runtime[id.rawValue] }
+    func setRuntimeStatus(_ status: String?, for id: FeaturePluginID) {
+        if runtime[id.rawValue] != status { runtime[id.rawValue] = status }
+    }
     let catalog: [PluginListing]
     let root: URL
     private let bundledPackages: URL?

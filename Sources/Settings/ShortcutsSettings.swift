@@ -5,9 +5,9 @@ struct InAppShortcutItem: Identifiable, Equatable {
     let title: String
     let scope: String
     let keys: String
-    let pluginID: String?
+    let pluginID: FeaturePluginID?
 
-    init(id: String, title: String, scope: String, keys: String, pluginID: String? = nil) {
+    init(id: String, title: String, scope: String, keys: String, pluginID: FeaturePluginID? = nil) {
         self.id = id
         self.title = title
         self.scope = scope
@@ -19,8 +19,8 @@ struct InAppShortcutItem: Identifiable, Equatable {
         .init(id: "save-note", title: "保存笔记（收好）", scope: "仅创作模式", keys: "⌘S"),
         .init(id: "dismiss-panel", title: "收起浮窗或设置", scope: "浮窗与设置", keys: "Esc"),
         .init(id: "open-settings", title: "打开设置", scope: "应用内", keys: "⌘,"),
-        .init(id: "calc-pad-new", title: "新建算稿", scope: "投资算盘", keys: "⌘N", pluginID: "calc-pad"),
-        .init(id: "calc-pad-help", title: "快捷键说明", scope: "投资算盘", keys: "⌘/", pluginID: "calc-pad"),
+        .init(id: "calc-pad-new", title: "新建算稿", scope: "投资算盘", keys: "⌘N", pluginID: .calcPad),
+        .init(id: "calc-pad-help", title: "快捷键说明", scope: "投资算盘", keys: "⌘/", pluginID: .calcPad),
     ]
 
     static func visible(installedPlugins: Set<String>) -> [InAppShortcutItem] {
@@ -37,7 +37,7 @@ struct GeneralShortcutsSection: View {
     let launcherShortcut: AppShortcutStore
     let installedPlugins: Set<String>
 
-    private var dispatchInstalled: Bool { installedPlugins.contains("agent-dispatch") }
+    private var dispatchInstalled: Bool { installedPlugins.contains(.dispatch) }
     private var appShortcuts: [InAppShortcutItem] { InAppShortcutItem.visible(installedPlugins: installedPlugins) }
 
     var body: some View {

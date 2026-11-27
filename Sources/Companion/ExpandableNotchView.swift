@@ -44,7 +44,7 @@ struct NotchPresentationView: View {
     @ObservedObject private var planetPrefs = WaterDropPlanetPreferences.shared
     var body: some View {
         let shown = preferences.layout.visible(installed: plugins.installed)
-        let hasPlanet = plugins.installed.contains("water-drop")
+        let hasPlanet = plugins.isInstalled(.waterDrop)
         Group {
             if shown.expandable || (hasPlanet && (planetPrefs.enabled || expansion.mode == .waterDrop)) || shown.contains(.waterDrop) {
                 ExpandableNotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, expansion: expansion, write: write, settings: settings, plugins: plugins)
@@ -76,7 +76,7 @@ struct ExpandableNotchView: View {
     var body: some View {
         let _ = languageStore.effective
         let shown = preferences.layout.visible(installed: plugins.installed)
-        let hasPlanet = plugins.installed.contains("water-drop")
+        let hasPlanet = plugins.isInstalled(.waterDrop)
         let planetByDefault = hasPlanet && planetPrefs.enabled
         let showsPlanetOnExpand = planetByDefault || (hasPlanet && expansion.mode == .waterDrop)
         VStack(spacing: 0) {
