@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Window Controller
 
-@MainActor final class CalcPadWindow: NSObject, NSWindowDelegate {
+@MainActor final class CalcPadWindow: NSObject, NSWindowDelegate, AuxiliaryWindowControlling {
     static let shared = CalcPadWindow()
 
     static let minimumSize = NSSize(width: 380, height: 380)
@@ -15,6 +15,12 @@ import SwiftUI
     private(set) var window: NSWindow?
 
     var isKey: Bool { window?.isKeyWindow == true }
+
+    @discardableResult func closeIfKey() -> Bool {
+        guard isKey else { return false }
+        window?.close()
+        return true
+    }
 
     func show(market: MarketStore? = nil) {
         CalcPadStore.shared.prepare()

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-@MainActor final class AnswerBookWindow: NSObject, NSWindowDelegate {
+@MainActor final class AnswerBookWindow: NSObject, NSWindowDelegate, AuxiliaryWindowControlling {
     static let shared = AnswerBookWindow()
     static var title: String { L("答案之书 · 灯仔") }
     private static let size = NSSize(width: 548, height: 450)

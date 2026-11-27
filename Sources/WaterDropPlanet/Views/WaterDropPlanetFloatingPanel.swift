@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Independent floating compact aquarium window. Shares the live simulation with the full world
 /// and the Notch dropdown, remembers its placement, and releases the SpriteKit view when hidden.
-@MainActor final class WaterDropPlanetFloatingController: NSObject, NSWindowDelegate {
+@MainActor final class WaterDropPlanetFloatingController: NSObject, NSWindowDelegate, AuxiliaryWindowControlling {
     static let shared = WaterDropPlanetFloatingController()
     static var title: String { L("水滴星球 · 灯仔") }
     static let frameKey = "waterDrop.floating.frame"

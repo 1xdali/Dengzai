@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The full native water world. It is an independent window, not another Notch mode.
-@MainActor final class WaterDropPlanetWindow: NSObject, NSWindowDelegate {
+@MainActor final class WaterDropPlanetWindow: NSObject, NSWindowDelegate, AuxiliaryWindowControlling {
     static let shared = WaterDropPlanetWindow()
     static var title: String { L("水滴星球 · 灯仔") }
     private(set) var window: NSWindow?

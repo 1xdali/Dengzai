@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 
-@MainActor final class PreferencesController:NSObject,NSWindowDelegate,NSToolbarDelegate {
+@MainActor final class PreferencesController:NSObject,NSWindowDelegate,NSToolbarDelegate,AuxiliaryWindowControlling {
     private var window:NSWindow?
     /// Keeps the detail toolbar near the content column when the sidebar is wide.
     private static let sidebarSpace=SettingsMetrics.sidebarWidth-143

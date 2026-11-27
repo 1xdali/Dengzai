@@ -505,14 +505,20 @@ import Combine
         NSApp.setActivationPolicy(mode == .menuBar ? .accessory : .regular)
         if preferences?.isVisible == true || modes.mode == .text { NSApp.activate(ignoringOtherApps:true) }
     }
+    var auxiliaryWindows: [AuxiliaryWindowControlling] {
+        var list: [AuxiliaryWindowControlling] = [
+            AnswerBookWindow.shared,
+            WaterDropPlanetFloatingController.shared,
+            WaterDropPlanetWindow.shared,
+            CalcPadWindow.shared,
+        ]
+        if let preferences { list.append(preferences) }
+        return list
+    }
     var canPerformSaveNote: Bool {
         modes.mode == .text
             && window?.isVisible == true
-            && !AnswerBookWindow.shared.isKey
-            && !WaterDropPlanetWindow.shared.isKey
-            && !WaterDropPlanetFloatingController.shared.isKey
-            && !CalcPadWindow.shared.isKey
-            && preferences?.isKey != true
+            && !auxiliaryWindows.contains(where: \.isKey)
     }
     @objc func saveNote() {
         guard canPerformSaveNote else { return }
@@ -630,10 +636,7 @@ import Combine
     func applicationDidHide(_ notification: Notification) { companionAutoHide.stop(); feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { scheduleModeUpdate(clockOnly: true); updateDataVisibility() }
     @objc func returnToClock() {
-        if AnswerBookWindow.shared.closeIfKey() { return }
-        if WaterDropPlanetFloatingController.shared.closeIfKey() { return }
-        if WaterDropPlanetWindow.shared.closeIfKey() { return }
-        if preferences?.closeIfKey() == true { return }
+        for panel in auxiliaryWindows where panel.closeIfKey() { return }
         guard modes.mode != .clock else { return }
         window.makeFirstResponder(nil)
         modes.showClock(store)
