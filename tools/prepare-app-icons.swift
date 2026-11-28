@@ -14,15 +14,18 @@ for name in requested.isEmpty ? names : requested {
     guard let image=NSImage(contentsOf:url),let cg=image.cgImage(forProposedRect:nil,context:nil,hints:nil) else { fatalError("Missing artwork: \(name)") }
     let w=cg.width,h=cg.height
     if name == "venom" {
-        guard let context=CGContext(data:nil,width:512,height:512,bitsPerComponent:8,bytesPerRow:0,
+        let size = 512
+        guard let context=CGContext(data:nil,width:size,height:size,bitsPerComponent:8,bytesPerRow:0,
                                     space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {
             fatalError("Could not allocate bitmap: \(name)")
         }
         context.interpolationQuality = .high
-        context.draw(cg,in:CGRect(x:0,y:0,width:512,height:512))
+        context.setShadow(offset: CGSize(width: 0, height: -7), blur: 12,
+                          color: CGColor(gray: 0, alpha: 0.24))
+        context.draw(cg,in:CGRect(x:0,y:0,width:size,height:size))
         let target=output.appendingPathComponent(name+".png")
         try NSBitmapImageRep(cgImage:context.makeImage()!).representation(using:.png,properties:[:])!.write(to:target)
-        print("\(name): \(w)×\(h) → 512px, original framing and alpha")
+        print("\(name): \(w)×\(h) → \(size)px, original framing with a soft shadow")
         continue
     }
     var pixels=[UInt8](repeating:0,count:w*h*4)
