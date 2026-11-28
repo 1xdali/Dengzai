@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ApplicationServices
 
-/// Checks the real onboarding window with isolated preferences.
+/// Checks the real 3-step onboarding window with isolated preferences.
 @main struct OnboardingPreviewProbe {
     @MainActor static func main() throws {
         let app = NSApplication.shared
@@ -61,6 +61,8 @@ import ApplicationServices
             try rep.representation(using: .png, properties: [:])!.write(to: url)
             print(url.path)
         }
+
+        // Verify all 3 modes across all 3 steps and capture screenshots of every step.
         for (index, name) in ["陪伴", "时钟", "创作"].enumerated() {
             defaults.removeObject(forKey: OnboardingController.completionKey)
             var choice: Int?
@@ -72,14 +74,26 @@ import ApplicationServices
             guard let window = app.windows.first(where: { $0.title == "欢迎使用灯仔" && $0.isVisible }) else { fatalError("no window") }
             settle(window)
             precondition(!defaults.bool(forKey: OnboardingController.completionKey))
-            press(name, in: window)
+            if index == 1 { try capture(window, "step1-welcome") }
+
+            // Step 1 -> Step 2
+            clickNavigationEdge(in: window, primary: true)
             precondition(choice == nil && completionCount == 0)
-            if index == 1 { try capture(window, "choose-mode") }
+            press(name, in: window)
+            if index == 1 { try capture(window, "step2-choose-mode") }
+
+            // Step 2 -> Step 3
+            clickNavigationEdge(in: window, primary: true)
+            precondition(choice == nil && completionCount == 0)
+            if index == 1 { try capture(window, "step3-ready") }
+
+            // Step 3 -> Finish
             clickNavigationEdge(in: window, primary: true)
             precondition(choice == index && completionCount == 1 && !window.isVisible)
             precondition(defaults.bool(forKey: OnboardingController.completionKey))
         }
 
+        // Verify skip on step 1 and close window preserve current mode and mark complete.
         for closeWindow in [false, true] {
             defaults.removeObject(forKey: OnboardingController.completionKey)
             var completionCount = 0
@@ -89,11 +103,14 @@ import ApplicationServices
             controller.show()
             guard let window = app.windows.first(where: { $0.title == "欢迎使用灯仔" && $0.isVisible }) else { fatalError("no window") }
             settle(window)
-            press("创作", in: window)
-            if closeWindow { window.performClose(nil) } else { clickNavigationEdge(in: window, primary: false) }
+            if closeWindow {
+                window.performClose(nil)
+            } else {
+                clickNavigationEdge(in: window, primary: false)
+            }
             precondition(completionCount == 1 && !window.isVisible)
             precondition(defaults.bool(forKey: OnboardingController.completionKey))
         }
-        print("PASS: all three modes, full button hit areas, skip and close preserve the current mode and mark onboarding complete")
+        print("PASS: 3-step flow, all three modes, full button hit areas, skip and close preserve the current mode and mark onboarding complete")
     }
 }

@@ -407,7 +407,7 @@ private struct PreferencesView:View {
                     HStack(spacing:8) {
                         Button(L("在 Finder 中查看")) { NSWorkspace.shared.open(DengzaiData.current.root) }
                             .buttonStyle(SettingsActionStyle())
-                        Button(L("清空数据…"),action:clearLocalData).buttonStyle(SettingsActionStyle(role:.destructive))
+                        Button(L("清空数据"),action:clearLocalData).buttonStyle(SettingsActionStyle(role:.destructive))
                     }
                 }
             }
