@@ -332,10 +332,10 @@ private struct PreferencesView:View {
                 case .exchange: exchangePage
                 case .flight: flightPage
                 case .hissory: snakePage
-                case .dispatch: AgentDispatchSettings(palette:palette)
+                case .dispatch: dispatchPage
                 case .answerBook: answerBookPage
-                case .waterDrop: WaterDropPlanetHostSettingsView(palette: palette)
-                case .calcPad: CalcPadSettingsView(palette: palette, market: market)
+                case .waterDrop: waterDropPage
+                case .calcPad: calcPadPage
                 case .ambientLight: ambientLightPage
                 case .plugins: pluginCenter
                 case .about: about
@@ -426,17 +426,47 @@ private struct PreferencesView:View {
     }
     private func pluginHeader(_ plugin:FeaturePluginID,page:PreferencesPage,open:(()->Void)?=nil)->some View {
         let installed=plugins.isInstalled(plugin)
+        let experimental=plugins.catalog.first(where:{ $0.id == plugin.rawValue })?.isExperimental ?? false
         let state=plugins.runtimeStatus(for:plugin)
         let running=state == "运行中" || state == L("运行中")
         let status = !installed ? L("未安装") : running ? L("正在运行") : (state.map(L) ?? (open == nil ? L("已安装，正在启动") : L("已安装")))
         return SettingsCard {
             SettingsIdentityRow(title:page.localizedTitle,subtitle:status+" · "+page.localizedDetail,subtitleColor:running ? Color(hex:0x248A3D) : SettingsMetrics.muted) {
                 PluginArtwork(plugin,size:40)
+            } badge: {
+                if experimental { PluginLabBadge() }
             } accessory: {
                 if let open,installed { Button(L("打开"),action:open).buttonStyle(SettingsActionStyle(role:.prominent)).disabled(plugins.isBusy(plugin)) }
                 else if installed { Button(L("管理插件")) { navigation.select(.plugins) }.buttonStyle(SettingsActionStyle()) }
                 else { Button(L("去安装")) { navigation.select(.plugins) }.buttonStyle(SettingsActionStyle(role:.prominent)) }
             }
+        }
+    }
+    private var dispatchPage:some View {
+        page {
+            pluginHeader(.dispatch,page:.dispatch,open:{ AgentDispatchWindow.shared.show() })
+            if plugins.isInstalled(.dispatch) {
+                AgentDispatchSettings(palette:palette)
+                    .disabled(plugins.isBusy(.dispatch))
+            } else { missingPlugin }
+        }
+    }
+    private var waterDropPage:some View {
+        page {
+            pluginHeader(.waterDrop,page:.waterDrop,open:{ WaterDropPlanetWindow.shared.show(page: .world) })
+            if plugins.isInstalled(.waterDrop) {
+                WaterDropPlanetHostSettingsView(palette: palette, embedded: true)
+                    .disabled(plugins.isBusy(.waterDrop))
+            } else { missingPlugin }
+        }
+    }
+    private var calcPadPage:some View {
+        page {
+            pluginHeader(.calcPad,page:.calcPad,open:{ CalcPadWindow.shared.show(market: market) })
+            if plugins.isInstalled(.calcPad) {
+                CalcPadSettingsView(palette: palette, market: market)
+                    .disabled(plugins.isBusy(.calcPad))
+            } else { missingPlugin }
         }
     }
     private var answerBookPage:some View {

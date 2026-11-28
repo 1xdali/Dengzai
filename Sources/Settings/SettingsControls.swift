@@ -96,22 +96,37 @@ struct SettingsRow<Accessory:View>:View {
 }
 
 /// Leading identity block (icon, name, status) used at the top of a page or catalog card.
-struct SettingsIdentityRow<Icon:View,Accessory:View>:View {
+struct SettingsIdentityRow<Icon:View,Badge:View,Accessory:View>:View {
     let title:String
     let subtitle:String
     var subtitleColor:Color = SettingsMetrics.muted
     @ViewBuilder let icon:Icon
+    @ViewBuilder let badge:Badge
     @ViewBuilder let accessory:Accessory
     var body:some View {
         HStack(spacing:12) {
             icon.frame(width:40,height:40)
             VStack(alignment:.leading,spacing:3) {
-                Text(L(title)).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
+                HStack(spacing:6) {
+                    Text(L(title)).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
+                    badge
+                }
                 Text(L(subtitle)).font(.system(size:13)).foregroundStyle(subtitleColor).lineLimit(2)
             }
             Spacer(minLength:16)
             accessory
         }.frame(maxWidth:.infinity,minHeight:44)
+    }
+}
+
+extension SettingsIdentityRow where Badge == EmptyView {
+    init(title:String,subtitle:String,subtitleColor:Color = SettingsMetrics.muted,@ViewBuilder icon:()->Icon,@ViewBuilder accessory:()->Accessory) {
+        self.title=title
+        self.subtitle=subtitle
+        self.subtitleColor=subtitleColor
+        self.icon=icon()
+        self.badge=EmptyView()
+        self.accessory=accessory()
     }
 }
 

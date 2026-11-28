@@ -4,6 +4,7 @@ import SwiftUI
 /// Everything playable (records, collection, decorations) lives in the game window itself.
 struct WaterDropPlanetHostSettingsView: View {
     let palette: ThemePalette
+    var embedded: Bool = false
     @ObservedObject var store: PlanetStore = .shared
     @ObservedObject var preferences: WaterDropPlanetPreferences = .shared
     @ObservedObject private var languageStore = AppLanguageStore.shared
@@ -20,16 +21,42 @@ struct WaterDropPlanetHostSettingsView: View {
     private static let intervalOptions = [30, 45, 60, 90, 120]
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
-                SettingsCard {
-                    SettingsIdentityRow(title: L("水滴星球"), subtitle: L("喝水养鱼的像素水族馆"), subtitleColor: SettingsMetrics.muted) {
-                        PluginArtwork(.waterDrop, size: 40)
-                    } accessory: {
-                        Button(L("打开")) { WaterDropPlanetWindow.shared.show(page: .world) }
-                            .buttonStyle(SettingsActionStyle(role: .prominent))
+        let _ = languageStore.effective
+        Group {
+            if embedded {
+                sections
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
+                        SettingsCard {
+                            SettingsIdentityRow(title: L("水滴星球"), subtitle: L("喝水养鱼的像素水族馆"), subtitleColor: SettingsMetrics.muted) {
+                                PluginArtwork(.waterDrop, size: 40)
+                            } accessory: {
+                                Button(L("打开")) { WaterDropPlanetWindow.shared.show(page: .world) }
+                                    .buttonStyle(SettingsActionStyle(role: .prominent))
+                            }
+                        }
+                        sections
                     }
+                    .padding(.horizontal, SettingsMetrics.pageInset)
+                    .padding(.top, 8)
+                    .padding(.bottom, SettingsMetrics.pageInset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+            }
+        }
+        .onAppear { store.prepare() }
+        .alert(L("重置沙盒？"), isPresented: $confirmSandboxReset) {
+            Button(L("取消"), role: .cancel) {}
+            Button(L("从空白开始"), role: .destructive) { store.resetSandbox(copyNormalWorld: false) }
+            Button(L("复制正常世界")) { store.resetSandbox(copyNormalWorld: true) }
+        } message: {
+            Text(L("只影响沙盒存档，正常世界保持原状。"))
+        }
+    }
+
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
 
                 SettingsSection(title: L("入口"), palette: palette) {
                     SettingsToggleRow(title: L("展开陪伴栏时显示鱼缸"), detail: L("代替音乐等默认展开内容"), value: $preferences.enabled)
@@ -132,18 +159,7 @@ struct WaterDropPlanetHostSettingsView: View {
                 .alert(L("未能完成重置"), isPresented: Binding(get: { resetError != nil }, set: { if !$0 { resetError = nil } })) {
                     Button(L("好"), role: .cancel) {}
                 } message: { Text(resetError ?? "") }
-            }
-            .padding(.horizontal, SettingsMetrics.pageInset)
-            .padding(.top, 8)
-            .padding(.bottom, SettingsMetrics.pageInset)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .onAppear { store.prepare() }
-        .alert(L("重置沙盒？"), isPresented: $confirmSandboxReset) {
-            Button(L("取消"), role: .cancel) {}
-            Button(L("从空白开始"), role: .destructive) { store.resetSandbox(copyNormalWorld: false) }
-            Button(L("复制正常世界")) { store.resetSandbox(copyNormalWorld: true) }
-        } message: { Text(L("只影响沙盒存档，正常世界保持原状。")) }
     }
 
     private var goalChoices: [Int] {

@@ -793,38 +793,29 @@ struct AgentDispatchSettings:View {
     private var installed:Bool {plugins.isInstalled(.dispatch)}
     var body:some View {
         let _ = languageStore.effective
-        ScrollView {
-            VStack(alignment:.leading,spacing:SettingsMetrics.sectionGap) {
+        VStack(alignment:.leading,spacing:SettingsMetrics.sectionGap) {
+            if installed {
                 SettingsCard {
-                    SettingsIdentityRow(title:L("随手投递"),subtitle:installed ? L("按快捷键唤出输入框，点右侧图标交给 AI App") : L("请先到「插件」安装随手投递")) {PluginArtwork(.dispatch,size:40)} accessory:{
-                        if plugins.catalog.first(where:{$0.id == FeaturePluginID.dispatch.rawValue})?.isExperimental ?? true { PluginLabBadge() }
-                    }
+                    AppShortcutControl(palette:palette,store:.dispatch,title:L("唤起快捷键"),detail:"")
+                    SettingsToggleRow(title:store.trusted == true ? L("已开启辅助功能授权") : L("未开启辅助功能授权"),value:Binding(get:{store.trusted == true},set:{store.setTrusted($0)}))
+                    HStack(spacing:12) {
+                        Text(L("输入框外观")).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
+                        Spacer(minLength:12)
+                        Picker(L("输入框外观"),selection:$store.theme) {
+                            ForEach(DispatchTheme.allCases,id:\.self) {Text($0.title).tag($0)}
+                        }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                    }.frame(minHeight:SettingsMetrics.rowHeight)
                 }
-                if installed {
-                    SettingsCard {
-                        AppShortcutControl(palette:palette,store:.dispatch,title:L("唤起快捷键"),detail:"")
-                        SettingsToggleRow(title:store.trusted == true ? L("已开启辅助功能授权") : L("未开启辅助功能授权"),value:Binding(get:{store.trusted == true},set:{store.setTrusted($0)}))
-                        HStack(spacing:12) {
-                            Text(L("输入框外观")).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
-                            Spacer(minLength:12)
-                            Picker(L("输入框外观"),selection:$store.theme) {
-                                ForEach(DispatchTheme.allCases,id:\.self) {Text($0.title).tag($0)}
-                            }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                        }.frame(minHeight:SettingsMetrics.rowHeight)
+                SettingsSection(title:L("投递目标"),footer:L("已自动识别常见 AI App。只在识别或投递时读取目标 App 的控件；不模拟键盘、不使用剪贴板、不记录消息。"),palette:palette) {
+                    ForEach($store.targets) {$target in
+                        row($target)
+                        if store.editing == target.id {configuration($target)}
                     }
-                    SettingsSection(title:L("投递目标"),footer:L("已自动识别常见 AI App。只在识别或投递时读取目标 App 的控件；不模拟键盘、不使用剪贴板、不记录消息。"),palette:palette) {
-                        ForEach($store.targets) {$target in
-                            row($target)
-                            if store.editing == target.id {configuration($target)}
-                        }
-                        Button {store.addApp()} label: {
-                            Label(L("添加 App…"),systemImage:"plus").font(SettingsMetrics.body).frame(maxWidth:.infinity,minHeight:SettingsMetrics.rowHeight,alignment:.leading).contentShape(Rectangle())
-                        }.buttonStyle(.plain).foregroundStyle(Color(hex:0x0A72F5))
-                    }
+                    Button {store.addApp()} label: {
+                        Label(L("添加 App…"),systemImage:"plus").font(SettingsMetrics.body).frame(maxWidth:.infinity,minHeight:SettingsMetrics.rowHeight,alignment:.leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).foregroundStyle(Color(hex:0x0A72F5))
                 }
             }
-            .padding(.horizontal,SettingsMetrics.pageInset).padding(.top,8).padding(.bottom,SettingsMetrics.pageInset)
-            .frame(maxWidth:.infinity,alignment:.leading)
         }
         .task(id:installed) {
             guard installed else {return}
