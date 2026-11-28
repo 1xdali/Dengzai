@@ -13,6 +13,8 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 
 `zsh build.sh` 生成签名的 `dist/灯仔.app`，插件中间产物留在 `.build/`；不会覆盖 `/Applications/灯仔.app`。SwiftPM 裸可执行文件不包含 App 包素材或插件目录。仅在性能相关改动时运行 `zsh performance-check.sh`；其他原生检查见[探针说明](../tools/probes/README.md)。
 
+健身收藏可用 `zsh tools/fitness-preview.sh` 打开隔离预览。它使用独立的 Bundle ID，样本、插件安装和存档都在本工作区 `.build/previews/fitness-collection/`。运行 `zsh tools/fitness-preview.sh verify` 可检查真实分享解析、内置包的安装与卸载、五条官方视频的画面进展与播放器移除，以及重启持久化。页面截图输出到同目录的 `screenshots/`。此检查需要访问抖音和本机窗口截图权限。
+
 插件清单由 `Plugins/Features/*/plugin.json` 生成，清单和对应的插件包都随 App 签名。用户把 App 拖进「应用程序」后，即可从「设置 → 插件」离线安装。插件仅随 App 更新。详见[插件指南](reference/plugin-development.md)。
 
 ## 改动验收

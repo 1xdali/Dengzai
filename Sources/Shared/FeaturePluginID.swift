@@ -9,6 +9,7 @@ enum FeaturePluginID: String, CaseIterable, Hashable, Codable, Sendable, Identif
     case answerBook = "answer-book"
     case waterDrop = "water-drop"
     case calcPad = "calc-pad"
+    case fitnessCollection = "fitness-collection"
     case ambientLight = "ambient-light"
     case dispatch = "agent-dispatch"
 

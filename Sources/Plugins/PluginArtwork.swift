@@ -15,6 +15,7 @@ struct PluginArtwork:View {
         case .answerBook:return [Color(hex:0xB2554A),Color(hex:0x6E2220),Color(hex:0x3A1110)]
         case .waterDrop:return [Color(hex:0x6CE6FF),Color(hex:0x2489C8),Color(hex:0x103B6B)]
         case .calcPad:return [Color(hex:0x5EEAD4),Color(hex:0x14B8A6),Color(hex:0x0F3D3E)]
+        case .fitnessCollection:return [Color(hex:0x2C2E29),Color(hex:0x161714),Color(hex:0x0A0B09)]
         case .ambientLight:return [Color(hex:0x2B221D),Color(hex:0x1B1411),Color(hex:0x110C0A)]
         case .hissory, .none:return [Color(hex:0xC4F2B2),Color(hex:0x60AE79),Color(hex:0x285E57)]
         }
@@ -51,6 +52,8 @@ struct PluginArtwork:View {
                 }.shadow(color:.black.opacity(0.3),radius:size*0.03,y:size*0.02)
             case .waterDrop:
                 WaterDropEmblem(size: size * 0.58).offset(y: -size * 0.01)
+            case .fitnessCollection:
+                FitnessEmblem(size: size * 0.62)
             case .calcPad:
                 ZStack {
                     RoundedRectangle(cornerRadius: size * 0.1, style: .continuous)

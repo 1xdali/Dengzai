@@ -6,9 +6,10 @@ func testDengzaiDataMigration() throws {
     defer { try? files.removeItem(at: support) }
     let paths = DengzaiData(support: support)
     for folder in DengzaiData.Folder.allCases {
-        let legacy = support.appendingPathComponent(folder.legacyName).appendingPathComponent("nested")
+        guard let name = folder.legacyName else { continue }
+        let legacy = support.appendingPathComponent(name).appendingPathComponent("nested")
         try files.createDirectory(at: legacy, withIntermediateDirectories: true)
-        try Data(folder.legacyName.utf8).write(to: legacy.appendingPathComponent("saved"))
+        try Data(name.utf8).write(to: legacy.appendingPathComponent("saved"))
     }
     let drafts = paths.directory(.drafts).appendingPathComponent("nested")
     try files.createDirectory(at: drafts, withIntermediateDirectories: true)
@@ -19,10 +20,11 @@ func testDengzaiDataMigration() throws {
     try paths.migrateLegacyFolders()
 
     for folder in DengzaiData.Folder.allCases {
-        precondition(!files.fileExists(atPath: support.appendingPathComponent(folder.legacyName).path))
+        guard let name = folder.legacyName else { continue }
+        precondition(!files.fileExists(atPath: support.appendingPathComponent(name).path))
         let destination = folder == .drafts ? paths.root.appendingPathComponent("Legacy/Drafts") : paths.directory(folder)
         let migrated = try Data(contentsOf: destination.appendingPathComponent("nested/saved"))
-        precondition(migrated == Data(folder.legacyName.utf8))
+        precondition(migrated == Data(name.utf8))
     }
     let current = try Data(contentsOf: drafts.appendingPathComponent("saved"))
     precondition(current == Data("current".utf8))

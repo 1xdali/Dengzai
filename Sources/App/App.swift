@@ -35,6 +35,7 @@ import Combine
     private var waterDropItem: NSMenuItem?
     private var waterDropActive = false
     private var calcPadItem: NSMenuItem?
+    private var fitnessCollectionItem: NSMenuItem?
     private var ambientLightItem: NSMenuItem?
     private let hotKeys = AppHotKeys()
     private let pluginLauncher = PluginLauncher()
@@ -121,6 +122,7 @@ import Combine
             await WaterDropPlanetWindow.shared.unload()
         }
         plugins.registerRemoval(for: .calcPad) { await CalcPadWindow.shared.unload() }
+        plugins.registerRemoval(for: .fitnessCollection) { await FitnessWindow.shared.unload() }
         plugins.registerRemoval(for: .ambientLight) { await AmbientLightWindow.shared.unload() }
         plugins.registerRemoval(for: .hissory) { [weak self] in
             guard let self else { return }
@@ -278,6 +280,7 @@ import Combine
         let hasPlanet = plugins.isInstalled(.waterDrop)
         waterDropItem?.isHidden = !hasPlanet
         calcPadItem?.isHidden = !plugins.isInstalled(.calcPad)
+        fitnessCollectionItem?.isHidden = !plugins.isInstalled(.fitnessCollection)
         let hasAmbientLight = plugins.isInstalled(.ambientLight)
         ambientLightItem?.isHidden = !hasAmbientLight
         #if !UNIT_TEST
@@ -359,6 +362,7 @@ import Combine
         case .waterDrop: WaterDropPlanetFloatingController.shared.show()
         case .dispatch: showAgentDispatch()
         case .calcPad: showCalcPad()
+        case .fitnessCollection: showFitnessCollection()
         case .ambientLight: toggleAmbientLight()
         case .exchange: showPreferences(.exchange)
         }
@@ -418,6 +422,11 @@ import Combine
     @objc func showCalcPad() {
         guard PluginManager.shared.isInstalled(.calcPad) else { makePreferences().show(page: .plugins); return }
         CalcPadWindow.shared.show(market: market)
+    }
+    @objc func showFitnessCollection() {
+        guard PluginManager.shared.isInstalled(.fitnessCollection) else { makePreferences().show(page: .plugins); return }
+        guard !PluginManager.shared.isBusy(.fitnessCollection) else { return }
+        FitnessWindow.shared.show()
     }
     @objc func toggleAmbientLight() {
         guard PluginManager.shared.isInstalled(.ambientLight) else { makePreferences().show(page: .plugins); return }
@@ -487,6 +496,10 @@ import Combine
         calcItem.target = self
         calcItem.isHidden = !PluginManager.shared.isInstalled(.calcPad)
         calcPadItem = calcItem
+        let fitnessItem = statusMenu.addItem(withTitle: L("健身收藏"), action: #selector(showFitnessCollection), keyEquivalent: "")
+        fitnessItem.target = self
+        fitnessItem.isHidden = !PluginManager.shared.isInstalled(.fitnessCollection)
+        fitnessCollectionItem = fitnessItem
         let lightItem = statusMenu.addItem(withTitle: L("生命微光"), action: #selector(toggleAmbientLight), keyEquivalent: "")
         lightItem.target = self
         lightItem.isHidden = !PluginManager.shared.isInstalled(.ambientLight)
@@ -511,6 +524,7 @@ import Combine
             WaterDropPlanetFloatingController.shared,
             WaterDropPlanetWindow.shared,
             CalcPadWindow.shared,
+            FitnessWindow.shared,
         ]
         if let preferences { list.append(preferences) }
         return list
@@ -568,6 +582,7 @@ import Combine
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !terminationPending else { return .terminateLater }
         terminationPending = true
+        FitnessWindow.shared.collapse()
         store?.flush(); CalcPadStore.shared.shutdown(); AmbientLightWindow.shared.shutdown(); glint.silence(); glint.soundAllowed = { false }
         Task { [weak self] in
             var workersStopped = true

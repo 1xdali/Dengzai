@@ -127,6 +127,8 @@ struct SettingsSidebarArtwork: View {
             Image(systemName: "equal.square.fill")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
+        case .fitnessCollection:
+            FitnessEmblem(size: 16.5)
         case .ambientLight:
             ZStack {
                 Circle()
@@ -183,6 +185,7 @@ struct SettingsSidebarArtwork: View {
         case .answerBook: return (0xB45A4C, 0x6A221D, false)
         case .waterDrop: return (0x70E3FF, 0x2385C8, false)
         case .calcPad: return (0x5EEAD4, 0x0F766E, false)
+        case .fitnessCollection: return (0x2C2E29, 0x10110E, false)
         case .ambientLight: return (0x342720, 0x18110E, false)
         }
     }

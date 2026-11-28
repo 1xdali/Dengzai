@@ -1,7 +1,13 @@
 import Foundation
 
 struct DengzaiData {
+    #if FITNESS_PREVIEW
+    static let current = DengzaiData(support: Bundle.main.bundleURL.deletingLastPathComponent()
+        .appendingPathComponent(Bundle.main.bundleIdentifier == "local.dali.dengzai.fitness-verification"
+            ? "VerificationData" : "PreviewData", isDirectory: true))
+    #else
     static let current = DengzaiData(support: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+    #endif
 
     static func migratePreferences(in defaults: UserDefaults, domain: String) {
         guard let saved = defaults.persistentDomain(forName: domain) else { return }
@@ -25,9 +31,10 @@ struct DengzaiData {
         case answerBook = "AnswerBook"
         case waterDrop = "WaterDropPlanet"
         case ambientLight = "AmbientLight"
+        case fitnessCollection = "FitnessCollection"
         case plugins = "Plugins"
 
-        var legacyName: String {
+        var legacyName: String? {
             switch self {
             case .drafts: return "LearningNotes"
             case .flight: return "DengzaiFlights"
@@ -35,6 +42,7 @@ struct DengzaiData {
             case .answerBook: return "DengzaiAnswerBook"
             case .waterDrop: return "DengzaiWaterDropPlanet"
             case .ambientLight: return "DengzaiAmbientLight"
+            case .fitnessCollection: return nil
             case .plugins: return "DengzaiPlugins"
             }
         }
@@ -79,7 +87,10 @@ struct DengzaiData {
                 try files.moveItem(at: source, to: destination)
             }
         }
-        for folder in Folder.allCases { try move(folder.legacyName, to: directory(folder), archiveAs: folder == .drafts ? "Drafts" : nil) }
+        for folder in Folder.allCases {
+            guard let name = folder.legacyName else { continue }
+            try move(name, to: directory(folder), archiveAs: folder == .drafts ? "Drafts" : nil)
+        }
         let preview = "DengzaiAnswerBookPreview"
         if files.fileExists(atPath: support.appendingPathComponent(preview).path) {
             try files.createDirectory(at: backups, withIntermediateDirectories: true)

@@ -5,7 +5,7 @@ final class ArchitectureTests: XCTestCase {
     @MainActor func testArchitectureContracts() {
         // 1. FeaturePluginID canonical uniqueness and format validity.
         let ids = FeaturePluginID.allCases.map(\.rawValue)
-        XCTAssertEqual(ids.count, 8)
+        XCTAssertEqual(ids.count, 9)
         XCTAssertEqual(Set(ids).count, ids.count)
         for id in ids {
             XCTAssertTrue(PluginFiles.isValidID(id))
@@ -31,7 +31,8 @@ final class ArchitectureTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let delegate = AppDelegate(clockModel: ClockModel(defaults: defaults), preferencesFrameName: nil)
-        XCTAssertEqual(delegate.auxiliaryWindows.count, 4)
+        XCTAssertEqual(delegate.auxiliaryWindows.count, 5)
         XCTAssertFalse(CalcPadWindow.shared.closeIfKey())
+        XCTAssertFalse(FitnessWindow.shared.closeIfKey())
     }
 }
