@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum DengzaiIcon:String,CaseIterable,Identifiable {
-    case classic,peek,pixel,vinyl,face,retro,blueprint
+    case classic,peek,pixel,vinyl,face,retro,blueprint,venom
     var id:String { rawValue }
     var title:String {
         switch self {
@@ -13,6 +13,7 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
         case .face:return L("灯脸")
         case .retro:return L("暖阳")
         case .blueprint:return L("蓝图")
+        case .venom:return L("毒液")
         }
     }
 }

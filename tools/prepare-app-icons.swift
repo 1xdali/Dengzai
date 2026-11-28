@@ -6,11 +6,25 @@ import ImageIO
 let root=URL(fileURLWithPath:FileManager.default.currentDirectoryPath)
 let source=root.appendingPathComponent("Resources/AppIcons/source")
 let output=root.appendingPathComponent("Resources/AppIcons")
-let names=["classic","peek","pixel","vinyl","face","retro","blueprint"]
-for name in names {
+let names=["classic","peek","pixel","vinyl","face","retro","blueprint","venom"]
+let requested=Array(CommandLine.arguments.dropFirst())
+guard requested.allSatisfy(names.contains) else { fatalError("Unknown icon: \(requested.filter { !names.contains($0) })") }
+for name in requested.isEmpty ? names : requested {
     let url=source.appendingPathComponent(name+".png")
     guard let image=NSImage(contentsOf:url),let cg=image.cgImage(forProposedRect:nil,context:nil,hints:nil) else { fatalError("Missing artwork: \(name)") }
     let w=cg.width,h=cg.height
+    if name == "venom" {
+        guard let context=CGContext(data:nil,width:512,height:512,bitsPerComponent:8,bytesPerRow:0,
+                                    space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            fatalError("Could not allocate bitmap: \(name)")
+        }
+        context.interpolationQuality = .high
+        context.draw(cg,in:CGRect(x:0,y:0,width:512,height:512))
+        let target=output.appendingPathComponent(name+".png")
+        try NSBitmapImageRep(cgImage:context.makeImage()!).representation(using:.png,properties:[:])!.write(to:target)
+        print("\(name): \(w)×\(h) → 512px, original framing and alpha")
+        continue
+    }
     var pixels=[UInt8](repeating:0,count:w*h*4)
     let bounds:CGRect=pixels.withUnsafeMutableBytes { bytes in
         let context=CGContext(data:bytes.baseAddress,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
