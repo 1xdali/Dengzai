@@ -243,4 +243,94 @@ import AppKit
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Payload.make(draft)) as? [String: Any])
         XCTAssertTrue(object["properties"] != nil)
     }
+
+    func testMarkdownToggleWrapAndSmartPairs() {
+        // Wrap then unwrap bold
+        let view = editor("重点")
+        view.setSelectedRange(NSRange(location: 0, length: 2))
+        view.wrapSelection(open: "**", close: "**")
+        XCTAssertEqual(view.string, "**重点**")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 2, length: 2))
+        view.wrapSelection(open: "**", close: "**")
+        XCTAssertEqual(view.string, "重点")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 0, length: 2))
+
+        // Smart pair wrap on selection (`*`, `` ` ``, `~`, `[`)
+        view.insertText("`", replacementRange: view.selectedRange())
+        XCTAssertEqual(view.string, "`重点`")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 1, length: 2))
+
+        // Smart URL paste over selection
+        let linkEdit = MarkdownEditing.linkPaste(in: "看看文档吧", selection: NSRange(location: 2, length: 2), pasted: "https://raycast.com")
+        XCTAssertEqual(linkEdit?.replacement, "[文档](https://raycast.com)")
+        XCTAssertTrue(MarkdownEditing.linkPaste(in: "看看文档吧", selection: NSRange(location: 2, length: 2), pasted: "not a url") == nil)
+    }
+
+    func testMarkdownListIndentSmartBackspaceQuoteAndCodeFence() {
+        // Tab / Shift+Tab list indentation
+        let list = editor("- 第一条")
+        list.insertTab(nil)
+        XCTAssertEqual(list.string, "  - 第一条")
+        list.insertBacktab(nil)
+        XCTAssertEqual(list.string, "- 第一条")
+
+        // Smart Backspace outdents then clears prefix
+        let bs = editor("  - ")
+        bs.deleteBackward(nil)
+        XCTAssertEqual(bs.string, "- ")
+        bs.deleteBackward(nil)
+        XCTAssertEqual(bs.string, "")
+
+        let todoBs = editor("- [ ] ")
+        todoBs.deleteBackward(nil)
+        XCTAssertEqual(todoBs.string, "")
+
+        // Blockquote continuation and empty-line exit
+        let quote = editor("> 一段引用")
+        quote.insertNewline(nil)
+        XCTAssertEqual(quote.string, "> 一段引用\n> ")
+        quote.insertNewline(nil)
+        XCTAssertEqual(quote.string, "> 一段引用\n")
+
+        // Auto-close code fence
+        let fence = editor("```swift")
+        fence.insertNewline(nil)
+        XCTAssertEqual(fence.string, "```swift\n\n```")
+        XCTAssertEqual(fence.selectedRange(), NSRange(location: 9, length: 0))
+    }
+
+    func testTodoToggleAndSlashCommands() {
+        // Toggle todo checkbox & completed strikethrough styling
+        let view = editor("- [ ] 买咖啡")
+        view.toggleTodoAtCursor()
+        XCTAssertEqual(view.string, "- [x] 买咖啡")
+        let strike = view.textStorage?.attribute(.strikethroughStyle, at: 6, effectiveRange: nil) as? Int
+        XCTAssertEqual(strike, NSUnderlineStyle.single.rawValue)
+        XCTAssertTrue(MarkdownEditing.checkboxRange(in: view.string, at: 3) != nil)
+        view.toggleTodoAtCursor()
+        XCTAssertEqual(view.string, "- [ ] 买咖啡")
+
+        // Slash command detection, bilingual filtering, and insertion
+        let query = MarkdownEditing.slashQuery(in: "/todo", cursor: 5)
+        XCTAssertEqual(query?.query, "todo")
+        XCTAssertEqual(MarkdownSlashCommand.filter("todo").first?.id, "todo")
+        XCTAssertEqual(MarkdownSlashCommand.filter("待办").first?.id, "todo")
+        XCTAssertEqual(MarkdownSlashCommand.filter("h2").first?.id, "h2")
+        XCTAssertTrue(MarkdownEditing.slashQuery(in: "https://a.com/path", cursor: 18) == nil)
+
+        let slash = editor("/code")
+        slash.applySlashCommand(MarkdownSlashCommand.filter("code").first!)
+        XCTAssertEqual(slash.string, "```\n\n```")
+        XCTAssertEqual(slash.selectedRange(), NSRange(location: 4, length: 0))
+
+        // Block slash command on an empty list line clears the list prefix (`2. /分割线` -> `---\n`)
+        let prefixedSlash = editor("1. 第一条\n2. /分割线")
+        prefixedSlash.applySlashCommand(MarkdownSlashCommand.filter("分割线").first!)
+        XCTAssertEqual(prefixedSlash.string, "1. 第一条\n---\n")
+
+        // Typing `2. ---` + Return normalizes to a clean divider on its own line
+        let prefixedDivider = editor("1. 第一条\n2. ---")
+        prefixedDivider.insertNewline(nil)
+        XCTAssertEqual(prefixedDivider.string, "1. 第一条\n---\n")
+    }
 }

@@ -2480,3 +2480,12 @@
 "控制灯仔出现在 Dock 或菜单栏" = "Choose where Delight appears on your Mac";
 "登录 macOS 时自动打开灯仔" = "Open Delight automatically when you log in";
 "更多小玩法（专注飞行、答案之书、水滴星球等），之后可随时在「设置 → 插件」按需开启。" = "More optional tools (Focus Flight, Answer Book, Water Drop Planet, etc.) are waiting in Settings → Plugins whenever you want them.";
+"一级标题" = "Heading 1";
+"二级标题" = "Heading 2";
+"三级标题" = "Heading 3";
+"无序列表" = "Bullet List";
+"有序列表" = "Numbered List";
+"待办清单" = "Checklist";
+"引用" = "Blockquote";
+"代码块" = "Code Block";
+"分割线" = "Divider";

@@ -13,6 +13,8 @@ extension NSAttributedString.Key {
     static let paperImage = NSAttributedString.Key("Dengzai.image")
     /// 分割线行：绘制整行横线代替 `---`
     static let paperDivider = NSAttributedString.Key("Dengzai.divider")
+    /// 引用行：在行首绘制竖条装饰
+    static let paperQuote = NSAttributedString.Key("Dengzai.quote")
 }
 
 /// Markdown 轻排版：源码一字不改（保存时照常解析），只用字体、字色、行高呈现层级。
@@ -142,10 +144,24 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     }
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
-        guard let maximumLength, !composing else {
-            super.insertText(insertString, replacementRange: replacementRange); return
-        }
         let inserted = (insertString as? NSAttributedString)?.string ?? (insertString as? String ?? "")
+        if !composing, selectedRange().length > 0, inserted.count == 1,
+           let pair = MarkdownEditing.pairWrap(for: inserted) {
+            let range = selectedRange()
+            let selected = (string as NSString).substring(with: range)
+            let wrapped = pair.open + selected + pair.close
+            if shouldChangeText(in: range, replacementString: wrapped) {
+                replaceCharacters(in: range, with: wrapped)
+                didChangeText()
+                setSelectedRange(NSRange(location: range.location + pair.open.utf16.count, length: selected.utf16.count))
+            }
+            return
+        }
+        guard let maximumLength, !composing else {
+            super.insertText(insertString, replacementRange: replacementRange)
+            if !composing { updateSlashMenu() }
+            return
+        }
         let range = replacementRange.location == NSNotFound
             ? (hasMarkedText() ? markedRange() : selectedRange()) : replacementRange
         let accepted = ShortNotePolicy.acceptedInsertion(in: string, range: range, insertion: inserted, maximum: maximumLength)
@@ -156,6 +172,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
             return
         }
         super.insertText(accepted, replacementRange: range)
+        updateSlashMenu()
     }
 
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
@@ -173,6 +190,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     /// 文中 ``` 行数；变化时代码块范围会移动，需要从编辑处重排到文末
     private var fenceCount = 0
     private var pendingStyleRange: NSRange?
+    private let slashMenu = MarkdownSlashMenuController()
 
     /// 显式走 TextKit 1：避免先建 TextKit 2、首次访问 layoutManager 时再中途降级（光标/行高会跳一次）。
     static func make() -> PaperTextView {
@@ -187,7 +205,20 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         view.isAutomaticDashSubstitutionEnabled = false
         view.textContainerInset = NSSize(width: 0, height: bodyTopInset)
         view.textContainer?.lineFragmentPadding = 0
+        view.slashMenu.onSelect = { [weak view] command in
+            view?.applySlashCommand(command)
+        }
         return view
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { slashMenu.dismiss() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func resignFirstResponder() -> Bool {
+        slashMenu.dismiss()
+        return super.resignFirstResponder()
     }
 
     // MARK: 光标
@@ -230,6 +261,22 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         }
     }
 
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
+        let hadDivider = selectionTouchesDivider()
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        if hadDivider || selectionTouchesDivider() { needsDisplay = true }
+    }
+
+    private func selectionTouchesDivider() -> Bool {
+        guard let storage = textStorage, storage.length > 0 else { return false }
+        let ns = storage.string as NSString
+        let loc = min(selectedRange().location, ns.length)
+        let line = ns.lineRange(for: NSRange(location: loc, length: 0))
+        let content = Self.contentRange(of: line, in: ns)
+        guard content.length > 0 else { return false }
+        return storage.attribute(.paperDivider, at: content.location, effectiveRange: nil) != nil
+    }
+
     /// 分割线画成整行横线、图片行画缩略图（源码仍是 markdown）。只处理脏区内的行。
     private func drawLineDecorations(in dirtyRect: NSRect) {
         guard let layoutManager, let textContainer, let storage = textStorage, storage.length > 0 else { return }
@@ -238,17 +285,36 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         guard glyphs.length > 0 else { return }
         let ns = storage.string as NSString
         let chars = ns.paragraphRange(for: layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+        let caret = selectedRange()
         var location = chars.location
         while location < NSMaxRange(chars) {
             let lineRange = ns.lineRange(for: NSRange(location: location, length: 0))
+            let content = Self.contentRange(of: lineRange, in: ns)
             let image = storage.attribute(.paperImage, at: location, effectiveRange: nil) as? String
             let divider = storage.attribute(.paperDivider, at: location, effectiveRange: nil) != nil
-            if image != nil || divider {
+            let quote = storage.attribute(.paperQuote, at: location, effectiveRange: nil) != nil
+            if image != nil || divider || quote {
                 let glyphIndex = layoutManager.glyphIndexForCharacter(at: location)
                 let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil)
                     .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
                 if fragment.intersects(dirtyRect) {
-                    if let image { drawThumbnail(image, in: fragment) } else { drawDivider(in: fragment) }
+                    if let image {
+                        drawThumbnail(image, in: fragment)
+                    } else if divider {
+                        let editingDivider = caret.location >= content.location && caret.location <= NSMaxRange(content)
+                        if editingDivider {
+                            let raw = ns.substring(with: content) as NSString
+                            let y = fragment.minY + PaperStyle.baseline(PaperStyle.body, lineHeight: fragment.height) - PaperStyle.body.ascender
+                            raw.draw(at: NSPoint(x: fragment.minX, y: y), withAttributes: [
+                                .font: PaperStyle.body,
+                                .foregroundColor: ink.withAlphaComponent(0.45)
+                            ])
+                        } else {
+                            drawDivider(in: fragment)
+                        }
+                    } else if quote {
+                        drawQuoteBar(in: fragment)
+                    }
                 }
             }
             let next = NSMaxRange(lineRange)
@@ -265,6 +331,13 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         path.line(to: NSPoint(x: max(fragment.minX, bounds.maxX - textContainerOrigin.x), y: y))
         ink.withAlphaComponent(0.28).setStroke()
         path.stroke()
+    }
+
+    private func drawQuoteBar(in fragment: NSRect) {
+        let barRect = NSRect(x: fragment.minX + 1.5, y: fragment.minY + 3, width: 2.5, height: max(4, fragment.height - 6))
+        let path = NSBezierPath(roundedRect: barRect, xRadius: 1.25, yRadius: 1.25)
+        ink.withAlphaComponent(0.32).setFill()
+        path.fill()
     }
 
     private func drawThumbnail(_ path: String, in fragment: NSRect) {
@@ -385,12 +458,21 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
                     apply([.foregroundColor: muted], local(m.range))
                     textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
                 } else if let m = PaperStyle.quote.firstMatch(in: text, range: whole) {
-                    apply([.foregroundColor: muted], local(m.range))
+                    apply([.foregroundColor: NSColor.clear, .paperQuote: true], local(m.range))
                     apply([.foregroundColor: ink.withAlphaComponent(0.72)], local(NSRange(location: m.range.length, length: whole.length - m.range.length)))
                     textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
                 } else if let m = PaperStyle.listMarker.firstMatch(in: text, range: whole) {
                     apply([.foregroundColor: ink.withAlphaComponent(0.5)], local(m.range))
                     textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
+                    if m.range(at: 2).location != NSNotFound {
+                        let taskToken = (text as NSString).substring(with: m.range(at: 2))
+                        if taskToken.hasPrefix("[x]") || taskToken.hasPrefix("[X]") {
+                            apply([
+                                .foregroundColor: ink.withAlphaComponent(0.46),
+                                .strikethroughStyle: NSUnderlineStyle.single.rawValue
+                            ], local(textRange))
+                        }
+                    }
                 }
                 styleInline(text, range: textRange, font: font, muted: muted, offset: content.location, apply: apply)
             }
@@ -532,13 +614,17 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     // MARK: 输入
 
     override func insertNewline(_ sender: Any?) {
+        if slashMenu.isVisible, let command = slashMenu.currentCommand {
+            applySlashCommand(command)
+            return
+        }
         guard !hasMarkedText(), selectedRange().length == 0 else { super.insertNewline(sender); return }
         let ns = string as NSString, cursor = selectedRange().location
         let line = ns.lineRange(for: NSRange(location: cursor, length: 0))
         let contentRange = Self.contentRange(of: line, in: ns)
         let lineText = ns.substring(with: contentRange)
-        // 回车确认分割线：规范化为 ---，并另起一行（与 Notion 块行为接近）
-        if NoteMarkup.isDividerMarker(lineText) {
+        // 回车确认分割线：规范化为 ---，并另起一行（含 `2. ---` 等列表前缀后输入分割线）
+        if NoteMarkup.isDividerMarker(lineText) || MarkdownEditing.isPrefixedDivider(lineText) {
             if lineText != "---" {
                 replaceCharacters(in: contentRange, with: "---")
             }
@@ -547,8 +633,27 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
             insertText("\n", replacementRange: selectedRange())
             return
         }
+        // 自动闭合代码块围栏：行尾输入 ``` 后回车，自动补齐闭合 ``` 并将光标留在中间行。
+        if !Self.insideCode(before: line.location, in: ns),
+           PaperStyle.isFence(lineText),
+           cursor == NSMaxRange(contentRange),
+           Self.countFences(ns) % 2 == 1 {
+            let insertion = "\n\n```"
+            let range = selectedRange()
+            if shouldChangeText(in: range, replacementString: insertion) {
+                replaceCharacters(in: range, with: insertion)
+                didChangeText()
+                setSelectedRange(NSRange(location: range.location + 1, length: 0))
+            }
+            return
+        }
         // 代码块里的序号是原文，不自动续项或退出。
         guard !Self.insideCode(before: line.location, in: ns) else { super.insertNewline(sender); return }
+        // 引用行续写与空引用回车退出
+        if let quoteEdit = MarkdownEditing.quoteNewline(in: string, cursor: cursor) {
+            applyEdit(quoteEdit)
+            return
+        }
         let prefix = ns.substring(with: NSRange(location: line.location, length: cursor - line.location)) as NSString
         guard let m = listContinuation.firstMatch(in: prefix as String, range: NSRange(location: 0, length: prefix.length)) else { super.insertNewline(sender); return }
         let itemRange = m.range(at: 4)
@@ -567,6 +672,81 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
         let next = Int(marker.dropLast()).map { String($0 + 1) + marker.suffix(1) } ?? marker
         let task = m.range(at: 3).location == NSNotFound ? "" : "[ ] "
         insertText("\n" + prefix.substring(with: m.range(at: 1)) + next + " " + task, replacementRange: selectedRange())
+    }
+
+    override func insertTab(_ sender: Any?) {
+        if slashMenu.isVisible, let command = slashMenu.currentCommand {
+            applySlashCommand(command)
+            return
+        }
+        guard isEditable, !hasMarkedText() else { super.insertTab(sender); return }
+        let ns = string as NSString
+        let line = ns.lineRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0))
+        if !Self.insideCode(before: line.location, in: ns),
+           let edit = MarkdownEditing.indentList(in: string, selection: selectedRange(), outdent: false) {
+            applyEdit(edit)
+            return
+        }
+        super.insertTab(sender)
+    }
+
+    override func insertBacktab(_ sender: Any?) {
+        guard isEditable, !hasMarkedText() else { super.insertBacktab(sender); return }
+        let ns = string as NSString
+        let line = ns.lineRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0))
+        if !Self.insideCode(before: line.location, in: ns),
+           let edit = MarkdownEditing.indentList(in: string, selection: selectedRange(), outdent: true) {
+            applyEdit(edit)
+            return
+        }
+        super.insertBacktab(sender)
+    }
+
+    override func deleteBackward(_ sender: Any?) {
+        if isEditable, !hasMarkedText(), selectedRange().length == 0 {
+            let ns = string as NSString
+            let cursor = selectedRange().location
+            let line = ns.lineRange(for: NSRange(location: min(cursor, ns.length), length: 0))
+            if !Self.insideCode(before: line.location, in: ns),
+               let edit = MarkdownEditing.smartBackspace(in: string, cursor: cursor) {
+                applyEdit(edit)
+                updateSlashMenu()
+                return
+            }
+        }
+        super.deleteBackward(sender)
+        updateSlashMenu()
+    }
+
+    override func doCommand(by selector: Selector) {
+        if slashMenu.isVisible {
+            switch selector {
+            case #selector(moveUp(_:)):
+                slashMenu.moveSelection(-1); return
+            case #selector(moveDown(_:)):
+                slashMenu.moveSelection(1); return
+            case #selector(cancelOperation(_:)):
+                slashMenu.dismiss(); return
+            default:
+                break
+            }
+        }
+        super.doCommand(by: selector)
+        if slashMenu.isVisible { updateSlashMenu() }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        slashMenu.dismiss()
+        if isEditable, !hasMarkedText(), event.clickCount == 1 {
+            let point = convert(event.locationInWindow, from: nil)
+            let index = characterIndexForInsertion(at: point)
+            if MarkdownEditing.checkboxRange(in: string, at: index) != nil,
+               let edit = MarkdownEditing.toggleTodo(in: string, cursor: index, convertPlainLine: false) {
+                applyEdit(edit)
+                return
+            }
+        }
+        super.mouseDown(with: event)
     }
 
     var onPasteImage: ((Data, UTType) -> Void)?
@@ -641,30 +821,92 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate {
     override func paste(_ sender: Any?) {
         let board = NSPasteboard.general
         if importImages(from: board) { return }
-        if maximumLength != nil, let text = board.string(forType: .string) {
-            insertText(text, replacementRange: selectedRange()); return
+        if let text = board.string(forType: .string) {
+            if !hasMarkedText(),
+               let linkEdit = MarkdownEditing.linkPaste(in: string, selection: selectedRange(), pasted: text) {
+                applyEdit(linkEdit)
+                return
+            }
+            if maximumLength != nil {
+                insertText(text, replacementRange: selectedRange()); return
+            }
         }
         super.paste(sender)
     }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard isEditable, !hasMarkedText(), event.modifierFlags.contains(.command), let chars = event.charactersIgnoringModifiers else {
+        guard isEditable, !hasMarkedText() else {
             return super.performKeyEquivalent(with: event)
         }
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard mods.contains(.command), !mods.contains(.control), !mods.contains(.option),
+              let chars = event.charactersIgnoringModifiers?.lowercased() else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if mods.contains(.shift) {
+            switch chars {
+            case "x", "s": wrapSelection(open: "~~", close: "~~"); return true
+            default: return super.performKeyEquivalent(with: event)
+            }
+        }
+        if event.keyCode == 36 || chars == "\r" {
+            toggleTodoAtCursor()
+            return true
+        }
         switch chars {
+        case "b": wrapSelection(open: "**", close: "**"); return true
         case "i": wrapSelection(open: "*", close: "*"); return true
+        case "e": wrapSelection(open: "`", close: "`"); return true
+        case "k": insertMarkdownLink(); return true
         default: return super.performKeyEquivalent(with: event)
         }
     }
+
     func wrapSelection(open: String, close: String) {
-        let range = selectedRange()
-        let selected = (string as NSString).substring(with: range)
-        let replacement = open + selected + close
-        if shouldChangeText(in: range, replacementString: replacement) {
-            replaceCharacters(in: range, with: replacement)
+        applyEdit(MarkdownEditing.toggleWrap(in: string, selection: selectedRange(), open: open, close: close))
+    }
+
+    func insertMarkdownLink() {
+        let clip = NSPasteboard.general.string(forType: .string)
+        applyEdit(MarkdownEditing.insertLink(in: string, selection: selectedRange(), clipboardString: clip))
+    }
+
+    func toggleTodoAtCursor() {
+        guard let edit = MarkdownEditing.toggleTodo(in: string, cursor: selectedRange().location, convertPlainLine: true) else { return }
+        applyEdit(edit)
+    }
+
+    private func applyEdit(_ edit: MarkdownEditing.EditResult) {
+        if shouldChangeText(in: edit.replaceRange, replacementString: edit.replacement) {
+            replaceCharacters(in: edit.replaceRange, with: edit.replacement)
             didChangeText()
-            let cursor = range.location + open.utf16.count
-            setSelectedRange(NSRange(location: cursor, length: selected.utf16.count))
+            setSelectedRange(edit.newSelection)
         }
+    }
+
+    func updateSlashMenu() {
+        guard isEditable, !hasMarkedText(), selectedRange().length == 0, let window else {
+            slashMenu.dismiss()
+            return
+        }
+        let cursor = selectedRange().location
+        let ns = string as NSString
+        let line = ns.lineRange(for: NSRange(location: min(cursor, ns.length), length: 0))
+        guard !Self.insideCode(before: line.location, in: ns),
+              let match = MarkdownEditing.slashQuery(in: string, cursor: cursor) else {
+            slashMenu.dismiss()
+            return
+        }
+        let items = MarkdownSlashCommand.filter(match.query)
+        guard !items.isEmpty else { slashMenu.dismiss(); return }
+        let caretRect = firstRect(forCharacterRange: NSRange(location: cursor, length: 0), actualRange: nil)
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        slashMenu.show(items: items, anchoredAt: caretRect, in: window, dark: dark)
+    }
+
+    func applySlashCommand(_ command: MarkdownSlashCommand) {
+        slashMenu.dismiss()
+        applyEdit(MarkdownEditing.applySlashCommand(command, in: string, cursor: selectedRange().location))
     }
 }
 
