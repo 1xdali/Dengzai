@@ -11,7 +11,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Shared unified card shell for all 4 collaboration themes in the theme picker.
+/// Shared unified card shell for all collaboration themes in the theme picker.
 /// Same corner geometry, height, typography, pill badge, swatch row, and selection indicator.
 struct CollaborationCardShell<Background: View, Artwork: View>: View {
     let name: String
@@ -23,6 +23,7 @@ struct CollaborationCardShell<Background: View, Artwork: View>: View {
     let badgeInk: Color
     let palette: ThemePalette
     let selected: Bool
+    var nameFont: Font? = nil
     @ViewBuilder let background: () -> Background
     @ViewBuilder let artwork: () -> Artwork
 
@@ -36,7 +37,7 @@ struct CollaborationCardShell<Background: View, Artwork: View>: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(name)
-                            .font(.system(size: 15.5, weight: .bold, design: .rounded))
+                            .font(nameFont ?? .system(size: 15.5, weight: .bold, design: .rounded))
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)

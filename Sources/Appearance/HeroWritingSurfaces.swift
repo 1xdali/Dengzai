@@ -468,7 +468,6 @@ struct HeroBackdrop: View {
         let gold = skin.foil
         let steel = Color(hex: 0x6A7A92)
         return ZStack {
-            // 1. Tactical Ballistic Carbon-Kevlar Armor Base
             LinearGradient(
                 stops: dark
                     ? [
@@ -478,113 +477,85 @@ struct HeroBackdrop: View {
                         .init(color: Color(hex: 0x07090D), location: 1.0)
                     ]
                     : [
-                        .init(color: Color(hex: 0xF3F5F9), location: 0.0),
-                        .init(color: Color(hex: 0xDFE4ED), location: 0.38),
-                        .init(color: Color(hex: 0xECEFF5), location: 0.66),
-                        .init(color: Color(hex: 0xD2D9E4), location: 1.0)
+                        .init(color: Color(hex: 0xC3CBD6), location: 0.0),
+                        .init(color: Color(hex: 0xDCE1E8), location: 0.30),
+                        .init(color: Color(hex: 0xE9ECF1), location: 0.62),
+                        .init(color: Color(hex: 0xD6DCE4), location: 1.0)
                     ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                startPoint: .top,
+                endPoint: .bottom
             )
 
-            // 2. Cached seamless 2x2 diagonal twill carbon-fiber / Kevlar weave (direct alpha, silky understated luxury weave)
             CollabTextureView(kind: .carbonKevlar(dark: dark))
                 .equatable()
-                .opacity(dark ? 0.36 : 0.32)
+                .opacity(dark ? 0.26 : 0.14)
 
-            // 3. Gothic Gotham Noir Atmosphere: top-down dramatic Bat-Signal searchlight with classic 1989 bat silhouette,
-            // subtle diagonal rain streaks, and billowing stealth cape vignette
+            // Night: the Bat-Signal thrown from a Gotham rooftop. Day: an overcast Gotham with no signal.
             Canvas { context, size in
                 let w = size.width
                 let h = size.height
+                let skyline = GothamSkyline(width: w, baseline: h, scale: min(1, max(0.62, (h - 240) / 200)))
 
-                // Dramatic top-right Bat-Signal spotlight sweeping down into the nocturnal Gotham mist
-                let spotCenter = CGPoint(x: w * 0.72, y: h * 0.30)
-                var beam = Path()
-                beam.move(to: CGPoint(x: w * 0.96, y: 0))
-                beam.addLine(to: CGPoint(x: w * 0.48, y: 0))
-                beam.addLine(to: CGPoint(x: spotCenter.x - 74, y: spotCenter.y + 52))
-                beam.addLine(to: CGPoint(x: spotCenter.x + 86, y: spotCenter.y - 36))
-                beam.closeSubpath()
-                context.fill(
-                    beam,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            gold.opacity(dark ? 0.11 : 0.16),
-                            gold.opacity(dark ? 0.04 : 0.06),
-                            gold.opacity(0)
-                        ]),
-                        startPoint: CGPoint(x: w * 0.82, y: 0),
-                        endPoint: CGPoint(x: spotCenter.x - 40, y: spotCenter.y + 60)
-                    )
-                )
-
-                // Soft atmospheric Gotham night cloud halo & iconic 1989 Bat-Signal oval projection
-                let discRect = CGRect(x: spotCenter.x - 68, y: spotCenter.y - 46, width: 136, height: 92)
-                context.fill(
-                    Path(ellipseIn: discRect),
-                    with: .radialGradient(
-                        Gradient(colors: [
-                            Color(hex: 0xFFF0A6).opacity(dark ? 0.22 : 0.26),
-                            gold.opacity(dark ? 0.12 : 0.14),
-                            gold.opacity(0)
-                        ]),
-                        center: spotCenter,
-                        startRadius: 4,
-                        endRadius: 68
-                    )
-                )
-
-                // Subtle oval spotlight lens rim echoing the classic 1989 emblem ring
-                let rimRect = CGRect(x: spotCenter.x - 46, y: spotCenter.y - 29, width: 92, height: 58)
-                context.stroke(
-                    Path(ellipseIn: rimRect),
-                    with: .color(gold.opacity(dark ? 0.22 : 0.24)),
-                    lineWidth: 1.0
-                )
-
-                // Classic 1989 Bat silhouette projected crisply inside the golden searchlight oval
-                let batRect = CGRect(x: spotCenter.x - 40, y: spotCenter.y - 23, width: 80, height: 46)
-                let bat = BatmanGlyph.batPath(in: batRect)
-                context.fill(
-                    bat,
-                    with: .color((dark ? Color(hex: 0x05070A) : Color(hex: 0x161B26)).opacity(dark ? 0.56 : 0.16))
-                )
-                context.stroke(
-                    bat,
-                    with: .color(Color(hex: 0xFFF2B8).opacity(dark ? 0.18 : 0.14)),
-                    lineWidth: 0.6
-                )
-
-                // Subtle slanted Gotham drizzle rain-streaks across the upper-right sky
                 var rain = Path()
-                for i in 0..<14 {
-                    let rx = w * (0.46 + CGFloat(i) * 0.042)
-                    let ry = CGFloat((i * 37) % 160) + 44
+                for i in 0..<16 {
+                    let rx = w * (0.30 + CGFloat(i) * 0.045)
+                    let ry = CGFloat((i * 37) % 170) + 48
                     let len = CGFloat(18 + (i % 4) * 8)
                     rain.move(to: CGPoint(x: rx, y: ry))
                     rain.addLine(to: CGPoint(x: rx - len * 0.28, y: ry + len))
                 }
                 context.stroke(
                     rain,
-                    with: .color((dark ? Color(hex: 0x9FB2CC) : Color(hex: 0x3D495C)).opacity(dark ? 0.10 : 0.09)),
+                    with: .color((dark ? Color(hex: 0x9FB2CC) : Color(hex: 0x3D495C)).opacity(dark ? 0.10 : 0.12)),
                     style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
                 )
 
-                // Sweeping sculpted Gothic Bat-Cape shadow silhouette framing the bottom corners
-                var leftCape = Path()
-                leftCape.move(to: CGPoint(x: 0, y: h * 0.62))
-                leftCape.addQuadCurve(to: CGPoint(x: w * 0.34, y: h), control: CGPoint(x: w * 0.08, y: h * 0.88))
-                leftCape.addLine(to: CGPoint(x: 0, y: h))
-                leftCape.closeSubpath()
-                context.fill(leftCape, with: .color(Color(hex: 0x090C12).opacity(dark ? 0.42 : 0.09)))
+                if dark {
+                    let spot = CGPoint(x: w * 0.70, y: max(titlebarHeight + 60, h * 0.27))
+                    let source = skyline.searchlight
+                    let dx = spot.x - source.x, dy = spot.y - source.y
+                    let len = max(1, hypot(dx, dy))
+                    let px = -dy / len, py = dx / len
+                    var beam = Path()
+                    beam.move(to: CGPoint(x: source.x - px * 3, y: source.y - py * 3))
+                    beam.addLine(to: CGPoint(x: spot.x - px * 50, y: spot.y - py * 50))
+                    beam.addLine(to: CGPoint(x: spot.x + px * 50, y: spot.y + py * 50))
+                    beam.addLine(to: CGPoint(x: source.x + px * 3, y: source.y + py * 3))
+                    beam.closeSubpath()
+                    context.fill(beam, with: .linearGradient(
+                        Gradient(colors: [Color(hex: 0xFFF0A6).opacity(0.20), gold.opacity(0.07), gold.opacity(0.03)]),
+                        startPoint: source, endPoint: spot
+                    ))
 
-                var rightCape = Path()
-                rightCape.move(to: CGPoint(x: w, y: h * 0.54))
-                rightCape.addQuadCurve(to: CGPoint(x: w * 0.56, y: h), control: CGPoint(x: w * 0.88, y: h * 0.84))
-                rightCape.addLine(to: CGPoint(x: w, y: h))
-                rightCape.closeSubpath()
-                context.fill(rightCape, with: .color(Color(hex: 0x090C12).opacity(dark ? 0.46 : 0.10)))
+                    let disc = CGRect(x: spot.x - 68, y: spot.y - 46, width: 136, height: 92)
+                    context.fill(Path(ellipseIn: disc), with: .radialGradient(
+                        Gradient(colors: [Color(hex: 0xFFF0A6).opacity(0.24), gold.opacity(0.12), gold.opacity(0)]),
+                        center: spot, startRadius: 4, endRadius: 68
+                    ))
+                    context.stroke(Path(ellipseIn: CGRect(x: spot.x - 46, y: spot.y - 29, width: 92, height: 58)),
+                                   with: .color(gold.opacity(0.24)), lineWidth: 1.0)
+                    let bat = BatmanGlyph.batPath(in: CGRect(x: spot.x - 40, y: spot.y - 23, width: 80, height: 46))
+                    context.fill(bat, with: .color(Color(hex: 0x05070A).opacity(0.58)))
+                    context.stroke(bat, with: .color(Color(hex: 0xFFF2B8).opacity(0.18)), lineWidth: 0.6)
+                } else {
+                    for (x, y, width) in [(w * 0.60, h * 0.17, CGFloat(24)), (w * 0.74, h * 0.12, CGFloat(16)), (w * 0.82, h * 0.21, CGFloat(12))] {
+                        context.fill(BatmanGlyph.batPath(in: CGRect(x: x, y: y, width: width, height: width * 0.56)),
+                                     with: .color(Color(hex: 0x1A202C).opacity(0.34)))
+                    }
+                    let fogTop = skyline.top - 30
+                    context.fill(Path(CGRect(x: 0, y: fogTop, width: w, height: h - fogTop)), with: .linearGradient(
+                        Gradient(colors: [Color.white.opacity(0), Color.white.opacity(0.4), Color.white.opacity(0)]),
+                        startPoint: CGPoint(x: 0, y: fogTop), endPoint: CGPoint(x: 0, y: skyline.top + 40)
+                    ))
+                }
+
+                context.fill(skyline.far, with: .color((dark ? Color(hex: 0x1A2130) : Color(hex: 0x8C97A8)).opacity(dark ? 0.7 : 0.2)))
+                context.fill(skyline.near, with: .color((dark ? Color(hex: 0x05070A) : Color(hex: 0x2E3748)).opacity(dark ? 0.86 : 0.42)))
+                if dark {
+                    for window in skyline.windows {
+                        context.fill(Path(window), with: .color(gold.opacity(0.5)))
+                    }
+                }
             }
         }
         .overlay {
@@ -604,6 +575,63 @@ struct HeroBackdrop: View {
     }
 }
 
+/// Gothic Gotham rooftops along the bottom of the page: spires, stepped crowns and a searchlight
+/// roof. The tallest tops reach just above the link field so the writing area stays open.
+struct GothamSkyline {
+    var near = Path()
+    var far = Path()
+    var windows: [CGRect] = []
+    var searchlight = CGPoint.zero
+    var top: CGFloat = .infinity
+
+    /// `scale` shortens the towers in short windows so the rooftops stay near the link field.
+    init(width w: CGFloat, baseline: CGFloat, scale: CGFloat = 1) {
+        let ground = baseline
+        let widths: [CGFloat] = [24, 15, 32, 18, 27, 13, 36, 21, 16, 30, 19, 25]
+        let heights: [CGFloat] = [86, 108, 94, 128, 100, 90, 118, 104, 136, 98, 112, 92]
+        var x: CGFloat = -4
+        var index = 0
+        while x < w + 4 {
+            let bw = widths[index % widths.count]
+            let bh = heights[index % heights.count] * scale
+            let roof = ground - bh
+            near.addRect(CGRect(x: x, y: roof, width: bw, height: bh))
+            switch index % 4 {
+            case 0:
+                near.addLines([CGPoint(x: x + 2, y: roof), CGPoint(x: x + bw / 2, y: roof - 22), CGPoint(x: x + bw - 2, y: roof)])
+                near.closeSubpath()
+            case 1:
+                near.addRect(CGRect(x: x + bw * 0.45, y: roof - 12, width: 1.4, height: 12))
+            case 2:
+                near.addRect(CGRect(x: x + 4, y: roof - 6, width: bw - 8, height: 6))
+                near.addRect(CGRect(x: x + 8, y: roof - 11, width: bw - 16, height: 5))
+            default:
+                for spire in [x + 3, x + bw - 7] {
+                    near.addLines([CGPoint(x: spire, y: roof), CGPoint(x: spire + 2, y: roof - 12), CGPoint(x: spire + 4, y: roof)])
+                    near.closeSubpath()
+                }
+            }
+            if index == 6 {
+                searchlight = CGPoint(x: x + bw * 0.5, y: roof - 12)
+                near.addRect(CGRect(x: x + bw * 0.5 - 3, y: roof - 12, width: 6, height: 12))
+            }
+            top = min(top, roof)
+            var wy = roof + 8
+            var row = 0
+            while wy < ground - 60 {
+                for col in 0..<max(1, Int(bw / 7)) where Sketch.noise(index * 97 + row, col) > 0.35 {
+                    windows.append(CGRect(x: x + 3 + CGFloat(col) * 7, y: wy, width: 2.2, height: 3))
+                }
+                wy += 9
+                row += 1
+            }
+            far.addRect(CGRect(x: x + bw * 0.4, y: roof - 22 - CGFloat(index % 3) * 6, width: bw * 0.9, height: bh + 22))
+            x += bw + (index % 3 == 0 ? 3 : 1)
+            index += 1
+        }
+        if searchlight == .zero { searchlight = CGPoint(x: w * 0.3, y: top) }
+    }
+}
 /// Brushed titanium HUD nameplate for Iron Man (`MARK 85`).
 struct IronManTitleEmblem: View {
     let dark: Bool

@@ -39,7 +39,7 @@ struct PressedButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let customSurface = silicone != nil || blueprint != nil || pixel != nil || shinchan != nil || tiga != nil || heroSkin != nil
         configuration.label
-            .font(.system(size: 12, weight: .semibold, design: heroSkin == .wukong ? .serif : (heroSkin == .ironMan || heroSkin == .batman) ? .monospaced : tiga != nil ? .rounded : .default))
+            .font(shinchan != nil ? ShinchanArtwork.font(14) : .system(size: 12, weight: .semibold, design: heroSkin == .wukong ? .serif : (heroSkin == .ironMan || heroSkin == .batman) ? .monospaced : tiga != nil ? .rounded : .default))
             // 明确指定 label 颜色，避免系统 disabled / ProgressView 冲掉主题字色
             .foregroundStyle(onAccent)
             .tint(onAccent)
@@ -326,7 +326,7 @@ struct NotebookView: View {
         VStack(alignment: .leading, spacing: 0) {
             if store.showsTitle {
                 TextField(L("笔记标题"), text: binding(\.title), prompt: Text(""), axis: .vertical)
-                    .font(.system(size: 18, weight: .medium, design: palette.heroSkin == .wukong ? .serif : (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : .rounded)).textFieldStyle(.plain)
+                    .font(palette.isShinchan ? ShinchanArtwork.font(20) : .system(size: 18, weight: .medium, design: palette.heroSkin == .wukong ? .serif : (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : .rounded)).textFieldStyle(.plain)
                     .foregroundStyle(palette.ink)
                     .placeholder(store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : L("起个标题（留空就用正文第一行）"),
                                  shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading).lineLimit(1...2).disabled(store.locked).accessibilityLabel(L("笔记标题"))
@@ -389,7 +389,7 @@ struct NotebookView: View {
                             CollabCapacityBar(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit)
                         }
                     }
-                    .font(.system(size: 11, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
+                    .font(palette.isShinchan ? ShinchanArtwork.font(12.5) : .system(size: 11, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
                     .foregroundStyle(store.draft.textCount >= ShortNotePolicy.limit ? palette.danger : palette.muted)
                 }.frame(height: 30, alignment: .center)
                 Spacer(minLength: 0)
@@ -436,7 +436,7 @@ struct NoteLinkInput: View {
             linkLeadIcon
             TextField(L("原文链接"), text: $text, prompt: Text(""))
                 .textFieldStyle(.plain)
-                .font(.system(size: 12, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
+                .font(palette.isShinchan ? ShinchanArtwork.font(13.5) : .system(size: 12, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
                 .foregroundStyle(palette.ink)
                 .placeholder(L("贴一个链接…"), shown: text.isEmpty, color: palette.muted)
                 .disabled(locked).accessibilityLabel(L("原文链接"))
@@ -538,23 +538,22 @@ struct NoteLinkInput: View {
                                 lineWidth: 1.0
                             )
                     )
+            } else if palette.isShinchan {
+                SketchRect(radius: 8, roughness: 0.7, seed: 13, passes: 1)
+                    .fill(palette.isDark ? Color(hex: 0x262E45) : Color(hex: 0xFFFDF5))
             } else {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(
-                        palette.isShinchan
-                            ? (palette.isDark ? Color(hex: 0x262E45) : Color(hex: 0xFFFDF5))
-                            : palette.accent.opacity(0.07)
-                    )
+                    .fill(palette.accent.opacity(0.07))
             }
         }
         .overlay {
             if palette.isPixel {
                 PixelOutline().strokeBorder(palette.accent.opacity(0.32), lineWidth: 1)
             } else if palette.isShinchan {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(
-                        palette.isDark ? ShinchanColors.mint.opacity(0.36) : ShinchanColors.ink.opacity(0.28),
-                        lineWidth: 1
+                SketchRect(radius: 8, roughness: 0.7, seed: 13)
+                    .stroke(
+                        palette.isDark ? Color(hex: 0xFAF2E3).opacity(0.42) : ShinchanColors.ink.opacity(0.62),
+                        style: StrokeStyle(lineWidth: 1.05, lineCap: .round, lineJoin: .round)
                     )
             } else if palette.isTiga {
                 TigaPodShape(corner: 8)
