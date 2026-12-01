@@ -47,7 +47,7 @@ func continuousSquirclePath(in rect: CGRect, radius: CGFloat) -> CGPath {
         .cgPath
 }
 
-func renderIcon(source cg: CGImage, crop: CGRect, size: Int, pixelated: Bool) -> CGImage {
+func renderIcon(source cg: CGImage, crop: CGRect, size: Int, pixelated: Bool, preserveOutline: Bool) -> CGImage {
     let side = CGFloat(size)
     let scale = side / 1024.0
     // Official Apple macOS icon grid: 824×824 centered in 1024×1024 (100px margin per side).
@@ -68,15 +68,23 @@ func renderIcon(source cg: CGImage, crop: CGRect, size: Int, pixelated: Bool) ->
     }
     ctx.interpolationQuality = pixelated ? .none : .high
 
-    // 1. Soft downward macOS Dock drop shadow cast by a slightly inset squircle so black never fringes light edges.
-    let shadowTile = tile.insetBy(dx: 1.5 * scale, dy: 1.5 * scale)
-    let shadowSquircle = continuousSquirclePath(in: shadowTile, radius: max(1, cornerRadius - 1.5 * scale))
     ctx.saveGState()
     ctx.setShadow(
         offset: CGSize(width: 0, height: -10.0 * scale),
         blur: 22.0 * scale,
         color: CGColor(gray: 0, alpha: 0.28)
     )
+    if preserveOutline {
+        let bounds = CGRect(x: 0, y: 0, width: cg.width, height: cg.height)
+        let artwork = cg.cropping(to: crop.insetBy(dx: -4, dy: -4).intersection(bounds)) ?? cg
+        ctx.draw(artwork, in: tile)
+        ctx.restoreGState()
+        return ctx.makeImage()!
+    }
+
+    // 1. Soft downward macOS Dock drop shadow cast by a slightly inset squircle so black never fringes light edges.
+    let shadowTile = tile.insetBy(dx: 1.5 * scale, dy: 1.5 * scale)
+    let shadowSquircle = continuousSquirclePath(in: shadowTile, radius: max(1, cornerRadius - 1.5 * scale))
     ctx.addPath(shadowSquircle)
     ctx.setFillColor(CGColor(gray: 0, alpha: 1))
     ctx.fillPath()
@@ -151,11 +159,12 @@ for name in requested.isEmpty ? names : requested {
     }
     let crop = opaqueCenterlineBounds(of: cg)
     for size in name == "classic" ? [512, 1024] : [512] {
-        let rendered = renderIcon(source: cg, crop: crop, size: size, pixelated: name == "pixel")
+        let rendered = renderIcon(source: cg, crop: crop, size: size, pixelated: name == "pixel", preserveOutline: name == "face")
         let target = size == 1024
             ? root.appendingPathComponent(".build/AppIcon-classic-1024.png")
             : output.appendingPathComponent(name + ".png")
         try NSBitmapImageRep(cgImage: rendered).representation(using: .png, properties: [:])!.write(to: target)
     }
-    print("\(name): crop \(crop) → 824/1024 continuous squircle + Liquid Glass rim")
+    let finish = name == "face" ? "source outline + soft shadow" : "824/1024 continuous squircle + Liquid Glass rim"
+    print("\(name): crop \(crop) → \(finish)")
 }

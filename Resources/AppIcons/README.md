@@ -16,4 +16,6 @@ iconutil -c icns .build/refined-app.iconset -o Resources/AppIcon.icns
 
 经典图标的透明外角同时用于 Dock 选择、设置预览以及系统默认 AppIcon.icns。Finder 可能继续显示系统缓存，设置中的款式切换仍仅作用于 Dock／应用切换器。
 
-仅重导毒液：`swift tools/prepare-app-icons.swift venom`。
+仅重导灯脸可运行 `swift tools/prepare-app-icons.swift face`。灯脸保留原图的圆角和高光，柔和阴影沿透明轮廓生成。
+
+仅重导毒液可运行 `swift tools/prepare-app-icons.swift venom`。

@@ -15,6 +15,21 @@ import SwiftUI
         let panel=NSPanel(contentRect:NSRect(x:-2500,y:-2500,width:560,height:343),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         panel.contentView=host;panel.orderFrontRegardless();pump()
         defer { panel.orderOut(nil) }
+        if CommandLine.arguments.contains("--face") {
+            for _ in 0..<4 { click(panel,x:380,top:253) }
+            precondition(findStage(host)?.page == 4 && store.selected == .classic,"Could not browse to Lamp Face")
+            click(panel,x:280,top:120)
+            precondition(store.selected == .face,"Could not apply Lamp Face")
+            _ = try snapshot(host,"icon-stage-face")
+            if let bitmap = store.image(for: .face).representations.first as? NSBitmapImageRep {
+                precondition(bitmap.pixelsWide == 512 && bitmap.pixelsHigh == 512 && bitmap.hasAlpha)
+                checkFaceRim(bitmap)
+            } else {
+                fatalError("Lamp Face bitmap missing")
+            }
+            print("Lamp Face: browsing, applying and clean outer edge passed.")
+            return
+        }
         let initial=try snapshot(host,"icon-stage-classic")
         click(panel,x:380,top:253,settle:false)
         var frames=Set<Data>()
@@ -70,6 +85,18 @@ import SwiftUI
         narrow.frame=NSRect(x:0,y:0,width:480,height:343)
         _ = try snapshot(narrow,"icon-stage-narrow")
         print("Native shelf: no focus ring, pointer following, interrupted/reversed motion, timer stop, explicit apply and narrow layout passed.")
+    }
+    static func checkFaceRim(_ bitmap: NSBitmapImageRep) {
+        let inset = 74
+        let interior = inset..<(512 - inset)
+        var darkPixels = 0
+        for row in 0..<512 {
+            for column in 0..<512 where !interior.contains(row) || !interior.contains(column) {
+                guard let color = bitmap.colorAt(x: column, y: row)?.usingColorSpace(.sRGB), color.alphaComponent >= 0.78 else { continue }
+                if max(color.redComponent, color.greenComponent, color.blueComponent) <= 0.25 { darkPixels += 1 }
+            }
+        }
+        precondition(darkPixels == 0, "Lamp Face has \(darkPixels) near-opaque dark pixels along its outer edge")
     }
     @MainActor static func findStage(_ view:NSView)->AppIconStageView? {
         if let stage=view as? AppIconStageView { return stage }
