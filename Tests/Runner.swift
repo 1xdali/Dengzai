@@ -205,6 +205,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testAmbientLightVisualParamsPowerAndMotionGuards(); passed("AmbientLight: adaptive FPS, drag lift, reduce-motion and low-power guards")
         testAmbientLightMediaPlaybackClassifierAndStateMachine(); passed("AmbientLight: media playback classification, non-media filtering and debounce hysteresis")
         testCreationZenModePolicy(); passed("Creation Zen mode: cropped window and independent edge reveals")
+        try testNotionFormSchemaAndPayload(); passed("NotionForm: schema parsing, option extraction, validation and page payload building")
         print("All \(passedCount) tests passed.")
     }
 }

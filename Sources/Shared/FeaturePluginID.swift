@@ -8,6 +8,7 @@ enum FeaturePluginID: String, CaseIterable, Hashable, Codable, Sendable, Identif
     case calcPad = "calc-pad"
     case fitnessCollection = "fitness-collection"
     case ambientLight = "ambient-light"
+    case notionForm = "notion-form"
     case dispatch = "agent-dispatch"
     var id: String { rawValue } }
 extension Set where Element == String { func contains(_ plugin: FeaturePluginID) -> Bool { contains(plugin.rawValue) } }

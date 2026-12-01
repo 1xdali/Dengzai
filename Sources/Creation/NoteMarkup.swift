@@ -29,9 +29,16 @@ enum NoteMarkup { static func parse(_ body: String) -> [NoteBlock] { let lines =
             if let image = imagePath(trimmed) { flushPlain(); blocks.append(.image(image)); index += 1; continue }
             if isDividerMarker(trimmed) { flushPlain(); blocks.append(.divider); index += 1; continue }
             if let heading = heading(trimmed) { flushPlain(); blocks.append(heading); index += 1; continue }
-            if trimmed.hasPrefix("> ") || trimmed == ">" { flushPlain()
-                let text = trimmed.hasPrefix("> ") ? String(trimmed.dropFirst(2)) : ""
-                blocks.append(.quote(text)); index += 1; continue }
+            if trimmed.hasPrefix(">") { flushPlain()
+                var quoteLines: [String] = []
+                while index < lines.count {
+                    let qTrimmed = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard qTrimmed.hasPrefix(">") else { break }
+                    let stripped = qTrimmed.dropFirst()
+                    quoteLines.append(stripped.hasPrefix(" ") ? String(stripped.dropFirst()) : String(stripped))
+                    index += 1
+                }
+                blocks.append(.quote(quoteLines.joined(separator: "\n"))); continue }
             if let todo = todoItem(trimmed) { flushPlain(); blocks.append(.todo(todo.checked, todo.text)); index += 1; continue }
             if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") { flushPlain()
                 blocks.append(.bullet(String(trimmed.dropFirst(2)))); index += 1; continue }

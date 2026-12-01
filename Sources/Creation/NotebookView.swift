@@ -53,6 +53,7 @@ struct NotebookView: View {
     var foreignExchange: ForeignExchangeStore? = nil
     @StateObject private var writingActivity = WritingActivity()
     @State private var confirmImportReset = false
+    @State private var draggingImage = false
     @AppStorage(CreationZenPreferences.storageKey) private var zenMode = false
     @State private var hoveredEdge: CreationChrome = []
     @State private var themePopoverOpen = false
@@ -137,7 +138,25 @@ struct NotebookView: View {
                     highlightsFlomoTags: store.service == .flomo || store.service == .obsidian, maximumLength: ShortNotePolicy.limit, onImagePasted: { store.flush()
                         store.message = LF("已插入图片，保存时会添加到 %@", store.destinationName)
                         store.isError = false
-                    }, acceptsLocalImages: store.acceptsLocalImages, onImageError: { message in store.message = message; store.isError = true })
+                    }, acceptsLocalImages: store.acceptsLocalImages, onImageError: { message in store.message = message; store.isError = true }, onImageDragging: { draggingImage = $0 })
+                if draggingImage {
+                    HStack(spacing: 6) {
+                        PhosphorIcon("image", size: 13)
+                        Text(store.acceptsLocalImages
+                             ? LF("松开插入图片 · 单张不能超过 %d MB", MediaFiles.maximumMegabytes)
+                             : LF("%@ 不支持插入图片，可切换为 Notion 或 Obsidian", store.destinationName))
+                    }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(store.acceptsLocalImages ? palette.ink : palette.danger)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke((store.acceptsLocalImages ? palette.accent : palette.danger).opacity(0.35), lineWidth: 1))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(8)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
             }.frame(minHeight: 100)
             if store.showsLink { NoteLinkInput(text: binding(\.link), palette: palette, locked: store.locked).padding(.top, 8) }
             if store.isError || store.draft.awaitingConfirmation { VStack(alignment: .leading, spacing: 6) {

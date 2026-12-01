@@ -25,6 +25,18 @@ enum PaperStyle { static let body = NSFont.systemFont(ofSize: 16)
         let style = paragraph.copy() as! NSParagraphStyle
         paragraphs[height] = style
         return style }
+    private static var quoteParagraphs: [Int: NSParagraphStyle] = [:]
+    static func quoteParagraph(indent: CGFloat) -> NSParagraphStyle {
+        let key = Int((indent * 2).rounded())
+        if let cached = quoteParagraphs[key] { return cached }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = bodyFixedLineHeight
+        paragraph.maximumLineHeight = bodyFixedLineHeight
+        paragraph.headIndent = indent
+        let style = paragraph.copy() as! NSParagraphStyle
+        quoteParagraphs[key] = style
+        return style
+    }
     static var bodyParagraph: NSParagraphStyle { paragraph(bodyFixedLineHeight) }
     private static var derived: [String: NSFont] = [:]
     static func font(_ base: NSFont, adding trait: NSFontTraitMask) -> NSFont { let key = "\(base.fontName)-\(base.pointSize)-\(trait.rawValue)"
@@ -174,15 +186,32 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
             let image = storage.attribute(.paperImage, at: location, effectiveRange: nil) as? String
             let divider = storage.attribute(.paperDivider, at: location, effectiveRange: nil) != nil
             let quote = storage.attribute(.paperQuote, at: location, effectiveRange: nil) != nil
-            if image != nil || divider || quote { let glyphIndex = layoutManager.glyphIndexForCharacter(at: location)
+            if image != nil || divider { let glyphIndex = layoutManager.glyphIndexForCharacter(at: location)
                 let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: nil).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
                 if fragment.intersects(dirtyRect) { if let image { drawThumbnail(image, in: fragment)
                     } else if divider { let editingDivider = caret.location >= content.location && caret.location <= NSMaxRange(content)
                         if editingDivider { let raw = ns.substring(with: content) as NSString
                             let y = fragment.minY + PaperStyle.baseline(PaperStyle.body, lineHeight: fragment.height) - PaperStyle.body.ascender
                             raw.draw(at: NSPoint(x: fragment.minX, y: y), withAttributes: [.font: PaperStyle.body, .foregroundColor: ink.withAlphaComponent(0.45)])
-                        } else { drawDivider(in: fragment) }
-                    } else if quote { drawQuoteBar(in: fragment) } } }
+                        } else { drawDivider(in: fragment) } } }
+            } else if quote {
+                let targetRange = content.length > 0 ? content : NSRange(location: location, length: 1)
+                let glyphRange = layoutManager.glyphRange(forCharacterRange: targetRange, actualCharacterRange: nil)
+                if glyphRange.length > 0 {
+                    let first = layoutManager.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+                    let last = layoutManager.lineFragmentRect(forGlyphAt: NSMaxRange(glyphRange) - 1, effectiveRange: nil).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+                    let span = NSRect(x: first.minX, y: first.minY, width: max(first.width, last.width), height: max(first.height, last.maxY - first.minY))
+                    if span.intersects(dirtyRect) {
+                        let hasPrev = location > 0 && {
+                            let prev = ns.lineRange(for: NSRange(location: location - 1, length: 0))
+                            return prev.location < storage.length && storage.attribute(.paperQuote, at: prev.location, effectiveRange: nil) != nil
+                        }()
+                        let nextLoc = NSMaxRange(lineRange)
+                        let hasNext = nextLoc < storage.length && storage.attribute(.paperQuote, at: nextLoc, effectiveRange: nil) != nil
+                        drawQuoteBar(in: span, connectsTop: hasPrev, connectsBottom: hasNext)
+                    }
+                }
+            }
             let next = NSMaxRange(lineRange)
             if next <= location { break }
             location = next } }
@@ -193,10 +222,16 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         path.line(to: NSPoint(x: max(fragment.minX, bounds.maxX - textContainerOrigin.x), y: y))
         ink.withAlphaComponent(0.28).setStroke()
         path.stroke() }
-    private func drawQuoteBar(in fragment: NSRect) { let barRect = NSRect(x: fragment.minX + 1.5, y: fragment.minY + 3, width: 2.5, height: max(4, fragment.height - 6))
-        let path = NSBezierPath(roundedRect: barRect, xRadius: 1.25, yRadius: 1.25)
+    private func drawQuoteBar(in span: NSRect, connectsTop: Bool, connectsBottom: Bool) {
+        let topInset: CGFloat = connectsTop ? 0 : 3
+        let bottomInset: CGFloat = connectsBottom ? 0 : 3
+        let height = max(4, span.height - topInset - bottomInset)
+        let barRect = NSRect(x: span.minX + 1.5, y: span.minY + topInset, width: 2.5, height: height)
+        let radius: CGFloat = (connectsTop && connectsBottom) ? 0 : 1.25
+        let path = NSBezierPath(roundedRect: barRect, xRadius: radius, yRadius: radius)
         ink.withAlphaComponent(0.32).setFill()
-        path.fill() }
+        path.fill()
+    }
     private func drawThumbnail(_ path: String, in fragment: NSRect) { guard let baseDirectory, let url = try? MediaFiles.imageURL(path, directory: baseDirectory), let image = ThumbnailCache.shared.image(at: url) else { return }
         let maxWidth = max(1, bounds.width - textContainerOrigin.x * 2)
         let scale = min(PaperStyle.imageHeight / max(1, image.size.height), maxWidth / max(1, image.size.width))
@@ -278,7 +313,11 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
                         apply([.font: font, .paragraphStyle: PaperStyle.paragraph(PaperStyle.headingLineHeights[level])], lineRange)
                         apply(mutedAttr, local(m.range))
                         textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
-                    } else if (first == 0x3E || first == 0x20 || first == 0x09), let m = PaperStyle.quote.firstMatch(in: text, range: whole) { apply([.foregroundColor: NSColor.clear, .paperQuote: true], local(m.range))
+                    } else if (first == 0x3E || first == 0x20 || first == 0x09), let m = PaperStyle.quote.firstMatch(in: text, range: whole) {
+                        let prefix = (text as NSString).substring(with: m.range)
+                        let indent = ceil((prefix as NSString).size(withAttributes: [.font: PaperStyle.body]).width)
+                        apply([.paragraphStyle: PaperStyle.quoteParagraph(indent: indent)], lineRange)
+                        apply([.foregroundColor: NSColor.clear, .paperQuote: true], local(m.range))
                         apply([.foregroundColor: ink.withAlphaComponent(0.72)], local(NSRange(location: m.range.length, length: whole.length - m.range.length)))
                         textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
                     } else if (first == 0x2D || first == 0x2A || first == 0x2B || first == 0x20 || first == 0x09 || (first >= 0x30 && first <= 0x39)), let m = PaperStyle.listMarker.firstMatch(in: text, range: whole) {
@@ -469,11 +508,15 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         super.mouseDown(with: event) }
     var onPasteImage: ((Data, UTType) -> Void)?
     var onPasteImageError: ((String) -> Void)?
+    var onImageDragging: ((Bool) -> Void)?
     static func imageFileURLs(from board: NSPasteboard) -> [(URL, UTType)] { let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         guard let urls = board.readObjects(forClasses: [NSURL.self], options: options) as? [URL] else { return [] }
         return urls.compactMap { url in
             guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image) else { return nil }
             return (url, type) } }
+    private static func containsImage(_ board: NSPasteboard) -> Bool {
+        !imageFileURLs(from: board).isEmpty || board.data(forType: .png) != nil || board.data(forType: .tiff) != nil
+    }
     @discardableResult
     private func importImages(from board: NSPasteboard) -> Bool { let images = Self.imageFileURLs(from: board)
         if !images.isEmpty { for (url, type) in images { do { onPasteImage?(try MediaFiles.importImage(url), type) } catch { onPasteImageError?(error.localizedDescription); break } }
@@ -483,19 +526,22 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation { onPasteImage?(tiff, .tiff); return true }
         return false }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { guard isEditable else { return [] }
-        let board = sender.draggingPasteboard
-        if !Self.imageFileURLs(from: board).isEmpty || board.data(forType: .png) != nil || board.data(forType: .tiff) != nil { let op = super.draggingEntered(sender)
+        if Self.containsImage(sender.draggingPasteboard) { onImageDragging?(true)
+            let op = super.draggingEntered(sender)
             return op.isEmpty ? .copy : op }
         return super.draggingEntered(sender) }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { guard isEditable else { return [] }
-        let board = sender.draggingPasteboard
-        if !Self.imageFileURLs(from: board).isEmpty || board.data(forType: .png) != nil || board.data(forType: .tiff) != nil { let op = super.draggingUpdated(sender)
+        if Self.containsImage(sender.draggingPasteboard) { let op = super.draggingUpdated(sender)
             return op.isEmpty ? .copy : op }
         return super.draggingUpdated(sender) }
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { guard isEditable else { return false }
+    override func draggingExited(_ sender: NSDraggingInfo?) { onImageDragging?(false)
+        super.draggingExited(sender) }
+    override func draggingEnded(_ sender: NSDraggingInfo) { onImageDragging?(false)
+        super.draggingEnded(sender) }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { onImageDragging?(false)
+        guard isEditable else { return false }
         let board = sender.draggingPasteboard
-        let hasImage = !Self.imageFileURLs(from: board).isEmpty || board.data(forType: .png) != nil || board.data(forType: .tiff) != nil
-        if hasImage { let point = convert(sender.draggingLocation, from: nil)
+        if Self.containsImage(board) { let point = convert(sender.draggingLocation, from: nil)
             let index = characterIndexForInsertion(at: point)
             setSelectedRange(NSRange(location: index, length: 0))
             return importImages(from: board) }
@@ -553,6 +599,7 @@ struct PaperEditor: NSViewRepresentable {
     var onImagePasted: () -> Void
     var acceptsLocalImages = true
     var onImageError: (String) -> Void = { _ in NSSound.beep() }
+    var onImageDragging: (Bool) -> Void = { _ in }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView { let scroll = NSScrollView()
         scroll.drawsBackground = false
@@ -577,6 +624,8 @@ struct PaperEditor: NSViewRepresentable {
             coordinator?.pasteImage(data, type: type) }
         editor.onPasteImageError = { [weak coordinator = context.coordinator] message in
             coordinator?.parent.onImageError(message) }
+        editor.onImageDragging = { [weak coordinator = context.coordinator] active in
+            coordinator?.parent.onImageDragging(active) }
         scroll.documentView = editor
         return scroll }
     func updateNSView(_ view: NSScrollView, context: Context) { context.coordinator.parent = self
@@ -587,6 +636,8 @@ struct PaperEditor: NSViewRepresentable {
         editor.setAccessibilityLabel(L("笔记正文"))
         editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
+        editor.onImageDragging = { [weak coordinator = context.coordinator] active in
+            coordinator?.parent.onImageDragging(active) }
         if !editor.hasMarkedText(), (editor.string as NSString).length != (text as NSString).length || editor.string != text { editor.string = text
             editor.undoManager?.removeAllActions()
             editor.applyBodyTypography(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags)
@@ -599,7 +650,7 @@ struct PaperEditor: NSViewRepresentable {
             guard !view.hasMarkedText() else { return }
             parent.text = view.string }
         func pasteImage(_ data: Data, type: UTType) { guard let editor else { return }
-            guard parent.acceptsLocalImages else { parent.onImageError(L("flomo 不支持粘贴图片。可切换到 Apple 备忘录、Notion 或 Obsidian。"))
+            guard parent.acceptsLocalImages else { parent.onImageError(L("仅 Notion 与 Obsidian 支持插入图片，请先切换保存目标。"))
                 return }
             do { let disk = DraftDisk(directory: parent.mediaDirectory.deletingLastPathComponent())
                 let relative = try disk.saveImage(data, type: type)

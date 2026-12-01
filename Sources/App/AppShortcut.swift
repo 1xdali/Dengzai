@@ -32,7 +32,8 @@ struct AppShortcut:Codable,Equatable { private static let supportedModifiers: [(
         return shortcut.isValid ? shortcut : nil } }
 @MainActor final class AppShortcutStore:ObservableObject { static let dispatch=AppShortcutStore(key:"Dengzai.DispatchShortcut.v1")
     static let launcher = AppShortcutStore(key: "appShortcut.pluginLauncher")
-    static var all: [AppShortcutStore] { [.dispatch, .launcher] }
+    static let notionForm = AppShortcutStore(key: "Dengzai.NotionFormShortcut.v1")
+    static var all: [AppShortcutStore] { [.dispatch, .launcher, .notionForm] }
     @Published private(set) var shortcut:AppShortcut?
     @Published var recording=false
     @Published var message:String?

@@ -1,14 +1,18 @@
 import AppKit
 import Foundation
-protocol AppleNotesSaving { func availableFolders() async throws -> [AppleNotesFolder]
+protocol AppleNotesSaving {
+    var supportsMarkdownImport: Bool { get }
+    func availableFolders() async throws -> [AppleNotesFolder]
     func richTextDestination(folderID: String?) async throws -> String?
-    @MainActor func importRichText(file: URL?, marker: String, imageCount: Int, since: Date, folderID: String?) async throws -> String
-    func appendImage(noteID:String, url:URL) async throws
-    func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String }
-extension AppleNotesSaving { func richTextDestination(folderID: String?) async throws -> String? { folderID }
-    @MainActor func importRichText(file: URL?, marker: String, imageCount: Int, since: Date, folderID: String?) async throws -> String { throw NoteError(message: L("此备忘录客户端不支持富文本导入。")) }
-    func appendImage(noteID:String,url:URL) async throws { throw NoteError(message: L("此备忘录客户端不支持附件追加。原图已保留。")) } }
-struct AppleNotesClient: AppleNotesSaving { func availableFolders() async throws -> [AppleNotesFolder] {
+    @MainActor func importMarkdown(file: URL?, expectedTitle: String, since: Date, folderID: String?) async throws -> String
+    func createNote(title: String, body: String, link: String, folderID: String?) async throws -> String }
+extension AppleNotesSaving {
+    var supportsMarkdownImport: Bool { false }
+    func richTextDestination(folderID: String?) async throws -> String? { folderID }
+    @MainActor func importMarkdown(file: URL?, expectedTitle: String, since: Date, folderID: String?) async throws -> String { throw NoteError(message: L("此备忘录客户端不支持 Markdown 导入。")) } }
+struct AppleNotesClient: AppleNotesSaving {
+    var supportsMarkdownImport: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 }
+    func availableFolders() async throws -> [AppleNotesFolder] {
         let script = """
         with timeout of 10 seconds
             tell application id "com.apple.Notes"
@@ -49,7 +53,7 @@ struct AppleNotesClient: AppleNotesSaving { func availableFolders() async throws
         return results }
     static let bodyFontSizePx = 15
     static func wrapHTMLDocument(_ content: String) -> String { "<html><body style=\"font-family: -apple-system; font-size: \(bodyFontSizePx)px\">\(content)</body></html>" }
-    func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String { guard imageURLs.isEmpty else { throw NoteError(message: L("图片必须在笔记创建检查点保存后逐张追加。")) }
+    func createNote(title: String, body: String, link: String, folderID: String?) async throws -> String {
         let html = Self.wrapHTMLDocument(Self.renderHTML(title: title, body: body, link: link)); let escapedHTML = Self.escapeAppleScript(html); var folderPreparation = ""; var creationSnippet = ""
         if let folderID = folderID, !folderID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { let escapedFolderID = Self.escapeAppleScript(folderID)
             folderPreparation = """
@@ -78,18 +82,7 @@ struct AppleNotesClient: AppleNotesSaving { func availableFolders() async throws
         """
         let output = try await Self.runAppleScript(script, timeoutSeconds: 18); let noteID = output.trimmingCharacters(in: .whitespacesAndNewlines); guard !noteID.isEmpty else { throw NoteError(message: L("未收到 Apple 备忘录的创建确认。")) }
         return noteID }
-    func appendImage(noteID:String,url:URL) async throws {
-        let script="""
-        with timeout of 15 seconds
-            tell application id "com.apple.Notes"
-                set targetNote to note id "\(Self.escapeAppleScript(noteID))"
-                tell targetNote to make new attachment with data (POSIX file "\(Self.escapeAppleScript(url.path))")
-                return "attached"
-            end tell
-        end timeout
-        """
-        let result=try await Self.runAppleScript(script,timeoutSeconds:18)
-        guard result.trimmingCharacters(in:.whitespacesAndNewlines)=="attached" else { throw NoteError(message: L("未收到图片追加确认，原图已保留。")) } }
+
     static func escapeAppleScript(_ string: String) -> String { string.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"").replacingOccurrences(of: "\r", with: "\\r")
             .replacingOccurrences(of: "\n", with: "\\n") }
     static func escapeHTML(_ text: String) -> String { text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
@@ -106,7 +99,7 @@ struct AppleNotesClient: AppleNotesSaving { func availableFolders() async throws
             if let href, !href.isEmpty { snippet = "<a href=\"\(escapeHTML(href))\">\(snippet)</a>" }
             result += snippet }
         return result }
-    static func renderHTML(title: String, body: String, link: String, localImage: (String) -> String = { _ in "" }) -> String { var html = ""
+    static func renderHTML(title: String, body: String, link: String) -> String { var html = ""
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedTitle.isEmpty { html += "<h1>\(escapeHTML(trimmedTitle))</h1><div><br></div>" }
         let trimmedLink = link.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -132,8 +125,7 @@ struct AppleNotesClient: AppleNotesSaving { func availableFolders() async throws
             if NoteMarkup.isDividerMarker(trimmed) { closeList()
                 html += "<hr><div><br></div>"; index += 1
                 continue }
-            if let path = NoteMarkup.imagePath(trimmed) { closeList()
-                if NoteMarkup.isLocalImage(path) { html += localImage(path) }
+            if NoteMarkup.imagePath(trimmed) != nil { closeList()
                 index += 1
                 continue }
             if trimmed.hasPrefix("# ") || trimmed.hasPrefix("## ") || trimmed.hasPrefix("### ") { closeList()
@@ -143,8 +135,17 @@ struct AppleNotesClient: AppleNotesSaving { func availableFolders() async throws
                 } else { level = 1; headingText = String(trimmed.dropFirst(2)) }
                 html += "<h\(level)>\(formatInlineHTML(headingText))</h\(level)><div><br></div>"; index += 1
                 continue }
-            if trimmed.hasPrefix("> ") || trimmed == ">" { closeList()
-                let quoteText = trimmed.hasPrefix("> ") ? String(trimmed.dropFirst(2)) : ""; html += "<div><i><font color=\"#666666\">&gt; \(formatInlineHTML(quoteText))</font></i></div>"; index += 1
+            if trimmed.hasPrefix(">") { closeList()
+                var quoteHTML = ""
+                while index < lines.count {
+                    let qTrimmed = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard qTrimmed.hasPrefix(">") else { break }
+                    let stripped = qTrimmed.dropFirst()
+                    let quoteText = stripped.hasPrefix(" ") ? String(stripped.dropFirst()) : String(stripped)
+                    quoteHTML += quoteText.isEmpty ? "<div><br></div>" : "<div>\(formatInlineHTML(quoteText))</div>"
+                    index += 1
+                }
+                html += "<blockquote>\(quoteHTML)</blockquote>"
                 continue }
             if let todo = NoteMarkup.todoItem(trimmed) { if activeList != "ul" { closeList(); activeList = "ul"; html += "<ul>" }
                 html += todo.checked ? "<li>☑ <s>\(formatInlineHTML(todo.text))</s></li>" : "<li>☐ \(formatInlineHTML(todo.text))</li>"; index += 1

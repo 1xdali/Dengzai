@@ -1,7 +1,8 @@
 import Foundation
-enum MediaFiles { static let maximumBytes = 20 * 1024 * 1024
+enum MediaFiles { static let maximumMegabytes = 20
+    static let maximumBytes = maximumMegabytes * 1024 * 1024
     static let mimeTypes = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "tif": "image/tiff", "tiff": "image/tiff", "heic": "image/heic", "heif": "image/heif"]
-    static func validateSize(_ size: Int) throws { guard size > 0, size <= maximumBytes else { throw NoteError(message: L("图片不能为空或超过 20MB，请压缩后再粘贴。")) } }
+    static func validateSize(_ size: Int) throws { guard size > 0, size <= maximumBytes else { throw NoteError(message: LF("图片不能为空，且单张不能超过 %d MB，请压缩后再拖入或粘贴。", maximumMegabytes)) } }
     static func imageURL(_ path: String, directory: URL, existing: Bool = true) throws -> URL { let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, parts[0] == "media", !parts[1].isEmpty, !path.contains("\\"), !path.contains(":"), !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
               mimeTypes[(String(parts[1]) as NSString).pathExtension.lowercased()] != nil else { throw NoteError(message: L("本地图片只能引用粘贴到草稿图片目录中的文件，请重新粘贴图片。")) }; let root = directory.standardizedFileURL.resolvingSymlinksInPath()

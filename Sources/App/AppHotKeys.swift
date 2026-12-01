@@ -1,7 +1,8 @@
 import Carbon
 @MainActor final class AppHotKeys { enum Action: UInt32, CaseIterable {
         case dispatch = 2
-        case pluginLauncher }
+        case pluginLauncher
+        case notionForm }
     private static let signature: OSType = 0x4C4E4F54
     private var handler: EventHandlerRef?
     private var registrations: [Action: (shortcut: AppShortcut, reference: EventHotKeyRef)] = [:]

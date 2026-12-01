@@ -20,6 +20,7 @@ import Combine
     private var waterDropItem: NSMenuItem?
     private var waterDropActive = false
     private var calcPadItem: NSMenuItem?
+    private var notionFormItem: NSMenuItem?
     private var fitnessCollectionItem: NSMenuItem?
     private var ambientLightItem: NSMenuItem?
     private let hotKeys = AppHotKeys()
@@ -98,6 +99,7 @@ import Combine
             self?.notchExpansion.collapse()
             await WaterDropPlanetWindow.shared.unload() }
         plugins.registerRemoval(for: .calcPad) { await CalcPadWindow.shared.unload() }
+        plugins.registerRemoval(for: .notionForm) { await NotionFormWindow.shared.unload() }
         plugins.registerRemoval(for: .fitnessCollection) { await FitnessWindow.shared.unload() }
         plugins.registerRemoval(for: .ambientLight) { await AmbientLightWindow.shared.unload() }
         plugins.registerRemoval(for: .hissory) { [weak self] in
@@ -218,6 +220,7 @@ import Combine
         let hasPlanet = plugins.isInstalled(.waterDrop)
         waterDropItem?.isHidden = !hasPlanet
         calcPadItem?.isHidden = !plugins.isInstalled(.calcPad)
+        notionFormItem?.isHidden = !plugins.isInstalled(.notionForm)
         fitnessCollectionItem?.isHidden = !plugins.isInstalled(.fitnessCollection)
         let hasAmbientLight = plugins.isInstalled(.ambientLight)
         ambientLightItem?.isHidden = !hasAmbientLight
@@ -252,14 +255,25 @@ import Combine
     private func configureHotKeys() { hotKeys.perform = { [weak self] action in
             switch action {
             case .dispatch: AgentDispatchWindow.shared.toggle()
-            case .pluginLauncher: self?.togglePluginLauncher() } }
+            case .pluginLauncher: self?.togglePluginLauncher()
+            case .notionForm: self?.toggleNotionForm() } }
         hotKeys.start()
         let dispatch = AppShortcutStore.dispatch
         let launcher = AppShortcutStore.launcher
-        Publishers.CombineLatest3(dispatch.$shortcut.combineLatest(dispatch.$recording), launcher.$shortcut.combineLatest(launcher.$recording), PluginManager.shared.$installed).sink { [weak self] send, launch, installed in
+        let notionForm = AppShortcutStore.notionForm
+        Publishers.CombineLatest4(
+            dispatch.$shortcut.combineLatest(dispatch.$recording),
+            launcher.$shortcut.combineLatest(launcher.$recording),
+            notionForm.$shortcut.combineLatest(notionForm.$recording),
+            PluginManager.shared.$installed
+        ).sink { [weak self] send, launch, form, installed in
                 guard let self else { return }
-                let recording = send.1 || launch.1
-                let requests: [(AppHotKeys.Action, AppShortcutStore, AppShortcut?)] = [(.dispatch, dispatch, installed.contains(.dispatch) ? send.0 : nil), (.pluginLauncher, launcher, launch.0)]
+                let recording = send.1 || launch.1 || form.1
+                let requests: [(AppHotKeys.Action, AppShortcutStore, AppShortcut?)] = [
+                    (.dispatch, dispatch, installed.contains(.dispatch) ? send.0 : nil),
+                    (.pluginLauncher, launcher, launch.0),
+                    (.notionForm, notionForm, installed.contains(.notionForm) ? form.0 : nil)
+                ]
                 for (action, store, shortcut) in requests { if !self.hotKeys.register(recording ? nil : shortcut, for: action) { store.message = L("这个快捷键无法注册，可能已被占用，请换一个。") } }
             }.store(in: &modeSubscriptions) }
     private func togglePluginLauncher() { let manager = PluginManager.shared
@@ -274,6 +288,7 @@ import Combine
         case .waterDrop: WaterDropPlanetFloatingController.shared.show()
         case .dispatch: showAgentDispatch()
         case .calcPad: showCalcPad()
+        case .notionForm: showNotionForm()
         case .fitnessCollection: showFitnessCollection()
         case .ambientLight: toggleAmbientLight()
         case .exchange: showPreferences(.exchange) } }
@@ -307,6 +322,10 @@ import Combine
         WaterDropPlanetFloatingController.shared.toggle() }
     @objc func showCalcPad() { guard PluginManager.shared.isInstalled(.calcPad) else { makePreferences().show(page: .plugins); return }
         CalcPadWindow.shared.show(market: market) }
+    @objc func showNotionForm() { guard PluginManager.shared.isInstalled(.notionForm) else { makePreferences().show(page: .plugins); return }
+        NotionFormWindow.shared.show(openNotionSettings: { [weak self] in self?.showPreferences(.creation) }) }
+    func toggleNotionForm() { guard PluginManager.shared.isInstalled(.notionForm) else { return }
+        NotionFormWindow.shared.toggle(openNotionSettings: { [weak self] in self?.showPreferences(.creation) }) }
     @objc func showFitnessCollection() { guard PluginManager.shared.isInstalled(.fitnessCollection) else { makePreferences().show(page: .plugins); return }
         guard !PluginManager.shared.isBusy(.fitnessCollection) else { return }
         FitnessWindow.shared.show() }
@@ -362,6 +381,10 @@ import Combine
         calcItem.target = self
         calcItem.isHidden = !PluginManager.shared.isInstalled(.calcPad)
         calcPadItem = calcItem
+        let notionItem = statusMenu.addItem(withTitle: L("表格速记"), action: #selector(showNotionForm), keyEquivalent: "")
+        notionItem.target = self
+        notionItem.isHidden = !PluginManager.shared.isInstalled(.notionForm)
+        notionFormItem = notionItem
         let fitnessItem = statusMenu.addItem(withTitle: L("健身收藏"), action: #selector(showFitnessCollection), keyEquivalent: "")
         fitnessItem.target = self
         fitnessItem.isHidden = !PluginManager.shared.isInstalled(.fitnessCollection)
@@ -378,7 +401,7 @@ import Combine
     func applyAppPresence(_ mode:AppPresence) { item?.isVisible = mode != .dock
         NSApp.setActivationPolicy(mode == .menuBar ? .accessory : .regular)
         if preferences?.isVisible == true || modes.mode == .text { NSApp.activate(ignoringOtherApps:true) } }
-    var auxiliaryWindows: [AuxiliaryWindowControlling] { var list: [AuxiliaryWindowControlling] = [AnswerBookWindow.shared, WaterDropPlanetFloatingController.shared, WaterDropPlanetWindow.shared, CalcPadWindow.shared,
+    var auxiliaryWindows: [AuxiliaryWindowControlling] { var list: [AuxiliaryWindowControlling] = [AnswerBookWindow.shared, WaterDropPlanetFloatingController.shared, WaterDropPlanetWindow.shared, CalcPadWindow.shared, NotionFormWindow.shared,
             FitnessWindow.shared, ]
         if let preferences { list.append(preferences) }
         return list }

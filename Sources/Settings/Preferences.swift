@@ -124,7 +124,7 @@ import Combine
             Self.lockSize(of:window,at:frame)
             self.visibilityChanged?() } } }
 enum PreferencesPage:String,CaseIterable {
-    case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",calcPad="投资算盘",fitnessCollection="健身收藏",ambientLight="生命微光",about="关于"
+    case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",calcPad="投资算盘",notionForm="表格速记",fitnessCollection="健身收藏",ambientLight="生命微光",about="关于"
     var pluginID:String? { switch self {
         case .exchange:return FeaturePluginID.exchange.rawValue
         case .flight:return FeaturePluginID.flight.rawValue
@@ -133,12 +133,13 @@ enum PreferencesPage:String,CaseIterable {
         case .answerBook:return FeaturePluginID.answerBook.rawValue
         case .waterDrop:return FeaturePluginID.waterDrop.rawValue
         case .calcPad:return FeaturePluginID.calcPad.rawValue
+        case .notionForm:return FeaturePluginID.notionForm.rawValue
         case .fitnessCollection:return FeaturePluginID.fitnessCollection.rawValue
         case .ambientLight:return FeaturePluginID.ambientLight.rawValue
         default:return nil } }
     var localizedTitle:String { L(rawValue) }
     var localizedDetail:String { L(detail) }
-    var detail:String { switch self {case .general:return "语言、登录启动、Dock 与菜单栏、应用图标、本机数据与快捷键";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .calcPad:return "逐行计算年化、定投均价与金字塔建仓";case .fitnessCollection:return "抖音训练视频、部位收藏夹与本机锻炼月历";case .ambientLight:return "桌面悬浮活体微光、拖拽安放、心神呼吸与纯本机记忆";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
+    var detail:String { switch self {case .general:return "语言、登录启动、Dock 与菜单栏、应用图标、本机数据与快捷键";case .networkPrivacy:return "联网控制、合约行情、外币汇率、自动化权限与外部服务";case .creation:return "保存位置、标题日期、书写横线与快捷键";case .companion:return "顶部栏的音乐、行情与时间";case .clock:return "桌面时钟的主题、小屏、行情与时间制式";case .plugins:return "按需安装功能，卸载后数据保留";case .exchange:return "常用外币兑人民币，显示在创作标题栏";case .flight:return "专注即出发，休息即抵达";case .hissory:return "记录应用使用时长，小蛇陪你看时间";case .dispatch:return "将想法投递到已登录的 AI App";case .answerBook:return "翻开书页，查看答案和本机问题记录";case .waterDrop:return "原生像素水族养成、饮水记录、快捷入口、提醒与无限水源沙盒";case .calcPad:return "逐行计算年化、定投均价与金字塔建仓";case .notionForm:return "纸质记录单风格的 Notion 表格快速录入";case .fitnessCollection:return "抖音训练视频、部位收藏夹与本机锻炼月历";case .ambientLight:return "桌面悬浮活体微光、拖拽安放、心神呼吸与纯本机记忆";case .about:return "灯仔、软件更新、版本、新手引导与开源许可"} }
 }
 private struct SettingsPluginCatalog { let official: [PluginListing]
     let experimental: [PluginListing]
@@ -229,6 +230,7 @@ private struct PreferencesView:View {
                 case .answerBook: answerBookPage
                 case .waterDrop: waterDropPage
                 case .calcPad: calcPadPage
+                case .notionForm: notionFormPage
                 case .fitnessCollection: fitnessCollectionPage
                 case .ambientLight: ambientLightPage
                 case .plugins: pluginCenter
@@ -281,6 +283,14 @@ private struct PreferencesView:View {
             } else { missingPlugin } } }
     private var calcPadPage:some View { page { pluginHeader(.calcPad,page:.calcPad,open:{ CalcPadWindow.shared.show(market: market) })
             if plugins.isInstalled(.calcPad) { CalcPadSettingsView(palette: palette, market: market).disabled(plugins.isBusy(.calcPad))
+            } else { missingPlugin } } }
+    private var notionFormPage:some View { page { pluginHeader(.notionForm,page:.notionForm,open:{ NotionFormWindow.shared.show(openNotionSettings: { navigation.select(.creation) }) })
+            if plugins.isInstalled(.notionForm) {
+                SettingsSection(title:"全局快捷键",palette:palette) {
+                    AppShortcutControl(palette: palette, store: .notionForm, title: "唤出表格速记", detail: "全局 · 在任意应用中随时打开或收起速记浮窗")
+                }
+                SettingsSection(title:"使用说明",palette:palette) { SettingsRow(title:"授权复用",detail:"自动复用「创作」中已保存的 Notion 集成密钥，动态读取任意已授权表格字段。") { Button(L("前往创作设置")) { navigation.select(.creation) }.buttonStyle(SettingsActionStyle()) }
+                    SettingsRow(title:"写入快捷键",detail:"在表格速记窗口内按 ⌘↵ 直接写入新页面，Esc 收起窗口。") { EmptyView() } }
             } else { missingPlugin } } }
     private var answerBookPage:some View { page { pluginHeader(.answerBook,page:.answerBook,open:answerBook.show)
             if plugins.isInstalled(.answerBook) { AnswerBookSettings(model:answerBook.settingsModel,palette:palette).disabled(plugins.isBusy(.answerBook)) } } }

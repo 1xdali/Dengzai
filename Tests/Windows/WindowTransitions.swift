@@ -17,7 +17,7 @@ private struct TransitionMarket: MarketDataProviding {
 
 private struct TransitionAppleNotes: AppleNotesSaving {
     func availableFolders() async throws -> [AppleNotesFolder] { [] }
-    func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String {
+    func createNote(title: String, body: String, link: String, folderID: String?) async throws -> String {
         preconditionFailure("The settings test must not send a note")
     }
 }

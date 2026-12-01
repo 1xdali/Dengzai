@@ -1,0 +1,9 @@
+{
+  "id": "notion-form",
+  "name": "表格速记",
+  "summary": "纸质记录单风格的 Notion 数据库快速录入，动态读取字段并一键写入新页面。",
+  "version": "1.0.0",
+  "api": 1,
+  "order": 48,
+  "sources": ["Plugins/Features/notion-form/Worker.swift"]
+}

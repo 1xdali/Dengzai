@@ -6,18 +6,13 @@ final class FakeAppleNotes: AppleNotesSaving {
         AppleNotesFolder(id: "f-1", name: "备忘录", account: "iCloud"),
         AppleNotesFolder(id: "f-2", name: "工作", account: "iCloud")
     ]
-    var createdNotes: [(title: String, body: String, link: String, folderID: String?, imageURLs: [URL])] = []
+    var createdNotes: [(title: String, body: String, link: String, folderID: String?)] = []
     var failure: Error?
-    var onImport: ((URL?, String, Int, Date, String?) throws -> String)?
-    @MainActor func importRichText(file: URL?, marker: String, imageCount: Int, since: Date, folderID: String?) async throws -> String {
-        guard let onImport else { throw NoteError(message: "Unexpected Notes import") }
-        return try onImport(file, marker, imageCount, since, folderID)
-    }
-    var attached:[URL]=[]
-    var attachmentFailure:Error?
-    func appendImage(noteID:String,url:URL) async throws {
-        if let attachmentFailure { throw attachmentFailure }
-        attached.append(url)
+    var supportsMarkdownImport = false
+    var onImportMarkdown: ((URL?, String, Date, String?) throws -> String)?
+    @MainActor func importMarkdown(file: URL?, expectedTitle: String, since: Date, folderID: String?) async throws -> String {
+        guard let onImportMarkdown else { throw NoteError(message: "Unexpected Markdown import") }
+        return try onImportMarkdown(file, expectedTitle, since, folderID)
     }
 
     func availableFolders() async throws -> [AppleNotesFolder] {
@@ -25,9 +20,9 @@ final class FakeAppleNotes: AppleNotesSaving {
         return folders
     }
 
-    func createNote(title: String, body: String, link: String, folderID: String?, imageURLs: [URL]) async throws -> String {
+    func createNote(title: String, body: String, link: String, folderID: String?) async throws -> String {
         if let failure { throw failure }
-        createdNotes.append((title: title, body: body, link: link, folderID: folderID, imageURLs: imageURLs))
+        createdNotes.append((title: title, body: body, link: link, folderID: folderID))
         return "note-\(createdNotes.count)"
     }
 }
@@ -165,7 +160,7 @@ final class AppleNotesTests: XCTestCase {
         XCTAssertTrue(html.contains("☑ <s>已完成</s>"))
         XCTAssertTrue(html.contains("<tt>代码块</tt>"))
         XCTAssertTrue(html.contains("<hr>"))
-        XCTAssertTrue(html.contains("&gt; 引用"))
+        XCTAssertTrue(html.contains("<blockquote><div>引用</div></blockquote>"))
         let wrapped = AppleNotesClient.wrapHTMLDocument(html)
         XCTAssertTrue(wrapped.hasPrefix("<html><body style=\"font-family: -apple-system; font-size: 15px\">"))
         XCTAssertTrue(wrapped.hasSuffix("</body></html>"))
@@ -263,16 +258,8 @@ final class AppleNotesTests: XCTestCase {
         XCTAssertEqual(fake.createdNotes.count,0)
         XCTAssertEqual(store.draft.body,"保留原文")
         XCTAssertThrowsError(try store.setService(.notion))
-        draft.appleNoteID = "existing-note"
-        draft.appleAttachmentPending = true
-        try DraftDisk(directory:dir).save(draft)
-        let resumed = NoteStore(directory:dir,targetDefaults:defaults,readToken:{ "" },makeAppleNotesClient:{ fake })
-        await resumed.save()
-        XCTAssertTrue(fake.attached.isEmpty)
-        XCTAssertEqual(fake.createdNotes.count,0)
-        XCTAssertEqual(resumed.draft.appleNoteID,"existing-note")
-        resumed.confirmAppleNotesSaved()
-        XCTAssertTrue(resumed.draft.body.isEmpty)
+        store.confirmAppleNotesSaved()
+        XCTAssertTrue(store.draft.body.isEmpty)
     }
 
     @MainActor func testInlineImagesImportOnceAndKeepPosition() async throws {
@@ -283,71 +270,56 @@ final class AppleNotesTests: XCTestCase {
         let secondPNG = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"))
         try firstPNG.write(to: media.appendingPathComponent("first.png"))
         try secondPNG.write(to: media.appendingPathComponent("second.png"))
-        let suite = "AppleNotesRichText-" + UUID().uuidString
+        let suite = "AppleNotesMarkdownAndHTML-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let fake = FakeAppleNotes()
+        fake.supportsMarkdownImport = true
         var firstAttempt = true
-        var ticket: (String, Date)?
-        fake.onImport = { file, marker, count, since, folder in
-            XCTAssertEqual(count, 2)
+        var expected: (String, Date)?
+        fake.onImportMarkdown = { file, title, since, folder in
+            XCTAssertEqual(title, "纯文本笔记")
             XCTAssertEqual(folder, "f-2")
             if firstAttempt {
                 firstAttempt = false
-                ticket = (marker, since)
+                expected = (title, since)
                 let url = try XCTUnwrap(file)
-                XCTAssertEqual(url.pathExtension, "enex")
-                let data = try Data(contentsOf: url)
-                let doc = try XMLDocument(data: data, options: [])
-                let title = try XCTUnwrap(doc.nodes(forXPath: "/en-export/note/title").first?.stringValue)
-                XCTAssertEqual(title, "测试笔记")
-                let content = try XCTUnwrap(doc.nodes(forXPath: "/en-export/note/content").first?.stringValue)
-                let bodyStyle = "font-family: -apple-system; font-size: \(AppleNotesClient.bodyFontSizePx)px"
-                XCTAssertTrue(content.contains("<div style=\"\(bodyStyle)\">Body 开头图片之后"))
-                let pieces = content.components(separatedBy: "<en-media ")
-                XCTAssertEqual(pieces.count, 3)
-                XCTAssertFalse(pieces[0].contains("开头图片之后"))
-                XCTAssertTrue(pieces[1].contains("Body 开头图片之后"))
-                XCTAssertTrue(pieces[1].contains("<b>重点</b>"))
-                XCTAssertTrue(pieces[1].contains("<div style=\"\(bodyStyle)\"><en-todo checked=\"false\"/>待办事项</div>"))
-                XCTAssertTrue(pieces[2].contains("中间图片之后"))
-                let resourceNodes = try doc.nodes(forXPath: "/en-export/note/resource")
-                XCTAssertEqual(resourceNodes.count, 2)
-                let names = resourceNodes.compactMap { try? $0.nodes(forXPath: "resource-attributes/file-name").first?.stringValue }
-                XCTAssertEqual(names, [marker + "0.png", marker + "1.png"])
-                let decoded = resourceNodes.compactMap { node -> Data? in
-                    guard let b64 = try? node.nodes(forXPath: "data").first?.stringValue else { return nil }
-                    return Data(base64Encoded: b64)
-                }
-                XCTAssertEqual(decoded, [firstPNG, secondPNG])
+                XCTAssertEqual(url.pathExtension, "md")
+                let text = try String(contentsOf: url, encoding: .utf8)
+                XCTAssertTrue(text.hasPrefix("# 纯文本笔记\n\n"))
+                XCTAssertTrue(text.contains("> 引用第一行\n>\n> 引用第二行"))
                 throw NoteError(message: "Simulate lost import confirmation")
             }
             XCTAssertTrue(file == nil)
-            XCTAssertEqual(marker, ticket?.0)
-            XCTAssertEqual(since, ticket?.1)
-            return "test-inline-note"
+            XCTAssertEqual(title, expected?.0)
+            XCTAssertEqual(since, expected?.1)
+            return "x-coredata://test/md-note"
         }
         let original = NoteStore(directory: dir, targetDefaults: defaults, readToken: { "" }, makeAppleNotesClient: { fake })
         try original.setService(.appleNotes)
         try original.setAppleNotesTarget(AppleNotesTarget(folderID: "f-2", folderName: "工作", accountName: "iCloud"))
-        original.edit(\.title, "测试笔记")
-        original.edit(\.body, "![](media/first.png)\nBody 开头图片之后 **重点**\n- [ ] 待办事项\n![](media/second.png)\n中间图片之后")
+        original.edit(\.title, "纯文本笔记")
+        original.edit(\.body, ">引用第一行\n>\n>引用第二行\n\n正文")
         await original.save()
         XCTAssertTrue(original.draft.awaitingConfirmation)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: media.appendingPathComponent("first.png").path))
         let resumed = NoteStore(directory: dir, targetDefaults: defaults, readToken: { "" }, makeAppleNotesClient: { fake })
         await resumed.save()
         XCTAssertFalse(resumed.isError)
         XCTAssertTrue(resumed.draft.body.isEmpty)
-        XCTAssertTrue(fake.createdNotes.isEmpty && fake.attached.isEmpty)
-        XCTAssertTrue(!FileManager.default.fileExists(atPath: DraftDisk(directory: dir).appleNotesImport.path))
+        XCTAssertTrue(fake.createdNotes.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: DraftDisk(directory: dir).appleNotesMarkdownImport.path))
+
+        // 带图笔记：Apple 备忘录不再支持图片，保存时阻止写入并保留草稿与图片
+        XCTAssertFalse(resumed.acceptsLocalImages)
         try DraftDisk(directory: dir).ensureMedia()
         try firstPNG.write(to: media.appendingPathComponent("first.png"))
+        resumed.edit(\.title, "带图笔记")
         resumed.edit(\.body, "正文\n![](media/first.png)")
         await resumed.save()
-        XCTAssertFalse(resumed.isError)
-        XCTAssertEqual(fake.createdNotes.count, 1)
-        XCTAssertEqual(fake.attached.map(\.lastPathComponent), ["first.png"])
+        XCTAssertTrue(resumed.isError)
+        XCTAssertTrue(resumed.message.contains("Apple 备忘录不支持图片"))
+        XCTAssertTrue(fake.createdNotes.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: media.appendingPathComponent("first.png").path))
     }
 
     func testSouvenirRastersAreDetailedAndCached() throws {

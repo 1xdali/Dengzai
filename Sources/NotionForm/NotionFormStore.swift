@@ -1,0 +1,731 @@
+import AppKit
+import Foundation
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum NotionFieldType: String, Codable, Equatable, Sendable {
+    case title, richText = "rich_text", number, select, multiSelect = "multi_select", status, date, checkbox, url, email, phoneNumber = "phone_number", files
+
+    var displayLabel: String {
+        switch self {
+        case .title: return L("标题")
+        case .richText: return L("文本")
+        case .number: return L("数字")
+        case .select: return L("单选")
+        case .multiSelect: return L("多选")
+        case .status: return L("状态")
+        case .date: return L("日期")
+        case .checkbox: return L("复选框")
+        case .url: return L("网址")
+        case .email: return L("邮箱")
+        case .phoneNumber: return L("电话")
+        case .files: return L("文件/图片")
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .title: return "textformat"
+        case .richText: return "text.alignleft"
+        case .number: return "number"
+        case .select: return "chevron.down.circle.fill"
+        case .multiSelect: return "tag.fill"
+        case .status: return "circle.inset.filled"
+        case .date: return "calendar"
+        case .checkbox: return "checkmark.circle.fill"
+        case .url: return "link"
+        case .email: return "envelope.fill"
+        case .phoneNumber: return "phone.fill"
+        case .files: return "photo.stack.fill"
+        }
+    }
+}
+
+struct NotionFieldOption: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let color: String
+}
+
+struct NotionFieldSchema: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let type: NotionFieldType
+    var options: [NotionFieldOption] = []
+}
+
+struct NotionDatabaseSchema: Codable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let url: String?
+    let fields: [NotionFieldSchema]
+}
+
+struct NotionFieldLayout: Codable, Equatable, Sendable {
+    var order: [String] = []
+    var hidden: Set<String> = []
+}
+
+struct NotionFileAttachment: Codable, Equatable, Identifiable, Sendable {
+    enum Source: Codable, Equatable, Sendable {
+        case localFile(path: String, mime: String)
+        case externalURL(String)
+    }
+
+    let id: UUID
+    let name: String
+    let source: Source
+
+    var isImage: Bool {
+        switch source {
+        case .localFile(let path, let mime):
+            if mime.hasPrefix("image/") { return true }
+            let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
+            return ["png", "jpg", "jpeg", "webp", "gif", "heic", "tiff"].contains(ext)
+        case .externalURL(let raw):
+            let lower = raw.lowercased()
+            return [".png", ".jpg", ".jpeg", ".webp", ".gif"].contains { lower.contains($0) }
+        }
+    }
+}
+
+enum NotionFieldValue: Codable, Equatable, Sendable {
+    case text(String)
+    case number(String)
+    case select(String?)
+    case multiSelect([String])
+    case date(Date?, includeTime: Bool)
+    case checkbox(Bool)
+    case files([NotionFileAttachment])
+
+    var isEmpty: Bool {
+        switch self {
+        case .text(let s), .number(let s): return s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .select(let s): return s?.isEmpty ?? true
+        case .multiSelect(let arr): return arr.isEmpty
+        case .date(let d, _): return d == nil
+        case .checkbox(let b): return !b
+        case .files(let items): return items.isEmpty
+        }
+    }
+}
+
+struct NotionFormRecord: Codable, Equatable, Identifiable, Sendable {
+    let id: UUID
+    let databaseID: String
+    let databaseName: String
+    let title: String
+    let summary: String
+    let pageURL: String
+    let createdAt: Date
+    let values: [String: NotionFieldValue]
+}
+
+private struct NotionFormArchive: Codable {
+    var selectedDatabaseID: String?
+    var cachedSchemas: [String: NotionDatabaseSchema] = [:]
+    var fieldLayouts: [String: NotionFieldLayout] = [:]
+    var records: [NotionFormRecord] = []
+}
+
+enum NotionFormPayload {
+    private static let dateOnlyFormatter: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .autoupdatingCurrent; f.dateFormat = "yyyy-MM-dd"; return f
+    }()
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withTimeZone]; return f
+    }()
+
+    static func parseSchema(from object: [String: Any], fallbackID: String = "", fallbackName: String = "") throws -> NotionDatabaseSchema {
+        let id = (object["id"] as? String) ?? fallbackID
+        guard !id.isEmpty else { throw NoteError(message: L("无法识别 Notion 数据源标识。")) }
+        let titleRuns = object["title"] as? [[String: Any]] ?? []
+        let parsedName = titleRuns.map { $0["plain_text"] as? String ?? (($0["text"] as? [String: Any])?["content"] as? String ?? "") }.joined()
+        let name = parsedName.isEmpty ? (fallbackName.isEmpty ? L("未命名表格") : fallbackName) : parsedName
+        let parentDB = (object["parent"] as? [String: Any])?["database_id"] as? String
+        let url = object["url"] as? String ?? parentDB.map { "https://www.notion.so/" + $0.replacingOccurrences(of: "-", with: "") }
+        guard let props = object["properties"] as? [String: [String: Any]] else {
+            throw NoteError(message: L("无法读取该表格的字段定义。"))
+        }
+        var fields: [NotionFieldSchema] = []
+        for (propName, prop) in props {
+            guard let rawType = prop["type"] as? String, let type = NotionFieldType(rawValue: rawType) else { continue }
+            let propID = (prop["id"] as? String) ?? propName
+            var options: [NotionFieldOption] = []
+            if let container = prop[rawType] as? [String: Any], let rawOpts = container["options"] as? [[String: Any]] {
+                options = rawOpts.compactMap { item in
+                    guard let optName = item["name"] as? String, !optName.isEmpty else { return nil }
+                    return NotionFieldOption(id: (item["id"] as? String) ?? optName, name: optName, color: (item["color"] as? String) ?? "default")
+                }
+            }
+            fields.append(NotionFieldSchema(id: propID, name: propName, type: type, options: options))
+        }
+        fields.sort { a, b in
+            if a.type == .title && b.type != .title { return true }
+            if b.type == .title && a.type != .title { return false }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+        return NotionDatabaseSchema(id: id, name: name, url: url, fields: fields)
+    }
+
+    static func orderedFields(from fields: [NotionFieldSchema], layout: NotionFieldLayout?) -> [NotionFieldSchema] {
+        guard let order = layout?.order, !order.isEmpty else { return fields }
+        let indexMap = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        return fields.enumerated().sorted { lhs, rhs in
+            let li = indexMap[lhs.element.name] ?? (order.count + lhs.offset)
+            let ri = indexMap[rhs.element.name] ?? (order.count + rhs.offset)
+            return li < ri
+        }.map(\.element)
+    }
+
+    static func buildPageBody(
+        schema: NotionDatabaseSchema,
+        values: [String: NotionFieldValue],
+        uploadedFileIDs: [UUID: String] = [:]
+    ) throws -> Data {
+        var properties: [String: Any] = [:]
+        var hasContent = false
+        for field in schema.fields {
+            guard let value = values[field.name] else { continue }
+            switch (field.type, value) {
+            case (.title, .text(let s)):
+                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    properties[field.name] = ["title": Payload.rich(trimmed)]
+                    hasContent = true
+                }
+            case (.richText, .text(let s)):
+                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    properties[field.name] = ["rich_text": Payload.rich(trimmed)]
+                    hasContent = true
+                }
+            case (.number, .number(let s)):
+                let cleaned = s.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "")
+                if !cleaned.isEmpty {
+                    guard let num = Double(cleaned), num.isFinite else {
+                        throw NoteError(message: LF("「%@」需要填写有效数字。", field.name))
+                    }
+                    properties[field.name] = ["number": num]
+                    hasContent = true
+                }
+            case (.select, .select(let choice)):
+                if let choice, !choice.isEmpty {
+                    properties[field.name] = ["select": ["name": choice]]
+                    hasContent = true
+                }
+            case (.status, .select(let choice)):
+                if let choice, !choice.isEmpty {
+                    properties[field.name] = ["status": ["name": choice]]
+                    hasContent = true
+                }
+            case (.multiSelect, .multiSelect(let list)):
+                let valid = list.filter { !$0.isEmpty }
+                if !valid.isEmpty {
+                    properties[field.name] = ["multi_select": valid.map { ["name": $0] }]
+                    hasContent = true
+                }
+            case (.date, .date(let d, let includeTime)):
+                if let d {
+                    let text = includeTime ? isoFormatter.string(from: d) : dateOnlyFormatter.string(from: d)
+                    properties[field.name] = ["date": ["start": text]]
+                    hasContent = true
+                }
+            case (.checkbox, .checkbox(let checked)):
+                if checked {
+                    properties[field.name] = ["checkbox": true]
+                    hasContent = true
+                }
+            case (.url, .text(let s)):
+                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    properties[field.name] = ["url": trimmed]
+                    hasContent = true
+                }
+            case (.email, .text(let s)):
+                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    properties[field.name] = ["email": trimmed]
+                    hasContent = true
+                }
+            case (.phoneNumber, .text(let s)):
+                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    properties[field.name] = ["phone_number": trimmed]
+                    hasContent = true
+                }
+            case (.files, .files(let attachments)):
+                var fileEntries: [[String: Any]] = []
+                for item in attachments {
+                    let safeName = String(item.name.prefix(100))
+                    switch item.source {
+                    case .externalURL(let rawURL):
+                        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard let u = URL(string: trimmed), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+                            throw NoteError(message: LF("「%@」中的链接格式无效。", field.name))
+                        }
+                        fileEntries.append([
+                            "type": "external",
+                            "name": safeName.isEmpty ? trimmed : safeName,
+                            "external": ["url": trimmed]
+                        ])
+                    case .localFile:
+                        guard let uploadID = uploadedFileIDs[item.id] else {
+                            throw NoteError(message: LF("「%@」中的文件尚未上传完成。", field.name))
+                        }
+                        fileEntries.append([
+                            "type": "file_upload",
+                            "name": safeName.isEmpty ? "attachment" : safeName,
+                            "file_upload": ["id": uploadID]
+                        ])
+                    }
+                }
+                if !fileEntries.isEmpty {
+                    properties[field.name] = ["files": fileEntries]
+                    hasContent = true
+                }
+            default:
+                break
+            }
+        }
+        guard hasContent else { throw NoteError(message: L("请至少填写一个字段再写入。")) }
+        let payload: [String: Any] = [
+            "parent": ["type": "data_source_id", "data_source_id": schema.id],
+            "properties": properties
+        ]
+        return try JSONSerialization.data(withJSONObject: payload)
+    }
+}
+
+@MainActor final class NotionFormStore: ObservableObject {
+    static let shared = NotionFormStore()
+
+    @Published var hasToken = false
+    @Published var targets: [NotionTargetChoice] = []
+    @Published var schema: NotionDatabaseSchema?
+    @Published var values: [String: NotionFieldValue] = [:]
+    @Published var records: [NotionFormRecord] = []
+    @Published var fieldLayouts: [String: NotionFieldLayout] = [:]
+    @Published var loadingTargets = false
+    @Published var loadingSchema = false
+    @Published var submitting = false
+    @Published var statusMessage: String?
+    @Published var errorMessage: String?
+    @Published var lastCreatedURL: String?
+
+    private let readToken: () -> String
+    private let baseDirectory: URL
+    private let archiveURL: URL
+    private let stagingDirectory: URL
+    private var archive = NotionFormArchive()
+
+    init(directory: URL? = nil, readToken: @escaping () -> String = Secret.read) {
+        self.readToken = readToken
+        let base = directory ?? DengzaiData.current.root.appendingPathComponent("NotionForm", isDirectory: true)
+        self.baseDirectory = base
+        self.archiveURL = base.appendingPathComponent("state.json")
+        self.stagingDirectory = base.appendingPathComponent("Staging", isDirectory: true)
+        loadArchive()
+        refreshTokenState()
+    }
+
+    var currentLayout: NotionFieldLayout {
+        guard let id = schema?.id else { return NotionFieldLayout() }
+        return fieldLayouts[id] ?? NotionFieldLayout()
+    }
+
+    var orderedFields: [NotionFieldSchema] {
+        guard let schema else { return [] }
+        return NotionFormPayload.orderedFields(from: schema.fields, layout: fieldLayouts[schema.id])
+    }
+
+    var visibleFields: [NotionFieldSchema] {
+        let hidden = currentLayout.hidden
+        return orderedFields.filter { !hidden.contains($0.name) }
+    }
+
+    var hiddenFieldCount: Int {
+        guard let schema else { return 0 }
+        let names = Set(schema.fields.map(\.name))
+        return currentLayout.hidden.intersection(names).count
+    }
+
+    func isFieldHidden(_ name: String) -> Bool {
+        currentLayout.hidden.contains(name)
+    }
+
+    func toggleFieldVisibility(_ name: String) {
+        guard let schema else { return }
+        var layout = fieldLayouts[schema.id] ?? NotionFieldLayout(order: orderedFields.map(\.name), hidden: [])
+        if layout.order.isEmpty { layout.order = orderedFields.map(\.name) }
+        if layout.hidden.contains(name) {
+            layout.hidden.remove(name)
+        } else {
+            layout.hidden.insert(name)
+        }
+        fieldLayouts[schema.id] = layout
+        archive.fieldLayouts = fieldLayouts
+        saveArchive()
+    }
+
+    func moveField(_ name: String, direction: Int) {
+        guard let schema else { return }
+        var order = orderedFields.map(\.name)
+        guard let index = order.firstIndex(of: name) else { return }
+        let target = index + direction
+        guard order.indices.contains(target) else { return }
+        order.swapAt(index, target)
+        var layout = fieldLayouts[schema.id] ?? NotionFieldLayout()
+        layout.order = order
+        fieldLayouts[schema.id] = layout
+        archive.fieldLayouts = fieldLayouts
+        saveArchive()
+    }
+
+    func reorderField(from sourceName: String, to targetName: String) {
+        guard let schema, sourceName != targetName else { return }
+        var order = orderedFields.map(\.name)
+        guard let fromIdx = order.firstIndex(of: sourceName),
+              let toIdx = order.firstIndex(of: targetName) else { return }
+        let item = order.remove(at: fromIdx)
+        order.insert(item, at: toIdx)
+        var layout = fieldLayouts[schema.id] ?? NotionFieldLayout()
+        layout.order = order
+        fieldLayouts[schema.id] = layout
+        archive.fieldLayouts = fieldLayouts
+        saveArchive()
+    }
+
+    func resetFieldLayout() {
+        guard let schema else { return }
+        fieldLayouts.removeValue(forKey: schema.id)
+        archive.fieldLayouts = fieldLayouts
+        saveArchive()
+    }
+
+    func refreshTokenState() {
+        hasToken = !readToken().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func client() throws -> NotionClient {
+        let token = readToken().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { throw NoteError(message: L("尚未连接 Notion，请先在「设置 → 创作」填写 Notion 密钥。")) }
+        return NotionClient(token: token)
+    }
+
+    func onAppear() {
+        refreshTokenState()
+        guard hasToken else { return }
+        if targets.isEmpty {
+            Task { await refreshTargets() }
+        }
+        if schema == nil, let savedID = archive.selectedDatabaseID {
+            if let cached = archive.cachedSchemas[savedID] {
+                applySchema(cached, preserveValues: true)
+            }
+            Task { await loadSchema(id: savedID) }
+        }
+    }
+
+    func refreshTargets() async {
+        refreshTokenState()
+        guard hasToken, !loadingTargets else { return }
+        loadingTargets = true
+        errorMessage = nil
+        defer { loadingTargets = false }
+        do {
+            let list = try await client().availableTargets()
+            targets = list
+            if schema == nil {
+                if let saved = archive.selectedDatabaseID, list.contains(where: { $0.id == saved }) {
+                    await loadSchema(id: saved)
+                } else if let first = list.first {
+                    await loadSchema(id: first.id, fallbackName: first.name)
+                }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func selectDatabase(_ target: NotionTargetChoice) async {
+        archive.selectedDatabaseID = target.id
+        if let cached = archive.cachedSchemas[target.id] {
+            applySchema(cached, preserveValues: false)
+        }
+        saveArchive()
+        await loadSchema(id: target.id, fallbackName: target.name)
+    }
+
+    func connectByInput(_ input: String) async {
+        errorMessage = nil
+        statusMessage = nil
+        loadingSchema = true
+        defer { loadingSchema = false }
+        do {
+            let c = try client()
+            let id = try NotionTarget.identifier(input)
+            let dataSourceID: String
+            do {
+                let db = try await c.request("databases/" + id)
+                if let sources = db["data_sources"] as? [[String: Any]], let first = sources.first?["id"] as? String {
+                    dataSourceID = first
+                } else {
+                    dataSourceID = id
+                }
+            } catch let err as APIError where err.status == 404 {
+                dataSourceID = id
+            }
+            let raw = try await c.request("data_sources/" + dataSourceID)
+            let parsed = try NotionFormPayload.parseSchema(from: raw, fallbackID: dataSourceID)
+            archive.selectedDatabaseID = parsed.id
+            archive.cachedSchemas[parsed.id] = parsed
+            if !targets.contains(where: { $0.id == parsed.id }) {
+                targets.insert(NotionTargetChoice(id: parsed.id, name: parsed.name, url: parsed.url), at: 0)
+            }
+            applySchema(parsed, preserveValues: false)
+            saveArchive()
+            statusMessage = LF("已切换至「%@」", parsed.name)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func loadSchema(id: String, fallbackName: String = "") async {
+        guard !loadingSchema else { return }
+        loadingSchema = true
+        errorMessage = nil
+        defer { loadingSchema = false }
+        do {
+            let raw = try await client().request("data_sources/" + id)
+            let parsed = try NotionFormPayload.parseSchema(from: raw, fallbackID: id, fallbackName: fallbackName)
+            let sameDB = schema?.id == parsed.id
+            archive.selectedDatabaseID = parsed.id
+            archive.cachedSchemas[parsed.id] = parsed
+            applySchema(parsed, preserveValues: sameDB)
+            saveArchive()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func applySchema(_ newSchema: NotionDatabaseSchema, preserveValues: Bool) {
+        let old = preserveValues ? values : [:]
+        schema = newSchema
+        var next: [String: NotionFieldValue] = [:]
+        for field in newSchema.fields {
+            if let existing = old[field.name] {
+                next[field.name] = existing
+            } else {
+                next[field.name] = defaultValue(for: field.type)
+            }
+        }
+        values = next
+    }
+
+    func defaultValue(for type: NotionFieldType) -> NotionFieldValue {
+        switch type {
+        case .title, .richText, .url, .email, .phoneNumber: return .text("")
+        case .number: return .number("")
+        case .select, .status: return .select(nil)
+        case .multiSelect: return .multiSelect([])
+        case .date: return .date(nil, includeTime: false)
+        case .checkbox: return .checkbox(false)
+        case .files: return .files([])
+        }
+    }
+
+    func clearForm() {
+        guard let schema else { return }
+        cleanupStagedFiles()
+        var next: [String: NotionFieldValue] = [:]
+        for field in schema.fields { next[field.name] = defaultValue(for: field.type) }
+        values = next
+        errorMessage = nil
+        statusMessage = nil
+        lastCreatedURL = nil
+    }
+
+    func addLocalFile(url: URL, to fieldName: String) {
+        errorMessage = nil
+        let mime = Self.mimeType(for: url)
+        var list = currentFiles(for: fieldName)
+        list.append(NotionFileAttachment(id: UUID(), name: url.lastPathComponent, source: .localFile(path: url.path, mime: mime)))
+        values[fieldName] = .files(list)
+    }
+
+    func addExternalFileURL(_ raw: String, to fieldName: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            errorMessage = L("请输入以 http:// 或 https:// 开头的有效图片或文件链接。")
+            return
+        }
+        errorMessage = nil
+        let label = url.lastPathComponent.isEmpty || url.lastPathComponent == "/" ? trimmed : url.lastPathComponent
+        var list = currentFiles(for: fieldName)
+        list.append(NotionFileAttachment(id: UUID(), name: label, source: .externalURL(trimmed)))
+        values[fieldName] = .files(list)
+    }
+
+    func pasteAttachment(to fieldName: String) {
+        let pb = NSPasteboard.general
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            for url in urls { addLocalFile(url: url, to: fieldName) }
+            return
+        }
+        if let img = NSImage(pasteboard: pb),
+           let tiff = img.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            do {
+                try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+                let stamp = Int(Date().timeIntervalSince1970)
+                let filename = "capture-\(stamp)-\(UUID().uuidString.prefix(4)).png"
+                let dest = stagingDirectory.appendingPathComponent(filename)
+                try png.write(to: dest, options: .atomic)
+                addLocalFile(url: dest, to: fieldName)
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+        }
+        if let str = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let u = URL(string: str), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+            addExternalFileURL(str, to: fieldName)
+            return
+        }
+        errorMessage = L("剪贴板里没有图片、文件或有效链接。")
+    }
+
+    func removeAttachment(_ id: UUID, from fieldName: String) {
+        var list = currentFiles(for: fieldName)
+        list.removeAll { $0.id == id }
+        values[fieldName] = .files(list)
+    }
+
+    private func currentFiles(for fieldName: String) -> [NotionFileAttachment] {
+        if case .files(let arr) = values[fieldName] { return arr }
+        return []
+    }
+
+    private static func mimeType(for url: URL) -> String {
+        if let type = UTType(filenameExtension: url.pathExtension), let mime = type.preferredMIMEType {
+            return mime
+        }
+        return "application/octet-stream"
+    }
+
+    private func cleanupStagedFiles() {
+        try? FileManager.default.removeItem(at: stagingDirectory)
+    }
+
+    func applyRecordTemplate(_ record: NotionFormRecord) {
+        guard let schema, schema.id == record.databaseID else { return }
+        var next: [String: NotionFieldValue] = [:]
+        for field in schema.fields {
+            if let val = record.values[field.name] {
+                if case .files(let items) = val {
+                    let externalOnly = items.filter { if case .externalURL = $0.source { return true }; return false }
+                    next[field.name] = .files(externalOnly)
+                } else {
+                    next[field.name] = val
+                }
+            } else {
+                next[field.name] = defaultValue(for: field.type)
+            }
+        }
+        values = next
+        statusMessage = L("已套用该条记录，可直接修改后写入。")
+        errorMessage = nil
+    }
+
+    func submit() async {
+        guard let schema, !submitting else { return }
+        submitting = true
+        errorMessage = nil
+        statusMessage = nil
+        lastCreatedURL = nil
+        defer { submitting = false }
+        do {
+            let c = try client()
+            var uploadedIDs: [UUID: String] = [:]
+            for field in schema.fields where field.type == .files {
+                guard case .files(let items) = values[field.name] else { continue }
+                for item in items {
+                    if case .localFile(let path, let mime) = item.source {
+                        let fileURL = URL(fileURLWithPath: path)
+                        let data = try Data(contentsOf: fileURL)
+                        let uploadID = try await c.uploadFile(name: item.name, mime: mime, data: data)
+                        uploadedIDs[item.id] = uploadID
+                    }
+                }
+            }
+            let body = try NotionFormPayload.buildPageBody(schema: schema, values: values, uploadedFileIDs: uploadedIDs)
+            let page = try await c.create(body)
+            let titleField = schema.fields.first(where: { $0.type == .title })
+            let titleText: String = {
+                if let name = titleField?.name, case .text(let s) = values[name] {
+                    let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !t.isEmpty { return t }
+                }
+                return L("无标题页面")
+            }()
+            let summaryParts: [String] = orderedFields.compactMap { field in
+                guard field.type != .title, let val = values[field.name], !val.isEmpty else { return nil }
+                switch val {
+                case .text(let s), .number(let s): return "\(field.name): \(s.trimmingCharacters(in: .whitespacesAndNewlines))"
+                case .select(let s): return s.map { "\(field.name): \($0)" }
+                case .multiSelect(let arr): return "\(field.name): \(arr.joined(separator: ", "))"
+                case .date(let d, _): return d.map { "\(field.name): \($0.formatted(date: .numeric, time: .omitted))" }
+                case .checkbox(let b): return b ? field.name : nil
+                case .files(let arr): return "\(field.name): \(arr.count) 个附件"
+                }
+            }
+            let storedValues = values.mapValues { val -> NotionFieldValue in
+                if case .files(let items) = val {
+                    return .files(items.filter { if case .externalURL = $0.source { return true }; return false })
+                }
+                return val
+            }
+            let record = NotionFormRecord(
+                id: UUID(),
+                databaseID: schema.id,
+                databaseName: schema.name,
+                title: titleText,
+                summary: summaryParts.prefix(4).joined(separator: " · "),
+                pageURL: page.url,
+                createdAt: Date(),
+                values: storedValues
+            )
+            records.insert(record, at: 0)
+            if records.count > 80 { records = Array(records.prefix(80)) }
+            archive.records = records
+            saveArchive()
+            clearForm()
+            lastCreatedURL = page.url
+            statusMessage = LF("已写入「%@」", titleText)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadArchive() {
+        guard let data = try? Data(contentsOf: archiveURL),
+              let decoded = try? JSONDecoder().decode(NotionFormArchive.self, from: data) else { return }
+        archive = decoded
+        records = decoded.records
+        fieldLayouts = decoded.fieldLayouts
+        if let id = decoded.selectedDatabaseID, let cached = decoded.cachedSchemas[id] {
+            applySchema(cached, preserveValues: false)
+        }
+    }
+
+    private func saveArchive() {
+        let dir = archiveURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(archive) {
+            try? data.write(to: archiveURL, options: .atomic)
+        }
+    }
+}
