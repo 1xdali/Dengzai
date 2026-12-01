@@ -1,9 +1,6 @@
 import SwiftUI
 import WebKit
-
-@MainActor final class FitnessPlayer: NSObject, ObservableObject, WKNavigationDelegate {
-    enum State: Equatable { case loading, ready, unavailable }
-
+@MainActor final class FitnessPlayer: NSObject, ObservableObject, WKNavigationDelegate { enum State: Equatable { case loading, ready, unavailable }
     let surface = NSView()
     @Published private(set) var state = State.loading
     private(set) var webView: WKWebView?
@@ -15,9 +12,7 @@ import WebKit
     var onMediaObservation: ((String, String, Double, Int, Bool) -> Void)?
     var onRetirement: ((String, WKWebView) -> Void)?
     #endif
-
-    func show(_ id: String?, retry: Bool = false) {
-        guard retry || id != self.id else { return }
+    func show(_ id: String?, retry: Bool = false) { guard retry || id != self.id else { return }
         stop()
         guard let id, let url = FitnessLink.playerURL(id) else { return }
         self.id = id
@@ -34,8 +29,7 @@ import WebKit
             \(Self.observe)
           }
           """
-        content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd,
-                                           forMainFrameOnly: false, in: .defaultClient))
+        content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
         let web = WKWebView(frame: surface.bounds, configuration: configuration)
         #if FITNESS_PREVIEW || WINDOW_TRANSITION_TEST
         web.identifier = NSUserInterfaceItemIdentifier(id)
@@ -53,12 +47,8 @@ import WebKit
         timeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(18)) } catch { return }
             guard let self, state == .loading else { return }
-            state = .unavailable
-        }
-    }
-
-    func stop() {
-        timeout?.cancel()
+            state = .unavailable } }
+    func stop() { timeout?.cancel()
         timeout = nil
         id = nil
         guard let web = webView else { return }
@@ -73,46 +63,26 @@ import WebKit
         onRetirement?(web.identifier?.rawValue ?? "?", web)
         #endif
     }
-
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let frame = action.targetFrame, let url = action.request.url else {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) { guard let frame = action.targetFrame, let url = action.request.url else {
             decisionHandler(.cancel)
-            return
-        }
+            return }
         let permitted = frame.isMainFrame
             ? (url.scheme == "about" || url.scheme == "file" || url.scheme == "applewebdata")
             : (FitnessLink.videoID(url) == id && url.host == "open.douyin.com")
-        decisionHandler(permitted ? .allow : .cancel)
-    }
-
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView === self.webView { state = .unavailable }
-    }
-
-    private final class Observer: NSObject, WKScriptMessageHandler {
-        weak var owner: FitnessPlayer?
-
+        decisionHandler(permitted ? .allow : .cancel) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if webView === self.webView { state = .unavailable } }
+    private final class Observer: NSObject, WKScriptMessageHandler { weak var owner: FitnessPlayer?
         init(owner: FitnessPlayer) { self.owner = owner }
-
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let owner, let id = owner.id, message.webView === owner.webView,
-                  let url = message.frameInfo.request.url, url.host == "open.douyin.com",
-                  FitnessLink.videoID(url) == id,
-                  let value = message.body as? [String: Any], let event = value["event"] as? String else { return }
+            guard let owner, let id = owner.id, message.webView === owner.webView, let url = message.frameInfo.request.url, url.host == "open.douyin.com",
+                  FitnessLink.videoID(url) == id, let value = message.body as? [String: Any], let event = value["event"] as? String else { return }
             if event == "ready" { owner.state = .ready }
             if event == "error" { owner.state = .unavailable }
-            if event == "ready", let poster = value["poster"] as? String, let url = URL(string: poster) {
-                owner.onPoster?(id, url)
-            }
+            if event == "ready", let poster = value["poster"] as? String, let url = URL(string: poster) { owner.onPoster?(id, url) }
             #if FITNESS_PREVIEW || WINDOW_TRANSITION_TEST
-            owner.onMediaObservation?(id, event, value["time"] as? Double ?? 0,
-                                      value["frames"] as? Int ?? 0, value["muted"] as? Bool ?? true)
+            owner.onMediaObservation?(id, event, value["time"] as? Double ?? 0, value["frames"] as? Int ?? 0, value["muted"] as? Bool ?? true)
             #endif
-            if event == "ended" { owner.onEnded?(id) }
-        }
-    }
-
+            if event == "ended" { owner.onEnded?(id) } } }
     private static let observe = """
       const layout = document.createElement("style");
       layout.textContent = `
@@ -150,7 +120,6 @@ import WebKit
       new MutationObserver(attach).observe(document.documentElement, {childList: true, subtree: true});
       attach();
       """
-
     private static var frameObservation: String {
         #if FITNESS_PREVIEW || WINDOW_TRANSITION_TEST
         return """
@@ -167,12 +136,7 @@ import WebKit
         #else
         return ""
         #endif
-    }
-}
-
-struct FitnessPlayerSurface: NSViewRepresentable {
-    let player: FitnessPlayer
-
+    } }
+struct FitnessPlayerSurface: NSViewRepresentable { let player: FitnessPlayer
     func makeNSView(context: Context) -> NSView { player.surface }
-    func updateNSView(_ view: NSView, context: Context) {}
-}
+    func updateNSView(_ view: NSView, context: Context) {} }

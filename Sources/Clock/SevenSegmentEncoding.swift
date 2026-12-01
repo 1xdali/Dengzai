@@ -1,8 +1,4 @@
-/// Standard seven-segment order: top, upper-right, lower-right, bottom,
-/// lower-left, upper-left, middle. Kept separate from drawing for validation.
-enum SevenSegmentEncoding {
-    static func mask(for digit: Character) -> UInt8 {
-        switch digit {
+enum SevenSegmentEncoding { static func mask(for digit: Character) -> UInt8 { switch digit {
         case "0": return 0b0111111
         case "1": return 0b0000110
         case "2": return 0b1011011
@@ -13,7 +9,4 @@ enum SevenSegmentEncoding {
         case "7": return 0b0000111
         case "8": return 0b1111111
         case "9": return 0b1101111
-        default: return 0
-        }
-    }
-}
+        default: return 0 } } }

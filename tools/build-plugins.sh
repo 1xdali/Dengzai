@@ -8,7 +8,7 @@ python3 - <<'PY'
 import json,base64,hashlib,os,re,subprocess
 from pathlib import Path
 
-common=['-O','-parse-as-library','-target','arm64-apple-macos13.0','-module-cache-path','.build/clang']
+common=['-Osize','-whole-module-optimization','-parse-as-library','-target','arm64-apple-macos13.0','-module-cache-path','.build/clang','-Xlinker','-dead_strip']
 required={'id','name','summary','version','api','sources'}
 manifests=[]
 for folder in sorted(Path('Plugins/Features').iterdir()):
@@ -36,6 +36,7 @@ for m in manifests:
     output='.build/plugins/'+m['id']
     defines=[flag for name in m.get('defines',[]) for flag in ('-D',name)]
     subprocess.run(['swiftc',*common,*defines,*m['sources'],'-o',output],check=True)
+    subprocess.run(['xcrun','strip','-S','-x',output],check=True)
 for m in manifests:
     subprocess.run(['codesign','--force','--options','runtime','--sign',identity,'.build/plugins/'+m['id']],check=True)
 
