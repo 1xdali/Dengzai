@@ -17,12 +17,10 @@ import Combine
     var window: NSWindow!
     var item: NSStatusItem!
     var answerBookItems: [NSMenuItem] = []
-    private var waterDropItem: NSMenuItem?
     private var waterDropActive = false
-    private var calcPadItem: NSMenuItem?
-    private var notionFormItem: NSMenuItem?
-    private var fitnessCollectionItem: NSMenuItem?
-    private var ambientLightItem: NSMenuItem?
+    private var statusPluginItems: [(plugin: FeaturePluginID, group: Int, item: NSMenuItem)] = []
+    private var statusCompanionSeparator: NSMenuItem?
+    private var statusCompanionHeader: NSMenuItem?
     private let hotKeys = AppHotKeys()
     private let pluginLauncher = PluginLauncher()
     var pinObserver: NSObjectProtocol?
@@ -218,12 +216,15 @@ import Combine
     func syncFeaturePlugins() { syncAnswerBookMenu()
         let plugins = PluginManager.shared
         let hasPlanet = plugins.isInstalled(.waterDrop)
-        waterDropItem?.isHidden = !hasPlanet
-        calcPadItem?.isHidden = !plugins.isInstalled(.calcPad)
-        notionFormItem?.isHidden = !plugins.isInstalled(.notionForm)
-        fitnessCollectionItem?.isHidden = !plugins.isInstalled(.fitnessCollection)
         let hasAmbientLight = plugins.isInstalled(.ambientLight)
-        ambientLightItem?.isHidden = !hasAmbientLight
+        var hasCompanionGroup = false
+        for entry in statusPluginItems {
+            let installed = plugins.isInstalled(entry.plugin)
+            entry.item.isHidden = !installed
+            if entry.group == 1 && installed { hasCompanionGroup = true }
+        }
+        statusCompanionSeparator?.isHidden = !hasCompanionGroup
+        statusCompanionHeader?.isHidden = !hasCompanionGroup
         #if !UNIT_TEST
         if hasAmbientLight || !plugins.scanning { AmbientLightWindow.shared.sync(installed: hasAmbientLight) }
         #endif
@@ -367,33 +368,47 @@ import Combine
             }.store(in:&modeSubscriptions) }
         item.button?.setAccessibilityLabel(L("灯仔"))
         let statusMenu = NSMenu()
-        for (title, action) in [("开始创作", #selector(show)), ("随手投递", #selector(showAgentDispatch)), ("专注航程", #selector(showFlightFromMenu)), ("时间小蛇", #selector(showHissoryFromMenu))
-        ] { statusMenu.addItem(withTitle: L(title), action: action, keyEquivalent: "").target = self }
-        let bookStatusItem = statusMenu.addItem(withTitle: L("答案之书"), action: #selector(showAnswerBook), keyEquivalent: "")
-        bookStatusItem.target = self
+        statusMenu.minimumWidth = 196
+        statusPluginItems = []
+
+        func addFeatureItem(_ title: String, action: Selector, page: PreferencesPage, plugin: FeaturePluginID? = nil, group: Int = 0) -> NSMenuItem {
+            let menuItem = statusMenu.addItem(withTitle: L(title), action: action, keyEquivalent: "")
+            menuItem.target = self
+            menuItem.image = StatusMenuArtwork.icon(for: page)
+            if let plugin {
+                menuItem.isHidden = !PluginManager.shared.isInstalled(plugin)
+                statusPluginItems.append((plugin: plugin, group: group, item: menuItem))
+            }
+            return menuItem
+        }
+
+        statusMenu.addItem(StatusMenuArtwork.sectionHeader(L("速记与效率")))
+        _ = addFeatureItem("开始创作", action: #selector(show), page: .creation)
+        _ = addFeatureItem("表格速记", action: #selector(showNotionForm), page: .notionForm, plugin: .notionForm, group: 0)
+        _ = addFeatureItem("随手投递", action: #selector(showAgentDispatch), page: .dispatch, plugin: .dispatch, group: 0)
+        _ = addFeatureItem("投资算盘", action: #selector(showCalcPad), page: .calcPad, plugin: .calcPad, group: 0)
+
+        let companionSep = NSMenuItem.separator()
+        let companionHeader = StatusMenuArtwork.sectionHeader(L("专注与陪伴"))
+        statusMenu.addItem(companionSep)
+        statusMenu.addItem(companionHeader)
+        statusCompanionSeparator = companionSep
+        statusCompanionHeader = companionHeader
+
+        _ = addFeatureItem("专注航程", action: #selector(showFlightFromMenu), page: .flight, plugin: .flight, group: 1)
+        _ = addFeatureItem("时间小蛇", action: #selector(showHissoryFromMenu), page: .hissory, plugin: .hissory, group: 1)
+        _ = addFeatureItem("水滴星球", action: #selector(showWaterDropPlanet), page: .waterDrop, plugin: .waterDrop, group: 1)
+        _ = addFeatureItem("生命微光", action: #selector(toggleAmbientLight), page: .ambientLight, plugin: .ambientLight, group: 1)
+        _ = addFeatureItem("健身收藏", action: #selector(showFitnessCollection), page: .fitnessCollection, plugin: .fitnessCollection, group: 1)
+        let bookStatusItem = addFeatureItem("答案之书", action: #selector(showAnswerBook), page: .answerBook, plugin: .answerBook, group: 1)
         answerBookItems = [bookMenuItem, bookStatusItem]
-        syncAnswerBookMenu()
-        let planetItem = statusMenu.addItem(withTitle: L("水滴星球"), action: #selector(showWaterDropPlanet), keyEquivalent: "")
-        planetItem.target = self
-        planetItem.isHidden = !PluginManager.shared.isInstalled(.waterDrop)
-        waterDropItem = planetItem
-        let calcItem = statusMenu.addItem(withTitle: L("投资算盘"), action: #selector(showCalcPad), keyEquivalent: "")
-        calcItem.target = self
-        calcItem.isHidden = !PluginManager.shared.isInstalled(.calcPad)
-        calcPadItem = calcItem
-        let notionItem = statusMenu.addItem(withTitle: L("表格速记"), action: #selector(showNotionForm), keyEquivalent: "")
-        notionItem.target = self
-        notionItem.isHidden = !PluginManager.shared.isInstalled(.notionForm)
-        notionFormItem = notionItem
-        let fitnessItem = statusMenu.addItem(withTitle: L("健身收藏"), action: #selector(showFitnessCollection), keyEquivalent: "")
-        fitnessItem.target = self
-        fitnessItem.isHidden = !PluginManager.shared.isInstalled(.fitnessCollection)
-        fitnessCollectionItem = fitnessItem
-        let lightItem = statusMenu.addItem(withTitle: L("生命微光"), action: #selector(toggleAmbientLight), keyEquivalent: "")
-        lightItem.target = self
-        lightItem.isHidden = !PluginManager.shared.isInstalled(.ambientLight)
-        ambientLightItem = lightItem
-        statusMenu.addItem(withTitle: L("设置"), action: #selector(settings), keyEquivalent: "").target = self
+        syncFeaturePlugins()
+
+        statusMenu.addItem(.separator())
+        let prefsItem = statusMenu.addItem(withTitle: L("设置…"), action: #selector(settings), keyEquivalent: ",")
+        prefsItem.target = self
+        statusMenu.addItem(.separator())
+        statusMenu.addItem(withTitle: L("退出灯仔"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = statusMenu }
     private func refreshLanguage() { window?.title = L("灯仔")
         buildMenu()

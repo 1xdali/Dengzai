@@ -1,5 +1,16 @@
 import Foundation
 import Combine
+enum CompanionAppearanceStyle: String, CaseIterable, Identifiable, Sendable {
+    case classic
+    case braunCharcoal
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .classic: return L("经典")
+        case .braunCharcoal: return L("博朗炭黑")
+        }
+    }
+}
 final class CompactBarWidth: ObservableObject { private static let key = "compactBarWidth"
     private let defaults: UserDefaults
     @Published var fraction: Double
@@ -34,6 +45,7 @@ final class NotchPreferences: ObservableObject { static let shared = NotchPrefer
     @Published var marketAsset:MarketAsset { didSet { defaults.set(marketAsset.rawValue,forKey:"marketAsset") } }
     @Published var autoHide: Bool { didSet { defaults.set(autoHide, forKey: "autoHide") } }
     @Published var showsDaylight: Bool { didSet { defaults.set(showsDaylight, forKey: "showsDaylight") } }
+    @Published var appearanceStyle: CompanionAppearanceStyle { didSet { defaults.set(appearanceStyle.rawValue, forKey: "appearanceStyle") } }
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled") } }
     var showsMusic: Bool { get { layout.all.contains(where: \.isMusic) }
         set { guard newValue != showsMusic else { return }
@@ -52,6 +64,7 @@ final class NotchPreferences: ObservableObject { static let shared = NotchPrefer
         compactWidth = CompactBarWidth(defaults: defaults)
         if let saved = defaults.object(forKey: Self.trayDividerKey) as? Double, (0...1).contains(saved) { trayDividerFraction = CGFloat(saved) }
         marketAsset = MarketAsset(rawValue: defaults.string(forKey: "marketAsset") ?? "") ?? .btc; autoHide = defaults.bool(forKey: "autoHide"); showsDaylight = defaults.bool(forKey: "showsDaylight")
+        appearanceStyle = CompanionAppearanceStyle(rawValue: defaults.string(forKey: "appearanceStyle") ?? "") ?? .braunCharcoal
         enabled = defaults.bool(forKey: "enabled")
         if let stored = Self.loadLayout(defaults, key: Self.layoutKey) { layout = stored
         } else if let stored = Self.loadLayout(defaults, key: Self.legacyLayoutKey) { layout = stored.separatingLegacySnake

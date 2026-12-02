@@ -1,8 +1,9 @@
 import SwiftUI
 struct PixelClockText: View { let text: String
     var pixel: CGFloat = 2
-    var body: some View { HStack(spacing: pixel) { ForEach(Array(text.enumerated()), id: \.offset) { _, glyph in
-                PixelClockGlyph(character: glyph).fill().frame(width: CGFloat(glyph == " " ? 1 : (PixelClockGlyph.rows[glyph]?.first?.count ?? 5)) * pixel, height: 7 * pixel) }
+    var dotMatrix: Bool = false
+    var body: some View { HStack(spacing: dotMatrix ? pixel * 1.15 : pixel) { ForEach(Array(text.enumerated()), id: \.offset) { _, glyph in
+                PixelClockGlyph(character: glyph, dotMatrix: dotMatrix).fill().frame(width: CGFloat(glyph == " " ? 1 : (PixelClockGlyph.rows[glyph]?.first?.count ?? 5)) * pixel, height: 7 * pixel) }
         }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel(text) } }
 struct PixelReminderText: View { let text:String
     var pixel:CGFloat = 1.5
@@ -13,6 +14,7 @@ struct PixelReminderText: View { let text:String
                 context.fill(PixelClockGlyph(character:character).path(in:rect),with:.foreground) }
         }.frame(width:CGFloat(max(0,text.count*13-1))*pixel,height:11*pixel).fixedSize().accessibilityElement(children:.ignore).accessibilityLabel(text) } }
 struct PixelClockGlyph: Shape { let character: Character
+    var dotMatrix: Bool = false
     static let rows: [Character: [String]] = ["回":["000000000000","111111111110","100000000010","100000000010","100111110010","100100010010","100100010010","100100010010","100111110010","100000000010","100000000010","111111111110"],
         "到":["000000000000","111111100010","000100001010","001000001010","010001001010","111110101010","000100001010","000100001010","111111101010","000100000010","000111100010","111000001110"],
         "起":["000000000000","000100111100","011110000100","000100000100","000100000100","111110111100","000100100000","010100100010","010110100010","010100011110","101100000000","100011111110"],
@@ -35,7 +37,16 @@ struct PixelClockGlyph: Shape { let character: Character
     func path(in rect: CGRect) -> Path { guard let rows = Self.rows[character] else { return Path() }
         let unit = min(rect.width / CGFloat(rows[0].count), rect.height / CGFloat(rows.count))
         var path = Path()
-        for (y, row) in rows.enumerated() { for (x, value) in row.enumerated() where value == "1" { path.addRect(CGRect(x: rect.minX + CGFloat(x) * unit, y: rect.minY + CGFloat(y) * unit, width: unit, height: unit)) } }
+        for (y, row) in rows.enumerated() { for (x, value) in row.enumerated() where value == "1" {
+            let cell = CGRect(x: rect.minX + CGFloat(x) * unit, y: rect.minY + CGFloat(y) * unit, width: unit, height: unit)
+            if dotMatrix {
+                let dot = unit * 0.78
+                let inset = (unit - dot) / 2
+                path.addEllipse(in: CGRect(x: cell.minX + inset, y: cell.minY + inset, width: dot, height: dot))
+            } else {
+                path.addRect(cell)
+            }
+        } }
         return path } }
 enum NotchMinuteColor { static let colors: [UInt] = [0xA6E3E9, 0xB5E6B3, 0xF3D49B, 0xE8B1CE, 0xC8B9F2, 0x9CCCF3, 0xF1B5A4]
     static func tint(at date: Date, phosphor: Bool) -> Color { let index = index(at: date)

@@ -12,6 +12,16 @@ struct NotchDisplaySettingsCard: View { let palette: ThemePalette
     var body: some View { SettingsSection(title: "陪伴栏", detail: "预览使用示例数据。拖动展开区的分隔线可调整左右空间。拖回项目库即可移除，也可以右键选择位置。", divided: false, palette: palette) { HStack(spacing: 24) {
                 SettingsToggleRow(title: "自动隐藏", detail: "指针触及栏顶时显示", value: $preferences.autoHide)
                 SettingsToggleRow(title: "天光边框", detail: "边框随时间变色", value: $preferences.showsDaylight) }
+            SettingsRow(title: "外观风格", detail: "切换经典纯黑或博朗 ET66 炭黑质感") {
+                Picker("", selection: $preferences.appearanceStyle) {
+                    ForEach(CompanionAppearanceStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 176)
+            }
             CompanionToolbarEditor(preferences: preferences, provider: selectedProvider ?? music.provider, palette: palette, marketArtwork: artworks[preferences.marketAsset])
                 .onReceive(market?.$artworks.removeDuplicates().eraseToAnyPublisher() ?? Just([:]).eraseToAnyPublisher()) { if artworks != $0 { artworks = $0 } }
         }.font(SettingsMetrics.body).tint(palette.accent).toggleStyle(.switch).controlSize(.regular)

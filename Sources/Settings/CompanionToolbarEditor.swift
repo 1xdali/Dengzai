@@ -55,7 +55,7 @@ struct CompanionToolbarEditor: View {
                         if geometry.gap > 0 { Color.clear.frame(width: geometry.gap).accessibilityLabel(L("摄像头避让区域")) }
                         zone(.right, layout: shown, width: geometry.rightWing ?? geometry.wing, height: geometry.height) }
                     if shown.expandable { trayRow(layout: shown, width: total, baseline: geometry.wing + geometry.gap / 2, scale: scale) }
-                }.frame(width: total, height: geometry.size.height).foregroundStyle(.white.opacity(shown.expandable ? 0.9 : 0.85)).background(.black).clipShape(UnevenNotchShape()).environment(\.colorScheme, .dark)
+                }.frame(width: total, height: geometry.size.height).foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(shown.expandable ? 0.9 : 0.85)).companionSilhouette(daylight: preferences.showsDaylight, style: preferences.appearanceStyle, at: Date()).environment(\.colorScheme, .dark)
                 if !shown.expandable { trayRow(layout: shown, width: previewWidth, baseline: previewWidth / 2, scale: scale) }
             }.frame(width: previewWidth).scaleEffect(scale, anchor: .top).frame(width: previewWidth * scale, height: previewHeight * scale, alignment: .top)
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.035), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -82,7 +82,7 @@ struct CompanionToolbarEditor: View {
                         case .increment: save(clamped(saved + 12))
                         case .decrement: save(clamped(saved - 12))
                         @unknown default: break }
-                    }.offset(x: divider - 8, y: -3) } } }
+                    }.offset(x: divider - 8) } } }
     private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View { Group { if layout.expandable {
                 CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if $0.differs(from: trayContentWidths[zone]) { trayContentWidths[zone] = $0 } }) { item, _ in chip(item, context: .tray, zone: zone) }
                     .background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear).overlay { if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) } }
@@ -92,7 +92,7 @@ struct CompanionToolbarEditor: View {
     private func emptyLabel(_ zone: CompanionZone, color: Color) -> some View { Text(L(zone.title)).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(color)
             .padding(.horizontal, 3).allowsHitTesting(false).accessibilityHidden(true) }
     private func chip(_ item: CompanionItem, context: CompanionItemView.Context, zone: CompanionZone, timeLeading: Bool = false) -> some View { let reserved = insertion?.item == item
-        return CompanionSampleItem(item: item, context: context, asset: preferences.marketAsset, provider: provider, timeLeading: timeLeading, marketArtwork: marketArtwork)
+        return CompanionSampleItem(item: item, context: context, asset: preferences.marketAsset, provider: provider, style: preferences.appearanceStyle, timeLeading: timeLeading, marketArtwork: marketArtwork)
             .opacity(reserved ? 0.35 : 1).contentShape(Rectangle()).modifier(PreviewChipHighlight(reserved: reserved)).help(L(item.title))
             .anchorPreference(key: DropAnchors.self, value: .bounds) { [.item(item): $0] }.contextMenu { menu(for: item) }
             .accessibilityElement(children: .ignore).accessibilityLabel(L(item.title)).accessibilityValue(LF("位于%@", L(zone.title))).accessibilityIdentifier("companion-preview-\(item.rawValue)-\(zone.rawValue)").accessibilityActions {
@@ -265,6 +265,7 @@ struct CompanionSampleItem: View { let item: CompanionItem
     let context: CompanionItemView.Context
     let asset: MarketAsset
     let provider: MusicProvider
+    var style: CompanionAppearanceStyle = .classic
     var timeLeading = false
     var marketArtwork: CGImage? = nil
     private var bar: Bool { context == .bar }
@@ -275,16 +276,28 @@ struct CompanionSampleItem: View { let item: CompanionItem
         case .xau: return 2_651.30
         default: return 128.45 } }
     var body: some View { switch item {
-        case .market: CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork)
+        case .market: CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork, dotMatrix: style == .braunCharcoal)
         case .nowPlaying: CompanionNowPlaying(image: HissoryHorizonMark.artwork, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false).companionMusicSlot(context)
-        case .musicControls: HStack(spacing: 0) { HStack(spacing: 0) { ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
-                        Group { if provider == .podcasts && name != "pause" { Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 13))
-                            } else { PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)) }
-                        }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26) }
-                }.foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
-                if provider.supportsPlaylists { PhosphorIcon("playlist", size: bar ? 17 : 16).foregroundStyle(.white.opacity(0.85)).background(PhosphorInk("playlist", size: bar ? 17 : 16)).frame(width: 24, height: bar ? 24 : 26) } }
-        case .time: let color = Color(hex: NotchMinuteColor.colors[0])
-            CompanionTimeLabel(time: "09:41", color: color, alignment: timeLeading ? .leading : .trailing).fixedSize(horizontal: true, vertical: false)
+        case .musicControls: if style == .braunCharcoal { HStack(spacing: 3) { HStack(spacing: 2) { ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
+                            let accent = name == "pause"
+                            let top = accent ? Color(hex: 0xF56B24) : Color(hex: 0x2B2B30)
+                            let bottom = accent ? Color(hex: 0xD44B0D) : Color(hex: 0x1D1D21)
+                            let fg = accent ? Color(hex: 0x141416) : Color(hex: 0xF2F0E8).opacity(0.92)
+                            Group { if provider == .podcasts && name != "pause" { Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 11, weight: .semibold))
+                                } else { PhosphorIcon(name, size: 12.5).background(PhosphorInk(name, size: 12.5)) }
+                            }.foregroundStyle(fg).frame(width: bar ? 20 : 22, height: bar ? 18 : 19)
+                            .background(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 4.2, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 4.2, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(accent ? 0.34 : 0.16), Color.clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6)) }
+                    }.padding(2).background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.5))
+                    if provider.supportsPlaylists { PhosphorIcon("playlist", size: bar ? 16 : 15).foregroundStyle(Color(hex: 0xF2F0E8).opacity(0.85)).background(PhosphorInk("playlist", size: bar ? 16 : 15)).frame(width: 22, height: bar ? 22 : 24) } }
+            } else { HStack(spacing: 0) { HStack(spacing: 0) { ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
+                            Group { if provider == .podcasts && name != "pause" { Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 13))
+                                } else { PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)) }
+                            }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26) }
+                    }.foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
+                    if provider.supportsPlaylists { PhosphorIcon("playlist", size: bar ? 17 : 16).foregroundStyle(.white.opacity(0.85)).background(PhosphorInk("playlist", size: bar ? 17 : 16)).frame(width: 24, height: bar ? 24 : 26) } } }
+        case .time: let color = style == .braunCharcoal ? Color(hex: 0xF2F0E8) : Color(hex: NotchMinuteColor.colors[0])
+            CompanionTimeLabel(time: "09:41", color: color, alignment: timeLeading ? .leading : .trailing, dotMatrix: style == .braunCharcoal).fixedSize(horizontal: true, vertical: false)
         case .hissory: HissoryMascotFrame(color: Color(hex: NotchMinuteColor.colors[0]), icon: nil).frame(width: 24, height: bar ? 24 : 26)
         case .flight: FlightControlLabel(elapsed: "24m", active: false)
         default: CompanionToolbarIcon(item: item, context: context, asset: asset) } } }

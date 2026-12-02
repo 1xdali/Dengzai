@@ -44,7 +44,7 @@ struct NotchView: View {
     var body: some View { let _ = languageStore.effective
         CompanionBarContent(model: model, preferences: preferences, music: music, market: market, geometry: geometry,
                             layout: preferences.layout, showsSession: true, write: write, settings: settings, close: {}, toggleWaterDrop: toggleWaterDrop, plugins: plugins)
-            .frame(width: geometry.size.width, height: geometry.height).foregroundStyle(.white.opacity(0.85)).companionSilhouette(daylight: preferences.showsDaylight, at: model.date).preferredColorScheme(.dark) } }
+            .frame(width: geometry.size.width, height: geometry.height).foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.85)).companionSilhouette(daylight: preferences.showsDaylight, style: preferences.appearanceStyle, at: model.date).preferredColorScheme(.dark) } }
 struct CompanionBarContent: View {
     @ObservedObject var model: ClockModel
     @ObservedObject var preferences: NotchPreferences
@@ -108,12 +108,17 @@ struct CompanionItemView: View { enum Context { case bar, tray }
             }.companionMusicSlot(context)
         case .musicControls: if !bar && !music.connected { Button(music.busy ? L("连接中") : LF("连接 %@", music.provider.name)) { music.connect() }.buttonStyle(.plain).font(.system(size: 11)).disabled(music.busy)
                     .help(music.message ?? LF("连接 %@", music.provider.name))
-            } else { HStack(spacing: 0) { HStack(spacing: 0) { musicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"), systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
-                        musicTool(music.snapshot.playing ? "pause" : "play", L("播放或暂停")) { music.perform(.playPause) }
-                        musicTool("skip-forward", music.provider == .podcasts ? L("快进") : L("下一首"), systemIcon: music.provider == .podcasts ? "goforward" : nil) { music.perform(.next) }
+            } else if preferences.appearanceStyle == .braunCharcoal { HStack(spacing: 3) { HStack(spacing: 2) { braunMusicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"), systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
+                        braunMusicTool(music.snapshot.playing ? "pause" : "play", L("播放或暂停"), accent: true) { music.perform(.playPause) }
+                        braunMusicTool("skip-forward", music.provider == .podcasts ? L("快进") : L("下一首"), systemIcon: music.provider == .podcasts ? "goforward" : nil) { music.perform(.next) }
+                    }.padding(2).background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.5)).disabled(!music.connected)
+                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: bar ? 16 : 15).frame(width: 22, height: bar ? 22 : 24).background(PhosphorInk("playlist", size: bar ? 16 : 15)) } }
+            } else { HStack(spacing: 0) { HStack(spacing: 0) { classicMusicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"), systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
+                        classicMusicTool(music.snapshot.playing ? "pause" : "play", L("播放或暂停")) { music.perform(.playPause) }
+                        classicMusicTool("skip-forward", music.provider == .podcasts ? L("快进") : L("下一首"), systemIcon: music.provider == .podcasts ? "goforward" : nil) { music.perform(.next) }
                     }.disabled(!music.connected).foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
                     if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: bar ? 17 : 16).frame(width: 24, height: bar ? 24 : 26).background(PhosphorInk("playlist", size: bar ? 17 : 16)) } } }
-        case .time: NotchTimeButton(model: model, showsSession: showsSession, alignment: timeLeading ? .leading : .trailing).fixedSize(horizontal: true, vertical: false)
+        case .time: NotchTimeButton(model: model, showsSession: showsSession, alignment: timeLeading ? .leading : .trailing, dotMatrix: preferences.appearanceStyle == .braunCharcoal).fixedSize(horizontal: true, vertical: false)
         case .sound: iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
         case .flight: FlightControl(showsBackground: false) { FlightWindowController.shared.show() }
         case .hissory: HissoryNotchSnake(color: NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor)).frame(width: 24, height: bar ? 24 : 26)
@@ -125,10 +130,19 @@ struct CompanionItemView: View { enum Context { case bar, tray }
         case .settings: iconButton { close(); settings() }
         case .clock: iconButton { preferences.enabled = false; close() }
         case .write: iconButton { close(); write() } } }
-    private func musicTool(_ name: String, _ title: String, systemIcon: String? = nil, action: @escaping () -> Void) -> some View { Button(action: action) { Group {
+    private func classicMusicTool(_ name: String, _ title: String, systemIcon: String? = nil, action: @escaping () -> Void) -> some View { Button(action: action) { Group {
                 if let systemIcon { Image(systemName: systemIcon).font(.system(size: 13)) } else { PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)) }
             }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(title) }
+    private func braunMusicTool(_ name: String, _ title: String, systemIcon: String? = nil, accent: Bool = false, action: @escaping () -> Void) -> some View { let keyW: CGFloat = bar ? 20 : 22; let keyH: CGFloat = bar ? 18 : 19; let top = accent ? Color(hex: 0xF56B24) : Color(hex: 0x2B2B30); let bottom = accent ? Color(hex: 0xD44B0D) : Color(hex: 0x1D1D21); let fg = accent ? Color(hex: 0x141416) : Color(hex: 0xF2F0E8).opacity(0.92)
+        return Button(action: action) { Group {
+                if let systemIcon { Image(systemName: systemIcon).font(.system(size: 11, weight: .semibold)) } else { PhosphorIcon(name, size: 12.5).background(PhosphorInk(name, size: 12.5)) }
+            }.foregroundStyle(fg).frame(width: keyW, height: keyH)
+            .background(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 4.2, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 4.2, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(accent ? 0.34 : 0.16), Color.clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
+            .shadow(color: Color.black.opacity(0.5), radius: 1, y: 0.8)
+            .contentShape(Rectangle())
+        }.buttonStyle(BraunKeycapPressStyle()).accessibilityLabel(title) }
     private func iconButton(muted: Bool = false, action: @escaping () -> Void) -> some View { Button(action: action) {
             CompanionToolbarIcon(item: item, context: context, asset: preferences.marketAsset, muted: muted).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(item.title) } }
@@ -165,14 +179,15 @@ struct NotchMarketView: View {
     @ObservedObject private var preferences=NotchPreferences.shared
     @State private var notice: String?
     var body: some View { Button { Task { notice = await open() }
-        } label: { CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price, artwork: store.artworks[preferences.marketAsset])
+        } label: { CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price, artwork: store.artworks[preferences.marketAsset], dotMatrix: preferences.appearanceStyle == .braunCharcoal)
         }.buttonStyle(.plain).accessibilityLabel(LF("%@ 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView", preferences.marketAsset.name))
             .alert(L("无法打开 TradingView"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button(L("好")) { notice = nil } } message: { Text(notice ?? "") } } }
 struct CompanionMarketLabel: View { let asset: MarketAsset
     let price: Double?
     var artwork: CGImage? = nil
+    var dotMatrix: Bool = false
     var body: some View { HStack(spacing: 7) { NotchPixelAssetIcon(asset: asset, size: 17, artwork: artwork)
-            PixelClockText(text: price.map { MarketFormat.price($0, asset: asset) } ?? "—", pixel: 1.5).fixedSize()
+            PixelClockText(text: price.map { MarketFormat.price($0, asset: asset) } ?? "—", pixel: dotMatrix ? 1.6 : 1.5, dotMatrix: dotMatrix).fixedSize()
         }.padding(.horizontal, 3).frame(minHeight: 26).contentShape(Rectangle()) } }
 struct MusicArtworkView: View { let image: NSImage?
     var body: some View { Group { if let image { Image(nsImage: image).resizable().scaledToFill() }
@@ -191,21 +206,23 @@ struct NotchTimeButton: View {
     @ObservedObject private var flights = FlightStore.shared
     var showsSession = false
     var alignment: HorizontalAlignment = .trailing
+    var dotMatrix = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
     private var wallTime: String { NotchTimeDisplay.text(date:model.date,use24Hour:model.use24Hour,showsSeconds:false) }
     private var displayedTime: String { wallTime }
-    private var color: Color { NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor) }
+    private var color: Color { dotMatrix ? Color(hex: 0xF2F0E8) : NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor) }
     private var help: String { if flights.scheduled { return LF("%@；剩余 %@；当前时间 %@", flights.actionText != nil ? flights.clockHelp : L("点击切换 12／24 小时制"), flights.countdown, wallTime) }
         return reminder != nil ? L("点击切换工作／活动状态") : L("点击切换 12／24 小时制") }
     private func click() { if let action = flights.actionText { flights.advance()
             model.celebrate(action == "起来活动" || action == L("起来活动") ? L("动一动，松一松") : L("本轮完成，继续加油 ✓"), at: Date())
         } else if !flights.scheduled && model.postureDue { model.togglePosture() } else { model.use24Hour.toggle() } }
-    var body: some View { Button(action:click) { CompanionTimeLabel(time: displayedTime, reminder: reminder, color: color, alignment: alignment) }.buttonStyle(.plain)
+    var body: some View { Button(action:click) { CompanionTimeLabel(time: displayedTime, reminder: reminder, color: color, alignment: alignment, dotMatrix: dotMatrix) }.buttonStyle(.plain)
             .accessibilityLabel(reminder ?? LF("当前时间 %@", wallTime)).accessibilityHint(help) } }
 struct CompanionTimeLabel: View { let time: String
     var reminder: String? = nil
     let color: Color
     let alignment: HorizontalAlignment
-    var body: some View { VStack(alignment: alignment, spacing: 0) { if let reminder { PixelReminderText(text: reminder, pixel: 1) } else { PixelClockText(text: time) }
+    var dotMatrix: Bool = false
+    var body: some View { VStack(alignment: alignment, spacing: 0) { if let reminder { PixelReminderText(text: reminder, pixel: 1) } else { PixelClockText(text: time, dotMatrix: dotMatrix) }
         }.foregroundStyle(color).padding(.horizontal, 3).frame(minHeight: 26, alignment: alignment == .leading ? .leading : .trailing).contentShape(Rectangle()) } }
