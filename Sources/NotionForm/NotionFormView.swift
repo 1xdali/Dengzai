@@ -121,6 +121,7 @@ struct NotionFormView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             statusBanner
+                .animation(.easeOut(duration: 0.2), value: store.statusMessage)
 
             if pane == .write && store.hasToken && store.schema != nil {
                 footerBar
@@ -129,7 +130,7 @@ struct NotionFormView: View {
                     .padding(.bottom, 12)
             }
         }
-        .frame(minWidth: 340, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity, alignment: .topLeading)
+        .frame(minWidth: 360, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(p.ink)
         .background(
             LinearGradient(colors: [p.bgTop, p.bgBottom], startPoint: .top, endPoint: .bottom)
@@ -156,8 +157,12 @@ struct NotionFormView: View {
         )
         .preferredColorScheme(night ? .dark : .light)
         .onAppear {
+            store.clearStatus()
             store.onAppear()
             focusTitleIfPossible()
+        }
+        .onChange(of: store.values) { _ in
+            if store.statusMessage != nil && hasAnyInput { store.clearStatus() }
         }
         .onChange(of: store.schema?.id) { _ in focusTitleIfPossible() }
         .onExitCommand {
@@ -410,7 +415,7 @@ struct NotionFormView: View {
                     .foregroundStyle(isFilled ? p.ink : p.inkSecondary)
                     .lineLimit(1)
             }
-            .frame(width: 90, alignment: .leading)
+            .frame(width: 88, alignment: .leading)
             .padding(.top, topAligned ? 3 : 0)
 
             fieldControl(field)
@@ -748,14 +753,16 @@ struct NotionFormView: View {
                 Text(status).font(.system(size: 12.5)).lineLimit(1)
                 Spacer(minLength: 4)
                 if let raw = store.lastCreatedURL, let url = URL(string: raw) {
-                    Button(L("打开")) { NSWorkspace.shared.open(url) }
+                    Button(L("打开")) { NSWorkspace.shared.open(url); store.clearStatus() }
                         .buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).underline()
                 }
+                Button { store.clearStatus() } label: { Image(systemName: "xmark").font(.system(size: 10)) }.buttonStyle(.plain)
             }
             .foregroundStyle(p.success)
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(p.success.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .padding(.horizontal, 14).padding(.bottom, 4)
+            .transition(.opacity)
         }
     }
 
@@ -877,25 +884,33 @@ private struct TactileDateControl: View {
     }()
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             if let date = value.date {
                 Button { showingPopover.toggle() } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Text(Self.dateDisplay.string(from: date))
-                            .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                            .monospacedDigit()
                             .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                         Text(Self.weekdayDisplay.string(from: date))
-                            .font(.system(size: 12))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(palette.inkMuted)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                         if value.includeTime {
                             Text(Self.timeDisplay.string(from: date))
-                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .monospacedDigit()
                                 .foregroundStyle(palette.coral)
-                                .padding(.horizontal, 6.5).padding(.vertical, 2)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 5.5).padding(.vertical, 1.5)
                                 .background(palette.coral.opacity(palette.dark ? 0.2 : 0.12), in: Capsule())
                         }
                     }
-                    .padding(.horizontal, 9).padding(.vertical, 4.5)
+                    .padding(.horizontal, 8).padding(.vertical, 4.5)
                     .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.border, lineWidth: 0.6))
                     .shadow(color: palette.pillShadow, radius: 2.5, y: 1)
@@ -926,7 +941,10 @@ private struct TactileDateControl: View {
                             Image(systemName: "calendar")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(hoveredSeg == 2 ? palette.coral : palette.inkMuted)
-                            Text(L("日历")).font(.system(size: 12.5, weight: hoveredSeg == 2 ? .medium : .regular))
+                            Text(L("日历"))
+                                .font(.system(size: 12.5, weight: hoveredSeg == 2 ? .medium : .regular))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .foregroundStyle(hoveredSeg == 2 ? palette.ink : palette.inkSecondary)
                         .padding(.horizontal, 8.5).frame(height: 24)
@@ -958,6 +976,8 @@ private struct TactileDateControl: View {
         return Button(action: action) {
             Text(title)
                 .font(.system(size: 12.5, weight: hovered ? .medium : .regular))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(hovered ? palette.ink : palette.inkSecondary)
                 .padding(.horizontal, 9).frame(height: 24)
                 .background(
@@ -1209,7 +1229,7 @@ private struct TactileSingleSelect: View {
                     let tone = palette.notionDot(opt.color)
                     HStack(spacing: 6) {
                         Circle().fill(tone).frame(width: 6.5, height: 6.5)
-                        Text(current).font(.system(size: 13.5, weight: .medium)).foregroundStyle(palette.ink)
+                        Text(current).font(.system(size: 13.5, weight: .medium)).foregroundStyle(palette.ink).lineLimit(1)
                     }
                     .padding(.horizontal, 9.5).padding(.vertical, 4)
                     .background(tone.opacity(palette.dark ? 0.18 : 0.1), in: Capsule())
@@ -1434,6 +1454,7 @@ private struct TactileFilesControl: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(hoveredSeg == 0 ? palette.sky : palette.inkMuted)
                         Text(L("外链")).font(.system(size: 12.5, weight: hoveredSeg == 0 ? .medium : .regular))
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(hoveredSeg == 0 ? palette.ink : palette.inkSecondary)
                     .padding(.horizontal, 8.5).frame(height: 24)
@@ -1471,7 +1492,7 @@ private struct TactileFilesControl: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(hoveredSeg == 1 ? palette.sky : palette.inkMuted)
                         Text(L("文件")).font(.system(size: 12.5, weight: hoveredSeg == 1 ? .medium : .regular))
-                            .fixedSize(horizontal: true, vertical: false)
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(hoveredSeg == 1 ? palette.ink : palette.inkSecondary)
                     .padding(.horizontal, 8.5).frame(height: 24)
@@ -1489,6 +1510,7 @@ private struct TactileFilesControl: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(hoveredSeg == 2 ? palette.sky : palette.inkMuted)
                         Text(L("粘贴")).font(.system(size: 12.5, weight: hoveredSeg == 2 ? .medium : .regular))
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     }
                     .foregroundStyle(hoveredSeg == 2 ? palette.ink : palette.inkSecondary)
                     .padding(.horizontal, 8.5).frame(height: 24)

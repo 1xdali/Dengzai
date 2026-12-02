@@ -13,7 +13,7 @@ struct PluginArtwork:View { let id:String
         case .calcPad:return [Color(hex:0x5EEAD4),Color(hex:0x14B8A6),Color(hex:0x0F3D3E)]
         case .fitnessCollection:return [Color(hex:0x2C2E29),Color(hex:0x161714),Color(hex:0x0A0B09)]
         case .ambientLight:return [Color(hex:0x2B221D),Color(hex:0x1B1411),Color(hex:0x110C0A)]
-        case .notionForm:return [Color(hex:0xF6EDE0),Color(hex:0xE5D4BC),Color(hex:0xC8AE8C)]
+        case .notionForm:return [Color(hex:0x6E8BFF),Color(hex:0x3B5BFF),Color(hex:0x1E2F8A)]
         case .hissory, .none:return [Color(hex:0xC4F2B2),Color(hex:0x60AE79),Color(hex:0x285E57)] } }
     var body:some View { ZStack { RoundedRectangle(cornerRadius:size*0.235,style:.continuous).fill(LinearGradient(colors:colors,startPoint:.topLeading,endPoint:.bottomTrailing))
             Circle().fill(.white.opacity(0.18)).frame(width:size*0.85).offset(x:-size*0.18,y:-size*0.24)
@@ -52,15 +52,30 @@ struct PluginArtwork:View { let id:String
                     Circle().fill(RadialGradient(colors: [Color(hex: 0xFFFBF0), Color(hex: 0xFFD082).opacity(0.85), Color.clear], center: .center, startRadius: 0, endRadius: size * 0.18
                         )).frame(width: size * 0.36, height: size * 0.36).offset(x: -size * 0.02, y: -size * 0.02) }
             case .notionForm: ZStack {
-                    RoundedRectangle(cornerRadius: size * 0.08, style: .continuous).fill(Color(hex: 0xFFFDF8)).frame(width: size * 0.54, height: size * 0.64)
-                        .overlay(VStack(alignment: .leading, spacing: size * 0.075) {
-                            Capsule().fill(Color(hex: 0xB5432E)).frame(width: size * 0.24, height: size * 0.055)
-                            Rectangle().fill(Color(hex: 0x231F1B).opacity(0.22)).frame(height: max(0.8, size * 0.02))
-                            Capsule().fill(Color(hex: 0x231F1B).opacity(0.55)).frame(width: size * 0.34, height: size * 0.045)
-                            Capsule().fill(Color(hex: 0x231F1B).opacity(0.35)).frame(width: size * 0.28, height: size * 0.045)
-                            Capsule().fill(Color(hex: 0x231F1B).opacity(0.35)).frame(width: size * 0.32, height: size * 0.045)
-                        }.padding(size * 0.09))
-                }.shadow(color: Color(hex: 0x5A3D22).opacity(0.25), radius: size * 0.03, y: size * 0.02)
+                    RoundedRectangle(cornerRadius: size * 0.11, style: .continuous)
+                        .fill(LinearGradient(colors: [.white, Color(hex: 0xEEF2FF)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: size * 0.58, height: size * 0.64)
+                        .overlay(VStack(alignment: .leading, spacing: size * 0.07) {
+                            HStack(spacing: size * 0.04) {
+                                Capsule().fill(Color(hex: 0x2563EB)).frame(width: size * 0.22, height: size * 0.06)
+                                Spacer()
+                                Circle().fill(Color(hex: 0xF97316)).frame(width: size * 0.065, height: size * 0.065)
+                            }
+                            Rectangle().fill(Color(hex: 0x1E293B).opacity(0.14)).frame(height: max(0.75, size * 0.018))
+                            HStack(spacing: size * 0.055) {
+                                Circle().fill(Color(hex: 0x6366F1)).frame(width: size * 0.075, height: size * 0.075)
+                                Capsule().fill(Color(hex: 0x1E293B).opacity(0.68)).frame(width: size * 0.28, height: size * 0.05)
+                            }
+                            HStack(spacing: size * 0.055) {
+                                Circle().fill(Color(hex: 0x10B981)).frame(width: size * 0.075, height: size * 0.075)
+                                Capsule().fill(Color(hex: 0x1E293B).opacity(0.45)).frame(width: size * 0.22, height: size * 0.05)
+                            }
+                            HStack(spacing: size * 0.055) {
+                                Circle().fill(Color(hex: 0x0EA5E9)).frame(width: size * 0.075, height: size * 0.075)
+                                Capsule().fill(Color(hex: 0x1E293B).opacity(0.45)).frame(width: size * 0.26, height: size * 0.05)
+                            }
+                        }.padding(size * 0.085))
+                }.shadow(color: Color(hex: 0x101C54).opacity(0.32), radius: size * 0.04, y: size * 0.025)
             case .flight: ZStack { Capsule().fill(.white.opacity(0.19)).frame(width:size*0.75,height:size*0.17).rotationEffect(.degrees(-25)).offset(x:-size*0.12,y:size*0.15)
                     Image(systemName:"airplane").font(.system(size:size*0.54,weight:.medium)).rotationEffect(.degrees(-28)).foregroundStyle(Color(hex:0x253E79).opacity(0.2)).offset(y:size*0.045)
                     Image(systemName:"airplane").font(.system(size:size*0.54,weight:.medium)).rotationEffect(.degrees(-28)).foregroundStyle(LinearGradient(colors:[.white,Color(hex:0xD9F0FF)],startPoint:.topLeading,endPoint:.bottomTrailing))

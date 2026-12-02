@@ -140,24 +140,60 @@ struct NotebookView: View {
                         store.isError = false
                     }, acceptsLocalImages: store.acceptsLocalImages, onImageError: { message in store.message = message; store.isError = true }, onImageDragging: { draggingImage = $0 })
                 if draggingImage {
-                    HStack(spacing: 6) {
-                        PhosphorIcon("image", size: 13)
-                        Text(store.acceptsLocalImages
-                             ? LF("松开插入图片 · 单张不能超过 %d MB", MediaFiles.maximumMegabytes)
-                             : LF("%@ 不支持插入图片，可切换为 Notion 或 Obsidian", store.destinationName))
+                    if store.acceptsLocalImages {
+                        ZStack(alignment: .bottomTrailing) {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(palette.accent.opacity(0.045))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(palette.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+                                )
+                            HStack(spacing: 6) {
+                                Image(systemName: "photo.badge.plus")
+                                    .font(.system(size: 12, weight: .medium))
+                                Text(LF("松开插入图片 · 单张不能超过 %d MB", MediaFiles.maximumMegabytes))
+                            }
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(palette.ink)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.accent.opacity(0.32), lineWidth: 1))
+                            .padding(8)
+                        }
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(palette.paper.opacity(0.74))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(palette.danger.opacity(0.38), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+                                )
+                            VStack(spacing: 5) {
+                                HStack(spacing: 6) {
+                                    PhosphorIcon("warning-circle", size: 15)
+                                        .foregroundStyle(palette.danger)
+                                    Text(LF("%@ 暂不支持图片", store.destinationName))
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(palette.ink)
+                                }
+                                Text(L("切换到 Notion 或 Obsidian 后可拖入"))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(palette.muted)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(palette.danger.opacity(0.28), lineWidth: 1))
+                            .shadow(color: Color.black.opacity(palette.isDark ? 0.28 : 0.08), radius: 10, y: 3)
+                        }
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                     }
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(store.acceptsLocalImages ? palette.ink : palette.danger)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke((store.acceptsLocalImages ? palette.accent : palette.danger).opacity(0.35), lineWidth: 1))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(8)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
                 }
-            }.frame(minHeight: 100)
+            }.frame(minHeight: 100).animation(.easeOut(duration: 0.14), value: draggingImage).onChange(of: store.service) { _ in draggingImage = false }
             if store.showsLink { NoteLinkInput(text: binding(\.link), palette: palette, locked: store.locked).padding(.top, 8) }
             if store.isError || store.draft.awaitingConfirmation { VStack(alignment: .leading, spacing: 6) {
                     Text(store.message).font(.system(size: 10.5)).foregroundStyle(store.isError ? palette.danger : palette.muted).fixedSize(horizontal: false, vertical: true)

@@ -318,6 +318,26 @@ enum NotionFormPayload {
     private let archiveURL: URL
     private let stagingDirectory: URL
     private var archive = NotionFormArchive()
+    private var statusDismissTask: Task<Void, Never>?
+
+    func showStatus(_ text: String, url: String? = nil, autoDismissSeconds: Double = 3.5) {
+        statusDismissTask?.cancel()
+        lastCreatedURL = url
+        statusMessage = text
+        let nanos = UInt64(max(0.5, autoDismissSeconds) * 1_000_000_000)
+        statusDismissTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: nanos)
+            guard !Task.isCancelled else { return }
+            self?.clearStatus()
+        }
+    }
+
+    func clearStatus() {
+        statusDismissTask?.cancel()
+        statusDismissTask = nil
+        statusMessage = nil
+        lastCreatedURL = nil
+    }
 
     init(directory: URL? = nil, readToken: @escaping () -> String = Secret.read) {
         self.readToken = readToken
@@ -459,7 +479,7 @@ enum NotionFormPayload {
 
     func connectByInput(_ input: String) async {
         errorMessage = nil
-        statusMessage = nil
+        clearStatus()
         loadingSchema = true
         defer { loadingSchema = false }
         do {
@@ -485,7 +505,7 @@ enum NotionFormPayload {
             }
             applySchema(parsed, preserveValues: false)
             saveArchive()
-            statusMessage = LF("已切换至「%@」", parsed.name)
+            showStatus(LF("已切换至「%@」", parsed.name))
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -542,8 +562,7 @@ enum NotionFormPayload {
         for field in schema.fields { next[field.name] = defaultValue(for: field.type) }
         values = next
         errorMessage = nil
-        statusMessage = nil
-        lastCreatedURL = nil
+        clearStatus()
     }
 
     func addLocalFile(url: URL, to fieldName: String) {
@@ -636,7 +655,7 @@ enum NotionFormPayload {
             }
         }
         values = next
-        statusMessage = L("已套用该条记录，可直接修改后写入。")
+        showStatus(L("已套用该条记录，可直接修改后写入。"), autoDismissSeconds: 3.0)
         errorMessage = nil
     }
 
@@ -644,8 +663,7 @@ enum NotionFormPayload {
         guard let schema, !submitting else { return }
         submitting = true
         errorMessage = nil
-        statusMessage = nil
-        lastCreatedURL = nil
+        clearStatus()
         defer { submitting = false }
         do {
             let c = try client()
@@ -703,8 +721,7 @@ enum NotionFormPayload {
             archive.records = records
             saveArchive()
             clearForm()
-            lastCreatedURL = page.url
-            statusMessage = LF("已写入「%@」", titleText)
+            showStatus(LF("已写入「%@」", titleText), url: page.url, autoDismissSeconds: 4.0)
         } catch {
             errorMessage = error.localizedDescription
         }

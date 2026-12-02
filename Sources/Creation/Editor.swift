@@ -506,6 +506,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
             if MarkdownEditing.checkboxRange(in: string, at: index) != nil, let edit = MarkdownEditing.toggleTodo(in: string, cursor: index, convertPlainLine: false) { applyEdit(edit)
                 return } }
         super.mouseDown(with: event) }
+    var acceptsLocalImages = true
     var onPasteImage: ((Data, UTType) -> Void)?
     var onPasteImageError: ((String) -> Void)?
     var onImageDragging: ((Bool) -> Void)?
@@ -527,11 +528,14 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         return false }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { guard isEditable else { return [] }
         if Self.containsImage(sender.draggingPasteboard) { onImageDragging?(true)
+            guard acceptsLocalImages else { return .generic }
             let op = super.draggingEntered(sender)
             return op.isEmpty ? .copy : op }
         return super.draggingEntered(sender) }
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { guard isEditable else { return [] }
-        if Self.containsImage(sender.draggingPasteboard) { let op = super.draggingUpdated(sender)
+        if Self.containsImage(sender.draggingPasteboard) {
+            guard acceptsLocalImages else { return .generic }
+            let op = super.draggingUpdated(sender)
             return op.isEmpty ? .copy : op }
         return super.draggingUpdated(sender) }
     override func draggingExited(_ sender: NSDraggingInfo?) { onImageDragging?(false)
@@ -541,7 +545,13 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { onImageDragging?(false)
         guard isEditable else { return false }
         let board = sender.draggingPasteboard
-        if Self.containsImage(board) { let point = convert(sender.draggingLocation, from: nil)
+        if Self.containsImage(board) {
+            guard acceptsLocalImages else {
+                NSSound.beep()
+                onPasteImageError?(L("仅 Notion 与 Obsidian 支持插入图片，请先切换保存目标。"))
+                return false
+            }
+            let point = convert(sender.draggingLocation, from: nil)
             let index = characterIndexForInsertion(at: point)
             setSelectedRange(NSRange(location: index, length: 0))
             return importImages(from: board) }
@@ -620,6 +630,7 @@ struct PaperEditor: NSViewRepresentable {
         editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
         editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
+        editor.acceptsLocalImages = acceptsLocalImages
         editor.onPasteImage = { [weak coordinator = context.coordinator] data, type in
             coordinator?.pasteImage(data, type: type) }
         editor.onPasteImageError = { [weak coordinator = context.coordinator] message in
@@ -636,6 +647,7 @@ struct PaperEditor: NSViewRepresentable {
         editor.setAccessibilityLabel(L("笔记正文"))
         editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
+        editor.acceptsLocalImages = acceptsLocalImages
         editor.onImageDragging = { [weak coordinator = context.coordinator] active in
             coordinator?.parent.onImageDragging(active) }
         if !editor.hasMarkedText(), (editor.string as NSString).length != (text as NSString).length || editor.string != text { editor.string = text

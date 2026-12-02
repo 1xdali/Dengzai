@@ -61,7 +61,7 @@ import Combine
         clear.keyEquivalent = ""
         alert.beginSheetModal(for: window) { response in
             if response == .alertSecondButtonReturn { clearLocalData() } } }
-    private func makeWindow()->NSWindow { let window=NSWindow(contentRect:NSRect(origin:.zero,size:Self.windowSize),styleMask:[.titled,.closable,.miniaturizable,.fullSizeContentView],backing:.buffered,defer:false)
+    private func makeWindow()->NSWindow { let window=PreferencesWindow(contentRect:NSRect(origin:.zero,size:Self.windowSize),styleMask:[.titled,.closable,.miniaturizable,.fullSizeContentView],backing:.buffered,defer:false)
         window.title=L("灯仔设置");window.titleVisibility = .hidden;window.titlebarAppearsTransparent=true
         window.toolbarStyle = .unified
         window.titlebarSeparatorStyle = .none;window.appearance=NSAppearance(named:.aqua)
@@ -123,6 +123,16 @@ import Combine
             window.contentView=NSView()
             Self.lockSize(of:window,at:frame)
             self.visibilityChanged?() } } }
+private final class PreferencesWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if mods == .command, event.charactersIgnoringModifiers?.lowercased() == "w", attachedSheet == nil {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
 enum PreferencesPage:String,CaseIterable {
     case general="通用",networkPrivacy="网络与隐私",creation="创作",companion="陪伴",clock="时钟",plugins="插件",exchange="实时汇率",flight="专注航程",hissory="时间小蛇",dispatch="随手投递",answerBook="答案之书",waterDrop="水滴星球",calcPad="投资算盘",notionForm="表格速记",fitnessCollection="健身收藏",ambientLight="生命微光",about="关于"
     var pluginID:String? { switch self {

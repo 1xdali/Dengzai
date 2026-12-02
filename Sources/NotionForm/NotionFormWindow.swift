@@ -11,12 +11,12 @@ import SwiftUI
     func show(openNotionSettings: @escaping () -> Void = {}) {
         if panel == nil {
             let p = ControlFloatingPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 364, height: 468),
+                contentRect: NSRect(x: 0, y: 0, width: 380, height: 468),
                 styleMask: [.borderless, .resizable, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
             )
-            p.minSize = NSSize(width: 340, height: 420)
+            p.minSize = NSSize(width: 360, height: 420)
             p.maxSize = NSSize(width: 720, height: 920)
             p.title = L("表格速记 · 灯仔")
             p.isReleasedWhenClosed = false
@@ -43,7 +43,7 @@ import SwiftUI
             let saved = defaults.string(forKey: frameKey).map(NSRectFromString)
             let area = NSScreen.screens.first { s in saved.map { s.visibleFrame.intersects($0) } ?? false }?.visibleFrame
                 ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
-            let size = (saved.map { $0.width >= 340 && $0.height >= 420 } == true) ? saved!.size : NSSize(width: 364, height: 468)
+            let size: NSSize = if let saved, saved.height >= 420 { NSSize(width: max(saved.width, 360), height: saved.height) } else { NSSize(width: 380, height: 468) }
             let origin = saved?.origin ?? NSPoint(x: area.midX - size.width / 2, y: area.midY - size.height / 2)
             let frame = NSRect(
                 x: max(area.minX, min(origin.x, area.maxX - size.width)),

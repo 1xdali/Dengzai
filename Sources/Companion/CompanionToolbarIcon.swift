@@ -21,6 +21,7 @@ struct CompanionItemGlyph: View { let item: CompanionItem
         case .answerBook: CompanionBookGlyph(height: size - 0.5)
         case .waterDrop: WaterDropGlyph(size: size)
         case .calcPad: Image(systemName: "percent").resizable().scaledToFit().frame(width: size - 2.5, height: size - 2.5).accessibilityHidden(true)
+        case .notionForm: CompanionNotionFormGlyph(size: size - 0.5)
         case .settings: outline("gear", extent: size - 0.5)
         case .clock: FloatingClockIcon(size: size)
         case .write: outline("pencil-simple", extent: size - 1.5) } }
@@ -33,3 +34,20 @@ private struct CompanionBookGlyph: View { let height: CGFloat
         let stroke = height * 0.075
         RoundedRectangle(cornerRadius: height * 0.13).strokeBorder(lineWidth: stroke).overlay(alignment: .leading) { Rectangle().frame(width: stroke).padding(.leading, width * 0.26)
             }.frame(width: width, height: height).accessibilityHidden(true) } }
+private struct CompanionNotionFormGlyph: View { let size: CGFloat
+    var body: some View { let side = size * 0.94
+        let radius = side * 0.22
+        let stroke = max(1.05, side * 0.078)
+        let inner = max(0.95, side * 0.068)
+        let headerY = side * 0.34
+        let colX = side * 0.38
+        ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(.primary.opacity(0.18))
+                .frame(width: side, height: headerY)
+            Rectangle().frame(width: side - stroke * 1.4, height: inner).offset(x: stroke * 0.7, y: headerY)
+            Rectangle().frame(width: inner, height: side - headerY - stroke * 0.9).offset(x: colX, y: headerY)
+            Capsule().frame(width: (side - colX) * 0.54, height: inner).offset(x: colX + (side - colX) * 0.22, y: headerY + (side - headerY) * 0.33)
+            Capsule().frame(width: (side - colX) * 0.38, height: inner).offset(x: colX + (side - colX) * 0.22, y: headerY + (side - headerY) * 0.65)
+            RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(lineWidth: stroke)
+        }.frame(width: side, height: side).clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous)).accessibilityHidden(true) } }

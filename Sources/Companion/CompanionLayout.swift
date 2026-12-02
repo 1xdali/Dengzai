@@ -1,6 +1,6 @@
 import Foundation
 enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, nowPlaying, musicControls, time, sound, flight, hissory, dispatch, answerBook, waterDrop, calcPad, settings, clock, write
+    case market, nowPlaying, musicControls, time, sound, flight, hissory, dispatch, answerBook, waterDrop, calcPad, notionForm, settings, clock, write
     var id: String { rawValue }
     var title: String { switch self {
         case .market: return L("行情")
@@ -14,6 +14,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .answerBook: return L("答案之书")
         case .waterDrop: return L("水滴星球")
         case .calcPad: return L("投资算盘")
+        case .notionForm: return L("表格速记")
         case .settings: return L("设置")
         case .clock: return L("切换到时钟")
         case .write: return L("开始创作") } }
@@ -29,6 +30,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .answerBook: return L("打开答案之书")
         case .waterDrop: return L("展开水滴星球小鱼缸，快捷记录饮水")
         case .calcPad: return L("打开投资算盘")
+        case .notionForm: return L("打开表格速记")
         case .settings: return L("打开设置")
         case .clock: return L("从顶部陪伴切换为桌面时钟")
         case .write: return L("打开创作便签") } }
@@ -39,7 +41,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
         case .flight: return 84
         case .hissory: return 24
-        case .sound, .settings, .clock, .write, .dispatch, .answerBook, .waterDrop, .calcPad: return 24 } }
+        case .sound, .settings, .clock, .write, .dispatch, .answerBook, .waterDrop, .calcPad, .notionForm: return 24 } }
     var pluginID: String? { switch self {
         case .flight: return FeaturePluginID.flight.rawValue
         case .hissory: return FeaturePluginID.hissory.rawValue
@@ -47,6 +49,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .answerBook: return FeaturePluginID.answerBook.rawValue
         case .waterDrop: return FeaturePluginID.waterDrop.rawValue
         case .calcPad: return FeaturePluginID.calcPad.rawValue
+        case .notionForm: return FeaturePluginID.notionForm.rawValue
         default: return nil } }
     var isMusic: Bool { self == .nowPlaying || self == .musicControls } }
 enum CompanionZone: String, Codable, CaseIterable, Identifiable, Sendable {

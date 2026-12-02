@@ -55,7 +55,7 @@ struct SettingsSidebarArtwork: View { let page: PreferencesPage
         case .ambientLight: ZStack { Circle().fill(RadialGradient(colors: [Color(hex: 0xFFE8B6), Color(hex: 0xF29B47).opacity(0.55), Color.clear], center: .center, startRadius: 1, endRadius: 11
                     )).frame(width: 22, height: 22)
                 Circle().fill(Color(hex: 0xFFF9EA)).frame(width: 7.5, height: 7.5).shadow(color: Color(hex: 0xFFB85C).opacity(0.85), radius: 2.5) }
-        case .notionForm: RoundedRectangle(cornerRadius: 2.2, style: .continuous).fill(Color(hex: 0xFFFDF8)).frame(width: 15, height: 18).overlay(VStack(alignment: .leading, spacing: 2.2) { line(7, 0xB5432E); line(9.5, 0x7A7064); line(8, 0xA89E90); line(9, 0xA89E90) }.padding(2.6)).shadow(color: Color(hex: 0x5A3D22).opacity(0.28), radius: 0.9, y: 0.7)
+        case .notionForm: RoundedRectangle(cornerRadius: 3.0, style: .continuous).fill(gradient(0xFFFFFF, 0xEEF2FF)).frame(width: 16.5, height: 18.5).overlay(VStack(alignment: .leading, spacing: 2.0) { HStack(spacing: 1.5) { line(6.5, 0x2563EB); Spacer(minLength: 0); Circle().fill(Color(hex: 0xF97316)).frame(width: 2.0, height: 2.0) }; Rectangle().fill(Color(hex: 0x1E293B).opacity(0.14)).frame(height: 0.6); HStack(spacing: 1.6) { Circle().fill(Color(hex: 0x6366F1)).frame(width: 2.2, height: 2.2); line(8.0, 0x334155) }; HStack(spacing: 1.6) { Circle().fill(Color(hex: 0x10B981)).frame(width: 2.2, height: 2.2); line(6.4, 0x64748B) }; HStack(spacing: 1.6) { Circle().fill(Color(hex: 0x0EA5E9)).frame(width: 2.2, height: 2.2); line(7.4, 0x64748B) } }.padding(2.4)).shadow(color: Color(hex: 0x101C54).opacity(0.36), radius: 1.0, y: 0.75)
         default: EmptyView() } }
     private func gradient(_ top: UInt, _ bottom: UInt) -> LinearGradient { LinearGradient(colors: [Color(hex: top), Color(hex: bottom)], startPoint: .top, endPoint: .bottom) }
     private func line(_ width: CGFloat, _ color: UInt) -> some View { Capsule().fill(Color(hex: color)).frame(width: width, height: 1.2) }
@@ -81,5 +81,5 @@ struct SettingsSidebarArtwork: View { let page: PreferencesPage
         case .calcPad: return (0x5EEAD4, 0x0F766E, false)
         case .fitnessCollection: return (0x2C2E29, 0x10110E, false)
         case .ambientLight: return (0x342720, 0x18110E, false)
-        case .notionForm: return (0xF5ECDE, 0xDECBA8, true) } } }
+        case .notionForm: return (0x6E8BFF, 0x1E2F8A, false) } } }
 private extension View { func flatShadow() -> some View { shadow(color: .black.opacity(0.16), radius: 0.3, y: 0.3) } }

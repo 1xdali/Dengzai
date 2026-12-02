@@ -121,6 +121,7 @@ struct CompanionItemView: View { enum Context { case bar, tray }
         case .answerBook: iconButton { close(); (NSApp.delegate as? AppDelegate)?.showAnswerBook() }
         case .waterDrop: iconButton(action: toggleWaterDrop)
         case .calcPad: iconButton { close(); (NSApp.delegate as? AppDelegate)?.showCalcPad() }
+        case .notionForm: iconButton { close(); (NSApp.delegate as? AppDelegate)?.showNotionForm() }
         case .settings: iconButton { close(); settings() }
         case .clock: iconButton { preferences.enabled = false; close() }
         case .write: iconButton { close(); write() } } }
