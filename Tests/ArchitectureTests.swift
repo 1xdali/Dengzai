@@ -2,10 +2,15 @@ import AppKit
 import SwiftUI
 
 final class ArchitectureTests: XCTestCase {
-    @MainActor func testArchitectureContracts() {
+    @MainActor func testArchitectureContracts() throws {
         // 1. FeaturePluginID canonical uniqueness and format validity.
         let ids = FeaturePluginID.allCases.map(\.rawValue)
-        XCTAssertEqual(ids.count, 9)
+        let pluginRoot = URL(fileURLWithPath: "Plugins/Features", isDirectory: true)
+        let manifests = try FileManager.default.contentsOfDirectory(at: pluginRoot, includingPropertiesForKeys: nil)
+            .filter { !$0.lastPathComponent.hasPrefix("_") &&
+                FileManager.default.fileExists(atPath: $0.appendingPathComponent("plugin.json").path) }
+            .map(\.lastPathComponent)
+        XCTAssertEqual(Set(ids), Set(manifests))
         XCTAssertEqual(Set(ids).count, ids.count)
         for id in ids {
             XCTAssertTrue(PluginFiles.isValidID(id))
@@ -31,7 +36,11 @@ final class ArchitectureTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let delegate = AppDelegate(clockModel: ClockModel(defaults: defaults), preferencesFrameName: nil)
-        XCTAssertEqual(delegate.auxiliaryWindows.count, 5)
+        let expectedWindows: [any AuxiliaryWindowControlling] = [
+            AnswerBookWindow.shared, WaterDropPlanetFloatingController.shared, WaterDropPlanetWindow.shared,
+            CalcPadWindow.shared, NotionFormWindow.shared, FitnessWindow.shared
+        ]
+        XCTAssertEqual(delegate.auxiliaryWindows.map(ObjectIdentifier.init), expectedWindows.map(ObjectIdentifier.init))
         XCTAssertFalse(CalcPadWindow.shared.closeIfKey())
         XCTAssertFalse(FitnessWindow.shared.closeIfKey())
     }

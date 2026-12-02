@@ -52,29 +52,33 @@ extension AppleNotesClient {
         return (titleLine, Data(document.utf8))
     }
 
-    @MainActor func importMarkdown(file: URL?, expectedTitle: String, since: Date, folderID: String?) async throws -> String {
-        let chooseFolder = Self.chooseRichTextFolder(folderID)
+    func markdownImportBaseline(since: Date) async throws -> [String] {
+        let seconds = Self.markdownImportLookback(since)
         let snapshot = try await Self.runAppleScript("""
         tell application id "com.apple.Notes"
-            \(chooseFolder)
             set AppleScript's text item delimiters to linefeed
-            set fIDs to (id of every folder) as text
-            set recentCutoff to (current date) - 120
+            set cutoff to (current date) - \(seconds)
             set nIDs to {}
             repeat with f in folders
-                try
-                    set cands to id of every note of f whose creation date > recentCutoff
-                    repeat with cid in cands
-                        set end of nIDs to (contents of cid)
-                    end repeat
-                end try
+                set candidates to id of every note of f whose creation date > cutoff
+                repeat with candidate in candidates
+                    set end of nIDs to (contents of candidate)
+                end repeat
             end repeat
-            return fIDs & linefeed & "---NOTES---" & linefeed & (nIDs as text)
+            return nIDs as text
         end tell
         """)
-        let parts = snapshot.components(separatedBy: "---NOTES---")
-        let previousFolders = (parts.first ?? "").split(whereSeparator: \.isNewline).map { "\"\(Self.escapeAppleScript(String($0)))\"" }.joined(separator: ", ")
-        let previousNotes = (parts.count > 1 ? parts[1] : "").split(whereSeparator: \.isNewline).map { "\"\(Self.escapeAppleScript(String($0)))\"" }.joined(separator: ", ")
+        return snapshot.split(whereSeparator: \.isNewline).map(String.init)
+    }
+
+    private static func markdownImportLookback(_ since: Date) -> Int {
+        max(15, Int(Date().timeIntervalSince(since)) + 15)
+    }
+
+    @MainActor func importMarkdown(file: URL?, checkpoint: AppleNotesImportCheckpoint) async throws -> String {
+        guard let expectedTitle = checkpoint.expectedTitle, let previousIDs = checkpoint.previousNoteIDs else {
+            throw NoteError(message: L("旧版导入记录缺少核对信息。请先在 Apple 备忘录中手动确认。"))
+        }
         if let file {
             guard let notes = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Notes") else {
                 throw NoteError(message: L("找不到 Apple 备忘录。"))
@@ -83,70 +87,60 @@ extension AppleNotesClient {
             configuration.activates = true
             _ = try await NSWorkspace.shared.open([file], withApplicationAt: notes, configuration: configuration)
         }
-        let seconds = max(15, Int(Date().timeIntervalSince(since)) + 15)
-        let escapedTitle = Self.escapeAppleScript(expectedTitle)
-        let result = try await Self.runAppleScript("""
-        with timeout of 20 seconds
-            tell application id "com.apple.Notes"
-                \(chooseFolder)
-                set destinationID to id of destination
-                set previousIDs to {\(previousFolders)}
-                set previousNoteIDs to {\(previousNotes)}
-                set expectedName to "\(escapedTitle)"
-                set cutoff to (current date) - \(seconds)
-                repeat \(file == nil ? 1 : 34) times
-                    set found to {}
-                    repeat with f in folders
-                        set fid to id of f
-                        set isNewFolder to (fid is not in previousIDs)
-                        if \(file == nil ? "true" : "isNewFolder or fid is destinationID or fid is (id of default folder of default account)") then
-                            try
-                                set candidates to id of every note of folder id fid whose creation date > cutoff
-                                repeat with candidate in candidates
-                                    set nid to (contents of candidate)
-                                    if nid is not in previousNoteIDs then
-                                        set n to note id nid
-                                        set nName to ""
-                                        try
-                                            set nName to name of n
-                                        end try
-                                        if isNewFolder or nName is expectedName then
-                                            set end of found to {nid, fid, nName}
-                                        end if
-                                    end if
-                                end repeat
-                            end try
-                        end if
-                    end repeat
-                    if (count of found) > 1 then
-                        set exact to {}
-                        repeat with entry in found
-                            if (item 3 of entry) is expectedName then set end of exact to entry
-                        end repeat
-                        if (count of exact) = 1 then set found to exact
-                    end if
-                    if (count of found) > 1 then error "\(Self.escapeAppleScript(L("找到多份导入结果，请手动核对。")))"
-                    if (count of found) = 1 then
-                        set {noteID, importFolderID, matchedName} to item 1 of found
-                        if importFolderID is not destinationID then
-                            move note id noteID to folder id destinationID
-                            if importFolderID is not in previousIDs then
-                                try
-                                    if (count of notes of folder id importFolderID) = 0 then delete folder id importFolderID
-                                end try
-                            end if
-                        end if
-                        return noteID
-                    end if
-                    delay 0.6
-                end repeat
-                return ""
-            end tell
-        end timeout
-        """, timeoutSeconds: file == nil ? 18 : 30).trimmingCharacters(in: .whitespacesAndNewlines)
+        let script = Self.markdownConfirmationScript(expectedTitle: expectedTitle, previousNoteIDs: previousIDs,
+                                                     folderID: checkpoint.folderID,
+                                                     lookback: Self.markdownImportLookback(checkpoint.startedAt),
+                                                     polls: file == nil ? 1 : 33)
+        let result = try await Self.runAppleScript(script, timeoutSeconds: file == nil ? 18 : 30)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard result.hasPrefix("x-coredata://") else {
             throw NoteError(message: L("尚未确认 Markdown 导入。如备忘录弹出确认框请点「导入」，再点「确认保存结果」，灯仔不会重复导入。"))
         }
         return result
+    }
+
+    static func markdownConfirmationScript(expectedTitle: String, previousNoteIDs: [String], folderID: String?,
+                                           lookback: Int, polls: Int) -> String {
+        let previous = previousNoteIDs.map { "\"\(escapeAppleScript($0))\"" }.joined(separator: ", ")
+        return """
+        with timeout of 20 seconds
+            tell application id "com.apple.Notes"
+                \(chooseRichTextFolder(folderID))
+                set destinationID to id of destination
+                set defaultAccountID to id of default account
+                set previousNoteIDs to {\(previous)}
+                set expectedName to "\(escapeAppleScript(expectedTitle))"
+                set cutoff to (current date) - \(lookback)
+                repeat \(polls) times
+                    set found to {}
+                    repeat with f in folders
+                        set fid to id of f
+                        set owner to container of f
+                        repeat 20 times
+                            if class of owner is account then exit repeat
+                            set owner to container of owner
+                        end repeat
+                        if (id of owner) is defaultAccountID then
+                            set candidates to id of every note of folder id fid whose creation date > cutoff
+                            repeat with candidate in candidates
+                                set nid to (contents of candidate)
+                                if nid is not in previousNoteIDs and (name of note id nid) is expectedName then
+                                    set end of found to {nid, fid}
+                                end if
+                            end repeat
+                        end if
+                    end repeat
+                    if (count of found) > 1 then error "\(escapeAppleScript(L("找到多份导入结果，请手动核对。")))"
+                    if (count of found) = 1 then
+                        set {noteID, importFolderID} to item 1 of found
+                        if importFolderID is not destinationID then move note id noteID to folder id destinationID
+                        return noteID
+                    end if
+                    if \(polls) > 1 then delay 0.6
+                end repeat
+                return ""
+            end tell
+        end timeout
+        """
     }
 }

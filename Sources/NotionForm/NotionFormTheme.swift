@@ -98,28 +98,3 @@ struct PaperFlowLayout: Layout {
         }
     }
 }
-
-@MainActor final class NotionFormThumbnailCache {
-    static let shared = NotionFormThumbnailCache()
-    private let cache: NSCache<NSString, NSImage> = {
-        let c = NSCache<NSString, NSImage>()
-        c.countLimit = 40
-        return c
-    }()
-
-    func image(forPath path: String) -> NSImage? {
-        let key = path as NSString
-        if let cached = cache.object(forKey: key) { return cached }
-        guard let loaded = NSImage(contentsOfFile: path) else { return nil }
-        cache.setObject(loaded, forKey: key)
-        return loaded
-    }
-
-    func remove(forPath path: String) {
-        cache.removeObject(forKey: path as NSString)
-    }
-
-    func clear() {
-        cache.removeAllObjects()
-    }
-}

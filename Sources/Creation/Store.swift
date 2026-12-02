@@ -293,7 +293,11 @@ enum Secret { private static var cached: String?
         if draft.appleImport == nil {
             let folderID = try await client.richTextDestination(folderID: appleNotesTarget.folderID.isEmpty ? nil : appleNotesTarget.folderID)
             let doc = AppleNotesClient.markdownDocument(title: draft.title, body: draft.body, link: draft.link)
-            let checkpoint = AppleNotesImportCheckpoint(id: UUID(), startedAt: Date(), folderID: folderID, isMarkdown: true, expectedTitle: doc.expectedTitle)
+            let startedAt = Date()
+            let previousNoteIDs = try await client.markdownImportBaseline(since: startedAt)
+            let checkpoint = AppleNotesImportCheckpoint(id: UUID(), startedAt: startedAt, folderID: folderID,
+                                                        isMarkdown: true, expectedTitle: doc.expectedTitle,
+                                                        previousNoteIDs: previousNoteIDs)
             let url = disk.appleNotesMarkdownImport
             try doc.data.write(to: url, options: .atomic)
             do {
@@ -311,7 +315,7 @@ enum Secret { private static var cached: String?
         }
         guard let pending = draft.appleImport else { return }
         message = file == nil ? L("正在核对备忘录…") : L("如备忘录提示，请点「导入」。")
-        let id = try await client.importMarkdown(file: file, expectedTitle: pending.expectedTitle ?? draft.title, since: pending.startedAt, folderID: pending.folderID)
+        let id = try await client.importMarkdown(file: file, checkpoint: pending)
         var saved = draft
         saved.appleNoteID = id
         saved.savedURL = "notes://note/\(id)"

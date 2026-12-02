@@ -108,10 +108,10 @@ struct CompanionItemView: View { enum Context { case bar, tray }
             }.companionMusicSlot(context)
         case .musicControls: if !bar && !music.connected { Button(music.busy ? L("连接中") : LF("连接 %@", music.provider.name)) { music.connect() }.buttonStyle(.plain).font(.system(size: 11)).disabled(music.busy)
                     .help(music.message ?? LF("连接 %@", music.provider.name))
-            } else if preferences.appearanceStyle == .braunCharcoal { HStack(spacing: 3) { HStack(spacing: 2) { braunMusicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"), systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
+            } else if preferences.appearanceStyle == .braunCharcoal { HStack(spacing: 3) { BraunMusicKeyGroup { braunMusicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"), systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
                         braunMusicTool(music.snapshot.playing ? "pause" : "play", L("播放或暂停"), accent: true) { music.perform(.playPause) }
                         braunMusicTool("skip-forward", music.provider == .podcasts ? L("快进") : L("下一首"), systemIcon: music.provider == .podcasts ? "goforward" : nil) { music.perform(.next) }
-                    }.padding(2).background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.5)).disabled(!music.connected)
+                    }.disabled(!music.connected)
                     if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: bar ? 16 : 15).frame(width: 22, height: bar ? 22 : 24).background(PhosphorInk("playlist", size: bar ? 16 : 15)) } }
             } else { HStack(spacing: 0) { HStack(spacing: 0) { classicMusicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"), systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
                         classicMusicTool(music.snapshot.playing ? "pause" : "play", L("播放或暂停")) { music.perform(.playPause) }
@@ -134,15 +134,13 @@ struct CompanionItemView: View { enum Context { case bar, tray }
                 if let systemIcon { Image(systemName: systemIcon).font(.system(size: 13)) } else { PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)) }
             }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(title) }
-    private func braunMusicTool(_ name: String, _ title: String, systemIcon: String? = nil, accent: Bool = false, action: @escaping () -> Void) -> some View { let keyW: CGFloat = bar ? 20 : 22; let keyH: CGFloat = bar ? 18 : 19; let top = accent ? Color(hex: 0xF56B24) : Color(hex: 0x2B2B30); let bottom = accent ? Color(hex: 0xD44B0D) : Color(hex: 0x1D1D21); let fg = accent ? Color(hex: 0x141416) : Color(hex: 0xF2F0E8).opacity(0.92)
-        return Button(action: action) { Group {
-                if let systemIcon { Image(systemName: systemIcon).font(.system(size: 11, weight: .semibold)) } else { PhosphorIcon(name, size: 12.5).background(PhosphorInk(name, size: 12.5)) }
-            }.foregroundStyle(fg).frame(width: keyW, height: keyH)
-            .background(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 4.2, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 4.2, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(accent ? 0.34 : 0.16), Color.clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
-            .shadow(color: Color.black.opacity(0.5), radius: 1, y: 0.8)
-            .contentShape(Rectangle())
-        }.buttonStyle(BraunKeycapPressStyle()).accessibilityLabel(title) }
+    private func braunMusicTool(_ name: String, _ title: String, systemIcon: String? = nil, accent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            BraunMusicKeycap(symbol: name, systemSymbol: systemIcon, inBar: bar, accent: accent)
+        }
+        .buttonStyle(BraunKeycapPressStyle())
+        .accessibilityLabel(title)
+    }
     private func iconButton(muted: Bool = false, action: @escaping () -> Void) -> some View { Button(action: action) {
             CompanionToolbarIcon(item: item, context: context, asset: preferences.marketAsset, muted: muted).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(item.title) } }

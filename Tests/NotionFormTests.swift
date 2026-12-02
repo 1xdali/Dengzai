@@ -108,3 +108,69 @@ func testNotionFormSchemaAndPayload() throws {
     let badAttachment = NotionFileAttachment(id: UUID(), name: "bad", source: .externalURL("ftp://example.com/a.png"))
     XCTAssertThrowsError(try NotionFormPayload.buildPageBody(schema: filesSchema, values: ["截图": .files([badAttachment])]))
 }
+
+
+@MainActor func testNotionFormSubmissionRecovery() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubProtocol.self]
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    weak var submittingStore: NotionFormStore?
+    func makeStore(at root: URL) -> NotionFormStore {
+        NotionFormStore(directory: root, readToken: { "test-token" }, makeClient: { token in
+            NotionClient(token: token, session: session, waitForRetry: { _ in
+                await MainActor.run {
+                    submittingStore?.clearForm()
+                    submittingStore?.setValue(.text("should not replace the draft"), for: "标题")
+                }
+            })
+        })
+    }
+
+    let schema = NotionDatabaseSchema(id: "form-a", name: "表格 A", url: nil,
+                                      fields: [NotionFieldSchema(id: "title", name: "标题", type: .title)])
+    let submittedTitle = NotionFieldValue.text("第一次提交")
+    let store = makeStore(at: directory)
+    submittingStore = store
+    defer { submittingStore = nil }
+    store.schema = schema
+    // Applying a record initializes the field values through the store's normal draft API.
+    store.applyRecordTemplate(NotionFormRecord(id: UUID(), databaseID: schema.id, databaseName: schema.name,
+                                               title: "初稿", summary: "", pageURL: "", createdAt: Date(),
+                                               values: ["标题": submittedTitle]))
+
+    StubProtocol.requests = 0
+    StubProtocol.statuses = [429, 503]
+    await store.submit()
+    XCTAssertTrue(store.awaitingSubmissionConfirmation)
+    XCTAssertEqual(store.values["标题"], submittedTitle)
+    XCTAssertEqual(StubProtocol.requests, 2)
+
+    let reopened = makeStore(at: directory)
+    XCTAssertTrue(reopened.awaitingSubmissionConfirmation)
+    XCTAssertEqual(reopened.schema, schema)
+    XCTAssertEqual(reopened.values["标题"], submittedTitle)
+    await reopened.submit()
+    XCTAssertEqual(StubProtocol.requests, 2)
+
+    reopened.resolvePendingSubmission(keepDraft: true)
+    XCTAssertFalse(reopened.awaitingSubmissionConfirmation)
+    XCTAssertEqual(reopened.values["标题"], submittedTitle)
+    StubProtocol.statuses = [400]
+    await reopened.submit()
+    XCTAssertFalse(reopened.awaitingSubmissionConfirmation)
+    XCTAssertEqual(reopened.values["标题"], submittedTitle)
+
+    StubProtocol.statuses = [200]
+    await reopened.submit()
+    XCTAssertFalse(reopened.awaitingSubmissionConfirmation)
+    XCTAssertEqual(reopened.records.first?.title, "第一次提交")
+    XCTAssertEqual(reopened.values["标题"], .text(""))
+    let finished = makeStore(at: directory)
+    XCTAssertEqual(finished.records.first?.title, "第一次提交")
+    XCTAssertFalse(finished.awaitingSubmissionConfirmation)
+}

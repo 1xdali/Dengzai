@@ -4,7 +4,8 @@ struct AppleNotesImportCheckpoint: Codable, Equatable { let id: UUID
     let startedAt: Date
     let folderID: String?
     var isMarkdown: Bool? = nil
-    var expectedTitle: String? = nil }
+    var expectedTitle: String? = nil
+    var previousNoteIDs: [String]? = nil }
 struct Draft: Codable, Equatable { var id = UUID().uuidString
     var created = Date(); var title: String; var body = ""; var link = ""; var awaitingConfirmation = false; var savedURL: String? = nil; var notionTarget: NotionTarget?; var remotePageID: String?; var remotePageURL: String?
     var pendingService:NoteService?; var obsidianPendingDirectory: URL?; var appleNoteID:String?; var appleImport: AppleNotesImportCheckpoint?; var textCount: Int { body.count }

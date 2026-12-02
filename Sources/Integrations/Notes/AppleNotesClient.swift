@@ -4,12 +4,14 @@ protocol AppleNotesSaving {
     var supportsMarkdownImport: Bool { get }
     func availableFolders() async throws -> [AppleNotesFolder]
     func richTextDestination(folderID: String?) async throws -> String?
-    @MainActor func importMarkdown(file: URL?, expectedTitle: String, since: Date, folderID: String?) async throws -> String
+    func markdownImportBaseline(since: Date) async throws -> [String]
+    @MainActor func importMarkdown(file: URL?, checkpoint: AppleNotesImportCheckpoint) async throws -> String
     func createNote(title: String, body: String, link: String, folderID: String?) async throws -> String }
 extension AppleNotesSaving {
     var supportsMarkdownImport: Bool { false }
     func richTextDestination(folderID: String?) async throws -> String? { folderID }
-    @MainActor func importMarkdown(file: URL?, expectedTitle: String, since: Date, folderID: String?) async throws -> String { throw NoteError(message: L("此备忘录客户端不支持 Markdown 导入。")) } }
+    func markdownImportBaseline(since: Date) async throws -> [String] { throw NoteError(message: L("此备忘录客户端不支持 Markdown 导入。")) }
+    @MainActor func importMarkdown(file: URL?, checkpoint: AppleNotesImportCheckpoint) async throws -> String { throw NoteError(message: L("此备忘录客户端不支持 Markdown 导入。")) } }
 struct AppleNotesClient: AppleNotesSaving {
     var supportsMarkdownImport: Bool { ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 }
     func availableFolders() async throws -> [AppleNotesFolder] {

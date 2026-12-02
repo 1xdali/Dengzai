@@ -96,7 +96,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try GlintTests().testModesPreserveDraft(); passed("mode switching preserves the draft")
         try GlintTests().testSaveShortcutIgnoredInClockModeAndShortcutCatalog(); passed("⌘S ignored in clock mode and unified shortcut catalog")
         try GlintTests().testAppLocalizationEnglishAndTraditionalChinese(); passed("multi-language engine, English (Delight) and Traditional Chinese catalogs")
-        ArchitectureTests().testArchitectureContracts(); passed("architecture contracts: FeaturePluginID, ClockThemeID, HexColor, AuxiliaryWindowControlling")
+        try ArchitectureTests().testArchitectureContracts(); passed("architecture contracts: FeaturePluginID, ClockThemeID, HexColor, AuxiliaryWindowControlling")
         try GlintTests().testGlintTextThemesPersistExactColorsAndRemainReadable(); passed("five exact Glint text themes, readable and persistent")
         GlintTests().testElectronicDigitsAreDistinctAndUseSevenSegments(); passed("seven-segment numeric glyphs")
         try GlintTests().testReminderScheduleAndLegacyCompanionDisplayMigration(); passed("reminder deadlines and legacy companion number visibility migration")
@@ -164,7 +164,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         appleNotes.testHTMLRendering(); passed("Apple Notes HTML rendering with markdown blocks and inline styles")
         try appleNotes.testTitleFollowsDateFormatChanges(); passed("title immediately follows date format changes and preserves user text")
         try await appleNotes.testPendingAppleNotesSurvivesRestartWithoutDuplicateWrites(); passed("Apple Notes checkpoints survive restart without duplicate writes")
-        try await appleNotes.testInlineImagesImportOnceAndKeepPosition(); passed("Apple Notes preserves top and inline images and checks for an existing import after restart")
+        try await appleNotes.testMarkdownImportRecoveryAndRejectsLocalImages(); passed("Apple Notes reuses the pre-import baseline after restart and rejects local images")
         try appleNotes.testSouvenirRastersAreDetailedAndCached(); passed("all city souvenir fronts are detailed and cached")
         try await PluginTests().testIndependentPackageLifecycle(); passed("independent plugin package lifecycle and integrity")
         try await PluginTests().testBundledUpgrade(); passed("app upgrade restores only previously installed plugins from verified bundled packages")
@@ -206,6 +206,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testAmbientLightMediaPlaybackClassifierAndStateMachine(); passed("AmbientLight: media playback classification, non-media filtering and debounce hysteresis")
         testCreationZenModePolicy(); passed("Creation Zen mode: cropped window and independent edge reveals")
         try testNotionFormSchemaAndPayload(); passed("NotionForm: schema parsing, option extraction, validation and page payload building")
+        try await testNotionFormSubmissionRecovery(); passed("NotionForm locks drafts, restores pending writes and safely handles rejection")
         print("All \(passedCount) tests passed.")
     }
 }

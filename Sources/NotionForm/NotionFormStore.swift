@@ -121,11 +121,17 @@ struct NotionFormRecord: Codable, Equatable, Identifiable, Sendable {
     let values: [String: NotionFieldValue]
 }
 
+private struct NotionFormSubmission: Codable {
+    let schema: NotionDatabaseSchema
+    let values: [String: NotionFieldValue]
+}
+
 private struct NotionFormArchive: Codable {
     var selectedDatabaseID: String?
     var cachedSchemas: [String: NotionDatabaseSchema] = [:]
     var fieldLayouts: [String: NotionFieldLayout] = [:]
     var records: [NotionFormRecord] = []
+    var pendingSubmission: NotionFormSubmission?
 }
 
 enum NotionFormPayload {
@@ -299,11 +305,12 @@ enum NotionFormPayload {
 
 @MainActor final class NotionFormStore: ObservableObject {
     static let shared = NotionFormStore()
+    static let thumbnailPixels = 78
 
     @Published var hasToken = false
     @Published var targets: [NotionTargetChoice] = []
     @Published var schema: NotionDatabaseSchema?
-    @Published var values: [String: NotionFieldValue] = [:]
+    @Published private(set) var values: [String: NotionFieldValue] = [:]
     @Published var records: [NotionFormRecord] = []
     @Published var fieldLayouts: [String: NotionFieldLayout] = [:]
     @Published var loadingTargets = false
@@ -314,8 +321,15 @@ enum NotionFormPayload {
     @Published var lastCreatedURL: String?
 
     private let readToken: () -> String
-    private let baseDirectory: URL
+    @Published private(set) var awaitingSubmissionConfirmation = false
+    private var confirmedRecord: NotionFormRecord?
+    private let makeClient: (String) -> NotionClient
+
+    var canEditForm: Bool { !submitting && !awaitingSubmissionConfirmation && !archiveLoadFailed }
+    var canSubmit: Bool { canEditForm && !loadingSchema }
+    private var archiveLoadFailed = false
     private let archiveURL: URL
+    let thumbnails = ThumbnailCache()
     private let stagingDirectory: URL
     private var archive = NotionFormArchive()
     private var statusDismissTask: Task<Void, Never>?
@@ -339,10 +353,11 @@ enum NotionFormPayload {
         lastCreatedURL = nil
     }
 
-    init(directory: URL? = nil, readToken: @escaping () -> String = Secret.read) {
+    init(directory: URL? = nil, readToken: @escaping () -> String = Secret.read,
+         makeClient: @escaping (String) -> NotionClient = { NotionClient(token: $0) }) {
         self.readToken = readToken
         let base = directory ?? DengzaiData.current.root.appendingPathComponent("NotionForm", isDirectory: true)
-        self.baseDirectory = base
+        self.makeClient = makeClient
         self.archiveURL = base.appendingPathComponent("state.json")
         self.stagingDirectory = base.appendingPathComponent("Staging", isDirectory: true)
         loadArchive()
@@ -375,6 +390,7 @@ enum NotionFormPayload {
     }
 
     func toggleFieldVisibility(_ name: String) {
+        guard canEditForm else { return }
         guard let schema else { return }
         var layout = fieldLayouts[schema.id] ?? NotionFieldLayout(order: orderedFields.map(\.name), hidden: [])
         if layout.order.isEmpty { layout.order = orderedFields.map(\.name) }
@@ -389,6 +405,7 @@ enum NotionFormPayload {
     }
 
     func moveField(_ name: String, direction: Int) {
+        guard canEditForm else { return }
         guard let schema else { return }
         var order = orderedFields.map(\.name)
         guard let index = order.firstIndex(of: name) else { return }
@@ -404,6 +421,7 @@ enum NotionFormPayload {
 
 
     func resetFieldLayout() {
+        guard canEditForm else { return }
         guard let schema else { return }
         fieldLayouts.removeValue(forKey: schema.id)
         archive.fieldLayouts = fieldLayouts
@@ -417,12 +435,12 @@ enum NotionFormPayload {
     private func client() throws -> NotionClient {
         let token = readToken().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else { throw NoteError(message: L("尚未连接 Notion，请先在「设置 → 创作」填写 Notion 密钥。")) }
-        return NotionClient(token: token)
+        return makeClient(token)
     }
 
     func onAppear() {
         refreshTokenState()
-        guard hasToken else { return }
+        guard hasToken, canEditForm else { return }
         if targets.isEmpty {
             Task { await refreshTargets() }
         }
@@ -436,7 +454,7 @@ enum NotionFormPayload {
 
     func refreshTargets() async {
         refreshTokenState()
-        guard hasToken, !loadingTargets else { return }
+        guard hasToken, !loadingTargets, canEditForm else { return }
         loadingTargets = true
         errorMessage = nil
         defer { loadingTargets = false }
@@ -451,20 +469,22 @@ enum NotionFormPayload {
                 }
             }
         } catch {
-            errorMessage = error.localizedDescription
+            if canEditForm { errorMessage = error.localizedDescription }
         }
     }
 
     func selectDatabase(_ target: NotionTargetChoice) async {
-        archive.selectedDatabaseID = target.id
-        if let cached = archive.cachedSchemas[target.id] {
+        guard canEditForm, !loadingSchema else { return }
+        if schema?.id != target.id, let cached = archive.cachedSchemas[target.id] {
             applySchema(cached, preserveValues: false)
+            archive.selectedDatabaseID = target.id
+            saveArchive()
         }
-        saveArchive()
         await loadSchema(id: target.id, fallbackName: target.name)
     }
 
     func connectByInput(_ input: String) async {
+        guard canEditForm, !loadingSchema else { return }
         errorMessage = nil
         clearStatus()
         loadingSchema = true
@@ -499,7 +519,7 @@ enum NotionFormPayload {
     }
 
     func loadSchema(id: String, fallbackName: String = "") async {
-        guard !loadingSchema else { return }
+        guard canEditForm, !loadingSchema else { return }
         loadingSchema = true
         errorMessage = nil
         defer { loadingSchema = false }
@@ -542,7 +562,17 @@ enum NotionFormPayload {
         }
     }
 
+    func setValue(_ value: NotionFieldValue, for fieldName: String) {
+        guard canEditForm, values[fieldName] != nil else { return }
+        values[fieldName] = value
+    }
+
     func clearForm() {
+        guard canEditForm else { return }
+        resetValues()
+    }
+
+    private func resetValues() {
         guard let schema else { return }
         cleanupStagedFiles()
         var next: [String: NotionFieldValue] = [:]
@@ -553,6 +583,7 @@ enum NotionFormPayload {
     }
 
     func addLocalFile(url: URL, to fieldName: String) {
+        guard canEditForm, schema?.fields.contains(where: { $0.name == fieldName && $0.type == .files }) == true else { return }
         errorMessage = nil
         do {
             let attrs = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
@@ -572,6 +603,7 @@ enum NotionFormPayload {
     }
 
     func addExternalFileURL(_ raw: String, to fieldName: String) {
+        guard canEditForm, schema?.fields.contains(where: { $0.name == fieldName && $0.type == .files }) == true else { return }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             errorMessage = L("请输入以 http:// 或 https:// 开头的有效图片或文件链接。")
@@ -585,6 +617,7 @@ enum NotionFormPayload {
     }
 
     func pasteAttachment(to fieldName: String) {
+        guard canEditForm, schema?.fields.contains(where: { $0.name == fieldName && $0.type == .files }) == true else { return }
         let pb = NSPasteboard.general
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             for url in urls { addLocalFile(url: url, to: fieldName) }
@@ -616,10 +649,11 @@ enum NotionFormPayload {
     }
 
     func removeAttachment(_ id: UUID, from fieldName: String) {
+        guard canEditForm, schema?.fields.contains(where: { $0.name == fieldName && $0.type == .files }) == true else { return }
         var list = currentFiles(for: fieldName)
         if let removed = list.first(where: { $0.id == id }),
            case .localFile(let path, _) = removed.source {
-            NotionFormThumbnailCache.shared.remove(forPath: path)
+            thumbnails.remove(at: URL(fileURLWithPath: path), maxPixel: Self.thumbnailPixels)
             let stagingRoot = stagingDirectory.standardizedFileURL.path + "/"
             let fileURL = URL(fileURLWithPath: path).standardizedFileURL
             if fileURL.path.hasPrefix(stagingRoot) {
@@ -643,11 +677,12 @@ enum NotionFormPayload {
     }
 
     private func cleanupStagedFiles() {
-        NotionFormThumbnailCache.shared.clear()
+        thumbnails.removeAll()
         try? FileManager.default.removeItem(at: stagingDirectory)
     }
 
     func applyRecordTemplate(_ record: NotionFormRecord) {
+        guard canEditForm else { return }
         guard let schema, schema.id == record.databaseID else { return }
         var next: [String: NotionFieldValue] = [:]
         for field in schema.fields {
@@ -668,7 +703,9 @@ enum NotionFormPayload {
     }
 
     func submit() async {
-        guard let schema, !submitting else { return }
+        guard let schema, canSubmit else { return }
+        let draft = NotionFormSubmission(schema: schema, values: values)
+        let submittedFields = orderedFields
         submitting = true
         errorMessage = nil
         clearStatus()
@@ -677,7 +714,7 @@ enum NotionFormPayload {
             let c = try client()
             var uploadedIDs: [UUID: String] = [:]
             for field in schema.fields where field.type == .files {
-                guard case .files(let items) = values[field.name] else { continue }
+                guard case .files(let items) = draft.values[field.name] else { continue }
                 for item in items {
                     if case .localFile(let path, let mime) = item.source {
                         let fileURL = URL(fileURLWithPath: path)
@@ -687,18 +724,29 @@ enum NotionFormPayload {
                     }
                 }
             }
-            let body = try NotionFormPayload.buildPageBody(schema: schema, values: values, uploadedFileIDs: uploadedIDs)
-            let page = try await c.create(body)
+            let body = try NotionFormPayload.buildPageBody(schema: schema, values: draft.values, uploadedFileIDs: uploadedIDs)
+            var pending = archive
+            pending.pendingSubmission = draft
+            try persistArchive(pending)
+            archive = pending
+            awaitingSubmissionConfirmation = true
+            let page: NotionPage
+            do {
+                page = try await c.create(body)
+            } catch let error as APIError where error.definitelyRejected {
+                try resolveSubmission(keepDraft: true)
+                throw error
+            }
             let titleField = schema.fields.first(where: { $0.type == .title })
             let titleText: String = {
-                if let name = titleField?.name, case .text(let s) = values[name] {
+                if let name = titleField?.name, case .text(let s) = draft.values[name] {
                     let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !t.isEmpty { return t }
                 }
                 return L("无标题页面")
             }()
-            let summaryParts: [String] = orderedFields.compactMap { field in
-                guard field.type != .title, let val = values[field.name], !val.isEmpty else { return nil }
+            let summaryParts: [String] = submittedFields.compactMap { field in
+                guard field.type != .title, let val = draft.values[field.name], !val.isEmpty else { return nil }
                 switch val {
                 case .text(let s), .number(let s): return "\(field.name): \(s.trimmingCharacters(in: .whitespacesAndNewlines))"
                 case .select(let s): return s.map { "\(field.name): \($0)" }
@@ -708,7 +756,7 @@ enum NotionFormPayload {
                 case .files(let arr): return "\(field.name): \(arr.count) 个附件"
                 }
             }
-            let storedValues = values.mapValues { val -> NotionFieldValue in
+            let storedValues = draft.values.mapValues { val -> NotionFieldValue in
                 if case .files(let items) = val {
                     return .files(items.filter { if case .externalURL = $0.source { return true }; return false })
                 }
@@ -724,33 +772,91 @@ enum NotionFormPayload {
                 createdAt: Date(),
                 values: storedValues
             )
-            records.insert(record, at: 0)
-            if records.count > 80 { records = Array(records.prefix(80)) }
-            archive.records = records
-            saveArchive()
-            clearForm()
-            showStatus(LF("已写入「%@」", titleText), url: page.url, autoDismissSeconds: 4.0)
+            confirmedRecord = record
+            try finishConfirmedSubmission()
         } catch {
-            errorMessage = error.localizedDescription
+            if awaitingSubmissionConfirmation {
+                if confirmedRecord != nil {
+                    errorMessage = L("Notion 已写入，本地记录未能保存。请重试本地收尾。")
+                } else {
+                    errorMessage = L("写入结果待确认。请先到 Notion 核对目标表格。")
+                }
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
+    var canFinishConfirmedSubmission: Bool { confirmedRecord != nil }
+
+    func retryLocalCompletion() {
+        guard !submitting else { return }
+        do { try finishConfirmedSubmission() }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    func resolvePendingSubmission(keepDraft: Bool) {
+        guard !submitting, awaitingSubmissionConfirmation, confirmedRecord == nil else { return }
+        do { try resolveSubmission(keepDraft: keepDraft) }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    private func resolveSubmission(keepDraft: Bool) throws {
+        var next = archive
+        next.pendingSubmission = nil
+        try persistArchive(next)
+        archive = next
+        awaitingSubmissionConfirmation = false
+        errorMessage = nil
+        if !keepDraft { resetValues() }
+    }
+
+    private func finishConfirmedSubmission() throws {
+        guard let record = confirmedRecord else { return }
+        var next = archive
+        next.records = Array(([record] + records).prefix(80))
+        next.pendingSubmission = nil
+        try persistArchive(next)
+        archive = next
+        records = next.records
+        confirmedRecord = nil
+        awaitingSubmissionConfirmation = false
+        resetValues()
+        showStatus(LF("已写入「%@」", record.title), url: record.pageURL, autoDismissSeconds: 4.0)
+    }
+
     private func loadArchive() {
-        guard let data = try? Data(contentsOf: archiveURL),
-              let decoded = try? JSONDecoder().decode(NotionFormArchive.self, from: data) else { return }
+        let decoded: NotionFormArchive
+        do {
+            let data = try Data(contentsOf: archiveURL)
+            decoded = try JSONDecoder().decode(NotionFormArchive.self, from: data)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return
+        } catch {
+            archiveLoadFailed = true
+            errorMessage = L("无法读取表格速记存档。请先恢复存档，再重新打开灯仔。")
+            return
+        }
         archive = decoded
         records = decoded.records
         fieldLayouts = decoded.fieldLayouts
-        if let id = decoded.selectedDatabaseID, let cached = decoded.cachedSchemas[id] {
+        if let pending = decoded.pendingSubmission {
+            schema = pending.schema
+            values = pending.values
+            awaitingSubmissionConfirmation = true
+        } else if let id = decoded.selectedDatabaseID, let cached = decoded.cachedSchemas[id] {
             applySchema(cached, preserveValues: false)
         }
     }
 
     private func saveArchive() {
-        let dir = archiveURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(archive) {
-            try? data.write(to: archiveURL, options: .atomic)
-        }
+        guard !archiveLoadFailed else { return }
+        do { try persistArchive(archive) }
+        catch { errorMessage = error.localizedDescription }
+    }
+
+    private func persistArchive(_ archive: NotionFormArchive) throws {
+        try FileManager.default.createDirectory(at: archiveURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(archive).write(to: archiveURL, options: .atomic)
     }
 }

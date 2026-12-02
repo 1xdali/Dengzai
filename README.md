@@ -16,3 +16,7 @@ zsh tools/verify-preview.sh window  # 按改动选择验收场景
 `Sources/` 按功能组织，`Plugins/Features/` 是独立工作进程，`Resources/` 是随包素材；`Tests/` 放回归测试，`tools/probes/` 放定向探针。
 
 [文档导航](docs/README.md) · [改动验收](docs/release.md#改动验收)
+
+## 分支说明
+
+- `system`：保存当前完整功能插件体系的阶段性里程碑分支，**请勿删除此分支**。

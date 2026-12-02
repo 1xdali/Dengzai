@@ -666,7 +666,7 @@ struct TactileFilesControl: View {
         HStack(spacing: 6) {
             switch item.source {
             case .localFile(let path, _):
-                if item.isImage, let img = NotionFormThumbnailCache.shared.image(forPath: path) {
+                if item.isImage, let img = store.thumbnails.image(at: URL(fileURLWithPath: path), maxPixel: NotionFormStore.thumbnailPixels) {
                     Image(nsImage: img).resizable().scaledToFill()
                         .frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 } else {

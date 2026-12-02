@@ -278,17 +278,12 @@ struct CompanionSampleItem: View { let item: CompanionItem
     var body: some View { switch item {
         case .market: CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork, dotMatrix: style == .braunCharcoal)
         case .nowPlaying: CompanionNowPlaying(image: HissoryHorizonMark.artwork, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false).companionMusicSlot(context)
-        case .musicControls: if style == .braunCharcoal { HStack(spacing: 3) { HStack(spacing: 2) { ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
-                            let accent = name == "pause"
-                            let top = accent ? Color(hex: 0xF56B24) : Color(hex: 0x2B2B30)
-                            let bottom = accent ? Color(hex: 0xD44B0D) : Color(hex: 0x1D1D21)
-                            let fg = accent ? Color(hex: 0x141416) : Color(hex: 0xF2F0E8).opacity(0.92)
-                            Group { if provider == .podcasts && name != "pause" { Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 11, weight: .semibold))
-                                } else { PhosphorIcon(name, size: 12.5).background(PhosphorInk(name, size: 12.5)) }
-                            }.foregroundStyle(fg).frame(width: bar ? 20 : 22, height: bar ? 18 : 19)
-                            .background(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 4.2, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 4.2, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(accent ? 0.34 : 0.16), Color.clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.6)) }
-                    }.padding(2).background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 6, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 0.5))
+        case .musicControls: if style == .braunCharcoal { HStack(spacing: 3) { BraunMusicKeyGroup {
+                        ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
+                            let systemSymbol = provider == .podcasts && name != "pause" ? (name == "skip-back" ? "gobackward" : "goforward") : nil
+                            BraunMusicKeycap(symbol: name, systemSymbol: systemSymbol, inBar: bar, accent: name == "pause")
+                        }
+                    }
                     if provider.supportsPlaylists { PhosphorIcon("playlist", size: bar ? 16 : 15).foregroundStyle(Color(hex: 0xF2F0E8).opacity(0.85)).background(PhosphorInk("playlist", size: bar ? 16 : 15)).frame(width: 22, height: bar ? 22 : 24) } }
             } else { HStack(spacing: 0) { HStack(spacing: 0) { ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
                             Group { if provider == .podcasts && name != "pause" { Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 13))

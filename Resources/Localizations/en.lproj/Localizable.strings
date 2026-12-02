@@ -2547,3 +2547,15 @@
 "无法解析这条抖音作品链接，请检查链接或稍后再试。" = "Can't resolve this Douyin video. Check the link or try again later.";
 "这个视频已经在收藏夹里。" = "This video is already saved.";
 "已加入收藏。" = "Video saved.";
+
+"请先在 Notion 核对目标表格" = "Check the target table in Notion first";
+"已写入，清空表单" = "Page exists, clear the form";
+"确认未写入，保留表单" = "No page found, keep the form";
+"如果已经找到对应页面，请勿再次提交。" = "If the page already exists, do not submit the form again.";
+"写入结果待确认。请先到 Notion 核对目标表格。" = "Write result unconfirmed. Check the target table in Notion.";
+"重试本地收尾" = "Retry saving local history";
+"打开目标表格" = "Open target table";
+"处理待确认写入" = "Resolve pending write";
+"Notion 已写入，本地记录未能保存。请重试本地收尾。" = "The Notion page was created, but local history could not be saved. Retry saving local history.";
+"无法读取表格速记存档。请先恢复存档，再重新打开灯仔。" = "The table form archive could not be read. Restore it, then reopen Dengzai.";
+"旧版导入记录缺少核对信息。请先在 Apple 备忘录中手动确认。" = "The original import record lacks confirmation details. Check Apple Notes manually.";

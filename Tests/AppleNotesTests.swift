@@ -9,10 +9,15 @@ final class FakeAppleNotes: AppleNotesSaving {
     var createdNotes: [(title: String, body: String, link: String, folderID: String?)] = []
     var failure: Error?
     var supportsMarkdownImport = false
-    var onImportMarkdown: ((URL?, String, Date, String?) throws -> String)?
-    @MainActor func importMarkdown(file: URL?, expectedTitle: String, since: Date, folderID: String?) async throws -> String {
+    var baselineCalls = 0
+    func markdownImportBaseline(since: Date) async throws -> [String] {
+        baselineCalls += 1
+        return ["existing-note"]
+    }
+    var onImportMarkdown: ((URL?, AppleNotesImportCheckpoint) throws -> String)?
+    @MainActor func importMarkdown(file: URL?, checkpoint: AppleNotesImportCheckpoint) async throws -> String {
         guard let onImportMarkdown else { throw NoteError(message: "Unexpected Markdown import") }
-        return try onImportMarkdown(file, expectedTitle, since, folderID)
+        return try onImportMarkdown(file, checkpoint)
     }
 
     func availableFolders() async throws -> [AppleNotesFolder] {
@@ -262,7 +267,7 @@ final class AppleNotesTests: XCTestCase {
         XCTAssertTrue(store.draft.body.isEmpty)
     }
 
-    @MainActor func testInlineImagesImportOnceAndKeepPosition() async throws {
+    @MainActor func testMarkdownImportRecoveryAndRejectsLocalImages() async throws {
         let dir = try tempFolder()
         let media = dir.appendingPathComponent("media", isDirectory: true)
         try FileManager.default.createDirectory(at: media, withIntermediateDirectories: false)
@@ -276,13 +281,14 @@ final class AppleNotesTests: XCTestCase {
         let fake = FakeAppleNotes()
         fake.supportsMarkdownImport = true
         var firstAttempt = true
-        var expected: (String, Date)?
-        fake.onImportMarkdown = { file, title, since, folder in
-            XCTAssertEqual(title, "纯文本笔记")
-            XCTAssertEqual(folder, "f-2")
+        var expected: AppleNotesImportCheckpoint?
+        fake.onImportMarkdown = { file, checkpoint in
+            XCTAssertEqual(checkpoint.expectedTitle, "纯文本笔记")
+            XCTAssertEqual(checkpoint.folderID, "f-2")
+            XCTAssertEqual(checkpoint.previousNoteIDs, ["existing-note"])
             if firstAttempt {
                 firstAttempt = false
-                expected = (title, since)
+                expected = checkpoint
                 let url = try XCTUnwrap(file)
                 XCTAssertEqual(url.pathExtension, "md")
                 let text = try String(contentsOf: url, encoding: .utf8)
@@ -291,8 +297,13 @@ final class AppleNotesTests: XCTestCase {
                 throw NoteError(message: "Simulate lost import confirmation")
             }
             XCTAssertTrue(file == nil)
-            XCTAssertEqual(title, expected?.0)
-            XCTAssertEqual(since, expected?.1)
+            XCTAssertEqual(checkpoint, expected)
+            let script = AppleNotesClient.markdownConfirmationScript(expectedTitle: "纯文本笔记",
+                                                                    previousNoteIDs: checkpoint.previousNoteIDs ?? [],
+                                                                    folderID: "f-2", lookback: 15, polls: 1)
+            XCTAssertTrue(script.contains("set previousNoteIDs to {\"existing-note\"}"))
+            XCTAssertTrue(script.contains("nid is not in previousNoteIDs and (name of note id nid) is expectedName"))
+            XCTAssertFalse(script.contains("delete folder"))
             return "x-coredata://test/md-note"
         }
         let original = NoteStore(directory: dir, targetDefaults: defaults, readToken: { "" }, makeAppleNotesClient: { fake })
@@ -305,6 +316,7 @@ final class AppleNotesTests: XCTestCase {
         let resumed = NoteStore(directory: dir, targetDefaults: defaults, readToken: { "" }, makeAppleNotesClient: { fake })
         await resumed.save()
         XCTAssertFalse(resumed.isError)
+        XCTAssertEqual(fake.baselineCalls, 1)
         XCTAssertTrue(resumed.draft.body.isEmpty)
         XCTAssertTrue(fake.createdNotes.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: DraftDisk(directory: dir).appleNotesMarkdownImport.path))

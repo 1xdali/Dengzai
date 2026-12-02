@@ -17,6 +17,7 @@ struct NotionFormView: View {
     @State private var hoveredRow: String?
     @State private var hoveredHeader: String?
     @State private var refreshSpin: Double = 0
+    @State private var showSubmissionResolution = false
     @FocusState private var focusedField: String?
 
     private var p: TactileMonoPalette { TactileMonoPalette(dark: night) }
@@ -45,6 +46,7 @@ struct NotionFormView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .disabled(!store.canEditForm)
 
             statusBanner
                 .animation(.easeOut(duration: 0.2), value: store.statusMessage)
@@ -82,6 +84,13 @@ struct NotionFormView: View {
                 .allowsHitTesting(false)
         )
         .preferredColorScheme(night ? .dark : .light)
+        .confirmationDialog(L("请先在 Notion 核对目标表格"), isPresented: $showSubmissionResolution) {
+            Button(L("已写入，清空表单"), role: .destructive) { store.resolvePendingSubmission(keepDraft: false) }
+            Button(L("确认未写入，保留表单")) { store.resolvePendingSubmission(keepDraft: true) }
+            Button(L("取消"), role: .cancel) {}
+        } message: {
+            Text(L("如果已经找到对应页面，请勿再次提交。"))
+        }
         .onAppear {
             store.clearStatus()
             store.onAppear()
@@ -409,7 +418,7 @@ struct NotionFormView: View {
             TactileDateControl(
                 value: Binding(
                     get: { datePair(field.name) },
-                    set: { store.values[field.name] = .date($0.date, includeTime: $0.includeTime) }
+                    set: { store.setValue(.date($0.date, includeTime: $0.includeTime), for: field.name) }
                 ),
                 palette: p
             )
@@ -662,7 +671,27 @@ struct NotionFormView: View {
 
     @ViewBuilder
     private var statusBanner: some View {
-        if let error = store.errorMessage {
+        if store.awaitingSubmissionConfirmation && !store.submitting {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(store.errorMessage ?? L("写入结果待确认。请先到 Notion 核对目标表格。"))
+                    .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if store.canFinishConfirmedSubmission {
+                        Button(L("重试本地收尾")) { store.retryLocalCompletion() }
+                    } else {
+                        if let raw = store.schema?.url, let url = URL(string: raw) {
+                            Button(L("打开目标表格")) { NSWorkspace.shared.open(url) }
+                        }
+                        Button(L("处理待确认写入")) { showSubmissionResolution = true }
+                    }
+                }
+            }
+            .foregroundStyle(p.danger)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(p.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .padding(.horizontal, 14).padding(.bottom, 4)
+        } else if let error = store.errorMessage {
             HStack(spacing: 6) {
                 Image(systemName: "exclamationmark.circle.fill").font(.system(size: 12))
                 Text(error).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
@@ -700,7 +729,7 @@ struct NotionFormView: View {
                 .foregroundStyle(hasAnyInput ? p.inkSecondary : p.inkFaint)
                 .padding(.horizontal, 11).padding(.vertical, 6.5)
                 .background(hasAnyInput ? p.surface : .clear, in: Capsule())
-                .disabled(!hasAnyInput)
+                .disabled(!hasAnyInput || !store.canEditForm)
                 .animation(.easeInOut(duration: 0.15), value: hasAnyInput)
 
             Spacer()
@@ -740,7 +769,7 @@ struct NotionFormView: View {
                 .shadow(color: Color.black.opacity(night ? 0.35 : 0.08), radius: 2, y: 1)
             }
             .buttonStyle(TactilePressStyle())
-            .disabled(store.submitting)
+            .disabled(!store.canSubmit)
             .keyboardShortcut(.return, modifiers: .command)
         }
     }
@@ -762,27 +791,27 @@ struct NotionFormView: View {
 
     private func textBinding(_ name: String) -> Binding<String> {
         Binding(get: { if case .text(let s) = store.values[name] { return s }; return "" },
-                set: { store.values[name] = .text($0) })
+                set: { store.setValue(.text($0), for: name) })
     }
 
     private func numberBinding(_ name: String) -> Binding<String> {
         Binding(get: { if case .number(let s) = store.values[name] { return s }; return "" },
-                set: { store.values[name] = .number($0) })
+                set: { store.setValue(.number($0), for: name) })
     }
 
     private func selectBinding(_ name: String) -> Binding<String?> {
         Binding(get: { if case .select(let s) = store.values[name] { return s }; return nil },
-                set: { store.values[name] = .select($0) })
+                set: { store.setValue(.select($0), for: name) })
     }
 
     private func multiSelectBinding(_ name: String) -> Binding<[String]> {
         Binding(get: { if case .multiSelect(let arr) = store.values[name] { return arr }; return [] },
-                set: { store.values[name] = .multiSelect($0) })
+                set: { store.setValue(.multiSelect($0), for: name) })
     }
 
     private func checkboxBinding(_ name: String) -> Binding<Bool> {
         Binding(get: { if case .checkbox(let b) = store.values[name] { return b }; return false },
-                set: { store.values[name] = .checkbox($0) })
+                set: { store.setValue(.checkbox($0), for: name) })
     }
 
     private func datePair(_ name: String) -> (date: Date?, includeTime: Bool) {

@@ -101,6 +101,46 @@ extension View {
     }
 }
 
+struct BraunMusicKeycap: View {
+    let symbol: String
+    let systemSymbol: String?
+    let inBar: Bool
+    let accent: Bool
+
+    var body: some View {
+        let top = Color(hex: accent ? 0xF56B24 : 0x2B2B30)
+        let bottom = Color(hex: accent ? 0xD44B0D : 0x1D1D21)
+        let foreground = accent ? Color(hex: 0x141416) : Color(hex: 0xF2F0E8).opacity(0.92)
+        let shape = RoundedRectangle(cornerRadius: 4.2, style: .continuous)
+        Group {
+            if let systemSymbol {
+                Image(systemName: systemSymbol).font(.system(size: 11, weight: .semibold))
+            } else {
+                PhosphorIcon(symbol, size: 12.5).background(PhosphorInk(symbol, size: 12.5))
+            }
+        }
+        .foregroundStyle(foreground)
+        .frame(width: inBar ? 20 : 22, height: inBar ? 18 : 19)
+        .background(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom), in: shape)
+        .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(accent ? 0.34 : 0.16), .clear],
+                                                   startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
+        .shadow(color: .black.opacity(0.5), radius: 1, y: 0.8)
+        .contentShape(Rectangle())
+    }
+}
+
+struct BraunMusicKeyGroup<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        HStack(spacing: 2, content: content)
+            .padding(2)
+            .background(Color.black.opacity(0.45), in: shape)
+            .overlay(shape.stroke(Color.white.opacity(0.08), lineWidth: 0.5))
+    }
+}
+
 struct BraunKeycapPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
