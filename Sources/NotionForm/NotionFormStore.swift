@@ -402,19 +402,6 @@ enum NotionFormPayload {
         saveArchive()
     }
 
-    func reorderField(from sourceName: String, to targetName: String) {
-        guard let schema, sourceName != targetName else { return }
-        var order = orderedFields.map(\.name)
-        guard let fromIdx = order.firstIndex(of: sourceName),
-              let toIdx = order.firstIndex(of: targetName) else { return }
-        let item = order.remove(at: fromIdx)
-        order.insert(item, at: toIdx)
-        var layout = fieldLayouts[schema.id] ?? NotionFieldLayout()
-        layout.order = order
-        fieldLayouts[schema.id] = layout
-        archive.fieldLayouts = fieldLayouts
-        saveArchive()
-    }
 
     func resetFieldLayout() {
         guard let schema else { return }
@@ -567,6 +554,17 @@ enum NotionFormPayload {
 
     func addLocalFile(url: URL, to fieldName: String) {
         errorMessage = nil
+        do {
+            let attrs = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard attrs.isRegularFile == true else {
+                errorMessage = L("请选择有效的本地文件。")
+                return
+            }
+            try MediaFiles.validateSize(attrs.fileSize ?? 0)
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
         let mime = Self.mimeType(for: url)
         var list = currentFiles(for: fieldName)
         list.append(NotionFileAttachment(id: UUID(), name: url.lastPathComponent, source: .localFile(path: url.path, mime: mime)))
@@ -619,6 +617,15 @@ enum NotionFormPayload {
 
     func removeAttachment(_ id: UUID, from fieldName: String) {
         var list = currentFiles(for: fieldName)
+        if let removed = list.first(where: { $0.id == id }),
+           case .localFile(let path, _) = removed.source {
+            NotionFormThumbnailCache.shared.remove(forPath: path)
+            let stagingRoot = stagingDirectory.standardizedFileURL.path + "/"
+            let fileURL = URL(fileURLWithPath: path).standardizedFileURL
+            if fileURL.path.hasPrefix(stagingRoot) {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+        }
         list.removeAll { $0.id == id }
         values[fieldName] = .files(list)
     }
@@ -636,6 +643,7 @@ enum NotionFormPayload {
     }
 
     private func cleanupStagedFiles() {
+        NotionFormThumbnailCache.shared.clear()
         try? FileManager.default.removeItem(at: stagingDirectory)
     }
 

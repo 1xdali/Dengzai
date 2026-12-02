@@ -68,4 +68,43 @@ func testNotionFormSchemaAndPayload() throws {
     let moodList = (props["情绪"] as? [String: Any])?["multi_select"] as? [[String: String]]
     XCTAssertEqual(moodList?.count, 1)
     XCTAssertEqual(moodList?.first?["name"], "冷静")
+
+    // Custom field ordering preserves layout order and appends new fields at the end
+    let reordered = NotionFormPayload.orderedFields(from: schema.fields, layout: NotionFieldLayout(order: ["情绪", "标的"], hidden: []))
+    XCTAssertEqual(reordered.prefix(2).map(\.name), ["情绪", "标的"])
+    XCTAssertEqual(reordered.count, schema.fields.count)
+
+    // Files & date-with-time payload validation
+    let localID = UUID()
+    let extAttachment = NotionFileAttachment(id: UUID(), name: "chart.png", source: .externalURL("https://example.com/chart.png"))
+    let localAttachment = NotionFileAttachment(id: localID, name: "shot.png", source: .localFile(path: "/tmp/shot.png", mime: "image/png"))
+    let filesSchema = NotionDatabaseSchema(
+        id: "ds-files",
+        name: "附件表",
+        url: nil,
+        fields: [
+            NotionFieldSchema(id: "f1", name: "截图", type: .files),
+            NotionFieldSchema(id: "f2", name: "时间", type: .date)
+        ]
+    )
+    let filesData = try NotionFormPayload.buildPageBody(
+        schema: filesSchema,
+        values: [
+            "截图": .files([extAttachment, localAttachment]),
+            "时间": .date(fixedDate, includeTime: true)
+        ],
+        uploadedFileIDs: [localID: "upload-123"]
+    )
+    let filesJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: filesData) as? [String: Any])
+    let filesProps = try XCTUnwrap(filesJSON["properties"] as? [String: Any])
+    let fileItems = try XCTUnwrap((filesProps["截图"] as? [String: Any])?["files"] as? [[String: Any]])
+    XCTAssertEqual(fileItems.count, 2)
+    XCTAssertEqual(fileItems[0]["type"] as? String, "external")
+    XCTAssertEqual(fileItems[1]["type"] as? String, "file_upload")
+    let dateTimeStart = ((filesProps["时间"] as? [String: Any])?["date"] as? [String: String])?["start"]
+    XCTAssertTrue((dateTimeStart?.count ?? 0) > 10)
+
+    // Invalid external URL should throw
+    let badAttachment = NotionFileAttachment(id: UUID(), name: "bad", source: .externalURL("ftp://example.com/a.png"))
+    XCTAssertThrowsError(try NotionFormPayload.buildPageBody(schema: filesSchema, values: ["截图": .files([badAttachment])]))
 }
