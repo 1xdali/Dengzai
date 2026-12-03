@@ -1,177 +1,336 @@
 import SwiftUI
 import AppKit
+
 enum NotchExpansionMode: Equatable {
     case collapsed
     case tray
-    case waterDrop }
+}
+
 final class NotchExpansionState: ObservableObject {
     @Published var mode: NotchExpansionMode = .collapsed
-    var expanded: Bool { get { mode != .collapsed }
-        set { mode = newValue ? .tray : .collapsed } }
-    @MainActor func toggleTray() { let next: NotchExpansionMode = mode == .tray ? .collapsed : .tray
-        mode = next
-        if next != .collapsed && WaterDropPlanetPreferences.shared.enabled { WaterDropPlanetFloatingController.shared.hide() } }
-    @MainActor func toggleWaterDrop() { let next: NotchExpansionMode = mode == .waterDrop ? .collapsed : .waterDrop
-        if next == .waterDrop { WaterDropPlanetFloatingController.shared.hide() }
-        mode = next }
-    func collapse() { mode = .collapsed } }
+    var expanded: Bool {
+        get { mode != .collapsed }
+        set { mode = newValue ? .tray : .collapsed }
+    }
+    @MainActor func toggleTray() {
+        mode = mode == .tray ? .collapsed : .tray
+    }
+    func collapse() { mode = .collapsed }
+}
+
 struct NotchPresentationView: View {
-    @ObservedObject var model: ClockModel
+    let model: ClockModel
     @ObservedObject var preferences: NotchPreferences
-    @ObservedObject var music: AppleMusicStore
+    let music: AppleMusicStore
     let market: MarketStore?
     var geometry: NotchGeometry
     @ObservedObject var expansion = NotchExpansionState()
     @ObservedObject var autoHide = CompanionAutoHide()
     let write: () -> Void
     let settings: () -> Void
-    @ObservedObject var plugins = PluginManager.shared
-    @ObservedObject private var planetPrefs = WaterDropPlanetPreferences.shared
-    var body: some View { let shown = preferences.layout.visible(installed: plugins.installed)
-        let hasPlanet = plugins.isInstalled(.waterDrop)
-        Group { if shown.expandable || (hasPlanet && (planetPrefs.enabled || expansion.mode == .waterDrop)) || shown.contains(.waterDrop) {
-                ExpandableNotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, expansion: expansion, write: write, settings: settings, plugins: plugins)
-            } else { NotchView(model: model, preferences: preferences, music: music, market: market, geometry: geometry, write: write, settings: settings, toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins) }
-        }.offset(y: autoHide.retracted ? -geometry.size.height : 0).clipped().accessibilityHidden(autoHide.retracted).ignoresSafeArea() } }
+
+    var body: some View {
+        Group {
+            if preferences.layout.expandable {
+                ExpandableNotchView(
+                    model: model,
+                    preferences: preferences,
+                    music: music,
+                    market: market,
+                    geometry: geometry,
+                    expansion: expansion,
+                    write: write,
+                    settings: settings
+                )
+            } else {
+                NotchView(
+                    model: model,
+                    preferences: preferences,
+                    music: music,
+                    market: market,
+                    geometry: geometry,
+                    write: write,
+                    settings: settings
+                )
+            }
+        }
+        .offset(y: autoHide.retracted ? -geometry.size.height : 0)
+        .clipped()
+        .accessibilityHidden(autoHide.retracted)
+        .ignoresSafeArea()
+    }
+}
+
 struct ExpandableNotchView: View {
-    @ObservedObject var model: ClockModel
+    let model: ClockModel
     @ObservedObject var preferences: NotchPreferences
-    @ObservedObject var music: AppleMusicStore
+    let music: AppleMusicStore
     let market: MarketStore?
     let geometry: NotchGeometry
     @ObservedObject var expansion = NotchExpansionState()
     let write: () -> Void
     let settings: () -> Void
-    @ObservedObject var plugins = PluginManager.shared
-    @ObservedObject private var planetPrefs = WaterDropPlanetPreferences.shared
     @ObservedObject private var languageStore = AppLanguageStore.shared
-    var body: some View { let _ = languageStore.effective
-        let shown = preferences.layout.visible(installed: plugins.installed)
-        let hasPlanet = plugins.isInstalled(.waterDrop)
-        let planetByDefault = hasPlanet && planetPrefs.enabled
-        let showsPlanetOnExpand = planetByDefault || (hasPlanet && expansion.mode == .waterDrop)
-        VStack(spacing: 0) { ZStack { if shown.expandable || planetByDefault { Button { if planetByDefault { expansion.toggleWaterDrop() } else { expansion.toggleTray() }
-                    } label: { Color.clear.frame(width: geometry.size.width, height: geometry.height).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel(expansion.expanded ? L("收起陪伴控制") : L("展开陪伴控制")) }
-                CompanionBarContent(model: model, preferences: preferences, music: music, market: market, geometry: geometry, layout: preferences.layout, showsSession: !shown.expandable,
-                                    write: { expansion.collapse(); write() }, settings: { expansion.collapse(); settings() }, close: { expansion.collapse() }, toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins)
-            }.frame(height: geometry.height).fixedSize(horizontal: false, vertical: true)
-            if geometry.expansionHeight > 0 { if showsPlanetOnExpand { WaterDropPlanetCompactView(width: geometry.size.width, surface: .notch, popOut: { expansion.collapse()
-                            WaterDropPlanetFloatingController.shared.show()
-                        }, openSettings: { expansion.collapse()
-                            settings()
-                        }, openWorld: { expansion.collapse()
-                            WaterDropPlanetWindow.shared.show()
-                        }).onAppear { WaterDropPlanetFloatingController.shared.hide() }
-                } else { NotchExpandedPanel(model: model, preferences: preferences, music: music, market: market, width: geometry.size.width,
-                        activity: { FlightWindowController.shared.show() }, write: { expansion.collapse(); write() }, settings: { expansion.collapse(); settings() },
-                        close: { expansion.collapse() }, toggleWaterDrop: { expansion.toggleWaterDrop() }, plugins: plugins) } }
-        }.fixedSize(horizontal: false, vertical: true).frame(width: geometry.size.width, height: geometry.size.height, alignment: .top).foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.9))
-            .companionSilhouette(daylight: preferences.showsDaylight, style: preferences.appearanceStyle, at: model.date).frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-            .preferredColorScheme(.dark).background(NotchOutsideDismiss(expansion: expansion)) } }
+
+    var body: some View {
+        let _ = languageStore.effective
+        let shown = preferences.layout
+        VStack(spacing: 0) {
+            ZStack {
+                if shown.expandable {
+                    Button { expansion.toggleTray() } label: {
+                        Color.clear.frame(width: geometry.size.width, height: geometry.height).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expansion.expanded ? L("收起陪伴控制") : L("展开陪伴控制"))
+                }
+                CompanionBarContent(
+                    model: model,
+                    preferences: preferences,
+                    music: music,
+                    market: market,
+                    geometry: geometry,
+                    layout: shown,
+                    write: { expansion.collapse(); write() },
+                    settings: { expansion.collapse(); settings() },
+                    close: { expansion.collapse() }
+                )
+            }
+            .frame(height: geometry.height)
+            .fixedSize(horizontal: false, vertical: true)
+
+            if geometry.expansionHeight > 0 {
+                NotchExpandedPanel(
+                    model: model,
+                    preferences: preferences,
+                    music: music,
+                    market: market,
+                    width: geometry.size.width,
+                    write: { expansion.collapse(); write() },
+                    settings: { expansion.collapse(); settings() },
+                    close: { expansion.collapse() }
+                )
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+        .foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.9))
+        .companionSilhouette(style: preferences.appearanceStyle)
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .preferredColorScheme(.dark)
+        .background(NotchOutsideDismiss(expansion: expansion))
+    }
+}
+
 struct NotchExpandedPanel: View {
-    @ObservedObject var model: ClockModel
+    let model: ClockModel
     @ObservedObject var preferences: NotchPreferences
-    @ObservedObject var music: AppleMusicStore
+    let music: AppleMusicStore
     let market: MarketStore?
     var width: CGFloat = 440
-    let activity: () -> Void
     let write: () -> Void
     let settings: () -> Void
     let close: () -> Void
-    var toggleWaterDrop: () -> Void = {}
-    @ObservedObject var plugins = PluginManager.shared
     @State private var contentWidths: [CompanionZone: TrayWingMeasure] = [:]
-    var body: some View { let layout = (preferences.layout.expandable ? preferences.layout : .compact).visible(installed: plugins.installed)
+
+    var body: some View {
+        let layout = preferences.layout.expandable ? preferences.layout : .compact
         let divider = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: contentWidths)
         let braun = preferences.appearanceStyle == .braunCharcoal
-        return HStack(spacing: 0) { trayWing(.trayLeft, layout: layout, width: divider)
-            trayWing(.trayRight, layout: layout, width: width - divider)
-        }.overlay(alignment: .top) {
+        HStack(spacing: 0) {
+            trayWing(.trayLeft, layout: layout, width: divider, braun: braun)
+            trayWing(.trayRight, layout: layout, width: width - divider, braun: braun)
+        }
+        .overlay(alignment: .top) {
             if braun {
-                Rectangle()
-                    .fill(Color.white.opacity(0.075))
-                    .frame(height: 0.6)
-                    .padding(.horizontal, 18)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.black.opacity(0.45)).frame(height: 0.6)
+                    Rectangle().fill(Color(hex: 0xF2F0E8).opacity(0.075)).frame(height: 0.5)
+                }
+                .padding(.horizontal, 16)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
-        }.overlay(alignment: .leading) { CompanionTrayDivider().offset(x: divider - 0.5).allowsHitTesting(false).accessibilityHidden(true)
-        }.background(braun ? Color.black.opacity(0.24) : Color.black).preferredColorScheme(.dark) }
-    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View {
-        CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if $0.differs(from: contentWidths[zone]) { contentWidths[zone] = $0 } }) { item, _ in
-            CompanionItemView(item: item, context: .tray, model: model, preferences: preferences, music: music, market: market, showsSession: false, write: write, settings: settings, close: close, toggleWaterDrop: toggleWaterDrop) } } }
-struct CompanionTrayDivider: View { var highlighted = false
-    var body: some View { Rectangle().fill(Color(hex: 0xF2F0E8).opacity(highlighted ? 0.65 : 0.18)).frame(width: 1, height: 14) } }
-struct CompanionTrayWing<Content: View>: View { let items: [CompanionItem]
+        }
+        .overlay(alignment: .leading) {
+            CompanionTrayDivider().offset(x: divider - 0.5).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .background(braun ? Color.clear : Color.black)
+        .preferredColorScheme(.dark)
+    }
+
+    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, braun: Bool) -> some View {
+        CompanionTrayWing(
+            items: layout[zone],
+            zone: zone,
+            width: width,
+            braun: braun,
+            measured: { if $0.differs(from: contentWidths[zone]) { contentWidths[zone] = $0 } }
+        ) { item, _ in
+            CompanionItemView(
+                item: item,
+                context: .tray,
+                model: model,
+                preferences: preferences,
+                music: music,
+                market: market,
+                write: write,
+                settings: settings,
+                close: close
+            )
+        }
+    }
+}
+
+struct CompanionTrayDivider: View {
+    var highlighted = false
+    var body: some View {
+        Rectangle().fill(Color(hex: 0xF2F0E8).opacity(highlighted ? 0.65 : 0.18)).frame(width: 1, height: 14)
+    }
+}
+
+struct CompanionTrayWing<Content: View>: View {
+    let items: [CompanionItem]
     let zone: CompanionZone
     let width: CGFloat
+    var braun: Bool = false
     var measured: (TrayWingMeasure) -> Void = { _ in }
     @ViewBuilder let content: (CompanionItem, Int) -> Content
-    var body: some View { let flexible = items.contains(.nowPlaying)
+
+    var body: some View {
+        let flexible = items.contains(.nowPlaying)
         let split = zone.isLeft && !flexible ? (items.firstIndex(of: .musicControls) ?? 0) : 0
         let entries = Array(items.enumerated())
-        HStack(spacing: CompanionLayout.barItemSpacing) { if !zone.isLeft && !flexible { Spacer(minLength: 0) }
+        HStack(spacing: CompanionLayout.barItemSpacing) {
+            if !zone.isLeft && !flexible { Spacer(minLength: 0) }
             ForEach(entries[..<split], id: \.element) { index, item in measuredItem(item, index) }
             if zone.isLeft && !flexible { Spacer(minLength: 0) }
             ForEach(entries[split...], id: \.element) { index, item in measuredItem(item, index) }
-        }.padding(.leading, zone.isLeft ? CompanionLayout.outerPadding : flexible ? CompanionLayout.trayDividerGap : 0)
-            .padding(.trailing, zone.isLeft ? CompanionLayout.trayDividerGap : CompanionLayout.outerPadding).onPreferenceChange(TrayItemMetrics.self) { metrics in
-                let content = metrics.reduce(0) { $0 + $1.width } + CGFloat(max(0, metrics.count - 1)) * CompanionLayout.barItemSpacing
-                let edge = zone.isLeft ? metrics.last?.trailing : metrics.first?.leading
-                measured(TrayWingMeasure(content: flexible ? nil : content, edgeInset: edge ?? 0))
-            }.frame(width: width, height: 32).foregroundStyle(.white.opacity(0.65)).buttonStyle(.plain) }
-    private func measuredItem(_ item: CompanionItem, _ index: Int) -> some View { content(item, index).coordinateSpace(name: TrayInk.space).backgroundPreferenceValue(TrayInk.self) { inks in
+        }
+        .padding(.leading, zone.isLeft ? CompanionLayout.outerPadding : flexible ? CompanionLayout.trayDividerGap : 0)
+        .padding(.trailing, zone.isLeft ? CompanionLayout.trayDividerGap : CompanionLayout.outerPadding)
+        .onPreferenceChange(TrayItemMetrics.self) { metrics in
+            let content = metrics.reduce(0) { $0 + $1.width } + CGFloat(max(0, metrics.count - 1)) * CompanionLayout.barItemSpacing
+            let edge = zone.isLeft ? metrics.last?.trailing : metrics.first?.leading
+            measured(TrayWingMeasure(content: flexible ? nil : content, edgeInset: edge ?? 0))
+        }
+        .frame(width: width, height: 32)
+        .foregroundStyle(braun ? Color(hex: 0xF2F0E8).opacity(0.84) : .white.opacity(0.72))
+        .buttonStyle(.plain)
+    }
+
+    private func measuredItem(_ item: CompanionItem, _ index: Int) -> some View {
+        content(item, index)
+            .coordinateSpace(name: TrayInk.space)
+            .backgroundPreferenceValue(TrayInk.self) { inks in
                 GeometryReader { proxy in
                     let width = proxy.size.width
-                    Color.clear.preference(key: TrayItemMetrics.self, value: [TrayItemMetric(width: width, leading: max(0, inks.map(\.minX).min() ?? 0), trailing: max(0, width - (inks.map(\.maxX).max() ?? width)))]) }
-            }.transformPreference(TrayInk.self) { $0 = [] } } }
-private struct TrayItemMetric: Equatable { var width: CGFloat
+                    Color.clear.preference(
+                        key: TrayItemMetrics.self,
+                        value: [TrayItemMetric(
+                            width: width,
+                            leading: max(0, inks.map(\.minX).min() ?? 0),
+                            trailing: max(0, width - (inks.map(\.maxX).max() ?? width))
+                        )]
+                    )
+                }
+            }
+            .transformPreference(TrayInk.self) { $0 = [] }
+    }
+}
+
+private struct TrayItemMetric: Equatable {
+    var width: CGFloat
     var leading: CGFloat
-    var trailing: CGFloat }
-private struct TrayItemMetrics: PreferenceKey { static let defaultValue: [TrayItemMetric] = []
-    static func reduce(value: inout [TrayItemMetric], nextValue: () -> [TrayItemMetric]) { value += nextValue() } }
-struct TrayInk: PreferenceKey { static let space = "companion-tray-item"
+    var trailing: CGFloat
+}
+
+private struct TrayItemMetrics: PreferenceKey {
+    static let defaultValue: [TrayItemMetric] = []
+    static func reduce(value: inout [TrayItemMetric], nextValue: () -> [TrayItemMetric]) { value += nextValue() }
+}
+
+struct TrayInk: PreferenceKey {
+    static let space = "companion-tray-item"
     static let defaultValue: [CGRect] = []
-    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() } }
-extension View { func trayInk() -> some View { background(GeometryReader { proxy in
-            Color.clear.preference(key: TrayInk.self, value: [proxy.frame(in: .named(TrayInk.space))])}) } }
-struct PhosphorInk: View { let name: String
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) { value += nextValue() }
+}
+
+extension View {
+    func trayInk() -> some View {
+        background(GeometryReader { proxy in
+            Color.clear.preference(key: TrayInk.self, value: [proxy.frame(in: .named(TrayInk.space))])
+        })
+    }
+}
+
+struct PhosphorInk: View {
+    let name: String
     let size: CGFloat
     init(_ name: String, size: CGFloat) { self.name = name; self.size = size }
-    var body: some View { let bounds = PhosphorShape(name: name).path(in: CGRect(x: 0, y: 0, width: size, height: size)).boundingRect
-        Color.clear.frame(width: size, height: size).overlay(alignment: .topLeading) { Color.clear.frame(width: bounds.width, height: bounds.height).trayInk().padding(.leading, bounds.minX).padding(.top, bounds.minY)
-        }.allowsHitTesting(false).accessibilityHidden(true) } }
+    var body: some View {
+        let bounds = PhosphorShape(name: name).path(in: CGRect(x: 0, y: 0, width: size, height: size)).boundingRect
+        Color.clear.frame(width: size, height: size).overlay(alignment: .topLeading) {
+            Color.clear.frame(width: bounds.width, height: bounds.height).trayInk().padding(.leading, bounds.minX).padding(.top, bounds.minY)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 struct NotchOutsideDismiss: NSViewRepresentable {
     @ObservedObject var expansion: NotchExpansionState
     func makeCoordinator() -> Coordinator { Coordinator(expansion) }
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) { context.coordinator.update(view: view, active: expansion.expanded) }
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.stop() }
-    @MainActor final class Coordinator { let expansion: NotchExpansionState
+
+    @MainActor final class Coordinator {
+        let expansion: NotchExpansionState
         weak var view: NSView?
         var monitor: Any?
         var globalMonitor: Any?
         var observers: [NSObjectProtocol] = []
         var trackingMenu = false
         init(_ expansion: NotchExpansionState) { self.expansion = expansion }
-        func update(view: NSView, active: Bool) { self.view = view
+        func update(view: NSView, active: Bool) {
+            self.view = view
             guard active else { stop(); return }
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
-                let handled = MainActor.assumeIsolated { guard let self, !self.trackingMenu, let window = self.view?.window else { return false }
-                    if event.type == .keyDown { if event.keyCode == 53, event.window === window { self.expansion.collapse()
-                            return true }
-                    } else if event.window !== window && event.window?.parent !== window { self.expansion.collapse() }
-                    return false }
-                return handled ? nil : event }
+                let handled = MainActor.assumeIsolated {
+                    guard let self, !self.trackingMenu, let window = self.view?.window else { return false }
+                    if event.type == .keyDown {
+                        if event.keyCode == 53, event.window === window {
+                            self.expansion.collapse()
+                            return true
+                        }
+                    } else if event.window !== window && event.window?.parent !== window {
+                        self.expansion.collapse()
+                    }
+                    return false
+                }
+                return handled ? nil : event
+            }
             globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-                MainActor.assumeIsolated { guard let self, !self.trackingMenu else { return }
-                    self.expansion.expanded = false } }
+                MainActor.assumeIsolated {
+                    guard let self, !self.trackingMenu else { return }
+                    self.expansion.expanded = false
+                }
+            }
             for name in [NSMenu.didBeginTrackingNotification, NSMenu.didEndTrackingNotification, NSApplication.didResignActiveNotification, NSApplication.didHideNotification] {
                 observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                    MainActor.assumeIsolated { guard let self else { return }
-                        if note.name == NSMenu.didBeginTrackingNotification { self.trackingMenu = true } else if note.name == NSMenu.didEndTrackingNotification { self.trackingMenu = false } else { self.expansion.expanded = false } }}) } }
-        func stop() { if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        if note.name == NSMenu.didBeginTrackingNotification { self.trackingMenu = true }
+                        else if note.name == NSMenu.didEndTrackingNotification { self.trackingMenu = false }
+                        else { self.expansion.expanded = false }
+                    }
+                })
+            }
+        }
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil
             if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }; globalMonitor = nil
-            observers.forEach(NotificationCenter.default.removeObserver); observers = []; trackingMenu = false } } }
+            observers.forEach(NotificationCenter.default.removeObserver); observers = []; trackingMenu = false
+        }
+    }
+}

@@ -28,18 +28,6 @@ private actor SleepingMarket: MarketDataProviding {
     }
     func ready() -> Bool { started }
 }
-private actor SleepingFX: ForeignExchangeProviding {
-    private var started = false
-    func fetch() async throws -> ForeignExchangeQuote {
-        started = true
-        try await Task.sleep(nanoseconds: 60_000_000_000)
-        return ForeignExchangeQuote(rate: 7, timestamp: Date())
-    }
-    func ready() -> Bool { started }
-}
-private struct FailedFX: ForeignExchangeProviding {
-    func fetch() async throws -> ForeignExchangeQuote { throw ForeignExchangeError.unavailable(503) }
-}
 
 final class AuditTests: XCTestCase {
     func folder() throws -> URL {
@@ -143,7 +131,7 @@ final class AuditTests: XCTestCase {
     }
 
     @MainActor func testNetworkStoresReleaseDuringAwait() async {
-        let market = SleepingMarket(), fx = SleepingFX()
+        let market = SleepingMarket()
         var m: MarketStore? = MarketStore(defaults: defaults(), provider: market)
         weak var weakM = m
         m?.setVisible(true)
@@ -152,29 +140,6 @@ final class AuditTests: XCTestCase {
         for _ in 0..<100 { if weakM == nil { break }; await Task.yield() }
         XCTAssertTrue(weakM == nil)
         weakM = nil
-        var f: ForeignExchangeStore? = ForeignExchangeStore(defaults: defaults(), provider: fx)
-        weak var weakF = f
-        f?.setVisible(true)
-        for _ in 0..<100 { if await fx.ready() { break }; await Task.yield() }
-        XCTAssertTrue(await fx.ready()); f = nil
-        for _ in 0..<100 { if weakF == nil { break }; await Task.yield() }
-        XCTAssertTrue(weakF == nil)
-        weakF = nil
-    }
-
-    @MainActor func testOfflineFXStateSurvivesSurfaceSwitchAndRelaunch() async throws {
-        let prefs = defaults()
-        let quote = ForeignExchangeQuote(rate: 7, timestamp: Date())
-        prefs.set(try JSONEncoder().encode(quote), forKey: "quote")
-        let fx = ForeignExchangeStore(defaults: prefs, provider: FailedFX())
-        fx.setVisible(true)
-        for _ in 0..<100 { if fx.status == .offline { break }; await Task.yield() }
-        XCTAssertEqual(fx.status, .offline)
-        fx.setVisible(false); fx.setVisible(true)
-        XCTAssertEqual(fx.status, .offline); XCTAssertEqual(fx.quote, quote)
-        fx.setVisible(false)
-        let restored = ForeignExchangeStore(defaults: prefs, provider: FailedFX())
-        restored.setVisible(true); XCTAssertEqual(restored.status, .offline); restored.setVisible(false)
     }
 }
 

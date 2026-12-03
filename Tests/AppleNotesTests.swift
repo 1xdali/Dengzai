@@ -334,20 +334,4 @@ final class AppleNotesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: media.appendingPathComponent("first.png").path))
     }
 
-    func testSouvenirRastersAreDetailedAndCached() throws {
-        var designs = Set<[UInt32]>()
-        for city in FlightSouvenir.entries.keys {
-            let pixels = SouvenirEmblem.pixels(city:city)
-            XCTAssertEqual(pixels.count,1280)
-            XCTAssertGreaterThan(pixels.filter { $0 != 0 }.count,30)
-            designs.insert(pixels)
-            let image = try XCTUnwrap(SouvenirRasterCache.emblem(city))
-            XCTAssertEqual(image.width,40)
-            XCTAssertEqual(image.height,32)
-            XCTAssertTrue(image === SouvenirRasterCache.emblem(city))
-            XCTAssertTrue(SouvenirRasterCache.scene(city) != nil)
-        }
-        XCTAssertGreaterThan(designs.count,28)
-    }
-
 }

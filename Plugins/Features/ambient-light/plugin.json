@@ -1,9 +1,0 @@
-{
-  "id": "ambient-light",
-  "name": "生命微光",
-  "summary": "一团有体温、会呼吸的活体微光，安静悬浮在桌面角落，随心神节律、作息与音视频波动无声陪伴。",
-  "version": "1.0.0",
-  "api": 1,
-  "order": 50,
-  "sources": ["Plugins/Features/ambient-light/Worker.swift"]
-}

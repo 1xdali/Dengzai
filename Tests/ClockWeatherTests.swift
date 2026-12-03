@@ -20,17 +20,8 @@ private actor WeatherFixture: WeatherProviding {
     let defaults = UserDefaults(suiteName: name)!
     defer { defaults.removePersistentDomain(forName: name) }
     let model = ClockModel(defaults: defaults)
-    model.screenContentRaw = ClockScreenContent.flight.rawValue
-    XCTAssertEqual(model.screenPanel(installed: ClockScreenPanel.installed(in: [])), .weather)
-    XCTAssertEqual(model.screenPanel(installed: ClockScreenPanel.installed(in: ["hissory"])), .snake)
-    XCTAssertEqual(model.screenPanel(installed: ClockScreenPanel.installed(in: ["flight", "hissory"])), .flight)
-    let both: [ClockScreenPanel] = [.flight, .snake]
-    XCTAssertEqual(ClockScreenContent.choices(installed: both), [.flight, .snake, .weather, .alternate])
-    XCTAssertEqual(ClockScreenContent.alternate.displayPanels(installed: both, weatherConfigured: false), both)
-    XCTAssertEqual(ClockScreenContent.alternate.displayPanels(installed: both, weatherConfigured: true), [.flight, .snake, .weather])
-    XCTAssertEqual(ClockScreenContent.alternate.displayPanels(installed: [.snake], weatherConfigured: true), [.snake, .weather])
-    model.screenContentRaw = ClockScreenContent.weather.rawValue
-    XCTAssertEqual(model.screenPanel(installed: both), .weather)
+    XCTAssertEqual(model.screenContent, .weather)
+    XCTAssertEqual(model.screenPanel(), .weather)
     XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .weather)
     let provider = WeatherFixture()
     let store = WeatherStore(defaults: defaults, provider: provider)

@@ -5,37 +5,59 @@ import SwiftUI
 
 struct TactileMonoPalette {
     let dark: Bool
-    var bgTop: Color { dark ? Color(hex: 0x111113) : Color(hex: 0xFFFFFF) }
-    var bgBottom: Color { dark ? Color(hex: 0x0A0A0B) : Color(hex: 0xFBFBFA) }
-    var surface: Color { dark ? Color(hex: 0x18181B) : Color(hex: 0xF4F4F3) }
-    var surfaceElevated: Color { dark ? Color(hex: 0x242428) : Color(hex: 0xFFFFFF) }
-    var surfaceHover: Color { dark ? Color(hex: 0x202024) : Color(hex: 0xEFEFED) }
-    var ink: Color { dark ? Color(hex: 0xFAFAFA) : Color(hex: 0x111111) }
-    var inkSecondary: Color { dark ? Color(hex: 0xA1A1AA) : Color(hex: 0x57575A) }
-    var inkMuted: Color { dark ? Color(hex: 0x71717A) : Color(hex: 0x8A8A8E) }
-    var inkFaint: Color { dark ? Color(hex: 0x45454B) : Color(hex: 0xC2C2C6) }
-    var hairline: Color { dark ? Color.white.opacity(0.065) : Color.black.opacity(0.055) }
-    var border: Color { dark ? Color.white.opacity(0.11) : Color.black.opacity(0.085) }
+    let theme: ThemePalette?
+
+    init(dark: Bool) {
+        self.dark = dark
+        self.theme = nil
+    }
+
+    init(theme: ThemePalette) {
+        self.dark = theme.isDark
+        self.theme = theme
+    }
+
+    var bgTop: Color { theme?.paper ?? (dark ? Color(hex: 0x111113) : Color(hex: 0xFFFFFF)) }
+    var bgBottom: Color { theme?.gradientEnd ?? (dark ? Color(hex: 0x0A0A0B) : Color(hex: 0xFBFBFA)) }
+    var surface: Color {
+        if let theme { return theme.isDark ? Color.white.opacity(0.075) : theme.ink.opacity(0.05) }
+        return dark ? Color(hex: 0x18181B) : Color(hex: 0xF4F4F3)
+    }
+    var surfaceElevated: Color {
+        if let theme { return theme.card }
+        return dark ? Color(hex: 0x242428) : Color(hex: 0xFFFFFF)
+    }
+    var surfaceHover: Color {
+        if let theme { return theme.isDark ? Color.white.opacity(0.11) : theme.ink.opacity(0.085) }
+        return dark ? Color(hex: 0x202024) : Color(hex: 0xEFEFED)
+    }
+    var ink: Color { theme?.ink ?? (dark ? Color(hex: 0xFAFAFA) : Color(hex: 0x111111)) }
+    var inkSecondary: Color { theme.map { $0.ink.opacity(0.76) } ?? (dark ? Color(hex: 0xA1A1AA) : Color(hex: 0x57575A)) }
+    var inkMuted: Color { theme?.muted ?? (dark ? Color(hex: 0x71717A) : Color(hex: 0x8A8A8E)) }
+    var inkFaint: Color { theme.map { $0.muted.opacity(0.55) } ?? (dark ? Color(hex: 0x45454B) : Color(hex: 0xC2C2C6)) }
+    var hairline: Color { theme.map { $0.ink.opacity($0.isDark ? 0.08 : 0.065) } ?? (dark ? Color.white.opacity(0.065) : Color.black.opacity(0.055)) }
+    var border: Color { theme.map { $0.ink.opacity($0.isDark ? 0.14 : 0.10) } ?? (dark ? Color.white.opacity(0.11) : Color.black.opacity(0.085)) }
     var rim: Color { dark ? Color.white.opacity(0.12) : Color.white.opacity(0.95) }
-    var primaryTop: Color { dark ? Color(hex: 0xFFFFFF) : Color(hex: 0x262628) }
-    var primaryBottom: Color { dark ? Color(hex: 0xE8E8EC) : Color(hex: 0x0E0E10) }
-    var primaryFg: Color { dark ? Color(hex: 0x09090B) : Color(hex: 0xFFFFFF) }
-    var invertedBg: Color { dark ? Color(hex: 0xFAFAFA) : Color(hex: 0x141416) }
-    var invertedFg: Color { dark ? Color(hex: 0x09090B) : Color(hex: 0xFFFFFF) }
+    var primaryTop: Color { theme?.accent ?? (dark ? Color(hex: 0xFFFFFF) : Color(hex: 0x262628)) }
+    var primaryBottom: Color { theme?.accent ?? (dark ? Color(hex: 0xE8E8EC) : Color(hex: 0x0E0E10)) }
+    var primaryFg: Color { theme?.onAccent ?? (dark ? Color(hex: 0x09090B) : Color(hex: 0xFFFFFF)) }
+    var invertedBg: Color { theme?.accent ?? (dark ? Color(hex: 0xFAFAFA) : Color(hex: 0x141416)) }
+    var invertedFg: Color { theme?.onAccent ?? (dark ? Color(hex: 0x09090B) : Color(hex: 0xFFFFFF)) }
     var pillShadow: Color { dark ? Color.black.opacity(0.42) : Color.black.opacity(0.075) }
 
-    // Restrained Jewel Micro-Accents (1% Color Rule)
-    var accent: Color { dark ? Color(hex: 0x60A5FA) : Color(hex: 0x2563EB) }
-    var amber: Color { dark ? Color(hex: 0xFBBF24) : Color(hex: 0xD97706) }
-    var indigo: Color { dark ? Color(hex: 0x818CF8) : Color(hex: 0x4F46E5) }
-    var sky: Color { dark ? Color(hex: 0x38BDF8) : Color(hex: 0x0284C7) }
-    var emerald: Color { dark ? Color(hex: 0x34D399) : Color(hex: 0x059669) }
-    var rose: Color { dark ? Color(hex: 0xF472B6) : Color(hex: 0xDB2777) }
-    var coral: Color { dark ? Color(hex: 0xFB923C) : Color(hex: 0xEA580C) }
-    var success: Color { dark ? Color(hex: 0x4ADE80) : Color(hex: 0x15803D) }
-    var danger: Color { dark ? Color(hex: 0xF87171) : Color(hex: 0xDC2626) }
+    // Restrained Jewel Micro-Accents (or Theme-Harmonized Accent when inside Creation Mode)
+    var accent: Color { theme?.accent ?? (dark ? Color(hex: 0x60A5FA) : Color(hex: 0x2563EB)) }
+    var amber: Color { theme?.accent ?? (dark ? Color(hex: 0xFBBF24) : Color(hex: 0xD97706)) }
+    var indigo: Color { theme?.accent ?? (dark ? Color(hex: 0x818CF8) : Color(hex: 0x4F46E5)) }
+    var sky: Color { theme?.accent ?? (dark ? Color(hex: 0x38BDF8) : Color(hex: 0x0284C7)) }
+    var emerald: Color { theme?.accent ?? (dark ? Color(hex: 0x34D399) : Color(hex: 0x059669)) }
+    var rose: Color { theme?.accent ?? (dark ? Color(hex: 0xF472B6) : Color(hex: 0xDB2777)) }
+    var coral: Color { theme?.accent ?? (dark ? Color(hex: 0xFB923C) : Color(hex: 0xEA580C)) }
+    var success: Color { theme?.success ?? (dark ? Color(hex: 0x4ADE80) : Color(hex: 0x15803D)) }
+    var danger: Color { theme?.danger ?? (dark ? Color(hex: 0xF87171) : Color(hex: 0xDC2626)) }
 
     func fieldTint(_ type: NotionFieldType) -> Color {
+        if let theme { return theme.accent }
         switch type {
         case .title: return accent
         case .richText: return accent

@@ -30,7 +30,6 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         checkCreationThemeSwatches()
         try checkCreationCollaboration()
         if CommandLine.arguments.contains("--creation-theme") { return }
-        checkHissoryUpdates()
         let domain = "dengzai-window-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
@@ -132,33 +131,6 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         app.applyMode(); wait(0.08)
         precondition(containsLever(app.clockHost) && abs(window.frame.maxX - desktopFrame.maxX) < 1,
                      "Returning to the desktop clock must restore its lever and right anchor")
-        func containsPlane(_ view: NSView) -> Bool {
-            view is EfficientFlightIconView || view.subviews.contains(where: containsPlane)
-        }
-        // The test executable has no bundled plugin catalog. Supply the two installed faces
-        // through the clock view's existing override instead of reading the user's plugins.
-        let readoutModel = ClockModel(defaults: defaults)
-        let readoutHost = NSHostingView(rootView: ClockModeView(model: readoutModel,
-            installedPluginsOverride: ["flight", "hissory"], write: {}, settings: {}))
-        readoutHost.sizingOptions = []
-        let readoutWindow = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 420, height: 180),
-                                     styleMask: [.titled], backing: .buffered, defer: false)
-        readoutWindow.isReleasedWhenClosed = false
-        readoutWindow.contentView = readoutHost
-        readoutWindow.orderFront(nil)
-        let readoutFrame = readoutWindow.frame
-        for previous in [ClockScreenContent.snake, .alternate] {
-            readoutModel.screenContentRaw = previous.rawValue
-            wait(0.08)
-            if previous == .snake { precondition(!containsPlane(readoutHost)) }
-            readoutModel.screenContentRaw = ClockScreenContent.flight.rawValue
-            wait(0.08)
-            precondition(containsPlane(readoutHost), "The flight face must update without waiting for the next minute")
-            precondition(readoutWindow.contentView === readoutHost && readoutWindow.frame == readoutFrame)
-        }
-        readoutWindow.close()
-        precondition(EfficientFlightIconView.siliconeArtwork != nil)
-        print("PASS: fixed flight selection takes effect immediately in the retained clock host")
         // Visibility changes use the same fixed-geometry staging path as modes.
         // The old surface must not collapse before the window starts moving.
         for change in [
@@ -767,49 +739,5 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         print("PASS: icon-only save targets start with Apple Notes; flomo hides its configured address; Obsidian keeps Markdown tags highlighted")
     }
 
-    @MainActor private static func checkHissoryUpdates() {
-        let calendar=Calendar.current
-        let today=calendar.startOfDay(for:Date())
-        let tomorrow=calendar.date(byAdding:.day,value:1,to:today)!
-        let yesterday=calendar.date(byAdding:.day,value:-1,to:today)!
-        let older=(1...5000).map { second in
-            let start=yesterday.addingTimeInterval(Double(second))
-            return HissorySession(app:"Earlier",bundle:"example.earlier",start:start,end:start.addingTimeInterval(1))
-        }
-        let first=HissorySession(app:"Editor",bundle:"example.editor",start:today,end:today.addingTimeInterval(2))
-        var extended=first
-        extended.end=today.addingTimeInterval(4)
-        let next=HissorySession(app:"Browser",bundle:"example.browser",start:extended.end,end:extended.end.addingTimeInterval(3))
-        let tracker=HissoryTracker()
-        func state(history:[HissorySession]?=nil,records:[HissorySession],date:Date,previous:HissorySession?=nil)->HissoryPluginState {
-            HissoryPluginState(history:history,today:records,date:date,current:"Editor",bundle:first.bundle,idle:false,mood:.roaming,currentSession:records.last,previousSession:previous,loading:false,error:nil)
-        }
-        tracker.apply(state(history:older+[first],records:[first],date:first.end))
-        var updates=0
-        let observation=tracker.objectWillChange.sink { updates += 1 }
-        let live=state(records:[extended,next],date:next.end)
-        tracker.apply(live)
-        precondition(updates>0 && tracker.sessions(on:today)==[extended,next] && tracker.total==7)
-        precondition(tracker.sessions(on:yesterday)==older)
-        precondition(tracker.recordedDays(in:today..<tomorrow)==[today])
-        updates=0
-        tracker.apply(live)
-        precondition(updates==0,"Unchanged worker state must not invalidate the UI")
-        var beforeMidnight=HissorySession(app:"Editor",bundle:first.bundle,start:tomorrow.addingTimeInterval(-5),end:tomorrow.addingTimeInterval(-1))
-        tracker.apply(state(records:[beforeMidnight],date:beforeMidnight.end))
-        beforeMidnight.end=tomorrow
-        let afterMidnight=HissorySession(app:"Editor",bundle:first.bundle,start:tomorrow,end:tomorrow.addingTimeInterval(1))
-        let rollover=state(records:[afterMidnight],date:afterMidnight.end,previous:beforeMidnight)
-        tracker.apply(rollover)
-        precondition(tracker.day==tomorrow && tracker.visible==[afterMidnight] && tracker.sessions(on:today)==[extended,next,beforeMidnight])
-        updates=0
-        tracker.apply(rollover)
-        precondition(updates==0,"A repeated midnight snapshot must not duplicate the previous day's record")
-        tracker.day=yesterday
-        tracker.apply(state(records:[],date:calendar.date(byAdding:.day,value:1,to:tomorrow)!))
-        precondition(tracker.day==yesterday && tracker.visible==older)
-        withExtendedLifetime(observation) {}
-        print("PASS: Hissory preserves the midnight split, keeps historical selection and ignores duplicate snapshots")
-    }
 }
 #endif

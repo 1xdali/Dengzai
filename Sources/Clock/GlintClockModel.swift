@@ -28,28 +28,53 @@ enum ClockFontStyle: Int, CaseIterable {
     case rounded, digital
     var label: String { self == .rounded ? L("圆润") : L("电子数码") } }
 enum ClockScreenContent: String, CaseIterable, Identifiable {
-    case flight, snake, weather, alternate
-    var id: String { rawValue }; var label: String { [.flight: L("专注航程"), .snake: L("时间小蛇"), .weather: L("天气"), .alternate: L("轮动")][self]! }
-    var detail: String { [.flight: L("显示本轮航程计时与航线"), .snake: L("显示小蛇与今天的使用时长"), .weather: L("显示所选城市的天气和温度"), .alternate: L("每分钟切换一个小屏内容")][self]! }
-    var panels: [ClockScreenPanel] { switch self {
-        case .flight: return [.flight]
-        case .snake: return [.snake]
+    case weather
+    case hydration
+    case rotate
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .weather: return L("天气")
+        case .hydration: return L("喝水")
+        case .rotate: return L("轮播")
+        }
+    }
+    var detail: String {
+        switch self {
+        case .weather: return L("显示所选城市的天气和温度")
+        case .hydration: return L("显示今日喝水记录，点击即记为已喝")
+        case .rotate: return L("在天气与喝水之间自动切换")
+        }
+    }
+    var panels: [ClockScreenPanel] {
+        switch self {
         case .weather: return [.weather]
-        case .alternate: return [.flight, .snake, .weather] } }
-    var rotates: Bool { self == .alternate }
-    static func choices(installed: [ClockScreenPanel]) -> [Self] { allCases.filter { $0 == .weather || ($0.rotates ? !installed.isEmpty : $0.panels.contains(where: installed.contains)) } }
-    func displayPanels(installed: [ClockScreenPanel], weatherConfigured: Bool) -> [ClockScreenPanel] { if self == .weather { return [.weather] }
-        let available = installed + (weatherConfigured || installed.isEmpty ? [.weather] : []); let preferred = panels.filter(available.contains)
-        if !preferred.isEmpty { return preferred }
-        return [available.first ?? .weather] } }
+        case .hydration: return [.hydration]
+        case .rotate: return [.weather, .hydration]
+        }
+    }
+    var rotates: Bool { self == .rotate }
+}
 enum ClockScreenPanel: String, CaseIterable {
-    case flight, snake, weather
-    static func installed(in plugins: Set<String>) -> [ClockScreenPanel] { [plugins.contains(.flight) ? .flight : nil, plugins.contains(.hissory) ? .snake : nil].compactMap { $0 } }
-    static func active(choice: ClockScreenContent, minute: Int) -> ClockScreenPanel { active(panels: choice.panels, minute: minute) }
-    static func active(panels: [ClockScreenPanel], minute: Int) -> ClockScreenPanel { guard !panels.isEmpty else { return .weather }
-        return panels[((minute % panels.count) + panels.count) % panels.count] } }
+    case weather
+    case hydration
+}
 final class ClockModel: ObservableObject {
-    @Published var date = Date()
+    // The readouts show minutes. Only the desktop glow needs the final ten seconds.
+    var date = Date() {
+        willSet {
+            if floor(newValue.timeIntervalSince1970 / 60) != floor(date.timeIntervalSince1970 / 60) {
+                objectWillChange.send()
+            }
+        }
+        didSet {
+            let fraction = ClockAnticipation.fraction(at: date)
+            if fraction != anticipation.value { anticipation.send(fraction) }
+        }
+    }
+    private lazy var anticipation = CurrentValueSubject<Double, Never>(ClockAnticipation.fraction(at: date))
+    var clockAnticipation: AnyPublisher<Double, Never> { anticipation.eraseToAnyPublisher() }
     private(set) var nextNudgeDate: Date?
     @Published var muted: Bool                { didSet { save() } }
     @Published var nudgeInterval: Int         { didSet { nextNudgeDate = nudgeInterval > 0 ? Date().addingTimeInterval(Double(nudgeInterval * 60)) : nil; save() } }
@@ -69,9 +94,20 @@ final class ClockModel: ObservableObject {
         let currentID = theme.id; guard let position = leverThemeRound.firstIndex(where: { clockThemes[$0].id != currentID }) else { return }; let next = leverThemeRound.remove(at: position); lastLeverThemeIndex = next
         themeIndex = next }
     var numberVisibility: NumberVisibility { numberVisibilityRaw == NumberVisibility.hideAll.rawValue ? .hideSeconds : NumberVisibility(rawValue: numberVisibilityRaw) ?? .full }
-    var screenContent: ClockScreenContent { ClockScreenContent(rawValue: screenContentRaw) ?? .alternate }
-    func screenPanel(at date: Date? = nil, installed: [ClockScreenPanel], weatherConfigured: Bool = false) -> ClockScreenPanel { let minute = Calendar.current.component(.minute, from: date ?? self.date)
-        return ClockScreenPanel.active(panels: screenContent.displayPanels(installed: installed, weatherConfigured: weatherConfigured), minute: minute) }
+    var screenContent: ClockScreenContent {
+        get { ClockScreenContent(rawValue: screenContentRaw) ?? .weather }
+        set { screenContentRaw = newValue.rawValue }
+    }
+    func screenPanel(at date: Date? = nil, installed: [ClockScreenPanel] = [], weatherConfigured: Bool = true) -> ClockScreenPanel {
+        switch screenContent {
+        case .weather: return .weather
+        case .hydration: return .hydration
+        case .rotate:
+            let now = date ?? self.date
+            let slot = Int(now.timeIntervalSince1970 / 15) % 2
+            return slot == 0 ? .weather : .hydration
+        }
+    }
     @Published var minuteTick = 0
     @Published var hourTick = 0
     @Published var nudgeTick = 0
@@ -152,7 +188,7 @@ final class ClockModel: ObservableObject {
         } else { themeIndex = d.integer(forKey: "themeIndex") == 5 ? 1 : 0 }
         let savedVisibility = d.integer(forKey: "numberVisibility"); numberVisibilityRaw = savedVisibility == NumberVisibility.hideAll.rawValue ? NumberVisibility.hideSeconds.rawValue : savedVisibility
         showsFlightDisplay = d.object(forKey: "showsFlightDisplay") as? Bool ?? true; showsThemeLever = d.object(forKey: "showsThemeLever") as? Bool ?? true
-        screenContentRaw = ClockScreenContent(rawValue: d.string(forKey: "screenContent") ?? "")?.rawValue ?? ClockScreenContent.alternate.rawValue; calmMode = d.bool(forKey: "calmMode")
+        screenContentRaw = ClockScreenContent(rawValue: d.string(forKey: "screenContent") ?? "")?.rawValue ?? ClockScreenContent.weather.rawValue; calmMode = d.bool(forKey: "calmMode")
         nextNudgeDate = nudgeInterval > 0 ? date.addingTimeInterval(Double(nudgeInterval * 60)) : nil; postureEnabled = d.bool(forKey: "posture.enabled"); let savedWork = d.object(forKey: "posture.workMinutes") as? Int ?? 30
         let savedActivity = d.object(forKey: "posture.activityMinutes") as? Int ?? 3; workIntervalMinutes = (1...240).contains(savedWork) ? savedWork : 30; activityIntervalMinutes = (1...60).contains(savedActivity) ? savedActivity : 3
         isStanding = d.bool(forKey: "posture.standing"); sessionStart = min(Date(), d.object(forKey: "posture.started") as? Date ?? Date())

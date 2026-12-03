@@ -33,7 +33,6 @@ PY
     SWIFT_FLAGS+=(-F "$SPARKLE_SDK" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
 fi
 APP_SOURCES=(Sources/**/*.swift)
-APP_SOURCES=("${(@)APP_SOURCES:#Sources/Integrations/Exchange/ForeignExchangeFallback.swift}")
 swiftc -Osize -whole-module-optimization -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang -Xlinker -dead_strip "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o ".build/release/$EXECUTABLE"
 # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
 xcrun strip -S -x ".build/release/$EXECUTABLE" 2> .build/release/strip.log
@@ -80,21 +79,6 @@ fi
 if [[ -f Resources/AppIcon.icns ]]; then cp Resources/AppIcon.icns "$APP/Contents/Resources/"; fi
 mkdir -p "$APP/Contents/Resources/AppIcons"
 cp Resources/AppIcons/*.png "$APP/Contents/Resources/AppIcons/"
-cp Resources/HissoryBlackHole.jpg "$APP/Contents/Resources/"
-rm -rf "$APP/Contents/Resources/Plugins"
-rm -f "$APP/Contents/Resources/PluginCatalog.json"
-zsh tools/build-plugins.sh
-cp .build/plugins/PluginCatalog.json "$APP/Contents/Resources/"
-mkdir -p "$APP/Contents/Resources/Plugins"
-python3 - "$APP/Contents/Resources/Plugins" <<'PY'
-import json, shutil, sys
-from pathlib import Path
-
-destination = Path(sys.argv[1])
-for entry in json.loads(Path('.build/plugins/PluginCatalog.json').read_text()):
-    name = f"{entry['id']}-{entry['version']}.dzplugin"
-    shutil.copyfile(Path('.build/plugins/packages') / name, destination / name)
-PY
 # Replace rather than merge: a removed font must not survive from a previous build.
 rm -rf "$APP/Contents/Resources/Fonts"
 ditto Resources/Fonts "$APP/Contents/Resources/Fonts"
@@ -105,11 +89,6 @@ if [[ -d Resources/Localizations ]]; then
 fi
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
 ditto Resources/NoteServiceIcons "$APP/Contents/Resources/NoteServiceIcons"
-rm -rf "$APP/Contents/Resources/WaterDropPlanet"
-ditto Resources/WaterDropPlanet "$APP/Contents/Resources/WaterDropPlanet"
-rm -rf "$APP/Contents/Resources/WaterDropPlanet/Sources"
-rm -rf "$APP/Contents/Resources/AmbientLight"
-if [[ -d Resources/AmbientLight ]]; then ditto Resources/AmbientLight "$APP/Contents/Resources/AmbientLight"; fi
 rm -rf "$APP/Contents/Resources/Themes"
 for theme in Shinchan Tiga IronMan Wukong Batman; do
     if [[ -d "Resources/Themes/$theme" ]]; then ditto "Resources/Themes/$theme" "$APP/Contents/Resources/Themes/$theme"; fi

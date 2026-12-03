@@ -1,30 +1,93 @@
 import SwiftUI
-struct CompanionMarketSettings: View { let palette: ThemePalette
+struct CompanionMarketRow: View {
     let store: MarketStore
     @ObservedObject var preferences = NotchPreferences.shared
     @State private var choosing = false
     @State private var artwork: CGImage?
-    var body: some View { SettingsSection(title: "行情数据", footer: "币安 USDT 永续合约 · 陪伴显示一个交易对", palette: palette) { SettingsRow(title: "交易对") { Button { choosing = true } label: { HStack(spacing: 6) {
-                        ContractLabel(asset: preferences.marketAsset, artwork: artwork)
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(SettingsMetrics.muted) }
-                }.buttonStyle(SettingsActionStyle(horizontalPadding: 10)).accessibilityLabel(LF("交易对 %@，更换", preferences.marketAsset.symbol)) }
-        }.onReceive(store.$artworks.combineLatest(preferences.$marketAsset).map { $0[$1] }.removeDuplicates()) { artwork = $0 }.sheet(isPresented: $choosing) {
-            MarketContractPicker(store: store, excluding: [preferences.marketAsset]) { preferences.marketAsset = $0 } } } }
+
+    var body: some View {
+        SettingsRow(title: "行情交易对", detail: "币安 USDT 永续合约") {
+            Button { choosing = true } label: {
+                HStack(spacing: 6) {
+                    ContractLabel(asset: preferences.marketAsset, artwork: artwork)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(SettingsMetrics.muted)
+                }
+            }
+            .buttonStyle(SettingsActionStyle(horizontalPadding: 10))
+            .accessibilityLabel(LF("交易对 %@，更换", preferences.marketAsset.symbol))
+        }
+        .onReceive(store.$artworks.combineLatest(preferences.$marketAsset).map { $0[$1] }.removeDuplicates()) { artwork = $0 }
+        .sheet(isPresented: $choosing) {
+            MarketContractPicker(store: store, excluding: [preferences.marketAsset]) { preferences.marketAsset = $0 }
+        }
+    }
+}
+
+struct CompanionMarketSettings: View {
+    let palette: ThemePalette
+    let store: MarketStore
+    var body: some View {
+        SettingsSection(title: "行情数据", footer: "币安 USDT 永续合约 · 陪伴显示一个交易对", palette: palette) {
+            CompanionMarketRow(store: store)
+        }
+    }
+}
 struct ClockContractSettings: View {
     @ObservedObject var store: MarketStore
     @State private var choosing = false
-    var body: some View { SettingsToggleRow(title: "显示合约行情", detail: "点击行情可打开 TradingView", value: $store.enabled)
-        VStack(alignment: .leading, spacing: 6) { HStack { Text(L("轮播交易对"))
+    var body: some View {
+        SettingsToggleRow(title: "显示合约行情", detail: "在桌面时钟顶部轮播展示", value: $store.enabled)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("轮播交易对"))
+                    Text(LF("最多 %d 个，按添加顺序轮播。", MarketStore.maxClockAssets))
+                        .font(SettingsMetrics.caption)
+                        .foregroundStyle(SettingsMetrics.muted)
+                }
                 Spacer()
-                Button(L("添加…")) { choosing = true }.buttonStyle(SettingsActionStyle()).disabled(store.clockAssets.count >= MarketStore.maxClockAssets) }
-            ContractCapsuleLayout { ForEach(store.clockAssets) { asset in
-                    HStack(spacing: 2) { ContractLabel(asset: asset, artwork: store.artworks[asset])
-                        if store.clockAssets.count > 1 { Button { store.setClockAssets(store.clockAssets.filter { $0 != asset })
-                            } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(SettingsMetrics.muted).frame(width: 24, height: 28).contentShape(Rectangle())
-                            }.buttonStyle(.plain).accessibilityLabel(LF("移除 %@", asset.symbol)) }
-                    }.padding(.leading, 8).padding(.trailing, store.clockAssets.count > 1 ? 3 : 8).frame(minHeight: 28).background(.white, in: Capsule()) } }
-            Text(LF("最多 %d 个，按添加顺序轮播。", MarketStore.maxClockAssets)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
-        }.padding(.vertical, 6).sheet(isPresented: $choosing) { MarketContractPicker(store: store, excluding: Set(store.clockAssets)) { store.setClockAssets(store.clockAssets + [$0]) } } } }
+                Button(L("添加…")) { choosing = true }
+                    .buttonStyle(SettingsActionStyle())
+                    .disabled(!store.enabled || store.clockAssets.count >= MarketStore.maxClockAssets)
+            }
+            ContractCapsuleLayout {
+                ForEach(store.clockAssets) { asset in
+                    HStack(spacing: 2) {
+                        ContractLabel(asset: asset, artwork: store.artworks[asset])
+                        if store.clockAssets.count > 1 {
+                            Button {
+                                store.setClockAssets(store.clockAssets.filter { $0 != asset })
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 8, weight: .bold))
+                                    .foregroundStyle(SettingsMetrics.muted)
+                                    .frame(width: 24, height: 28)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(LF("移除 %@", asset.symbol))
+                        }
+                    }
+                    .padding(.leading, 9)
+                    .padding(.trailing, store.clockAssets.count > 1 ? 3 : 9)
+                    .frame(minHeight: 28)
+                    .background(.white, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.black.opacity(0.06), lineWidth: 0.6))
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .disabled(!store.enabled)
+        .opacity(store.enabled ? 1 : 0.45)
+        .sheet(isPresented: $choosing) {
+            MarketContractPicker(store: store, excluding: Set(store.clockAssets)) {
+                store.setClockAssets(store.clockAssets + [$0])
+            }
+        }
+    }
+}
 private struct ContractCapsuleLayout: Layout { private let gap: CGFloat = 6
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { arrangement(width: proposal.width ?? .infinity, subviews: subviews).size }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { let layout = arrangement(width: bounds.width, subviews: subviews)

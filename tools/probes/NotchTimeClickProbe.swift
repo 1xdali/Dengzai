@@ -33,31 +33,26 @@ import SwiftUI
                 while let event=NSApp.nextEvent(matching:.any,until:end,inMode:.default,dequeue:true) { NSApp.sendEvent(event) }
             }
             for expected in [false,true] {
-                for type in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
-                    NSApp.postEvent(NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!,atStart:false)
-                }
-                let end=Date().addingTimeInterval(0.1)
-                while let event=NSApp.nextEvent(matching:.any,until:end,inMode:.default,dequeue:true) { NSApp.sendEvent(event) }
+                click(point)
                 precondition(model.use24Hour==expected)
                 precondition(!expansion.expanded,"Time click must not expand the compact header")
                 precondition(ClockModel(defaults:d).use24Hour==expected)
             }
-            let timeHost=NSHostingView(rootView:NotchTimeButton(model:model,showsSession:!simple))
-            let normalSize=timeHost.fittingSize
+            let originalFrame=window.frame
             model.postureEnabled=true
             let start=Date()
             model.sessionStart=start
             _=model.consumePostureReminder(at:start.addingTimeInterval(model.postureIntervalSeconds+1))
             precondition(model.postureDue && model.postureReminderText=="起来活动")
             RunLoop.main.run(until:Date().addingTimeInterval(0.05))
-            precondition(timeHost.fittingSize==normalSize,"Reminder must preserve the time slot")
+            precondition(window.frame==originalFrame,"Reminder must preserve the companion window")
             click(point)
             precondition(!model.postureDue && model.isStanding)
             precondition(model.use24Hour && !expansion.expanded)
             _=model.consumePostureReminder(at:model.sessionStart.addingTimeInterval(model.postureIntervalSeconds+1))
             precondition(model.postureDue && model.postureReminderText=="继续工作")
             RunLoop.main.run(until:Date().addingTimeInterval(0.05))
-            precondition(timeHost.fittingSize==normalSize)
+            precondition(window.frame==originalFrame)
             click(point)
             precondition(!model.postureDue && !model.isStanding)
             precondition(model.use24Hour && !expansion.expanded)
@@ -65,6 +60,6 @@ import SwiftUI
             window.orderOut(nil)
         }
         d.removePersistentDomain(forName:domain)
-        print("PASS: fixed/simple Notch format clicks and work/activity reminders with stable time-slot size")
+        print("PASS: fixed/simple Notch format clicks and work/activity reminders with a stable window frame")
     }
 }

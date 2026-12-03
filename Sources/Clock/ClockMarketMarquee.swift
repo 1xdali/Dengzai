@@ -11,6 +11,7 @@ struct ClockMarketMarquee: View {
     @State private var notice: String?
     var body: some View { if enabledOverride ?? store.enabled { Button { openTradingView()
             } label: { ClockMarketStrip(quotes: store.quotes, assets: store.clockAssets, selected: store.asset, active: visibility.visible && !reduceMotion, staleAssets: store.staleAssets, style: style, artworks: store.artworks)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.065), .init(color: .black, location: 0.935), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
             }.buttonStyle(.plain).frame(width: width, height: 20).clockPointerAction(openTradingView).background(Color(hex: style.marketGlass), in: RoundedRectangle(cornerRadius: 4)).modifier(ClockRecessedScreen(radius: 4))
                 .background(WindowVisibilityReader(state: visibility)).accessibilityLabel(LF("币安 USDT 永续合约行情，%@", store.connection.label)).accessibilityValue(store.clockAssets.map { asset in
                     asset.rawValue + " " + (store.quotes[asset].map { MarketFormat.price($0.price, asset: asset) + "，" + MarketFormat.change($0.changePercent)

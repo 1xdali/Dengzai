@@ -18,7 +18,25 @@ protocol NotionSaving { func destination() async throws -> NotionTarget
     func append(_ pageID: String, children payload: Data) async throws
     func uploadFile(name: String, mime: String, data: Data) async throws -> String }
 extension NotionSaving { func destination() async throws -> NotionTarget { .legacy }
-    func targeting(_ target: NotionTarget) -> any NotionSaving { self } }
+    func targeting(_ target: NotionTarget) -> any NotionSaving { self }
+
+    @MainActor func uploadImages(in range: Range<Int>, of children: inout [[String: Any]],
+                                 directory: URL, onUpload: () -> Void = {}) async throws {
+        for index in range {
+            guard let path = children[index][NoteMarkup.localImageKey] as? String else { continue }
+            let url = try MediaFiles.imageURL(path, directory: directory)
+            guard let mime = MediaFiles.mimeTypes[url.pathExtension.lowercased()] else {
+                throw NoteError(message: L("不支持的图片格式，请重新粘贴图片。"))
+            }
+            onUpload()
+            let data = try await Task.detached(priority: .userInitiated) {
+                try MediaFiles.readImage(path, directory: directory)
+            }.value
+            let id = try await uploadFile(name: url.lastPathComponent, mime: mime, data: data)
+            children[index] = NoteMarkup.uploadedImage(id)
+        }
+    }
+}
 struct NotionClient: NotionSaving { let token: String
     var session: URLSession = .shared; var target: NotionTarget = .legacy; let version = "2025-09-03"; var rateLimitRetries = 2; var waitForRetry: (TimeInterval) async throws -> Void = HTTPRetryAfter.wait
     func request(_ path: String, method: String = "GET", body: Data? = nil, contentType: String = "application/json") async throws -> [String: Any] { var request = URLRequest(url: URL(string: "https://api.notion.com/v1/" + path)!)

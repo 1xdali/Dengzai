@@ -18,7 +18,11 @@ enum MediaFiles { static let maximumMegabytes = 20
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]); guard values.isRegularFile == true else { throw NoteError(message: L("请选择一个图片文件。")) }
         try validateSize(values.fileSize ?? 0)
         return try readBoundedFile(url) }
-    private static func readBoundedFile(_ url: URL) throws -> Data { let file = try FileHandle(forReadingFrom: url)
+    static func readBoundedFile(_ url: URL) throws -> Data {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true else { throw NoteError(message: L("请选择有效的本地文件。")) }
+        try validateSize(values.fileSize ?? 0)
+        let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let data = try file.read(upToCount: maximumBytes + 1) ?? Data()
         try validateSize(data.count)

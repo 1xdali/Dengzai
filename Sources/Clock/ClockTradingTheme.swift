@@ -91,8 +91,9 @@ struct ClockTradingScreen { var radius: CGFloat
                     for (idx, bar) in bars.enumerated() { let h = bar.0 * 14
                         let rect = CGRect(x: padX + CGFloat(idx) * step + 1, y: size.height - h - 2, width: max(2, step - 2.5), height: h)
                         context.fill(Path(rect), with: .color((bar.1 ? TradingInk.bull : TradingInk.bear).opacity(0.16))) } } }
-            glass.fill(LinearGradient(colors: [Color.white.opacity(0.045), .clear], startPoint: .topLeading, endPoint: .center))
-            glass.strokeBorder(TradingInk.bezelLight.opacity(0.28), lineWidth: 0.6) } }
+            glass.fill(LinearGradient(stops: [.init(color: Color.white.opacity(0.085), location: 0), .init(color: Color.white.opacity(0.02), location: 0.34), .init(color: .clear, location: 0.42)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            glass.stroke(.black.opacity(0.85), lineWidth: 2.6).blur(radius: 1.8).offset(y: 1.2)
+            glass.strokeBorder(TradingInk.bezelLight.opacity(0.35), lineWidth: 0.65) } }
     var bezel: some View { let well = RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
         return well.fill(LinearGradient(colors: [TradingInk.bezelDark, Color(hex: 0x1A222E)], startPoint: .top, endPoint: .bottom))
             .overlay(well.strokeBorder(TradingInk.bezelLight.opacity(0.65), lineWidth: 0.65)).opacity(showsBorder ? 1 : 0) } }

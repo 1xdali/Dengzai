@@ -12,8 +12,10 @@ final class EditorResizeGrip: NSView { var minimumSize: NSSize?
         static let bottom = Self(rawValue: 4), top = Self(rawValue: 8) }
     func edges(at p: NSPoint) -> Edges { guard bounds.contains(p) else { return [] }
         var edges: Edges = []
-        let corner = (p.x < 18 || p.x > bounds.width - 18) && (p.y < 18 || p.y > bounds.height - 18)
-        let margin: CGFloat = corner ? 18 : 10
+        let cornerZone: CGFloat = 24
+        let edgeMargin: CGFloat = 14
+        let corner = (p.x < cornerZone || p.x > bounds.width - cornerZone) && (p.y < cornerZone || p.y > bounds.height - cornerZone)
+        let margin: CGFloat = corner ? cornerZone : edgeMargin
         if p.x < margin { edges.insert(.left) }
         if p.x > bounds.width - margin { edges.insert(.right) }
         if p.y < margin { edges.insert(.bottom) }
@@ -22,12 +24,16 @@ final class EditorResizeGrip: NSView { var minimumSize: NSSize?
     override func hitTest(_ point: NSPoint) -> NSView? { edges(at: convert(point, from: superview)).isEmpty ? nil : self }
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { let w = bounds.width, h = bounds.height, m: CGFloat = 10
+    override func layout() {
+        super.layout()
+        window?.invalidateCursorRects(for: self)
+    }
+    override func resetCursorRects() { let w = bounds.width, h = bounds.height, m: CGFloat = 14, c: CGFloat = 24
         addCursorRect(NSRect(x: 0, y: 0, width: w, height: m), cursor: .resizeUpDown)
-        addCursorRect(NSRect(x: 0, y: h-m, width: w, height: m), cursor: .resizeUpDown)
+        addCursorRect(NSRect(x: 0, y: h - m, width: w, height: m), cursor: .resizeUpDown)
         addCursorRect(NSRect(x: 0, y: 0, width: m, height: h), cursor: .resizeLeftRight)
-        addCursorRect(NSRect(x: w-m, y: 0, width: m, height: h), cursor: .resizeLeftRight)
-        for x in [CGFloat(0), w-18] { for y in [CGFloat(0), h-18] { addCursorRect(NSRect(x:x,y:y,width:18,height:18),cursor:.resizeLeftRight) } } }
+        addCursorRect(NSRect(x: w - m, y: 0, width: m, height: h), cursor: .resizeLeftRight)
+        for x in [CGFloat(0), w - c] { for y in [CGFloat(0), h - c] { addCursorRect(NSRect(x: x, y: y, width: c, height: c), cursor: .crosshair) } } }
     override func mouseDown(with event: NSEvent) { guard let window else { return }
         let grip = edges(at: convert(event.locationInWindow, from: nil))
         guard !grip.isEmpty else { return }

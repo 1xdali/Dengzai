@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
+
 struct CompanionToolbarEditor: View {
     @ObservedObject var preferences: NotchPreferences = .shared
-    @ObservedObject var plugins = PluginManager.shared
     let provider: MusicProvider
     let palette: ThemePalette
     var marketArtwork: CGImage? = nil
@@ -13,164 +13,560 @@ struct CompanionToolbarEditor: View {
     @GestureState private var dividerDrag: CGFloat?
     @State private var dividerHovered = false
     @State private var trayContentWidths: [CompanionZone: TrayWingMeasure] = [:]
+
     private enum Payload { case item(CompanionItem), preset(Int) }
-    private struct Insertion: Equatable { let item: CompanionItem
+    private struct Insertion: Equatable {
+        let item: CompanionItem
         let zone: CompanionZone
-        let layout: CompanionLayout }
-    private struct Landing: Equatable { let zone: CompanionZone
-        let before: CompanionItem? }
-    private final class DragSession { var frames: [DropTarget: CGRect] = [:]
+        let layout: CompanionLayout
+    }
+    private struct Landing: Equatable {
+        let zone: CompanionZone
+        let before: CompanionItem?
+    }
+    private final class DragSession {
+        var frames: [DropTarget: CGRect] = [:]
         var hitFrames: [DropTarget: CGRect]?
-        var landing: Landing? }
+        var landing: Landing?
+    }
+
     private var layout: CompanionLayout { preferences.layout }
-    private var shownLayout: CompanionLayout { layout.visible(installed: plugins.installed) }
+    private var shownLayout: CompanionLayout { layout }
     private var screen: NSScreen? { NSScreen.main }
-    private var cameraGap: CGFloat { guard let screen, screen.safeAreaInsets.top > 0 else { return 0 }; return NotchGeometry.cameraGap(screen) }
-    private var maxWing: CGFloat { CompanionLayout.maxWing(screenWidth: screen?.frame.width ?? 1440, gap: cameraGap) }
-    private func installed(_ item: CompanionItem) -> Bool { item.pluginID.map(plugins.installed.contains) ?? true }
-    var body: some View { VStack(alignment: .leading, spacing: 14) { well.animation(reduceMotion ? nil : .interactiveSpring(response: 0.20, dampingFraction: 1), value: insertion)
-            if shownLayout.expandable { CompactBarWidthSlider(width: preferences.compactWidth, muted: palette.muted) }
-            if let message { Label(message, systemImage: "exclamationmark.circle").font(SettingsMetrics.caption).foregroundStyle(Color(hex: 0xC4314B)).transition(.opacity) }
-            VStack(alignment: .leading, spacing: 7) { heading(L("将喜爱的项目拖入陪伴栏…"))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 66), spacing: 6)], alignment: .leading, spacing: 6) { ForEach(CompanionItem.allCases.filter(installed)) { item in tile(item) }
-                }.contentShape(Rectangle()).transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.library] = $1 } }
-            VStack(alignment: .leading, spacing: 10) { heading(L("…或者使用一组默认项目。"))
-                HStack(spacing: 10) { ForEach(Array(CompanionLayout.presets.enumerated()), id: \.offset) { index, preset in presetCard(index, preset) } } }
-        }.padding(.vertical, 8).overlayPreferenceValue(DropAnchors.self) { anchors in
+    private var cameraGap: CGFloat {
+        guard let screen, screen.safeAreaInsets.top > 0 else { return 0 }
+        return NotchGeometry.cameraGap(screen)
+    }
+    private var maxWing: CGFloat {
+        CompanionLayout.maxWing(screenWidth: screen?.frame.width ?? 1440, gap: cameraGap)
+    }
+    private let libraryColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(spacing: 0) {
+                well.animation(
+                    reduceMotion ? nil : .interactiveSpring(response: 0.20, dampingFraction: 1),
+                    value: insertion
+                )
+                if shownLayout.expandable {
+                    Rectangle()
+                        .fill(Color.black.opacity(0.06))
+                        .frame(height: 0.5)
+                    CompactBarWidthSlider(width: preferences.compactWidth, muted: palette.muted)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.55))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            )
+
+            if let message {
+                Label(message, systemImage: "exclamationmark.circle")
+                    .font(SettingsMetrics.caption)
+                    .foregroundStyle(Color(hex: 0xC4314B))
+                    .transition(.opacity)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionHeader(title: L("可用项目"), hint: L("拖入上方或右键放置，拖回移除"))
+                LazyVGrid(columns: libraryColumns, alignment: .leading, spacing: 8) {
+                    ForEach(CompanionItem.allCases) { item in tile(item) }
+                }
+                .contentShape(Rectangle())
+                .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.library] = $1 }
+            }
+
+            Rectangle()
+                .fill(SettingsMetrics.divider)
+                .frame(height: 0.5)
+
+            VStack(alignment: .leading, spacing: 8) {
+                sectionHeader(title: L("快速预设"), hint: L("点击应用或拖入预览区"))
+                HStack(spacing: 10) {
+                    ForEach(Array(CompanionLayout.presets.enumerated()), id: \.offset) { index, preset in
+                        presetCard(index, preset)
+                    }
+                }
+            }
+        }
+        .padding(.top, 2)
+        .padding(.bottom, 6)
+        .overlayPreferenceValue(DropAnchors.self) { anchors in
             GeometryReader { bounds in
                 Color.clear.preference(key: DropFrames.self, value: anchors.mapValues { bounds[$0] })
-            }.allowsHitTesting(false).accessibilityHidden(true)
-        }.onPreferenceChange(DropFrames.self) { drag.frames = $0 }.overlay { PointerSurface(ink: NSColor(palette.ink), paper: NSColor(palette.paper), title: title(for:), payloadAt: payload(at:), moved: moveDrag, ended: finishDrag)
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }.animation(.easeOut(duration: 0.15), value: message) }
-    private func heading(_ text: String) -> some View { Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(palette.ink) }
-    private var well: some View { GeometryReader { proxy in
-            let shown = insertion?.layout.visible(installed: plugins.installed) ?? shownLayout
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .onPreferenceChange(DropFrames.self) { drag.frames = $0 }
+        .overlay {
+            PointerSurface(
+                ink: NSColor(palette.ink),
+                paper: NSColor(palette.paper),
+                title: title(for:),
+                payloadAt: payload(at:),
+                moved: moveDrag,
+                ended: finishDrag
+            )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .animation(.easeOut(duration: 0.15), value: message)
+    }
+
+    private func sectionHeader(title: String, hint: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.ink.opacity(0.8))
+            Spacer(minLength: 8)
+            Text(hint)
+                .font(.system(size: 11))
+                .foregroundStyle(palette.muted)
+        }
+    }
+
+    private var well: some View {
+        GeometryReader { proxy in
+            let shown = insertion?.layout ?? shownLayout
             let geometry = NotchGeometry.resolve(screen: screen, layout: shown).expanded(shown.expandable, layout: shown)
             let total = geometry.size.width
             let previewWidth = shown.expandable ? total : max(280, total)
-            let previewHeight = geometry.size.height + (shown.expandable ? 0 : 8 + Self.emptyTrayHeight)
-            let scale = min(1, max(0, proxy.size.width - 32) / previewWidth)
-            VStack(spacing: 8) { VStack(spacing: 0) { HStack(spacing: 0) { zone(.left, layout: shown, width: geometry.wing, height: geometry.height)
-                        if geometry.gap > 0 { Color.clear.frame(width: geometry.gap).accessibilityLabel(L("摄像头避让区域")) }
-                        zone(.right, layout: shown, width: geometry.rightWing ?? geometry.wing, height: geometry.height) }
-                    if shown.expandable { trayRow(layout: shown, width: total, baseline: geometry.wing + geometry.gap / 2, scale: scale) }
-                }.frame(width: total, height: geometry.size.height).foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(shown.expandable ? 0.9 : 0.85)).companionSilhouette(daylight: preferences.showsDaylight, style: preferences.appearanceStyle, at: Date()).environment(\.colorScheme, .dark)
-                if !shown.expandable { trayRow(layout: shown, width: previewWidth, baseline: previewWidth / 2, scale: scale) }
-            }.frame(width: previewWidth).scaleEffect(scale, anchor: .top).frame(width: previewWidth * scale, height: previewHeight * scale, alignment: .top)
-            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.035), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.black.opacity(0.06)).allowsHitTesting(false))
-        }.frame(height: 112).transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.well] = $1 }.accessibilityElement(children: .contain).accessibilityLabel(L("陪伴栏预览")) }
-    private static let emptyTrayHeight: CGFloat = 36
-    private func zone(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, height: CGFloat) -> some View { CompanionWing(layout: layout, side: zone, width: width) { item, _, timeLeading in
+            let previewHeight = geometry.size.height + (shown.expandable ? 0 : 10 + Self.emptyTrayHeight)
+            let scale = min(1, max(0, proxy.size.width - 28) / previewWidth)
+
+            VStack(spacing: 10) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        zone(.left, layout: shown, width: geometry.wing, height: geometry.height)
+                        if geometry.gap > 0 {
+                            Color.clear
+                                .frame(width: geometry.gap)
+                                .accessibilityLabel(L("摄像头避让区域"))
+                        }
+                        zone(.right, layout: shown, width: geometry.rightWing ?? geometry.wing, height: geometry.height)
+                    }
+                    if shown.expandable {
+                        trayRow(layout: shown, width: total, baseline: geometry.wing + geometry.gap / 2, scale: scale)
+                    }
+                }
+                .frame(width: total, height: geometry.size.height)
+                .foregroundStyle(
+                    preferences.appearanceStyle == .braunCharcoal
+                        ? Color(hex: 0xF2F0E8).opacity(0.92)
+                        : .white.opacity(shown.expandable ? 0.9 : 0.85)
+                )
+                .companionSilhouette(style: preferences.appearanceStyle)
+                .shadow(color: .black.opacity(0.14), radius: 8, y: 4)
+                .environment(\.colorScheme, .dark)
+
+                if !shown.expandable {
+                    trayRow(layout: shown, width: previewWidth, baseline: previewWidth / 2, scale: scale)
+                }
+            }
+            .frame(width: previewWidth)
+            .scaleEffect(scale, anchor: .top)
+            .frame(width: previewWidth * scale, height: previewHeight * scale, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: 0xE7E9EE), Color(hex: 0xF4F5F7)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(Color.black.opacity(0.12))
+                    .frame(height: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(height: 112)
+        .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.well] = $1 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("陪伴栏预览"))
+    }
+
+    private static let emptyTrayHeight: CGFloat = 34
+
+    private func zone(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, height: CGFloat) -> some View {
+        CompanionWing(layout: layout, side: zone, width: width) { item, _, timeLeading in
             chip(item, context: .bar, zone: zone, timeLeading: timeLeading)
-        }.frame(height: height).background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear).overlay { if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) } }
-        .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.zone(zone)] = $1 }.accessibilityElement(children: .contain).accessibilityLabel(zone.title) }
-    private func trayRow(layout: CompanionLayout, width: CGFloat, baseline: CGFloat, scale: CGFloat) -> some View { let saved = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: trayContentWidths)
-        let save: (CGFloat) -> Void = { preferences.setTrayDividerFraction(layout.trayDividerFraction(for: $0, width: width, measured: trayContentWidths)) }
+        }
+        .frame(height: height)
+        .background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear)
+        .overlay {
+            if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) }
+        }
+        .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.zone(zone)] = $1 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(zone.title)
+    }
+
+    private func trayRow(layout: CompanionLayout, width: CGFloat, baseline: CGFloat, scale: CGFloat) -> some View {
+        let saved = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: trayContentWidths)
+        let save: (CGFloat) -> Void = {
+            preferences.setTrayDividerFraction(layout.trayDividerFraction(for: $0, width: width, measured: trayContentWidths))
+        }
         let range = layout.trayDividerRange(width: width, measured: trayContentWidths)
         let clamped: (CGFloat) -> CGFloat = { min(range.upperBound, max(range.lowerBound, $0)) }
         let delta: (DragGesture.Value) -> CGFloat = { $0.translation.width / max(scale, 0.01) }
         let divider = layout.expandable ? clamped(saved + (dividerDrag ?? 0)) : baseline
-        return HStack(spacing: 0) { trayWing(.trayLeft, layout: layout, width: divider)
-            trayWing(.trayRight, layout: layout, width: width - divider)
-        }.overlay(alignment: .leading) { if layout.expandable { CompanionTrayDivider(highlighted: dividerHovered || dividerDrag != nil).frame(width: 16, height: 26).contentShape(Rectangle()).onHover { dividerHovered = $0 }
-                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).updating($dividerDrag) { value, state, _ in state = delta(value) }
-                        .onEnded { save(clamped(saved + delta($0))) }).help(L("左右拖动可调整展开区的空间")).accessibilityElement(children: .ignore).accessibilityLabel(L("展开区分隔线"))
-                    .accessibilityIdentifier("companion-tray-divider").accessibilityValue(LF("左侧 %d%%", Int(divider / width * 100))).accessibilityAdjustableAction { direction in
+
+        let braun = preferences.appearanceStyle == .braunCharcoal
+        return HStack(spacing: 0) {
+            trayWing(.trayLeft, layout: layout, width: divider, braun: braun)
+            trayWing(.trayRight, layout: layout, width: width - divider, braun: braun)
+        }
+        .overlay(alignment: .top) {
+            if layout.expandable && braun {
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.black.opacity(0.45)).frame(height: 0.6)
+                    Rectangle().fill(Color(hex: 0xF2F0E8).opacity(0.075)).frame(height: 0.5)
+                }
+                .padding(.horizontal, 16)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .overlay(alignment: .leading) {
+            if layout.expandable {
+                CompanionTrayDivider(highlighted: dividerHovered || dividerDrag != nil)
+                    .frame(width: 16, height: 26)
+                    .contentShape(Rectangle())
+                    .onHover { dividerHovered = $0 }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .updating($dividerDrag) { value, state, _ in state = delta(value) }
+                            .onEnded { save(clamped(saved + delta($0))) }
+                    )
+                    .help(L("左右拖动可调整展开区的空间"))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L("展开区分隔线"))
+                    .accessibilityIdentifier("companion-tray-divider")
+                    .accessibilityValue(LF("左侧 %d%%", Int(divider / width * 100)))
+                    .accessibilityAdjustableAction { direction in
                         switch direction {
                         case .increment: save(clamped(saved + 12))
                         case .decrement: save(clamped(saved - 12))
-                        @unknown default: break }
-                    }.offset(x: divider - 8) } } }
-    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat) -> some View { Group { if layout.expandable {
-                CompanionTrayWing(items: layout[zone], zone: zone, width: width, measured: { if $0.differs(from: trayContentWidths[zone]) { trayContentWidths[zone] = $0 } }) { item, _ in chip(item, context: .tray, zone: zone) }
-                    .background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear).overlay { if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) } }
-            } else { emptyLabel(zone, color: palette.muted).frame(width: width, height: Self.emptyTrayHeight).background(insertion?.zone == zone ? palette.muted.opacity(0.12) : .clear).overlay {
-                        RoundedRectangle(cornerRadius: 8).strokeBorder(palette.muted.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [5, 3])).padding(.horizontal, 2).allowsHitTesting(false) } }
-        }.transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.zone(zone)] = $1 }.accessibilityElement(children: .contain).accessibilityLabel(L(zone.title)) }
-    private func emptyLabel(_ zone: CompanionZone, color: Color) -> some View { Text(L(zone.title)).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(color)
-            .padding(.horizontal, 3).allowsHitTesting(false).accessibilityHidden(true) }
-    private func chip(_ item: CompanionItem, context: CompanionItemView.Context, zone: CompanionZone, timeLeading: Bool = false) -> some View { let reserved = insertion?.item == item
-        return CompanionSampleItem(item: item, context: context, asset: preferences.marketAsset, provider: provider, style: preferences.appearanceStyle, timeLeading: timeLeading, marketArtwork: marketArtwork)
-            .opacity(reserved ? 0.35 : 1).contentShape(Rectangle()).modifier(PreviewChipHighlight(reserved: reserved)).help(L(item.title))
-            .anchorPreference(key: DropAnchors.self, value: .bounds) { [.item(item): $0] }.contextMenu { menu(for: item) }
-            .accessibilityElement(children: .ignore).accessibilityLabel(L(item.title)).accessibilityValue(LF("位于%@", L(zone.title))).accessibilityIdentifier("companion-preview-\(item.rawValue)-\(zone.rawValue)").accessibilityActions {
-                ForEach(CompanionZone.allCases.filter { $0 != zone }) { target in Button(LF("放到%@", L(target.title))) { add(item, to: target) } }
-                Button(L("移除")) { remove(item) } } }
-    private func tile(_ item: CompanionItem) -> some View { let placed = layout.zone(of: item)
-        return VStack(spacing: 3) { Group { if let id = item.pluginID { PluginArtwork(id: id, size: 32)
-                } else { CompanionItemGlyph(item: item, asset: preferences.marketAsset, size: 17, artwork: marketArtwork).foregroundStyle(palette.ink.opacity(0.8))
-                        .frame(width: 32, height: 32).background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).shadow(color: .black.opacity(0.07), radius: 1.5, y: 1) } }
-            Text(L(item.title)).font(.system(size: 11)).foregroundStyle(palette.ink).lineLimit(1)
-        }.padding(.vertical, 3).frame(maxWidth: .infinity).opacity(placed == nil ? 1 : 0.32).help(placed.map { LF("已放在%@", L($0.title)) } ?? L(item.detail))
-        .contentShape(Rectangle()).anchorPreference(key: DropAnchors.self, value: .bounds) { [.tile(item): $0] }.contextMenu { menu(for: item) }
-        .accessibilityElement(children: .ignore).accessibilityLabel(L(item.title)).accessibilityIdentifier("companion-library-\(item.rawValue)")
-        .accessibilityValue(placed.map { LF("已放在%@", L($0.title)) } ?? L("未使用")).accessibilityHint(L(item.detail)).accessibilityActions { ForEach(CompanionZone.allCases) { zone in Button(LF("放到%@", L(zone.title))) { add(item, to: zone) } }
-            if placed != nil { Button(L("移除")) { remove(item) } } } }
-    @ViewBuilder private func menu(for item: CompanionItem) -> some View { ForEach(CompanionZone.allCases) { zone in
-            Button(LF("放到%@", L(zone.title))) { add(item, to: zone) }.disabled(layout.zone(of: item) == zone) }
-        if layout.contains(item) { Divider(); Button(L("移除")) { remove(item) } } }
-    private func presetCard(_ index: Int, _ preset: (name: String, detail: String, layout: CompanionLayout)) -> some View { let current = layout == preset.layout
-        return VStack(alignment: .leading, spacing: 10) { PresetThumbnail(layout: preset.layout.visible(installed: plugins.installed)).anchorPreference(key: DropAnchors.self, value: .bounds) { [.preset(index): $0] }
-            HStack(alignment: .firstTextBaseline) { VStack(alignment: .leading, spacing: 2) { Text(L(preset.name)).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.ink)
-                    Text(L(preset.detail)).font(.system(size: 11)).foregroundStyle(palette.muted).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
-                Spacer(minLength: 6)
-                if current { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(hex: 0x0A72F5)).accessibilityLabel(L("当前"))
-                } else { Button(L("使用")) { apply(preset.layout) }.buttonStyle(SettingsActionStyle()) } }
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.white.opacity(current ? 1 : 0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(current ? Color(hex: 0x0A72F5).opacity(0.5) : Color.black.opacity(0.06))) }
-    private func add(_ item: CompanionItem, to zone: CompanionZone) { commit { try layout.placing(item, in: zone, maxWing: maxWing) } }
-    private func remove(_ item: CompanionItem) { commit { try layout.removing(item) } }
-    private func apply(_ next: CompanionLayout) { message = nil; preferences.setLayout(next) }
-    private func payload(at point: CGPoint) -> Payload? { for (target, frame) in drag.frames where frame.contains(point) { switch target {
+                        @unknown default: break
+                        }
+                    }
+                    .offset(x: divider - 8)
+            }
+        }
+    }
+
+    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, braun: Bool) -> some View {
+        Group {
+            if layout.expandable {
+                CompanionTrayWing(
+                    items: layout[zone],
+                    zone: zone,
+                    width: width,
+                    braun: braun,
+                    measured: {
+                        if $0.differs(from: trayContentWidths[zone]) { trayContentWidths[zone] = $0 }
+                    }
+                ) { item, _ in
+                    chip(item, context: .tray, zone: zone)
+                }
+                .background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear)
+                .overlay {
+                    if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) }
+                }
+            } else {
+                emptyLabel(zone, color: palette.muted)
+                    .frame(width: width, height: Self.emptyTrayHeight)
+                    .background(insertion?.zone == zone ? palette.muted.opacity(0.12) : Color.white.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(palette.muted.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .padding(.horizontal, 2)
+                            .allowsHitTesting(false)
+                    }
+            }
+        }
+        .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.zone(zone)] = $1 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L(zone.title))
+    }
+
+    private func emptyLabel(_ zone: CompanionZone, color: Color) -> some View {
+        Text(L(zone.title))
+            .font(.system(size: 11))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .foregroundStyle(color)
+            .padding(.horizontal, 3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func chip(_ item: CompanionItem, context: CompanionItemView.Context, zone: CompanionZone, timeLeading: Bool = false) -> some View {
+        let reserved = insertion?.item == item
+        return CompanionSampleItem(
+            item: item,
+            context: context,
+            asset: preferences.marketAsset,
+            provider: provider,
+            style: preferences.appearanceStyle,
+            timeLeading: timeLeading,
+            marketArtwork: marketArtwork
+        )
+        .opacity(reserved ? 0.35 : 1)
+        .contentShape(Rectangle())
+        .modifier(PreviewChipHighlight(reserved: reserved))
+        .help(L(item.title))
+        .anchorPreference(key: DropAnchors.self, value: .bounds) { [.item(item): $0] }
+        .contextMenu { menu(for: item) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L(item.title))
+        .accessibilityValue(LF("位于%@", L(zone.title)))
+        .accessibilityIdentifier("companion-preview-\(item.rawValue)-\(zone.rawValue)")
+        .accessibilityActions {
+            ForEach(CompanionZone.allCases.filter { $0 != zone }) { target in
+                Button(LF("放到%@", L(target.title))) { add(item, to: target) }
+            }
+            Button(L("移除")) { remove(item) }
+        }
+    }
+
+    private func tile(_ item: CompanionItem) -> some View {
+        let placed = layout.zone(of: item)
+        let isPlaced = placed != nil
+        return VStack(spacing: 5) {
+            CompanionItemGlyph(item: item, asset: preferences.marketAsset, size: item == .clock ? 16 : 15, artwork: marketArtwork)
+                .foregroundStyle(palette.ink.opacity(isPlaced ? 0.55 : 0.85))
+                .frame(width: 28, height: 28)
+                .background(
+                    Color.black.opacity(isPlaced ? 0.03 : 0.05),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+            Text(L(item.title))
+                .font(.system(size: 11, weight: isPlaced ? .regular : .medium))
+                .foregroundStyle(palette.ink.opacity(isPlaced ? 0.5 : 0.9))
+                .lineLimit(1)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .background(
+            Color.white.opacity(isPlaced ? 0.42 : 0.92),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.black.opacity(isPlaced ? 0.035 : 0.065), lineWidth: 0.7)
+        )
+        .overlay(alignment: .topTrailing) {
+            if isPlaced {
+                Circle()
+                    .fill(Color(hex: 0x0A72F5).opacity(0.65))
+                    .frame(width: 5, height: 5)
+                    .padding(6)
+                    .allowsHitTesting(false)
+            }
+        }
+        .help(placed.map { LF("已放在%@", L($0.title)) } ?? L(item.detail))
+        .contentShape(Rectangle())
+        .anchorPreference(key: DropAnchors.self, value: .bounds) { [.tile(item): $0] }
+        .contextMenu { menu(for: item) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L(item.title))
+        .accessibilityIdentifier("companion-library-\(item.rawValue)")
+        .accessibilityValue(placed.map { LF("已放在%@", L($0.title)) } ?? L("未使用"))
+        .accessibilityHint(L(item.detail))
+        .accessibilityActions {
+            ForEach(CompanionZone.allCases) { zone in
+                Button(LF("放到%@", L(zone.title))) { add(item, to: zone) }
+            }
+            if isPlaced { Button(L("移除")) { remove(item) } }
+        }
+    }
+
+    @ViewBuilder private func menu(for item: CompanionItem) -> some View {
+        ForEach(CompanionZone.allCases) { zone in
+            Button(LF("放到%@", L(zone.title))) { add(item, to: zone) }
+                .disabled(layout.zone(of: item) == zone)
+        }
+        if layout.contains(item) {
+            Divider()
+            Button(L("移除")) { remove(item) }
+        }
+    }
+
+    private func presetCard(_ index: Int, _ preset: (name: String, detail: String, layout: CompanionLayout)) -> some View {
+        let current = layout == preset.layout
+        return VStack(alignment: .leading, spacing: 10) {
+            PresetThumbnail(layout: preset.layout)
+                .anchorPreference(key: DropAnchors.self, value: .bounds) { [.preset(index): $0] }
+
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L(preset.name))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Text(L(preset.detail))
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.muted)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                if current {
+                    HStack(spacing: 4) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 12))
+                        Text(L("当前"))
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .foregroundStyle(Color(hex: 0x0A72F5))
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .background(Color(hex: 0x0A72F5).opacity(0.1), in: Capsule())
+                    .accessibilityLabel(L("当前"))
+                } else {
+                    Button(L("使用")) { apply(preset.layout) }
+                        .buttonStyle(SettingsActionStyle(horizontalPadding: 12))
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Color.white.opacity(current ? 1 : 0.72),
+            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(
+                    current ? Color(hex: 0x0A72F5).opacity(0.55) : Color.black.opacity(0.065),
+                    lineWidth: current ? 1.2 : 0.7
+                )
+        )
+    }
+
+    private func add(_ item: CompanionItem, to zone: CompanionZone) {
+        commit { try layout.placing(item, in: zone, maxWing: maxWing) }
+    }
+    private func remove(_ item: CompanionItem) {
+        commit { try layout.removing(item) }
+    }
+    private func apply(_ next: CompanionLayout) {
+        message = nil
+        preferences.setLayout(next)
+    }
+
+    private func payload(at point: CGPoint) -> Payload? {
+        for (target, frame) in drag.frames where frame.contains(point) {
+            switch target {
             case .item(let item), .tile(let item): return .item(item)
             case .preset(let index): return .preset(index)
-            default: continue } }
-        return nil }
-    private func title(for payload: Payload) -> String { switch payload {
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    private func title(for payload: Payload) -> String {
+        switch payload {
         case .item(let item): return L(item.title)
-        case .preset(let index): return L(CompanionLayout.presets[index].name) } }
-    private func landing(at point: CGPoint, for item: CompanionItem, frames: [DropTarget: CGRect]) -> Landing? { guard frames[.well]?.contains(point) == true else { return nil }
+        case .preset(let index): return L(CompanionLayout.presets[index].name)
+        }
+    }
+
+    private func landing(at point: CGPoint, for item: CompanionItem, frames: [DropTarget: CGRect]) -> Landing? {
+        guard frames[.well]?.contains(point) == true else { return nil }
         for (left, right) in [(CompanionZone.left, CompanionZone.right), (.trayLeft, .trayRight)] {
-            guard let l = frames[.zone(left)], let r = frames[.zone(right)], (l.minY..<l.maxY).contains(point.y) || (r.minY..<r.maxY).contains(point.y) else { continue }
+            guard let l = frames[.zone(left)], let r = frames[.zone(right)],
+                  (l.minY..<l.maxY).contains(point.y) || (r.minY..<r.maxY).contains(point.y) else { continue }
             let zone = point.x < (l.maxX + r.minX) / 2 ? left : right
             let before = shownLayout[zone].first { neighbour in
-                neighbour != item && frames[.item(neighbour)].map { point.x < $0.midX } == true }
-            return Landing(zone: zone, before: before) }
-        return nil }
-    private func proposedLayout(for item: CompanionItem, at drop: Landing) throws -> CompanionLayout { let neighbours = layout[drop.zone].filter { $0 != item }
+                neighbour != item && frames[.item(neighbour)].map { point.x < $0.midX } == true
+            }
+            return Landing(zone: zone, before: before)
+        }
+        return nil
+    }
+
+    private func proposedLayout(for item: CompanionItem, at drop: Landing) throws -> CompanionLayout {
+        let neighbours = layout[drop.zone].filter { $0 != item }
         let index = drop.before.flatMap { neighbours.firstIndex(of: $0) }
-        return try layout.placing(item, in: drop.zone, at: index, maxWing: maxWing) }
-    private func moveDrag(_ payload: Payload, _ point: CGPoint) { guard case .item(let item) = payload else { return }
+        return try layout.placing(item, in: drop.zone, at: index, maxWing: maxWing)
+    }
+
+    private func moveDrag(_ payload: Payload, _ point: CGPoint) {
+        guard case .item(let item) = payload else { return }
         if drag.hitFrames == nil { drag.hitFrames = drag.frames }
         guard let frames = drag.hitFrames else { return }
         let slot = landing(at: point, for: item, frames: frames)
         guard slot != drag.landing else { return }
         drag.landing = slot
         let next = slot.flatMap { drop in
-            (try? proposedLayout(for: item, at: drop)).map { Insertion(item: item, zone: drop.zone, layout: $0) } }
-        if insertion != next { insertion = next } }
-    private func finishDrag(_ payload: Payload, _ point: CGPoint) { let frames = drag.hitFrames ?? drag.frames
+            (try? proposedLayout(for: item, at: drop)).map { Insertion(item: item, zone: drop.zone, layout: $0) }
+        }
+        if insertion != next { insertion = next }
+    }
+
+    private func finishDrag(_ payload: Payload, _ point: CGPoint) {
+        let frames = drag.hitFrames ?? drag.frames
         drag.hitFrames = nil
         drag.landing = nil
         switch payload {
-        case .item(let item): if frames[.library]?.contains(point) == true { if layout.contains(item) { remove(item) }
-            } else if let drop = landing(at: point, for: item, frames: frames) { commit { try proposedLayout(for: item, at: drop) } }
-        case .preset(let index): if frames[.well]?.contains(point) == true { apply(CompanionLayout.presets[index].layout) } }
-        insertion = nil }
-    private func commit(_ change: () throws -> CompanionLayout) { do { preferences.setLayout(try change()); message = nil } catch let error as CompanionLayout.EditError { message = L(error.message) } catch { message = L("无法完成这次调整。") } }
-    private struct PointerSurface: NSViewRepresentable { let ink: NSColor
+        case .item(let item):
+            if frames[.library]?.contains(point) == true {
+                if layout.contains(item) { remove(item) }
+            } else if let drop = landing(at: point, for: item, frames: frames) {
+                commit { try proposedLayout(for: item, at: drop) }
+            }
+        case .preset(let index):
+            if frames[.well]?.contains(point) == true {
+                apply(CompanionLayout.presets[index].layout)
+            }
+        }
+        insertion = nil
+    }
+
+    private func commit(_ change: () throws -> CompanionLayout) {
+        do {
+            preferences.setLayout(try change())
+            message = nil
+        } catch let error as CompanionLayout.EditError {
+            message = L(error.message)
+        } catch {
+            message = L("无法完成这次调整。")
+        }
+    }
+
+    private struct PointerSurface: NSViewRepresentable {
+        let ink: NSColor
         let paper: NSColor
         let title: (Payload) -> String
         let payloadAt: (CGPoint) -> Payload?
         let moved: (Payload, CGPoint) -> Void
         let ended: (Payload, CGPoint) -> Void
+
         func makeNSView(context: Context) -> SurfaceView { SurfaceView() }
-        func updateNSView(_ view: SurfaceView, context: Context) { view.ink = ink; view.paper = paper; view.title = title
-            view.payloadAt = payloadAt; view.moved = moved; view.ended = ended }
+        func updateNSView(_ view: SurfaceView, context: Context) {
+            view.ink = ink
+            view.paper = paper
+            view.title = title
+            view.payloadAt = payloadAt
+            view.moved = moved
+            view.ended = ended
+        }
         static func dismantleNSView(_ view: SurfaceView, coordinator: ()) { view.stopTracking() }
-        final class SurfaceView: NSView { var ink: NSColor = .labelColor
+
+        final class SurfaceView: NSView {
+            var ink: NSColor = .labelColor
             var paper: NSColor = .windowBackgroundColor
             var title: (Payload) -> String = { _ in "" }
             var payloadAt: (CGPoint) -> Payload? = { _ in nil }
@@ -180,9 +576,15 @@ struct CompanionToolbarEditor: View {
             private var dragging = false
             private var monitor: Any?
             private var badge: CALayer?
-            private func showBadge(for payload: Payload, at point: CGPoint) { wantsLayer = true
-                if badge == nil, let host = layer { let scale = window?.backingScaleFactor ?? 2
-                    let text = NSAttributedString(string: title(payload), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: ink])
+
+            private func showBadge(for payload: Payload, at point: CGPoint) {
+                wantsLayer = true
+                if badge == nil, let host = layer {
+                    let scale = window?.backingScaleFactor ?? 2
+                    let text = NSAttributedString(
+                        string: title(payload),
+                        attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: ink]
+                    )
                     let size = text.size()
                     let label = CATextLayer()
                     label.string = text
@@ -198,101 +600,250 @@ struct CompanionToolbarEditor: View {
                     pill.contentsScale = scale
                     pill.addSublayer(label)
                     host.addSublayer(pill)
-                    badge = pill }
+                    badge = pill
+                }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 badge?.position = CGPoint(x: point.x + 8, y: point.y + 8)
-                CATransaction.commit() }
-            private func removeBadge() { badge?.removeFromSuperlayer()
-                badge = nil }
+                CATransaction.commit()
+            }
+
+            private func removeBadge() {
+                badge?.removeFromSuperlayer()
+                badge = nil
+            }
+
             override var isFlipped: Bool { true }
-            override func viewDidMoveToWindow() { super.viewDidMoveToWindow()
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
                 stopTracking()
                 guard window != nil else { return }
                 monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
                     guard let self else { return event }
-                    return handle(event) } }
-            func stopTracking() { if let monitor { NSEvent.removeMonitor(monitor) }
-                monitor = nil; press = nil; dragging = false
-                removeBadge() }
-            private func handle(_ event: NSEvent) -> NSEvent? { guard let window, event.windowNumber == window.windowNumber else { return event }
+                    return handle(event)
+                }
+            }
+
+            func stopTracking() {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                monitor = nil
+                press = nil
+                dragging = false
+                removeBadge()
+            }
+
+            private func handle(_ event: NSEvent) -> NSEvent? {
+                guard let window, event.windowNumber == window.windowNumber else { return event }
                 let point = convert(event.locationInWindow, from: nil)
                 switch event.type {
-                case .leftMouseDown: guard !event.modifierFlags.contains(.control), !isHiddenOrHasHiddenAncestor, visibleRect.contains(point), let payload = payloadAt(point) else { return event }
-                    press = (payload, point); dragging = false
-                case .leftMouseDragged: guard let press else { return event }
-                    if dragging || hypot(point.x - press.origin.x, point.y - press.origin.y) >= 3 { dragging = true
+                case .leftMouseDown:
+                    guard !event.modifierFlags.contains(.control),
+                          !isHiddenOrHasHiddenAncestor,
+                          visibleRect.contains(point),
+                          let payload = payloadAt(point) else { return event }
+                    press = (payload, point)
+                    dragging = false
+                case .leftMouseDragged:
+                    guard let press else { return event }
+                    if dragging || hypot(point.x - press.origin.x, point.y - press.origin.y) >= 3 {
+                        dragging = true
                         showBadge(for: press.payload, at: point)
-                        moved(press.payload, point) }
-                case .leftMouseUp: guard let press else { return event }
+                        moved(press.payload, point)
+                    }
+                case .leftMouseUp:
+                    guard let press else { return event }
                     self.press = nil
-                    if dragging { dragging = false; removeBadge(); ended(press.payload, point) }
-                default: return event }
-                return nil } } }
-    private enum DropTarget: Hashable { case well, library, zone(CompanionZone), item(CompanionItem), tile(CompanionItem), preset(Int) }
-    private struct DropAnchors: PreferenceKey { static let defaultValue: [DropTarget: Anchor<CGRect>] = [:]
-        static func reduce(value: inout [DropTarget: Anchor<CGRect>], nextValue: () -> [DropTarget: Anchor<CGRect>]) { value.merge(nextValue(), uniquingKeysWith: { _, new in new }) } }
-    private struct DropFrames: PreferenceKey { static let defaultValue: [DropTarget: CGRect] = [:]
-        static func reduce(value: inout [DropTarget: CGRect], nextValue: () -> [DropTarget: CGRect]) { value.merge(nextValue(), uniquingKeysWith: { _, new in new }) } } }
-private struct PreviewChipHighlight: ViewModifier { let reserved: Bool
+                    if dragging {
+                        dragging = false
+                        removeBadge()
+                        ended(press.payload, point)
+                    }
+                default:
+                    return event
+                }
+                return nil
+            }
+        }
+    }
+
+    private enum DropTarget: Hashable {
+        case well, library, zone(CompanionZone), item(CompanionItem), tile(CompanionItem), preset(Int)
+    }
+    private struct DropAnchors: PreferenceKey {
+        static let defaultValue: [DropTarget: Anchor<CGRect>] = [:]
+        static func reduce(value: inout [DropTarget: Anchor<CGRect>], nextValue: () -> [DropTarget: Anchor<CGRect>]) {
+            value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+        }
+    }
+    private struct DropFrames: PreferenceKey {
+        static let defaultValue: [DropTarget: CGRect] = [:]
+        static func reduce(value: inout [DropTarget: CGRect], nextValue: () -> [DropTarget: CGRect]) {
+            value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+        }
+    }
+}
+
+private struct PreviewChipHighlight: ViewModifier {
+    let reserved: Bool
     @State private var hovered = false
-    func body(content: Content) -> some View { content.background(reserved || hovered ? Color.white.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous)).onHover { hovered = $0 } } }
+    func body(content: Content) -> some View {
+        content
+            .background(reserved || hovered ? Color.white.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .onHover { hovered = $0 }
+    }
+}
+
 private struct CompactBarWidthSlider: View {
     @ObservedObject var width: CompactBarWidth
     let muted: Color
     @State private var editing = false
-    var body: some View { Slider(value: Binding(get: { width.fraction }, set: { value in
-            width.fraction = value
-            if !editing { width.save() }
-        }), in: 0...1) { Text(L("收起宽度"))
-        } minimumValueLabel: { Text(L("窄")).foregroundStyle(muted)
-        } maximumValueLabel: { Text(L("宽")).foregroundStyle(muted)
-        } onEditingChanged: { active in
-            editing = active
-            if !active { width.save() }
-        }.accessibilityIdentifier("companion-compact-width") } }
-private struct PresetThumbnail: View { let layout: CompanionLayout
-    var body: some View { VStack(spacing: 3) { HStack(spacing: 0) { pills(layout.left.count); Spacer(minLength: 0)
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(L("收起宽度"))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(SettingsMetrics.ink.opacity(0.8))
+            Slider(value: Binding(get: { width.fraction }, set: { value in
+                width.fraction = value
+                if !editing { width.save() }
+            }), in: 0...1) {
+                EmptyView()
+            } minimumValueLabel: {
+                Text(L("窄")).font(.system(size: 11)).foregroundStyle(muted)
+            } maximumValueLabel: {
+                Text(L("宽")).font(.system(size: 11)).foregroundStyle(muted)
+            } onEditingChanged: { active in
+                editing = active
+                if !active { width.save() }
+            }
+            .controlSize(.small)
+            .accessibilityLabel(L("收起宽度"))
+            .accessibilityIdentifier("companion-compact-width")
+        }
+    }
+}
+
+private struct PresetThumbnail: View {
+    let layout: CompanionLayout
+    var body: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 0) {
+                pills(layout.left.count)
+                Spacer(minLength: 0)
                 Capsule().fill(Color.white.opacity(0.12)).frame(width: 18, height: 3).padding(.horizontal, 8)
-                Spacer(minLength: 0); pills(layout.right.count)
-            }.padding(.horizontal, 8).frame(height: 18).background(Color.black, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            if layout.expandable { HStack { pills(layout.trayLeft.count); Spacer(minLength: 0); pills(layout.trayRight.count) }.padding(.horizontal, 8).frame(height: 14)
-                    .background(Color.black, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            } else { Color.clear.frame(height: 14) }
-        }.frame(maxWidth: .infinity).accessibilityHidden(true) }
-    private func pills(_ count: Int) -> some View { HStack(spacing: 3) { ForEach(0..<count, id: \.self) { _ in Capsule().fill(Color.white.opacity(0.55)).frame(width: 7, height: 4) } } } }
-struct CompanionSampleItem: View { let item: CompanionItem
+                Spacer(minLength: 0)
+                pills(layout.right.count)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 18)
+            .background(Color.black, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+            if layout.expandable {
+                HStack {
+                    pills(layout.trayLeft.count)
+                    Spacer(minLength: 0)
+                    pills(layout.trayRight.count)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 14)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            } else {
+                Color.clear.frame(height: 14)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    private func pills(_ count: Int) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<count, id: \.self) { _ in
+                Capsule().fill(Color.white.opacity(0.55)).frame(width: 7, height: 4)
+            }
+        }
+    }
+}
+
+struct CompanionSampleItem: View {
+    let item: CompanionItem
     let context: CompanionItemView.Context
     let asset: MarketAsset
     let provider: MusicProvider
     var style: CompanionAppearanceStyle = .classic
     var timeLeading = false
     var marketArtwork: CGImage? = nil
+
     private var bar: Bool { context == .bar }
-    private var samplePrice: Double { switch asset {
+    private var samplePrice: Double {
+        switch asset {
         case .btc: return 78_646.25
         case .eth: return 3_128.45
         case .hype: return 38.621
         case .xau: return 2_651.30
-        default: return 128.45 } }
-    var body: some View { switch item {
-        case .market: CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork, dotMatrix: style == .braunCharcoal)
-        case .nowPlaying: CompanionNowPlaying(image: HissoryHorizonMark.artwork, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false).companionMusicSlot(context)
-        case .musicControls: if style == .braunCharcoal { HStack(spacing: 3) { BraunMusicKeyGroup {
+        default: return 128.45
+        }
+    }
+
+    var body: some View {
+        switch item {
+        case .market:
+            CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork, dotMatrix: style == .braunCharcoal)
+        case .nowPlaying:
+            CompanionNowPlaying(image: nil, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false)
+                .companionMusicSlot(context)
+        case .musicControls:
+            if style == .braunCharcoal {
+                HStack(spacing: 3) {
+                    BraunMusicKeyGroup {
                         ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
-                            let systemSymbol = provider == .podcasts && name != "pause" ? (name == "skip-back" ? "gobackward" : "goforward") : nil
+                            let systemSymbol = provider == .podcasts && name != "pause"
+                                ? (name == "skip-back" ? "gobackward" : "goforward")
+                                : nil
                             BraunMusicKeycap(symbol: name, systemSymbol: systemSymbol, inBar: bar, accent: name == "pause")
                         }
                     }
-                    if provider.supportsPlaylists { PhosphorIcon("playlist", size: bar ? 16 : 15).foregroundStyle(Color(hex: 0xF2F0E8).opacity(0.85)).background(PhosphorInk("playlist", size: bar ? 16 : 15)).frame(width: 22, height: bar ? 22 : 24) } }
-            } else { HStack(spacing: 0) { HStack(spacing: 0) { ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
-                            Group { if provider == .podcasts && name != "pause" { Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 13))
-                                } else { PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)) }
-                            }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26) }
-                    }.foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
-                    if provider.supportsPlaylists { PhosphorIcon("playlist", size: bar ? 17 : 16).foregroundStyle(.white.opacity(0.85)).background(PhosphorInk("playlist", size: bar ? 17 : 16)).frame(width: 24, height: bar ? 24 : 26) } } }
-        case .time: let color = style == .braunCharcoal ? Color(hex: 0xF2F0E8) : Color(hex: NotchMinuteColor.colors[0])
-            CompanionTimeLabel(time: "09:41", color: color, alignment: timeLeading ? .leading : .trailing, dotMatrix: style == .braunCharcoal).fixedSize(horizontal: true, vertical: false)
-        case .hissory: HissoryMascotFrame(color: Color(hex: NotchMinuteColor.colors[0]), icon: nil).frame(width: 24, height: bar ? 24 : 26)
-        case .flight: FlightControlLabel(elapsed: "24m", active: false)
-        default: CompanionToolbarIcon(item: item, context: context, asset: asset) } } }
+                    if provider.supportsPlaylists {
+                        PhosphorIcon("playlist", size: bar ? 16 : 15)
+                            .foregroundStyle(Color(hex: 0xF2F0E8).opacity(0.85))
+                            .background(PhosphorInk("playlist", size: bar ? 16 : 15))
+                            .frame(width: 22, height: bar ? 22 : 24)
+                    }
+                }
+            } else {
+                HStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
+                            Group {
+                                if provider == .podcasts && name != "pause" {
+                                    Image(systemName: name == "skip-back" ? "gobackward" : "goforward").font(.system(size: 13))
+                                } else {
+                                    PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15))
+                                }
+                            }
+                            .frame(width: bar ? 22 : 24, height: bar ? 24 : 26)
+                        }
+                    }
+                    .foregroundStyle(.white.opacity(bar ? 0.85 : 0.95))
+                    if provider.supportsPlaylists {
+                        PhosphorIcon("playlist", size: bar ? 17 : 16)
+                            .foregroundStyle(.white.opacity(0.85))
+                            .background(PhosphorInk("playlist", size: bar ? 17 : 16))
+                            .frame(width: 24, height: bar ? 24 : 26)
+                    }
+                }
+            }
+        case .time:
+            let color = style == .braunCharcoal ? Color(hex: 0xF2F0E8) : Color(hex: NotchMinuteColor.colors[0])
+            CompanionTimeLabel(
+                time: "09:41",
+                color: color,
+                alignment: timeLeading ? .leading : .trailing,
+                dotMatrix: style == .braunCharcoal
+            )
+            .fixedSize(horizontal: true, vertical: false)
+        default:
+            CompanionToolbarIcon(item: item, context: context, asset: asset)
+        }
+    }
+}

@@ -53,7 +53,8 @@ struct CreationChromeInsets: Equatable { let top: CGFloat
     private func tick() { let progress = min(1, CGFloat((CACurrentMediaTime() - startTime) / duration))
         let finished = progress >= 1
         if finished { stop() }
-        update(progress * progress * (3 - 2 * progress), finished) } }
+        let eased = 1 - pow(1 - progress, 3)
+        update(eased, finished) } }
 struct ZenHoverSensor: NSViewRepresentable { let enabled: Bool
     let insets: CreationChromeInsets
     let onZoneChange: (CreationChrome) -> Void

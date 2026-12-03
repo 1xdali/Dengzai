@@ -1,9 +1,0 @@
-Boarding-pass dot map
-
-Derived from Natural Earth 1:110m land polygons (public domain).
-https://www.naturalearthdata.com/about/terms-of-use/
-https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson
-
-Sources/Flight/FlightPanel.swift stores a precomputed dot grid, sampled every 2.5 degrees
-longitude and 2.25 degrees latitude, from 84 N to 60 S. Antarctica is omitted.
-No remote requests are made by the application for this watermark.

@@ -6,13 +6,11 @@ struct ClockView: View { private var instrumentStyle: ClockInstrumentStyle { mod
     var showsBorder = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var model: ClockModel
-    @ObservedObject private var flights = FlightStore.shared
-    private var reminder: String? { flights.scheduled ? flights.actionText : (model.postureDue ? model.postureReminderText : nil) }
+    private var reminder: String? { model.postureDue ? model.postureReminderText : nil }
     private var flightTime: String { hourMinute }
-    private func clickTime() { if let action = flights.actionText { flights.advance()
-            model.celebrate(action == "起来活动" || action == L("起来活动") ? L("动一动，松一松") : L("本轮完成，继续加油 ✓"), at: Date())
-        } else if !flights.scheduled && model.postureDue { model.togglePosture() } else { model.use24Hour.toggle() } }
+    private func clickTime() { if model.postureDue { model.togglePosture() } else { model.use24Hour.toggle() } }
     @StateObject private var flashState = ClockFlashState()
+    @State private var hoveringTime = false
     private func wash(_ colors: [UInt]) -> LinearGradient { LinearGradient(colors: instrumentStyle.colors(colors), startPoint: .topLeading, endPoint: .bottomTrailing) }
     private var themeGlow: Color { Color(hex: instrumentStyle.screenHighlight) }
     private static let hourMinute12 = makeFormatter("h:mm")
@@ -23,24 +21,41 @@ struct ClockView: View { private var instrumentStyle: ClockInstrumentStyle { mod
         f.dateFormat = format
         return f }
     private let scale: CGFloat = 1
-    private var anticipation: Double { ClockAnticipation.fraction(at: model.date) }
+    @State private var anticipation = 0.0
     private var glowColor: Color { anticipation > 0 ? Color(hex: instrumentStyle.countdownInk) : themeGlow }
-    private var minute: Int { Calendar.current.component(.minute, from: model.date) }
     private var hourMinute: String { (model.use24Hour ? Self.hourMinute24 : Self.hourMinute12).string(from: model.date) }
     private var period: String { Self.periodFormatter.string(from: model.date) }
     private var formatSwitchHelp: String { model.use24Hour ? L("点击切换为 12 小时制") : L("点击切换为 24 小时制") }
-    var body: some View { normalCard }
+    var body: some View { normalCard.onReceive(model.clockAnticipation) { anticipation = $0 } }
     private var periodFont: Font { instrumentStyle.font(size: 9 * scale) }
     @ViewBuilder private var secondaryTimeReadout: some View { if instrumentStyle.isPixel { PixelClockText(text: period, pixel: 1.5).foregroundStyle(themeGlow) } else { Text(period).font(periodFont).foregroundStyle(themeGlow) } }
     private var timeReadout: some View { Button(action: clickTime) { ZStack { HStack(alignment:.center,spacing:4*scale) { ClockTimeText(text: flightTime, style: instrumentStyle, size: instrumentStyle.timeSize * scale)
                         .foregroundStyle(Color(hex: anticipation > 0 ? instrumentStyle.countdownInk : instrumentStyle.screenInk)).shadow(color:glowColor.opacity(instrumentStyle.glowOpacity),radius:instrumentStyle.glowRadius*scale)
-                    if !model.use24Hour { secondaryTimeReadout }
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: flightTime)
+                    if !model.use24Hour { secondaryTimeReadout.transition(.opacity) }
                 }.opacity(reminder == nil ? 1 : 0)
                 if let reminder { Text(reminder).font(instrumentStyle.timeFont(size: 22 * scale)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(themeGlow) }
-            }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(reminder ?? LF("当前时间 %@", hourMinute)).accessibilityHint(clockReadoutHelp) }
-    private var clockReadoutHelp: String { if flights.scheduled { return LF("%@；当前时间 %@；剩余 %@", flights.actionText != nil ? flights.clockHelp : formatSwitchHelp, hourMinute, flights.countdown) }
-        return reminder != nil ? L("点击切换工作／活动状态") : formatSwitchHelp }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottomTrailing) {
+                if reminder == nil && hoveringTime {
+                    Text(model.use24Hour ? "24H" : "12H")
+                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color(hex: instrumentStyle.screenInk).opacity(0.68))
+                        .padding(.horizontal, 4.5)
+                        .padding(.vertical, 1.5)
+                        .background(Color(hex: instrumentStyle.screenInk).opacity(0.10), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .padding(.trailing, 5)
+                        .padding(.bottom, 4)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { hovering in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { hoveringTime = hovering }
+        }.accessibilityLabel(reminder ?? LF("当前时间 %@", hourMinute)).accessibilityHint(clockReadoutHelp) }
+    private var clockReadoutHelp: String { reminder != nil ? L("点击切换工作／活动状态") : formatSwitchHelp }
     private var normalCard: some View { let screenRadius = model.theme.mainScreenRadius
         let shape = RoundedRectangle(cornerRadius: screenRadius, style: .continuous)
         return timeReadout.frame(width: ClockInstrumentLayout.mainWidth - 4, height: ClockInstrumentLayout.screenSide - 4).clockPointerAction(clickTime).background {

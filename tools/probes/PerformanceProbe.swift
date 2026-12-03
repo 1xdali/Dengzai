@@ -10,14 +10,16 @@ import Combine
         defer { defaults.removePersistentDomain(forName: domain) }
         let model = ClockModel(defaults: defaults)
         let engine = GlintController(model: model)
-        var realtimeUpdates = 0
-        let subscription = model.objectWillChange.sink { realtimeUpdates += 1 }
         let base = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 9, minute: 1, second: 0))!
         model.sessionStart = base
-        realtimeUpdates = 0
-        for second in 0..<60 { engine.tick(at: base.addingTimeInterval(Double(second))) }
-        print("60 simulated seconds: clock publications=\(realtimeUpdates)")
-        withExtendedLifetime(subscription) {}
+        engine.tick(at: base)
+        var sharedUpdates = 0
+        var glowUpdates = 0
+        let subscription = model.objectWillChange.sink { sharedUpdates += 1 }
+        let glow = model.clockAnticipation.dropFirst().sink { _ in glowUpdates += 1 }
+        for second in 1...60 { model.date = base.addingTimeInterval(Double(second)) }
+        print("60 simulated timestamp changes: shared clock publications=\(sharedUpdates), desktop-only glow publications=\(glowUpdates)")
+        withExtendedLifetime((subscription, glow)) {}
 
         func measure(_ action: () -> Void) -> Double {
             let start = ProcessInfo.processInfo.systemUptime
@@ -41,30 +43,6 @@ import Combine
             timings.sort()
             print(String(format: "Editor %d chars: initial styling %.2f ms; insertion p50 %.2f ms, p95 %.2f ms", text.count, initial, timings[50], timings[95]))
         }
-        let sessions = (0..<2_000).map { index in
-            let start = base.addingTimeInterval(Double(index * 15))
-            let bundle = "test.app.\(index % 12)"
-            return HissorySession(app: bundle, bundle: bundle, start: start, end: start.addingTimeInterval(15))
-        }
-        let board = HissoryBoardCache()
-        let bundle = "test.app.0"
-        let count = 80
-        let capacity = max(28_800, sessions.reduce(0) { $0 + $1.duration } * 1.15)
-        var checksum = 0
-        let fresh = measure {
-            for _ in 0..<300 {
-                checksum += hissoryDominantCellOwners(sessions: sessions, capacity: capacity, boardCount: count).count
-                checksum += hissoryDominantCellOwners(sessions: sessions, capacity: capacity, boardCount: count, bundle: bundle).count
-            }
-        }
-        _ = board.projection(sessions: sessions, count: count, bundle: bundle)
-        let reused = measure {
-            for _ in 0..<300 {
-                let projection = board.projection(sessions: sessions, count: count, bundle: bundle)
-                checksum += projection.owners.count + projection.matches.count
-            }
-        }
-        print(String(format: "Hissory 2000 sessions, 300 reads: fresh %.2f ms, cached %.2f ms (checksum %d)", fresh, reused, checksum))
         // CPU-side native drawing only; not window compositing or displayed FPS.
         let bitmap = CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

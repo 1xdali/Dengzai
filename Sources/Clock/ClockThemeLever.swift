@@ -40,9 +40,13 @@ final class ClockThemeLeverView: NSView { static let pullDistance: CGFloat = 12
     func containsControl(windowPoint: CGPoint) -> Bool { let point = convert(windowPoint, from: nil)
         let shownGrip = (hinge.presentation() ?? hinge).convert(grip.position, to: layer?.presentation() ?? layer); let gripBounds = Self.gripHitRect.offsetBy(dx: shownGrip.x - Self.restingGrip.x, dy: shownGrip.y - Self.restingGrip.y)
         return gripBounds.union(Self.gripHitRect).contains(point) || Self.shaftHitRect.contains(point) }
-    func pull(leftBy distance: CGFloat) -> Bool { let travel = min(Self.pullDistance, max(0, distance))
+    func pull(leftBy distance: CGFloat) -> Bool {
+        let raw = max(0, distance)
+        let ratio = min(1, raw / Self.pullDistance)
+        let curved = raw >= Self.pullDistance ? 1 : (1 - pow(1 - ratio, 1.55))
+        let travel = curved * Self.pullDistance
         setAngle(asin(travel / Self.armLength))
-        return travel == Self.pullDistance }
+        return raw >= Self.pullDistance }
     private func setAngle(_ angle: CGFloat) { CATransaction.begin()
         CATransaction.setDisableActions(true)
         hinge.removeAnimation(forKey: "return"); hinge.setAffineTransform(CGAffineTransform(rotationAngle: angle))
@@ -52,7 +56,9 @@ final class ClockThemeLeverView: NSView { static let pullDistance: CGFloat = 12
         let animation = CASpringAnimation(keyPath: "transform.rotation.z"); animation.fromValue = angle; animation.toValue = 0; animation.mass = 0.7; animation.stiffness = 460; animation.damping = 32
         animation.duration = animation.settlingDuration
         hinge.add(animation, forKey: "return") }
-    func shuffleTheme() { model.advanceLeverTheme() }
+    func shuffleTheme() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        model.advanceLeverTheme() }
     override func accessibilityPerformPress() -> Bool { guard isAccessibilityEnabled() else { return false }
         shuffleTheme()
         return true }
@@ -73,6 +79,7 @@ final class ClockThemeLeverView: NSView { static let pullDistance: CGFloat = 12
         face(in: stem, rect: shaftRect, path: rounded(shaftRect.size, radius: style.isSilicone ? 3 : 2), colors: shaftColors, rim: rim, across: true)
         let knobPath = style.isPixel ? pixelGrip() : CGPath(ellipseIn: grip.bounds, transform: nil); let knobColors = flat ? [style.primaryKeyFace[0]] : style.primaryKeyFace
         face(in: grip, rect: grip.bounds, path: knobPath, colors: knobColors, rim: rim, radial: !flat)
+        if !flat && !style.isPixel { addSpecularGlint(in: grip) }
         if style.isBlueprint || style.isPaper { let ring = CAShapeLayer()
             ring.path = CGPath(ellipseIn: grip.bounds.insetBy(dx: 2.5, dy: 2.5), transform: nil); ring.fillColor = nil; ring.strokeColor = CGColor.srgb(hex: style.isBlueprint ? style.shell[1] : style.ink, alpha: 0.55); ring.lineWidth = 0.65
             grip.addSublayer(ring) }
@@ -86,9 +93,24 @@ final class ClockThemeLeverView: NSView { static let pullDistance: CGFloat = 12
         let grainMask = CAShapeLayer(); grainMask.frame = grain.bounds; grainMask.path = socketShape; grain.mask = grainMask; mount.addSublayer(grain); let highlight = CGRect(x: pivot.x, y: pivot.y + 4.8, width: 21, height: 0.6)
         face(in: mount, rect: highlight, path: rounded(highlight.size, radius: 0.3), colors: [style.bevel[2]], rim: style.bevel[2], rimAlpha: 0); let shaft = stem.bounds.insetBy(dx: 1.5, dy: 0)
         face(in: stem, rect: shaft, path: rounded(shaft.size, radius: 2.5), colors: [0x7D857E, 0xAEB6AF, 0xEDF1E9, 0xBAC1B7, 0x838A82], rim: 0x707A72, across: true, rimAlpha: 0.44)
-        let bushing = CGRect(x: pivot.x - 4.5, y: pivot.y - 5, width: 9, height: 10)
-        face(in: bearing, rect: bushing, path: rounded(bushing.size, radius: 3), colors: [0x797F77, 0xB5BDB3, 0xD3D9CF, 0x8C9288], rim: 0x777E74, across: true, rimAlpha: 0.6); let sphere = CGPath(ellipseIn: grip.bounds, transform: nil)
-        face(in: grip, rect: grip.bounds, path: sphere, colors: [0xFFF1CC, style.primaryKeyFace[0], style.primaryKeyFace[1], 0xA28A56, 0x7F6E49], rim: 0x796848, radial: true, rimAlpha: 0.65) }
+        let bushing = CGRect(x: pivot.x - 4.5, y: pivot.y - 5.5, width: 9, height: 11)
+        face(in: bearing, rect: bushing, path: rounded(bushing.size, radius: 2.5), colors: [0x6E746C, 0xB5BDB3, 0xE1E6DD, 0x8C9288], rim: 0x676E65, across: true, rimAlpha: 0.65)
+        for offset in stride(from: CGFloat(-3.0), through: 3.0, by: 2.0) {
+            let knurl = CAShapeLayer()
+            knurl.frame = CGRect(x: pivot.x - 3.6, y: pivot.y + offset - 0.3, width: 7.2, height: 0.65)
+            knurl.backgroundColor = CGColor.srgb(hex: 0x4E544D, alpha: 0.35)
+            bearing.addSublayer(knurl)
+        }
+        let sphere = CGPath(ellipseIn: grip.bounds, transform: nil)
+        face(in: grip, rect: grip.bounds, path: sphere, colors: [0xFFF4D2, 0xF0BA58, 0xC98225, 0x8F5312, 0x693C0D], rim: 0x795428, radial: true, rimAlpha: 0.72)
+        addSpecularGlint(in: grip) }
+    private func addSpecularGlint(in knob: CALayer) {
+        let glint = CAShapeLayer()
+        glint.frame = CGRect(x: 4.5, y: 11.5, width: 4.2, height: 2.6)
+        glint.path = CGPath(ellipseIn: glint.bounds, transform: nil)
+        glint.fillColor = NSColor.white.withAlphaComponent(0.65).cgColor
+        glint.setAffineTransform(CGAffineTransform(rotationAngle: -0.45))
+        knob.addSublayer(glint) }
     private func applyTrading(_ style: ClockInstrumentStyle) { let pivot = Self.pivot
         let socket = CGRect(x: pivot.x - 4, y: pivot.y - 6.5, width: 26, height: 13); face(in: mount, rect: socket, path: rounded(socket.size, radius: 4.0), colors: [0x26303E, 0x161C25, 0x0C1016], rim: 0x354357, rimAlpha: 0.75)
         let shaft = stem.bounds.insetBy(dx: 1.5, dy: 0); face(in: stem, rect: shaft, path: rounded(shaft.size, radius: 2.5), colors: [0x242C38, 0x526074, 0x7F8FA6, 0x3D4859, 0x1B222C], rim: 0x354357, across: true, rimAlpha: 0.65)
@@ -96,7 +118,8 @@ final class ClockThemeLeverView: NSView { static let pullDistance: CGFloat = 12
         face(in: bearing, rect: bushing, path: rounded(bushing.size, radius: 3), colors: [0x1D2530, 0x3A475A, 0x151B24], rim: 0x38465A, across: true, rimAlpha: 0.75); let sphere = CGPath(ellipseIn: grip.bounds, transform: nil)
         face(in: grip, rect: grip.bounds, path: sphere, colors: [0xFFE8B0, 0xF5B041, 0xC9821E, 0x7D4D0C], rim: 0x6B4109, radial: true, rimAlpha: 0.85); let collar = CAShapeLayer()
         collar.path = CGPath(ellipseIn: grip.bounds.insetBy(dx: 3.2, dy: 3.2), transform: nil); collar.fillColor = nil; collar.strokeColor = CGColor.srgb(hex: 0x26D98B, alpha: 0.45); collar.lineWidth = 0.7
-        grip.addSublayer(collar) }
+        grip.addSublayer(collar)
+        addSpecularGlint(in: grip) }
     private func face(in parent: CALayer, rect: CGRect, path: CGPath, colors: [UInt], rim: UInt, across: Bool = false, radial: Bool = false, rimAlpha: CGFloat = 1) { let shape = CAShapeLayer()
         shape.frame = rect; shape.path = path; shape.fillColor = colors.count == 1 ? CGColor.srgb(hex: colors[0]) : nil; shape.strokeColor = CGColor.srgb(hex: rim, alpha: rimAlpha); shape.lineWidth = 0.65
         if colors.count > 1 { let fill = CAGradientLayer()

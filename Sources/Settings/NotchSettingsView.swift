@@ -1,7 +1,11 @@
 import SwiftUI
 import Combine
-struct NotchDisplaySettingsCard: View { let palette: ThemePalette
+
+struct NotchDisplaySettingsCard: View {
+    let palette: ThemePalette
+    let model: ClockModel
     var market: MarketStore? = nil
+
     @State private var artworks: [MarketAsset: CGImage] = [:]
     @ObservedObject var preferences = NotchPreferences.shared
     var music: AppleMusicStore = .shared
@@ -9,32 +13,160 @@ struct NotchDisplaySettingsCard: View { let palette: ThemePalette
     @State private var musicBusy = false
     @State private var musicIconURLs: [MusicProvider: URL] = [:]
     @State private var musicIcons: [MusicProvider: NSImage] = [:]
-    var body: some View { SettingsSection(title: "陪伴栏", detail: "预览使用示例数据。拖动展开区的分隔线可调整左右空间。拖回项目库即可移除，也可以右键选择位置。", divided: false, palette: palette) { HStack(spacing: 24) {
-                SettingsToggleRow(title: "自动隐藏", detail: "指针触及栏顶时显示", value: $preferences.autoHide)
-                SettingsToggleRow(title: "天光边框", detail: "边框随时间变色", value: $preferences.showsDaylight) }
-            SettingsRow(title: "外观风格", detail: "切换经典纯黑或博朗 ET66 炭黑质感") {
-                Picker("", selection: $preferences.appearanceStyle) {
-                    ForEach(CompanionAppearanceStyle.allCases) { style in
-                        Text(style.title).tag(style)
+    @State private var use24Hour: Bool?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
+            SettingsSection(
+                title: "陪伴栏布局",
+                detail: "预览使用示例数据，拖动展开区分隔线可调整左右比例。",
+                divided: false,
+                palette: palette
+            ) {
+                HStack(alignment: .center, spacing: 12) {
+                    Text(L("外观风格"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.ink)
+                    Spacer(minLength: 8)
+                    CompanionStyleSwitcher(selection: $preferences.appearanceStyle)
+                }
+                .padding(.top, 4)
+                .padding(.bottom, 2)
+
+                CompanionToolbarEditor(
+                    preferences: preferences,
+                    provider: selectedProvider ?? music.provider,
+                    palette: palette,
+                    marketArtwork: artworks[preferences.marketAsset]
+                )
+                .onReceive(market?.$artworks.removeDuplicates().eraseToAnyPublisher() ?? Just([:]).eraseToAnyPublisher()) {
+                    if artworks != $0 { artworks = $0 }
+                }
+            }
+
+            SettingsSection(title: "显示与行为", palette: palette) {
+                SettingsToggleRow(
+                    title: "自动隐藏",
+                    detail: "指针触及屏幕顶部时显示",
+                    value: $preferences.autoHide
+                )
+                SettingsToggleRow(
+                    title: "24 小时制",
+                    detail: "与桌面时钟共用，陪伴栏仅显示小时和分钟",
+                    value: Binding(
+                        get: { use24Hour ?? model.use24Hour },
+                        set: { model.use24Hour = $0 }
+                    )
+                )
+            }
+
+            SettingsSection(
+                title: "音乐与行情",
+                footer: market != nil ? "陪伴栏显示单个交易对，点击可快速切换。" : nil,
+                palette: palette
+            ) {
+                SettingsRow(title: "音乐播放器", detail: "用于播放控制与歌单切换") {
+                    if musicIcons.isEmpty {
+                        Text(L("未安装支持的播放器")).foregroundStyle(.secondary)
+                    } else {
+                        HStack(spacing: SettingsAppIconChoice.spacing) {
+                            ForEach(MusicProvider.allCases, id: \.self) { provider in
+                                if let icon = musicIcons[provider] {
+                                    let selected = provider == (selectedProvider ?? music.provider)
+                                    Button { music.selectProvider(provider) } label: {
+                                        SettingsAppIconArtwork(image: icon)
+                                    }
+                                    .buttonStyle(SettingsAppIconChoice(selected: selected, accent: palette.accent))
+                                    .help(provider.name)
+                                    .accessibilityLabel(provider.name)
+                                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                                }
+                            }
+                        }
+                        .disabled(musicBusy)
                     }
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 176)
+
+                if let market {
+                    CompanionMarketRow(store: market)
+                }
             }
-            CompanionToolbarEditor(preferences: preferences, provider: selectedProvider ?? music.provider, palette: palette, marketArtwork: artworks[preferences.marketAsset])
-                .onReceive(market?.$artworks.removeDuplicates().eraseToAnyPublisher() ?? Just([:]).eraseToAnyPublisher()) { if artworks != $0 { artworks = $0 } }
-        }.font(SettingsMetrics.body).tint(palette.accent).toggleStyle(.switch).controlSize(.regular)
-        SettingsSection(title: "音乐", palette: palette) { SettingsRow(title: "音乐播放器") { if musicIcons.isEmpty { Text(L("未安装支持的播放器")).foregroundStyle(.secondary)
-                } else { HStack(spacing: SettingsAppIconChoice.spacing) { ForEach(MusicProvider.allCases, id: \.self) { provider in
-                            if let icon = musicIcons[provider] { let selected = provider == (selectedProvider ?? music.provider)
-                                Button { music.selectProvider(provider) } label: { SettingsAppIconArtwork(image: icon)
-                                }.buttonStyle(SettingsAppIconChoice(selected: selected, accent: palette.accent)).help(provider.name).accessibilityLabel(provider.name).accessibilityAddTraits(selected ? [.isSelected] : []) } }
-                    }.disabled(musicBusy) } }
-        }.font(SettingsMetrics.body).onReceive(music.$provider.removeDuplicates()) { if selectedProvider != $0 { selectedProvider = $0 } }
-            .onReceive(music.$busy.removeDuplicates()) { if musicBusy != $0 { musicBusy = $0 } }.onReceive(music.$installedApplications.removeDuplicates()) { applications in
-                guard musicIconURLs != applications else { return }
-                musicIconURLs = applications
-                musicIcons = applications.mapValues { NSWorkspace.shared.icon(forFile: $0.path) }
-            }.onAppear { music.refreshInstalledApplications() }.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                music.refreshInstalledApplications() } } }
+        }
+        .font(SettingsMetrics.body)
+        .tint(palette.accent)
+        .toggleStyle(.switch)
+        .controlSize(.regular)
+        .onReceive(model.$use24Hour.removeDuplicates()) { use24Hour = $0 }
+        .onReceive(music.$provider.removeDuplicates()) { if selectedProvider != $0 { selectedProvider = $0 } }
+        .onReceive(music.$busy.removeDuplicates()) { if musicBusy != $0 { musicBusy = $0 } }
+        .onReceive(music.$installedApplications.removeDuplicates()) { applications in
+            guard musicIconURLs != applications else { return }
+            musicIconURLs = applications
+            musicIcons = applications.mapValues { NSWorkspace.shared.icon(forFile: $0.path) }
+        }
+        .onAppear { music.refreshInstalledApplications() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            music.refreshInstalledApplications()
+        }
+    }
+}
+
+private struct CompanionStyleSwitcher: View {
+    @Binding var selection: CompanionAppearanceStyle
+    @Namespace private var pillNamespace
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(CompanionAppearanceStyle.allCases) { style in
+                let selected = selection == style
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        selection = style
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        swatch(for: style)
+                        Text(style.title)
+                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? SettingsMetrics.ink : SettingsMetrics.muted)
+                    }
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background {
+                        if selected {
+                            Capsule(style: .continuous)
+                                .fill(Color.white)
+                                .shadow(color: .black.opacity(0.09), radius: 2.5, y: 1)
+                                .matchedGeometryEffect(id: "companionStylePill", in: pillNamespace)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color.black.opacity(0.06), in: Capsule(style: .continuous))
+    }
+
+    @ViewBuilder
+    private func swatch(for style: CompanionAppearanceStyle) -> some View {
+        switch style {
+        case .classic:
+            Circle()
+                .fill(Color.black)
+                .frame(width: 9, height: 9)
+                .overlay(Circle().strokeBorder(Color.black.opacity(0.15), lineWidth: 0.5))
+        case .braunCharcoal:
+            ZStack {
+                Circle()
+                    .fill(Color(hex: 0x222226))
+                    .frame(width: 9, height: 9)
+                Circle()
+                    .fill(Color(hex: 0xF56B24))
+                    .frame(width: 3.5, height: 3.5)
+            }
+        }
+    }
+}

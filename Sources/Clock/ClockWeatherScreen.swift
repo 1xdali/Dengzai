@@ -1,7 +1,6 @@
 import SwiftUI
 struct ClockWeatherScreen: View {
     @ObservedObject var store: WeatherStore
-    let settings: () -> Void
     @StateObject private var visibility = WindowVisibilityState()
     @Environment(\.clockInstrumentStyle) private var style
     private var cityToRefresh: WeatherCity? { visibility.visible && store.networkAllowed ? store.city : nil }
@@ -14,7 +13,7 @@ struct ClockWeatherScreen: View {
         if store.failed { return reading == nil ? L("暂不可用") : L("更新延迟") }
         return reading?.condition.title ?? L("正在更新") }
     private var description: String { [store.city?.name, reading.map { LF("%d 摄氏度", Int($0.temperature.rounded())) }, detail].compactMap { $0 }.joined(separator: "，") }
-    var body: some View { Button(action: settings) { VStack(spacing: 6) { HStack(spacing: usesPixels ? 3 : 4) { if usesPixels { PixelWeatherIcon(symbol: symbol).frame(width: 21, height: 19)
+    var body: some View { VStack(spacing: 6) { HStack(spacing: usesPixels ? 3 : 4) { if usesPixels { PixelWeatherIcon(symbol: symbol).frame(width: 21, height: 19)
                         PixelClockText(text: temperature, pixel: temperature.count > 3 ? 1.5 : 2)
                     } else { Image(systemName: style.isBlueprint ? symbol.replacingOccurrences(of: ".fill", with: "") : symbol).font(.system(size: 16, weight: style.isBlueprint ? .light : .medium))
                         Text(temperature).font(style.timeFont(size: 20)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }
@@ -23,7 +22,7 @@ struct ClockWeatherScreen: View {
                     caption(reading == nil ? detail : store.city?.name ?? L("天气"), size: 9)
                 }.opacity(0.8)
             }.frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 4).contentShape(Rectangle()).foregroundStyle(Color(hex: style.flightInk))
-        }.buttonStyle(.plain).clockPointerAction(settings).accessibilityLabel(L("天气")).accessibilityValue(description).help(description).accessibilityHint(L("打开时钟设置"))
+        .accessibilityElement(children: .ignore).accessibilityLabel(L("天气")).accessibilityValue(description).help(description)
         .background(WindowVisibilityReader(state: visibility)).task(id: cityToRefresh) { if let city = cityToRefresh { await store.refreshWhileVisible(city) } } }
     private func caption(_ text: String, size: CGFloat) -> some View { Text(text).font(style.font(size: usesPixels ? 12 : size)).lineLimit(1).truncationMode(.tail) } }
 private struct PixelWeatherIcon: View { let symbol: String

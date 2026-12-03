@@ -1,10 +1,14 @@
 import SwiftUI
 struct ClockPaperCabinet: View { var body: some View { let palette = ClockPaperMaterial.palette
-        let shape = RoundedRectangle(cornerRadius:12)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         ZStack { palette.paper
-            LinearGradient(colors:palette.stops.map { $0.opacity(0.38) } + [.clear],startPoint:.topLeading,endPoint:.bottomTrailing)
-            PaperGrainView(key:.init(material:.grain,amount:0.75,hue:ClockPaperMaterial.hue,dark:false)).equatable()
-        }.clipShape(shape).overlay(shape.inset(by:0.5).stroke(palette.ink.opacity(0.14),lineWidth:0.6)).allowsHitTesting(false) } }
+            LinearGradient(colors: palette.stops.map { $0.opacity(0.38) } + [.clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+            PaperGrainView(key: .init(material: .grain, amount: 0.78, hue: ClockPaperMaterial.hue, dark: false)).equatable()
+            LinearGradient(colors: [.white.opacity(0.32), .clear, Color(hex: 0x6B5636).opacity(0.12)], startPoint: .top, endPoint: .bottom)
+        }.clipShape(shape)
+            .overlay(shape.inset(by: 0.5).strokeBorder(LinearGradient(colors: [.white.opacity(0.75), palette.ink.opacity(0.22)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+            .overlay(shape.inset(by: 2.0).strokeBorder(palette.ink.opacity(0.08), lineWidth: 0.5))
+            .allowsHitTesting(false) } }
 struct ClockPaperKey: View { var pressed: Bool
     var primary = false
     var body: some View { let shape = RoundedRectangle(cornerRadius: 3.5, style: .continuous)

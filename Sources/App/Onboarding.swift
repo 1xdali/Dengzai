@@ -205,7 +205,7 @@ private struct OnboardingView: View {
                     PhosphorIcon("pencil-simple", size: 9).foregroundStyle(.white.opacity(0.72))
                     PhosphorIcon("gear", size: 9).foregroundStyle(.white.opacity(0.72))
                 }.padding(.trailing, 12)
-            }.frame(width: 184, height: 24).companionSilhouette(daylight: true, at: Date(timeIntervalSince1970: 1700010000)).shadow(color: Color.black.opacity(0.24), radius: 8, y: 4)
+            }.frame(width: 184, height: 24).companionSilhouette(style: .braunCharcoal).shadow(color: Color.black.opacity(0.24), radius: 8, y: 4)
             Spacer()
         }.allowsHitTesting(false).accessibilityHidden(true) }
     private var clockPreview: some View { VStack { Spacer(minLength: 18)

@@ -176,7 +176,7 @@ enum NotionFormPayload {
 
     static func orderedFields(from fields: [NotionFieldSchema], layout: NotionFieldLayout?) -> [NotionFieldSchema] {
         guard let order = layout?.order, !order.isEmpty else { return fields }
-        let indexMap = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        let indexMap = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
         return fields.enumerated().sorted { lhs, rhs in
             let li = indexMap[lhs.element.name] ?? (order.count + lhs.offset)
             let ri = indexMap[rhs.element.name] ?? (order.count + rhs.offset)
@@ -187,79 +187,39 @@ enum NotionFormPayload {
     static func buildPageBody(
         schema: NotionDatabaseSchema,
         values: [String: NotionFieldValue],
-        uploadedFileIDs: [UUID: String] = [:]
+        uploadedFileIDs: [UUID: String] = [:],
+        children: [[String: Any]] = []
     ) throws -> Data {
         var properties: [String: Any] = [:]
-        var hasContent = false
         for field in schema.fields {
             guard let value = values[field.name] else { continue }
+            let key = field.type.rawValue
             switch (field.type, value) {
-            case (.title, .text(let s)):
-                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    properties[field.name] = ["title": Payload.rich(trimmed)]
-                    hasContent = true
+            case (.title, .text(let text)), (.richText, .text(let text)):
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { properties[field.name] = [key: Payload.rich(trimmed)] }
+            case (.url, .text(let text)), (.email, .text(let text)), (.phoneNumber, .text(let text)):
+                let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { properties[field.name] = [key: trimmed] }
+            case (.number, .number(let text)):
+                let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "")
+                guard !cleaned.isEmpty else { continue }
+                guard let number = Double(cleaned), number.isFinite else {
+                    throw NoteError(message: LF("「%@」需要填写有效数字。", field.name))
                 }
-            case (.richText, .text(let s)):
-                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    properties[field.name] = ["rich_text": Payload.rich(trimmed)]
-                    hasContent = true
-                }
-            case (.number, .number(let s)):
-                let cleaned = s.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "")
-                if !cleaned.isEmpty {
-                    guard let num = Double(cleaned), num.isFinite else {
-                        throw NoteError(message: LF("「%@」需要填写有效数字。", field.name))
-                    }
-                    properties[field.name] = ["number": num]
-                    hasContent = true
-                }
-            case (.select, .select(let choice)):
-                if let choice, !choice.isEmpty {
-                    properties[field.name] = ["select": ["name": choice]]
-                    hasContent = true
-                }
-            case (.status, .select(let choice)):
-                if let choice, !choice.isEmpty {
-                    properties[field.name] = ["status": ["name": choice]]
-                    hasContent = true
-                }
+                properties[field.name] = [key: number]
+            case (.select, .select(let choice)), (.status, .select(let choice)):
+                if let choice, !choice.isEmpty { properties[field.name] = [key: ["name": choice]] }
             case (.multiSelect, .multiSelect(let list)):
                 let valid = list.filter { !$0.isEmpty }
-                if !valid.isEmpty {
-                    properties[field.name] = ["multi_select": valid.map { ["name": $0] }]
-                    hasContent = true
-                }
-            case (.date, .date(let d, let includeTime)):
-                if let d {
-                    let text = includeTime ? isoFormatter.string(from: d) : dateOnlyFormatter.string(from: d)
-                    properties[field.name] = ["date": ["start": text]]
-                    hasContent = true
+                if !valid.isEmpty { properties[field.name] = [key: valid.map { ["name": $0] }] }
+            case (.date, .date(let date, let includeTime)):
+                if let date {
+                    let text = includeTime ? isoFormatter.string(from: date) : dateOnlyFormatter.string(from: date)
+                    properties[field.name] = [key: ["start": text]]
                 }
             case (.checkbox, .checkbox(let checked)):
-                if checked {
-                    properties[field.name] = ["checkbox": true]
-                    hasContent = true
-                }
-            case (.url, .text(let s)):
-                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    properties[field.name] = ["url": trimmed]
-                    hasContent = true
-                }
-            case (.email, .text(let s)):
-                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    properties[field.name] = ["email": trimmed]
-                    hasContent = true
-                }
-            case (.phoneNumber, .text(let s)):
-                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    properties[field.name] = ["phone_number": trimmed]
-                    hasContent = true
-                }
+                if checked { properties[field.name] = [key: true] }
             case (.files, .files(let attachments)):
                 var fileEntries: [[String: Any]] = []
                 for item in attachments {
@@ -288,17 +248,17 @@ enum NotionFormPayload {
                 }
                 if !fileEntries.isEmpty {
                     properties[field.name] = ["files": fileEntries]
-                    hasContent = true
                 }
             default:
                 break
             }
         }
-        guard hasContent else { throw NoteError(message: L("请至少填写一个字段再写入。")) }
-        let payload: [String: Any] = [
+        guard !properties.isEmpty || !children.isEmpty else { throw NoteError(message: L("请至少填写一个字段再写入。")) }
+        var payload: [String: Any] = [
             "parent": ["type": "data_source_id", "data_source_id": schema.id],
             "properties": properties
         ]
+        if !children.isEmpty { payload["children"] = children }
         return try JSONSerialization.data(withJSONObject: payload)
     }
 }
@@ -319,6 +279,7 @@ enum NotionFormPayload {
     @Published var statusMessage: String?
     @Published var errorMessage: String?
     @Published var lastCreatedURL: String?
+    @Published private(set) var savedPulseCount = 0
 
     private let readToken: () -> String
     @Published private(set) var awaitingSubmissionConfirmation = false
@@ -702,8 +663,9 @@ enum NotionFormPayload {
         errorMessage = nil
     }
 
-    func submit() async {
-        guard let schema, canSubmit else { return }
+    @discardableResult
+    func submit(bodyMarkdown: String = "", draftDirectory: URL? = nil) async -> Bool {
+        guard let schema, canSubmit else { return false }
         let draft = NotionFormSubmission(schema: schema, values: values)
         let submittedFields = orderedFields
         submitting = true
@@ -718,13 +680,35 @@ enum NotionFormPayload {
                 for item in items {
                     if case .localFile(let path, let mime) = item.source {
                         let fileURL = URL(fileURLWithPath: path)
-                        let data = try Data(contentsOf: fileURL)
+                        let data = try await Task.detached(priority: .userInitiated) {
+                            try MediaFiles.readBoundedFile(fileURL)
+                        }.value
                         let uploadID = try await c.uploadFile(name: item.name, mime: mime, data: data)
                         uploadedIDs[item.id] = uploadID
                     }
                 }
             }
-            let body = try NotionFormPayload.buildPageBody(schema: schema, values: draft.values, uploadedFileIDs: uploadedIDs)
+            var children: [[String: Any]] = []
+            let trimmedBody = bodyMarkdown.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedBody.isEmpty {
+                let blocks = NoteMarkup.parse(bodyMarkdown)
+                if let draftDirectory {
+                    for path in NoteMarkup.localImagePaths(blocks) {
+                        _ = try MediaFiles.imageURL(path, directory: draftDirectory)
+                    }
+                }
+                children = try NoteMarkup.children(blocks, deferLocalImages: draftDirectory != nil)
+            }
+            let firstBatch = Payload.nextBatch(children, from: 0)
+            if let draftDirectory {
+                try await c.uploadImages(in: firstBatch, of: &children, directory: draftDirectory)
+            }
+            let body = try NotionFormPayload.buildPageBody(
+                schema: schema,
+                values: draft.values,
+                uploadedFileIDs: uploadedIDs,
+                children: Array(children[firstBatch])
+            )
             var pending = archive
             pending.pendingSubmission = draft
             try persistArchive(pending)
@@ -736,6 +720,15 @@ enum NotionFormPayload {
             } catch let error as APIError where error.definitelyRejected {
                 try resolveSubmission(keepDraft: true)
                 throw error
+            }
+            var sent = firstBatch.count
+            while sent < children.count {
+                let batch = Payload.nextBatch(children, from: sent)
+                if let draftDirectory {
+                    try await c.uploadImages(in: batch, of: &children, directory: draftDirectory)
+                }
+                try await c.append(page.id, children: Payload.append(Array(children[batch])))
+                sent = batch.upperBound
             }
             let titleField = schema.fields.first(where: { $0.type == .title })
             let titleText: String = {
@@ -774,6 +767,8 @@ enum NotionFormPayload {
             )
             confirmedRecord = record
             try finishConfirmedSubmission()
+            savedPulseCount &+= 1
+            return true
         } catch {
             if awaitingSubmissionConfirmation {
                 if confirmedRecord != nil {
@@ -784,6 +779,7 @@ enum NotionFormPayload {
             } else {
                 errorMessage = error.localizedDescription
             }
+            return false
         }
     }
 

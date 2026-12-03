@@ -2559,3 +2559,85 @@
 "Notion 已写入，本地记录未能保存。请重试本地收尾。" = "The Notion page was created, but local history could not be saved. Retry saving local history.";
 "无法读取表格速记存档。请先恢复存档，再重新打开灯仔。" = "The table form archive could not be read. Restore it, then reopen Dengzai.";
 "旧版导入记录缺少核对信息。请先在 Apple 备忘录中手动确认。" = "The original import record lacks confirmation details. Check Apple Notes manually.";
+
+"按间隔在屏幕顶部轻弹提示，提醒你喝口水" = "Gentle top-of-screen toast reminders to take a sip";
+"到点在屏幕顶部轻弹一条提示，提醒你喝口水" = "Shows a lightweight toast near the top of the screen when it's time to drink";
+"开启定时提醒" = "Enable Scheduled Reminders";
+"不统计水量，只按间隔轻提醒" = "No volume tracking—just a gentle periodic reminder";
+"提醒时段" = "Active Hours";
+"午休免打扰" = "Skip Lunch Break";
+"12:00 – 13:30 暂停提醒" = "Pause reminders from 12:00 to 13:30";
+"今日已暂停" = "Paused Today";
+"临时暂停" = "Pause";
+"今天剩余时段不再提醒" = "No more reminders for the rest of today";
+"今天不再弹出喝水提醒" = "Pause water reminders until tomorrow";
+"恢复提醒" = "Resume";
+"今日暂停" = "Pause Today";
+"测试提醒" = "Test Reminder";
+"立即弹出一条喝水提示查看效果" = "Show a sample reminder toast right now";
+"预览提醒" = "Preview Toast";
+"该喝口水啦" = "Time for a Sip";
+"歇口气，喝一口水" = "Take a brief pause and drink some water";
+"喝了" = "Done";
+"已喝水" = "Drink logged";
+"下次提醒" = "Next reminder";
+"左侧天气小屏" = "Left Weather Screen";
+"显示天气小屏" = "Show Weather Screen";
+"时钟与陪伴栏共用行情联网" = "Shared market data connection for Clock and Companion Bar";
+"媒体控制" = "Media Control";
+"Notion 表格速记" = "Notion Form Quick Entry";
+"独立浮窗，直接复用上方 Notion 集成密钥，支持任意已授权表格字段与 ⌘↵ 写入" = "Floating window reusing your Notion key above, with custom fields and ⌘↵ submit";
+"打开浮窗" = "Open Window";
+"在任意应用中唤出或收起表格速记浮窗" = "Show or hide the Notion Form floating window from any app";
+"打开 Notion 表格速记" = "Open Notion Form";
+"短笔记、Notion 表格速记、保存位置与书写体验" = "Short notes, Notion Form, save targets, and writing experience";
+"桌面时钟的主题、天气小屏、行情与时间制式" = "Desktop clock themes, weather screen, tickers, and time format";
+"联网控制、合约行情、天气与外部服务" = "Network switches, market tickers, weather, and external services";
+"节律设置" = "Schedule";
+"每日 %d 次" = "%d reminders / day";
+
+/* Companion Settings Layout */
+"陪伴栏布局" = "Companion Bar Layout";
+"预览使用示例数据，拖动展开区分隔线可调整左右比例。" = "Preview uses sample data. Drag the expanded tray divider to adjust left/right balance.";
+"可用项目" = "Available Items";
+"拖入上方或右键放置，拖回移除" = "Drag above or right-click to place; drag back to remove";
+"快速预设" = "Quick Presets";
+"点击应用或拖入预览区" = "Click to apply or drag into preview";
+"显示与行为" = "Display & Behavior";
+"指针触及屏幕顶部时显示" = "Show when the pointer touches the top edge of the screen";
+"与桌面时钟共用，陪伴栏仅显示小时和分钟" = "Shared with Desktop Clock; Companion displays hours and minutes only";
+"音乐与行情" = "Music & Market";
+"陪伴栏显示单个交易对，点击可快速切换。" = "Companion shows a single contract; click to switch quickly.";
+"用于播放控制与歌单切换" = "Used for playback controls and playlist switching";
+"行情交易对" = "Market Contract";
+"币安 USDT 永续合约" = "Binance USDT Perpetual";
+
+/* Creation & Clock Settings Layout */
+"选择短笔记默认写入的服务与位置" = "Choose the default service and destination for quick notes";
+"书写与草稿" = "Writing & Drafts";
+"独立浮窗，直接复用上方 Notion 集成密钥" = "Standalone floating panel reusing the Notion integration token above";
+"支持任意已授权表格字段与 ⌘↵ 快速写入" = "Supports any authorized table fields and quick ⌘↵ submission";
+"外观与显示" = "Appearance & Display";
+"例如 18:05（与陪伴栏共用）" = "e.g. 18:05 (shared with Companion)";
+"例如 6:05 PM（与陪伴栏共用）" = "e.g. 6:05 PM (shared with Companion)";
+"显示换肤摇杆" = "Show Theme Lever";
+"在桌面时钟左侧显示快速切换主题的摇杆" = "Show the quick theme-switching lever on the left side of Desktop Clock";
+"在桌面时钟左侧辅屏显示实时天气与温度" = "Show live weather and temperature on the left auxiliary display";
+"在桌面时钟顶部显示币安永续合约价格，点击打开 TradingView" = "Show Binance perpetual prices above Desktop Clock; click to open TradingView";
+"在桌面时钟顶部轮播展示" = "Rotate tickers at the top of Desktop Clock";
+
+/* Hydration Clock Screen & Companion Polish */
+"喝水" = "Hydration";
+"今日已喝 %d 次" = "%d sips today";
+"今日喝水" = "Hydration";
+"点一下喝水" = "Tap to drink";
+"已喝 ✓" = "Drank ✓";
+"今日尚未记录" = "No drinks logged today";
+"点击记录喝了一口水" = "Click to log a sip of water";
+"点击记录喝水" = "Click to log drinking water";
+"在桌面时钟左侧辅屏显示天气或喝水记录" = "Show weather or hydration tracker on the left auxiliary display";
+"显示左侧小屏" = "Show Left Display";
+"显示内容" = "Content";
+"轮播" = "Rotate";
+"显示今日喝水记录，点击即记为已喝" = "Show today's water count; click to log a sip";
+"在天气与喝水之间自动切换" = "Automatically alternate between weather and hydration";

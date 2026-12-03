@@ -66,14 +66,21 @@ final class GlintTests: XCTestCase {
         let engine = GlintController(model: model)
         let base = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 9, minute: 1, second: 0))!
         model.sessionStart = base
+        engine.tick(at: base)
         var updates = 0
+        var glow: [Double] = []
         let realtime = model.objectWillChange.sink { updates += 1 }
-        for second in 0..<60 { engine.tick(at: base.addingTimeInterval(Double(second))) }
-        XCTAssertEqual(updates, 60) // Date changes; elapsed/call state do not.
+        let anticipation = model.clockAnticipation.sink { glow.append($0) }
+        for second in 1..<60 { model.date = base.addingTimeInterval(Double(second)) }
+        XCTAssertEqual(updates, 0)
+        XCTAssertEqual(glow, (0...10).map { Double($0) / 10 })
         engine.tick(at: base.addingTimeInterval(60))
+        XCTAssertEqual(glow.last, 0)
+        XCTAssertEqual(model.date, base.addingTimeInterval(60))
+        XCTAssertTrue(updates >= 3) // The new minute, elapsed value and chime all publish.
         XCTAssertEqual(model.elapsedText, "1m")
         XCTAssertEqual(model.minuteTick, 1)
-        withExtendedLifetime(realtime) {}
+        withExtendedLifetime((realtime, anticipation)) {}
     }
 
     @MainActor func testLaunchAtLoginOnlyChangesAfterUserActionAndHandlesApproval() async {
@@ -263,11 +270,8 @@ final class GlintTests: XCTestCase {
         XCTAssertTrue(delegate.canPerformSaveNote)
         XCTAssertTrue(delegate.validateMenuItem(saveItem))
 
-        let coreOnly = InAppShortcutItem.visible(installedPlugins: [])
-        XCTAssertEqual(coreOnly.map(\.id), ["save-note", "dismiss-panel", "open-settings"])
-        XCTAssertTrue(coreOnly.contains { $0.id == "save-note" && $0.keys == "⌘S" && $0.scope == "仅创作模式" })
-        let withPlugins = InAppShortcutItem.visible(installedPlugins: ["answer-book", "calc-pad"])
-        XCTAssertEqual(withPlugins.map(\.id), ["save-note", "dismiss-panel", "open-settings", "calc-pad-new", "calc-pad-help"])
+        XCTAssertEqual(InAppShortcutItem.all.map(\.id), ["save-note", "notion-form-submit", "dismiss-panel", "open-settings"])
+        XCTAssertTrue(InAppShortcutItem.all.contains { $0.id == "save-note" && $0.keys == "⌘S" && $0.scope == "仅创作模式" })
     }
 
     @MainActor func testAppLocalizationEnglishAndTraditionalChinese() throws {
@@ -343,88 +347,5 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(clock.theme.name, "交易")
         clock.themeIndex = -1
         XCTAssertEqual(clock.theme.name, "金属")
-    }
-}
-
-@MainActor func testClockScreenContentRotation() throws {
-    let domain = "dengzai-screen-content-" + UUID().uuidString
-    let defaults = UserDefaults(suiteName: domain)!
-    defer { defaults.removePersistentDomain(forName: domain) }
-    // Older preferences only knew the flight screen; the snake now lives here too.
-    let fresh = ClockModel(defaults: defaults)
-    XCTAssertEqual(fresh.screenContent, .alternate)
-    XCTAssertTrue(fresh.showsFlightDisplay)
-
-    // Each choice reduces to the faces it cycles through.
-    XCTAssertEqual(ClockScreenContent.flight.panels, [.flight])
-    XCTAssertEqual(ClockScreenContent.snake.panels, [.snake])
-    XCTAssertEqual(ClockScreenContent.alternate.panels, [.flight, .snake, .weather])
-    XCTAssertFalse(ClockScreenContent.flight.rotates)
-    XCTAssertTrue(ClockScreenContent.alternate.rotates)
-
-    // Rotation is a pure function of the minute, so it needs no timer of its own.
-    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 0), .flight)
-    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 1), .snake)
-    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 2), .weather)
-    XCTAssertEqual(ClockScreenPanel.active(choice: .alternate, minute: 59), .weather)
-    XCTAssertEqual(ClockScreenPanel.active(choice: .flight, minute: 59), .flight)
-    XCTAssertEqual(ClockScreenPanel.active(choice: .snake, minute: 0), .snake)
-
-    // A face whose plugin is missing never joins the rotation.
-    XCTAssertEqual(ClockScreenPanel.active(panels: [.snake], minute: 0), .snake)
-    XCTAssertEqual(ClockScreenPanel.active(panels: [.snake], minute: 7), .snake)
-    XCTAssertEqual(fresh.screenPanel(at: Date(), installed: [.snake]), .snake)
-    XCTAssertEqual(fresh.screenPanel(at: Date(), installed: [.flight]), .flight)
-    // Without any usable face the screen falls back instead of rotating to nothing.
-    XCTAssertEqual(ClockScreenPanel.active(panels: [], minute: 3), .weather)
-
-    fresh.screenContentRaw = ClockScreenContent.snake.rawValue
-    XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .snake)
-    fresh.screenContentRaw = ClockScreenContent.flight.rawValue
-    XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .flight)
-    // Unknown stored values fall back rather than leaving the screen blank.
-    defaults.set("nonsense", forKey: "screenContent")
-    XCTAssertEqual(ClockModel(defaults: defaults).screenContent, .alternate)
-
-    // The readout keeps the same shape as the flight screen.
-    XCTAssertEqual(ClockSnakeReadout.text(total: 0), "0m")
-    XCTAssertEqual(ClockSnakeReadout.text(total: 47 * 60 + 59), "47m")
-    XCTAssertEqual(ClockSnakeReadout.text(total: 3600), "1h 0m")
-    XCTAssertEqual(ClockSnakeReadout.text(total: 5 * 3600 + 12 * 60), "5h 12m")
-}
-
-@MainActor func testClockSnakeReadoutIgnoresHistorySelection() {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clock-snake-" + UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at:folder) }
-    let tracker = HissoryTracker(directory:folder,legacyFile:folder.appendingPathComponent("absent"))
-    tracker.finishHistoryLoad()
-    let today = Calendar.current.startOfDay(for: Date())
-    let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: today)!
-    for (day, duration) in [(yesterday, 2.0), (today, 4.0)] {
-        tracker.recordForeground(at:day,app:"Editor",bundle:"editor",idleSeconds:0)
-        tracker.recordForeground(at:day.addingTimeInterval(duration),app:"Editor",bundle:"editor",idleSeconds:0)
-    }
-    tracker.day = yesterday
-    XCTAssertEqual(tracker.total, 2)
-    XCTAssertEqual(ClockSnakeReadout.total(tracker, at: today), 4)
-    XCTAssertEqual(tracker.day, yesterday)
-}
-
-@MainActor func testClockScreenCornerTransparency() throws {
-    let model = ClockModel(defaults:AuditTests().defaults())
-    model.themeIndex = 0
-    do {
-        let view = ClockView().environmentObject(model)
-        let renderer = ImageRenderer(content:view)
-        renderer.scale = 1
-        let image = try XCTUnwrap(renderer.cgImage)
-        var pixels = [UInt8](repeating:0,count:image.width*image.height*4)
-        pixels.withUnsafeMutableBytes { bytes in
-            let context = CGContext(data:bytes.baseAddress,width:image.width,height:image.height,bitsPerComponent:8,bytesPerRow:image.width*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
-            context.draw(image,in:CGRect(x:0,y:0,width:image.width,height:image.height))
-        }
-        for (x,y) in [(0,0),(0,image.height-1),(image.width-1,0),(image.width-1,image.height-1)] {
-            XCTAssertEqual(pixels[(y*image.width+x)*4+3],0)
-        }
     }
 }

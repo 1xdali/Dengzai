@@ -28,6 +28,7 @@ enum Secret { private static var cached: String?
     @Published var busy = false
     @Published var message = L("草稿留在这台 Mac，点击保存才写入目标服务")
     @Published var isError = false
+    @Published private(set) var savedPulseCount = 0
     @Published var connected = false
     @Published private(set) var target: NotionTarget
     @Published var service: NoteService
@@ -189,6 +190,7 @@ enum Secret { private static var cached: String?
             do { try disk.purgeLocalCopies()
                 message = LF("已保存到 %@ · 本地记录已清空", dest)
                 isError = false
+                savedPulseCount &+= 1
             } catch { fail(NoteError(message: LF("已保存到 %@，但部分本地图片未能清除：%@", dest, error.localizedDescription))) }
         } catch { fail(NoteError(message: LF("%@ 已保存，但本地草稿未能清空。原文保留，请再次点击完成保存。", dest))) } }
     func save() async { guard !busy, !loadFailed else { return }
@@ -223,7 +225,7 @@ enum Secret { private static var cached: String?
                     isError = true
                     return }
                 let first = Payload.nextBatch(children, from: 0)
-                try await uploadImages(in: first, of: &children, client: client)
+                try await client.uploadImages(in: first, of: &children, directory: disk.directory) { message = L("正在上传图片…") }
                 let payload = try Payload.page(draft, children: Array(children[first]), target: destination)
                 try disk.save(draft)
                 draft.notionTarget = destination
@@ -241,7 +243,7 @@ enum Secret { private static var cached: String?
             guard let page else { return }
             while sent < children.count { let batch = Payload.nextBatch(children, from: sent)
                 message = LF("正在写入后续内容（%d/%d）…", sent, children.count)
-                try await uploadImages(in: batch, of: &children, client: client)
+                try await client.uploadImages(in: batch, of: &children, directory: disk.directory) { message = L("正在上传图片…") }
                 try await client.append(page.id, children: Payload.append(Array(children[batch])))
                 sent = batch.upperBound }
             draft.savedURL = page.url
@@ -250,14 +252,6 @@ enum Secret { private static var cached: String?
         } catch { if draft.awaitingConfirmation && draft.savedURL == nil { message = L("保存结果待确认，原文已保留。请点击「确认保存结果」，会从中断处继续，不会重复写入。") + "\n" + error.localizedDescription
                 isError = true
             } else { fail(error) } } }
-    private func uploadImages(in range: Range<Int>, of children: inout [[String: Any]], client: any NotionSaving) async throws { for index in range { guard let path = children[index][NoteMarkup.localImageKey] as? String else { continue }
-            let url = try MediaFiles.imageURL(path, directory: disk.directory)
-            message = L("正在上传图片…")
-            let directory = disk.directory
-            let data = try await Task.detached(priority: .userInitiated) { try MediaFiles.readImage(path, directory: directory) }.value
-            guard let mime = MediaFiles.mimeTypes[url.pathExtension.lowercased()] else { throw NoteError(message: L("不支持的图片格式，请重新粘贴图片。")) }
-            let id = try await client.uploadFile(name: url.lastPathComponent, mime: mime, data: data)
-            children[index] = NoteMarkup.uploadedImage(id) } }
     private func saveToAppleNotes() async { busy=true;isError=false
         defer { busy=false }
         if draft.awaitingConfirmation && draft.appleNoteID == nil && draft.appleImport == nil { fail(NoteError(message:L("上次创建结果待确认，请先在 Apple 备忘录核对，未自动重建。")));return }

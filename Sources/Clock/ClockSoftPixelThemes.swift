@@ -2,16 +2,21 @@ import SwiftUI
 import AppKit
 struct ClockSiliconeCabinet: View { var body: some View { let shape = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius, style: .continuous)
         let style = ClockInstrumentStyle.silicone
-        shape.fill(LinearGradient(colors: style.colors(style.shell), startPoint: .topLeading, endPoint: .bottomTrailing)).overlay {
-                shape.inset(by: 0.5).strokeBorder(LinearGradient(colors: [.white.opacity(0.7), .clear, Color(hex: 0x443A33).opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
-            }.overlay { RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius - 3, style: .continuous).inset(by: 3).strokeBorder(.white.opacity(0.28), lineWidth: 0.6)
+        shape.fill(LinearGradient(colors: style.colors(style.shell), startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.32), .clear, Color(hex: 0x443A33).opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .overlay {
+                shape.inset(by: 0.5).strokeBorder(LinearGradient(colors: [.white.opacity(0.82), .white.opacity(0.15), Color(hex: 0x443A33).opacity(0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.3)
+            }.overlay { RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius - 3, style: .continuous).inset(by: 3).strokeBorder(.white.opacity(0.34), lineWidth: 0.65)
             }.allowsHitTesting(false) } }
 struct ClockSiliconeScreen { var radius: CGFloat
     var showsBorder: Bool
     var glassEffect: some View { let inner = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return inner.stroke(Color(hex: 0x5C4436).opacity(0.32), lineWidth: 3).blur(radius: 2.2).offset(y: 1.6).mask(inner) }
+        return ZStack {
+            inner.fill(LinearGradient(stops: [.init(color: .white.opacity(0.24), location: 0), .init(color: .clear, location: 0.36)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            inner.stroke(Color(hex: 0x5C4436).opacity(0.36), lineWidth: 3.4).blur(radius: 2.3).offset(y: 1.7).mask(inner)
+        } }
     var bezel: some View { let lip = RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
-        return lip.fill(LinearGradient(colors: [Color(hex: 0xD3C5B4), Color(hex: 0xF7F0E6)], startPoint: .top, endPoint: .bottom)).overlay(lip.strokeBorder(Color(hex: 0x443A33).opacity(0.08), lineWidth: 0.6)).opacity(showsBorder ? 1 : 0) }
+        return lip.fill(LinearGradient(colors: [Color(hex: 0xCCBDA9), Color(hex: 0xFAF3EA)], startPoint: .topLeading, endPoint: .bottomTrailing)).overlay(lip.strokeBorder(Color(hex: 0x443A33).opacity(0.11), lineWidth: 0.65)).opacity(showsBorder ? 1 : 0) }
 }
 struct ClockSiliconeKey<S: InsettableShape>: View { let shape: S
     var pressed: Bool
@@ -19,8 +24,8 @@ struct ClockSiliconeKey<S: InsettableShape>: View { let shape: S
     var body: some View { let style = ClockInstrumentStyle.silicone
         let face = style.colors(primary ? style.primaryKeyFace : style.keyFace)
         ZStack { shape.fill(Color(hex: primary ? 0xB9735C : style.keySide)).offset(y: pressed ? 0.4 : 1.6).shadow(color: Color(hex: 0x443A33).opacity(pressed ? 0.06 : 0.18), radius: pressed ? 0.6 : 1.6, y: pressed ? 0.3 : 1.6)
-            shape.fill(LinearGradient(colors: face, startPoint: .top, endPoint: .bottom)).overlay(shape.fill(LinearGradient(colors: [.white.opacity(pressed ? 0.12 : 0.45), .clear], startPoint: .top, endPoint: .center)))
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), Color(hex: 0x443A33).opacity(0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 0.6)).offset(y: pressed ? ClockKeyTravel.silicone : 0)
+            shape.fill(LinearGradient(colors: face, startPoint: .top, endPoint: .bottom)).overlay(shape.fill(LinearGradient(colors: [.white.opacity(pressed ? 0.12 : 0.48), .clear], startPoint: .top, endPoint: .center)))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.72), Color(hex: 0x443A33).opacity(0.14)], startPoint: .top, endPoint: .bottom), lineWidth: 0.65)).offset(y: pressed ? ClockKeyTravel.silicone : 0)
         }.allowsHitTesting(false) } }
 private enum PixelInk { static let deep = Color(hex: 0x0C1128)
     static let rim = Color(hex: 0x3A4670)
@@ -28,9 +33,10 @@ private enum PixelInk { static let deep = Color(hex: 0x0C1128)
     static let lamp = Color(hex: 0xFFD565) }
 struct ClockPixelCabinet: View { var body: some View { let style = ClockInstrumentStyle.pixel
         ZStack { PixelOutline().fill(LinearGradient(colors: style.colors(style.shell), startPoint: .top, endPoint: .bottom))
-            PixelOutline().inset(by: 1.5).stroke(PixelInk.rim.opacity(0.6), lineWidth: 1)
+            PixelOutline().inset(by: 1.5).stroke(LinearGradient(colors: [PixelInk.light.opacity(0.85), PixelInk.rim.opacity(0.55), PixelInk.deep.opacity(0.75)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
             VStack { HStack { star; Spacer(); star }
                 Spacer()
+                HStack { star.opacity(0.5); Spacer(); star.opacity(0.5) }
             }.padding(5)
         }.allowsHitTesting(false) }
     private var star: some View { Canvas { context, _ in

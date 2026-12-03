@@ -21,6 +21,7 @@ struct DengzaiData {
         case waterDrop = "WaterDropPlanet"
         case ambientLight = "AmbientLight"
         case fitnessCollection = "FitnessCollection"
+        case cardNotes = "CardNotes"
         case plugins = "Plugins"
         var legacyName: String? { switch self {
             case .drafts: return "LearningNotes"
@@ -30,6 +31,7 @@ struct DengzaiData {
             case .waterDrop: return "DengzaiWaterDropPlanet"
             case .ambientLight: return "DengzaiAmbientLight"
             case .fitnessCollection: return nil
+            case .cardNotes: return nil
             case .plugins: return "DengzaiPlugins" } } }
     let support: URL; var root: URL { support.appendingPathComponent("Dengzai", isDirectory: true) }
     func directory(_ folder: Folder) -> URL { root.appendingPathComponent(folder.rawValue, isDirectory: true) }

@@ -1,17 +1,22 @@
 import SwiftUI
-struct ClockCRTCabinet: View { var body: some View { RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius, style: .continuous).fill(Color(hex: 0x101612)).overlay {
-                RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius - 1).inset(by: 1).strokeBorder(Color(hex: 0x344238), lineWidth: 0.6)
-            }.overlay { PhosphorScreenTexture().allowsHitTesting(false).clipShape(RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius)) }.overlay(alignment: .top) { HStack(spacing: 3) { ForEach(0..<9, id: \.self) { _ in
-                        Rectangle().fill(Color(hex: 0x050A07)).frame(width: 9, height: 1) }
-                }.padding(.top, 6)
+struct ClockCRTCabinet: View { var body: some View { let shape = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius, style: .continuous)
+        shape.fill(LinearGradient(colors: [Color(hex: 0x18211B), Color(hex: 0x101612), Color(hex: 0x0B100D)], startPoint: .top, endPoint: .bottom)).overlay {
+                RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius - 0.5, style: .continuous).inset(by: 0.5).strokeBorder(LinearGradient(colors: [Color(hex: 0x455B4B), Color(hex: 0x26352B), Color(hex: 0x070C08)], startPoint: .top, endPoint: .bottom), lineWidth: 0.85)
+            }.overlay { PhosphorScreenTexture().allowsHitTesting(false).clipShape(shape) }.overlay(alignment: .top) { HStack(spacing: 3) { ForEach(0..<9, id: \.self) { _ in
+                        VStack(spacing: 0) {
+                            Rectangle().fill(Color(hex: 0x040805)).frame(width: 9, height: 1.1)
+                            Rectangle().fill(Color(hex: 0x3A4F40).opacity(0.55)).frame(width: 9, height: 0.5)
+                        } }
+                }.padding(.top, 5.5)
             }.allowsHitTesting(false) } }
 struct ClockCRTScreen { var radius: CGFloat
     var showsBorder: Bool
     var glassEffect: some View { let glass = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return ZStack { PhosphorScreenTexture()
-            glass.fill(RadialGradient(colors: [.clear, Color.black.opacity(0.45)], center: .center, startRadius: 14, endRadius: 96))
-            glass.fill(LinearGradient(colors: [Color(hex: 0x9BE8B4).opacity(0.10), .clear], startPoint: .topLeading, endPoint: .center))
-            glass.strokeBorder(Color(hex: 0x74DC8F).opacity(0.10), lineWidth: 0.6) } }
+            glass.fill(RadialGradient(colors: [.clear, Color.black.opacity(0.48)], center: .center, startRadius: 14, endRadius: 96))
+            glass.fill(LinearGradient(stops: [.init(color: Color(hex: 0xA8F5BE).opacity(0.13), location: 0), .init(color: Color(hex: 0x9BE8B4).opacity(0.03), location: 0.34), .init(color: .clear, location: 0.42)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            glass.stroke(.black.opacity(0.8), lineWidth: 2.5).blur(radius: 1.8).offset(y: 1.2)
+            glass.strokeBorder(Color(hex: 0x74DC8F).opacity(0.14), lineWidth: 0.65) } }
     var bezel: some View { let bezel = RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
         return bezel.fill(LinearGradient(colors: [Color(hex: 0x010402), Color(hex: 0x0C1611)], startPoint: .top, endPoint: .bottom)).overlay { bezel.strokeBorder(.black.opacity(0.9), lineWidth: 1.4).blur(radius: 0.6) }.overlay {
                 if showsBorder { RoundedRectangle(cornerRadius: radius + 0.8, style: .continuous).inset(by: 2.2).strokeBorder(

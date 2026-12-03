@@ -1,1 +1,0 @@
-{"id":"agent-dispatch","name":"随手投递","summary":"输入想法，点击图标投递到已登录的 AI App。无需模型 API。","version":"0.2.0","api":1,"order":40,"experimental":true,"sources":["Sources/Plugins/AgentDispatchProtocol.swift","Plugins/Features/agent-dispatch/Worker.swift"]}

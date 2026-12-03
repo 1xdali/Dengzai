@@ -2,13 +2,25 @@ import SwiftUI
 import AppKit
 struct ClockMonochromeCabinet: View { let dark: Bool
     var body: some View { let shape = RoundedRectangle(cornerRadius: ClockInstrumentLayout.shellRadius, style: .continuous)
-        shape.fill(Color(hex: dark ? 0x000000 : 0xFFFFFF)).overlay(shape.inset(by: 0.4).strokeBorder(dark ? Color.white.opacity(0.16) : Color.black.opacity(0.11), lineWidth: 0.75)).allowsHitTesting(false) } }
+        let top = Color(hex: dark ? 0x161616 : 0xFFFFFF)
+        let mid = Color(hex: dark ? 0x0A0A0A : 0xF8F8F8)
+        let bottom = Color(hex: dark ? 0x030303 : 0xEFEFEF)
+        shape.fill(LinearGradient(stops: [.init(color: top, location: 0), .init(color: mid, location: 0.45), .init(color: bottom, location: 1)], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.inset(by: 0.45).strokeBorder(LinearGradient(colors: [dark ? .white.opacity(0.22) : .white.opacity(0.95), dark ? .white.opacity(0.08) : .black.opacity(0.13)], startPoint: .top, endPoint: .bottom), lineWidth: 0.85))
+            .overlay(shape.inset(by: 1.8).strokeBorder(dark ? Color.white.opacity(0.04) : Color.black.opacity(0.03), lineWidth: 0.5))
+            .allowsHitTesting(false) } }
 struct ClockMonochromeScreen { var radius: CGFloat
     var showsBorder: Bool
     var dark: Bool
-    var edge: some View { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(dark ? Color.white.opacity(0.14) : Color.black.opacity(0.11), lineWidth: 0.65) }
+    var glassEffect: some View { let glass = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return ZStack {
+            glass.fill(LinearGradient(stops: [.init(color: .white.opacity(dark ? 0.08 : 0.45), location: 0), .init(color: .clear, location: 0.40)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            glass.stroke(dark ? Color.black.opacity(0.75) : Color.black.opacity(0.14), lineWidth: 2.2).blur(radius: 1.5).offset(y: 1.1)
+        } }
+    var edge: some View { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(dark ? Color.white.opacity(0.16) : Color.black.opacity(0.13), lineWidth: 0.7) }
     var bezel: some View { let well = RoundedRectangle(cornerRadius: radius + 2, style: .continuous)
-        return well.fill(Color(hex: dark ? 0x0F0F0F : 0xF2F2F2)).overlay(well.strokeBorder(dark ? Color.white.opacity(0.06) : Color.black.opacity(0.05), lineWidth: 0.5)).opacity(showsBorder ? 1 : 0) } }
+        return well.fill(LinearGradient(colors: dark ? [Color(hex: 0x030303), Color(hex: 0x1A1A1A)] : [Color(hex: 0xE2E2E2), Color(hex: 0xFFFFFF)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(well.strokeBorder(dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), lineWidth: 0.55)).opacity(showsBorder ? 1 : 0) } }
 struct ClockMonochromeKey<S: InsettableShape>: View { let shape: S
     var pressed: Bool
     var primary = false

@@ -70,7 +70,7 @@ func testNotionFormSchemaAndPayload() throws {
     XCTAssertEqual(moodList?.first?["name"], "冷静")
 
     // Custom field ordering preserves layout order and appends new fields at the end
-    let reordered = NotionFormPayload.orderedFields(from: schema.fields, layout: NotionFieldLayout(order: ["情绪", "标的"], hidden: []))
+    let reordered = NotionFormPayload.orderedFields(from: schema.fields, layout: NotionFieldLayout(order: ["情绪", "标的", "情绪"], hidden: []))
     XCTAssertEqual(reordered.prefix(2).map(\.name), ["情绪", "标的"])
     XCTAssertEqual(reordered.count, schema.fields.count)
 
@@ -132,7 +132,10 @@ func testNotionFormSchemaAndPayload() throws {
     }
 
     let schema = NotionDatabaseSchema(id: "form-a", name: "表格 A", url: nil,
-                                      fields: [NotionFieldSchema(id: "title", name: "标题", type: .title)])
+                                      fields: [
+                                        NotionFieldSchema(id: "title", name: "标题", type: .title),
+                                        NotionFieldSchema(id: "file", name: "附件", type: .files)
+                                      ])
     let submittedTitle = NotionFieldValue.text("第一次提交")
     let store = makeStore(at: directory)
     submittingStore = store
@@ -144,6 +147,20 @@ func testNotionFormSchemaAndPayload() throws {
                                                values: ["标题": submittedTitle]))
 
     StubProtocol.requests = 0
+    let attachment = directory.appendingPathComponent("attachment.txt")
+    try Data("small file".utf8).write(to: attachment)
+    store.addLocalFile(url: attachment, to: "附件")
+    guard case .files(let attachments) = store.values["附件"] else { fatalError("Expected a staged attachment") }
+    let attachmentID = try XCTUnwrap(attachments.first).id
+    let file = try FileHandle(forWritingTo: attachment)
+    try file.truncate(atOffset: UInt64(MediaFiles.maximumBytes + 1))
+    try file.close()
+    XCTAssertFalse(await store.submit())
+    XCTAssertEqual(StubProtocol.requests, 0)
+    XCTAssertEqual(store.values["附件"], .files(attachments))
+    XCTAssertFalse(store.awaitingSubmissionConfirmation)
+    store.removeAttachment(attachmentID, from: "附件")
+
     StubProtocol.statuses = [429, 503]
     await store.submit()
     XCTAssertTrue(store.awaitingSubmissionConfirmation)
