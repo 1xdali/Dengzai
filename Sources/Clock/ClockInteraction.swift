@@ -93,8 +93,8 @@ extension View { func clockPointerAction(_ action: @escaping () -> Void) -> some
             for child in view.subviews { if let native = visit(child) { return native } }
             return nil }
         return visit(root) ?? action }
-    func handle(_ down: NSEvent, in window: NSWindow, lever: ClockThemeLeverView? = nil) -> Bool { guard let content = window.contentView else { return false }
-        let target = region(at: down.locationInWindow, in: content)
+    func handle(_ down: NSEvent, in window: NSWindow, lever: ClockThemeLeverView? = nil) -> Bool { guard !active, let content = window.contentView else { return false }
+        let target = lever == nil ? region(at: down.locationInWindow, in: content) : nil
         if target?.role == .nativeControl { gate.reset(); cancelled = false; return false }
         let start = window.convertPoint(toScreen: down.locationInWindow)
         let origin = window.frame.origin
@@ -103,6 +103,7 @@ extension View { func clockPointerAction(_ action: @escaping () -> Void) -> some
         target?.pressed(target?.enabled == true)
         if lever != nil { NSCursor.closedHand.push() }
         defer { active = false
+            gate.reset()
             target?.pressed(false)
             if let lever { NSCursor.pop(); lever.returnToRest() } }
         var activate = false

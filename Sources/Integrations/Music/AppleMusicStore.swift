@@ -107,7 +107,11 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                 do { try process.run()
                     let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
                     DispatchQueue.global().asyncAfter(deadline: .now() + 15, execute: deadline)
-                    let data = output.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit(); deadline.cancel(); let detail = errors.fileHandleForReading.readDataToEndOfFile()
+                    var data = Data(), detail = Data()
+                    let group = DispatchGroup()
+                    group.enter(); DispatchQueue.global(qos: .utility).async { data = output.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+                    group.enter(); DispatchQueue.global(qos: .utility).async { detail = errors.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+                    process.waitUntilExit(); deadline.cancel(); group.wait()
                     guard process.terminationStatus == 0 else { throw NSError(domain: "MusicAutomation", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: String(data: detail, encoding: .utf8) ?? L("音乐控制失败")]) }
                     if writesArtwork { let size = (try? FileManager.default.attributesOfItem(atPath: artworkURL.path)[.size] as? NSNumber)?.intValue ?? 0
                         continuation.resume(returning: size <= 16 * 1024 * 1024 ? (try Data(contentsOf: artworkURL)) : Data())
@@ -206,15 +210,22 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         guard installedApplications[provider] != nil else { return }; statusGeneration = UUID(); busy = true
         commandTask = Task { defer { finishCommand() }
             do { if provider.supportsPlaylists { openMusic()
-                    let data = try await executor.execute(.playlists); playlists = try MusicPlaylist.decodeSelectable(data); connected = true; message = nil; observePlayback()
+                    let data = try await executor.execute(.playlists)
+                    guard !shuttingDown else { return }
+                    playlists = try MusicPlaylist.decodeSelectable(data); connected = true; message = nil; observePlayback()
                     await refresh()
                 } else { if provider.playbackNotification == nil, !requestAccessibilityAccess() { throw MusicAccessibilityError.permission }
-                    guard await openPlayer(provider, false) else { message = LF("请先安装 %@，再连接。", provider.name)
+                    guard await openPlayer(provider, false) else {
+                        if !shuttingDown { message = LF("请先安装 %@，再连接。", provider.name) }
                         return }
-                    let next = try await readConnectionStatus(); guard next.running else { throw MusicAccessibilityError.controlsUnavailable }; connected = true; message = nil; observePlayback()
+                    guard !shuttingDown else { return }
+                    let next = try await readConnectionStatus()
+                    guard !shuttingDown else { return }
+                    guard next.running else { throw MusicAccessibilityError.controlsUnavailable }; connected = true; message = nil; observePlayback()
                     applyStatus(next) }
+                guard !shuttingDown else { return }
                 schedulePolling()
-            } catch { fail(error) } } }
+            } catch { if !shuttingDown { fail(error) } } } }
     private func readConnectionStatus() async throws -> MusicSnapshot { let statusExecutor = executor
         let attempts = provider.playbackNotification == nil ? 6 : 1
         for attempt in 1...attempts { do { return try JSONDecoder().decode(MusicSnapshot.self, from: await statusExecutor.execute(.status)) }
@@ -247,7 +258,12 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                     pendingOptions.forEach { $0.applyOption(to: &updated) }
                     if snapshot != updated { snapshot = updated }
                     message = nil
-                } else { message = nil; await refresh() }
+                } else { message = nil
+                    if !shuttingDown { await refresh() }
+                    if provider == .mygoMusic, (command == .previous || command == .next), myGoTrackBeforeSkip != nil {
+                        myGoTrackBeforeSkip = nil
+                        refreshArtwork()
+                    } }
             } catch { if command.playbackOption { statusGeneration = UUID()
                     var updated = snapshot; updated.shuffle = confirmedShuffle; updated.repeatMode = confirmedRepeat; pendingOptions.forEach { $0.applyOption(to: &updated) }
                     if snapshot != updated { snapshot = updated } }
@@ -287,9 +303,10 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         guard connected && (clock.muted || snapshot.playing) else { clock.muted.toggle(); return }; statusGeneration = UUID(); busy = true
         commandTask = Task { defer { finishCommand() }
             do { _ = try await executor.execute(.pause)
+                guard !shuttingDown else { return }
                 await refresh()
-                if connected && !snapshot.playing { clock.muted = false }
-            } catch { fail(error) } } }
+                if !shuttingDown && connected && !snapshot.playing { clock.muted = false }
+            } catch { if !shuttingDown { fail(error) } } } }
     func pauseForTermination() async { guard !shuttingDown else { return }
         shuttingDown = true; statusGeneration = UUID(); pendingOptions.removeAll()
         polling?.cancel(); artworkTask?.cancel(); optionsQuery?.cancel()
@@ -325,7 +342,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         message = text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized") ? LF("请在系统设置 → 隐私与安全性 → 自动化中允许灯仔控制 %@。", provider.name) : LF("无法读取音乐，请确认 %@ 已打开，再重试连接。", provider.name) }
     private func resetConnection() { statusGeneration = UUID()
         polling?.cancel(); polling = nil
-        myGoSessionWatcher = nil; myGoRefreshPending = false; myGoTrackBeforeSkip = nil; clearArtwork()
+        myGoSessionWatcher = nil; myGoRefreshPending = false; myGoRefreshInFlight = false; myGoTrackBeforeSkip = nil; clearArtwork()
         optionsQuery?.cancel(); optionsQuery = nil
         if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) }
         playbackObserver = nil; pendingOptions.removeAll(); activeOption = nil; confirmedShuffle = nil; confirmedRepeat = nil

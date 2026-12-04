@@ -46,7 +46,7 @@ struct NotionFormView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .disabled(!store.canEditForm)
+            .disabled(!store.canEditForm && store.hasToken)
 
             statusBanner
                 .animation(.easeOut(duration: 0.2), value: store.statusMessage)

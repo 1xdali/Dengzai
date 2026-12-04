@@ -130,7 +130,7 @@ final class ClockModel: ObservableObject {
         date=now;updateElapsed(at:now);refreshPostureDue(at:now);savePosture() }
     private func resetPosturePauses(at now:Date) { posturePauses.removeAll()
         if posturePausedAt != nil { posturePausedAt=now } }
-    @Published var postureEnabled = false { didSet { guard loaded else { return }; refreshPostureDue(at: date); savePosture() } }
+    @Published var postureEnabled = false { didSet { guard loaded else { return }; if !postureEnabled { postureNotified = false }; refreshPostureDue(at: date); savePosture() } }
     @Published var workIntervalMinutes = 30 { didSet { guard loaded else { return }
             guard (1...240).contains(workIntervalMinutes) else { workIntervalMinutes = oldValue; return }
             refreshPostureDue(at: date); if !postureDue { postureNotified = false }; savePosture() } }

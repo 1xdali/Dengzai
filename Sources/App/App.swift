@@ -251,6 +251,7 @@ import Combine
             self.applyMode()
         }
         onboarding = controller
+        CardToasterWindow.shared.hide()
         window?.orderOut(nil)
         updateDataVisibility()
         controller.show()
@@ -328,11 +329,12 @@ import Combine
     }
 
     @objc func toggleCardToaster() {
+        if let onboarding { onboarding.show(); return }
         CardToasterWindow.shared.toggle()
     }
 
     func toggleCreation() {
-        if modes.mode == .text && modes.creationSubmode == .note && window?.isVisible == true && NSApp.isActive {
+        if modes.mode == .text && modes.creationSubmode == .note && window?.isVisible == true && NSApp.isActive && !auxiliaryWindows.contains(where: \.isKey) {
             returnToClock()
         } else {
             showCreation(.note)
@@ -340,7 +342,7 @@ import Combine
     }
 
     func toggleNotionForm() {
-        if modes.mode == .text && modes.creationSubmode == .table && window?.isVisible == true && NSApp.isActive {
+        if modes.mode == .text && modes.creationSubmode == .table && window?.isVisible == true && NSApp.isActive && !auxiliaryWindows.contains(where: \.isKey) {
             returnToClock()
         } else {
             showCreation(.table)
@@ -446,7 +448,7 @@ import Combine
     func applyAppPresence(_ mode: AppPresence) {
         item?.isVisible = mode != .dock
         NSApp.setActivationPolicy(mode == .menuBar ? .accessory : .regular)
-        if preferences?.isVisible == true || modes.mode == .text {
+        if preferences?.isVisible == true || modes.mode == .text || onboarding != nil {
             NSApp.activate(ignoringOtherApps: true)
         }
     }
@@ -491,6 +493,7 @@ import Combine
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let onboarding { onboarding.show(); return true }
         applyMode()
         return true
     }

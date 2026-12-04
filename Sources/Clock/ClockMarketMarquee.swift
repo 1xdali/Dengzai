@@ -53,8 +53,9 @@ final class ClockMarketStripView: NSView { private let track = CALayer()
     func configure(quotes: [MarketAsset: MarketQuote], assets: [MarketAsset] = MarketAsset.presets, selected: MarketAsset, active: Bool, staleAssets: Set<MarketAsset> = [], style: ClockInstrumentStyle = .metal, artworks: [MarketAsset: CGImage] = [:]) {
         let oldCycle = cycle
         let oldOffsets = offsets
-        let currentOffset = max(0, -(track.presentation()?.transform.m41 ?? track.transform.m41)).truncatingRemainder(dividingBy: oldCycle)
+        let currentOffset = oldCycle > 0 ? max(0, -(track.presentation()?.transform.m41 ?? track.transform.m41)).truncatingRemainder(dividingBy: oldCycle) : 0
         let oldAssets = self.assets
+        guard !assets.isEmpty else { self.active = false; self.assets = []; widths = []; stop(); return }
         self.active = active && assets.count > 1
         self.selected = selected
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -101,17 +102,24 @@ final class ClockMarketStripView: NSView { private let track = CALayer()
             for copy in 0..<copies { cells[index + copy * assets.count].contents = image } }
         rendered[style.id] = images
         let newWidths = assets.map { images[$0]?.2 ?? 60 }
-        if widths != newWidths || oldAssets != assets { let previousIndex = oldOffsets.lastIndex(where: { $0 <= currentOffset }) ?? 0
-            let within = currentOffset - oldOffsets[previousIndex]
-            widths = newWidths
-            if let anchor = assets.firstIndex(of: oldAssets[previousIndex]) { resumeOffset = min(cycle - 0.5, offsets[anchor] + min(within, widths[anchor] + gap))
-            } else { resumeOffset = 0 }
+        if widths != newWidths || oldAssets != assets {
+            if !oldOffsets.isEmpty && !oldAssets.isEmpty {
+                let previousIndex = oldOffsets.lastIndex(where: { $0 <= currentOffset }) ?? 0
+                let within = currentOffset - oldOffsets[previousIndex]
+                widths = newWidths
+                if let anchor = assets.firstIndex(of: oldAssets[previousIndex]) { resumeOffset = min(max(0, cycle - 0.5), offsets[anchor] + min(within, widths[anchor] + gap))
+                } else { resumeOffset = 0 }
+            } else {
+                widths = newWidths
+                resumeOffset = 0
+            }
             stop() }
         CATransaction.commit()
         needsLayout = true
         layoutSubtreeIfNeeded()
         updateMotion() }
     override func layout() { super.layout()
+        guard !assets.isEmpty else { stop(); return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         let trackWidth = cycle * CGFloat(cells.count / assets.count)
         track.bounds = CGRect(x: 0, y: 0, width: trackWidth, height: bounds.height)
@@ -123,7 +131,7 @@ final class ClockMarketStripView: NSView { private let track = CALayer()
             cell.frame = CGRect(x: positions[assetIndex] + CGFloat(index / assets.count) * cycle, y: (bounds.height - 16) / 2, width: widths[assetIndex], height: 16) }
         CATransaction.commit()
         updateMotion() }
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateMotion() }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); if window == nil { hovered = false }; updateMotion() }
     override func updateTrackingAreas() { super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)

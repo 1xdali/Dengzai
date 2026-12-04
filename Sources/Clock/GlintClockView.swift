@@ -1,7 +1,17 @@
 import SwiftUI
 final class ClockFlashState: ObservableObject {
     @Published var opacity: Double = 0
-    @Published var gradient = LinearGradient(colors: [Color(hex: 0x2EC4B6), Color(hex: 0x00F5D4)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    @Published var gradient = LinearGradient(colors: [Color(hex: 0x2EC4B6), Color(hex: 0x00F5D4)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    private var nudgeWork: DispatchWorkItem?
+    func cancelNudge() { nudgeWork?.cancel(); nudgeWork = nil }
+    func scheduleNudgeReset(after delay: TimeInterval) {
+        cancelNudge()
+        let work = DispatchWorkItem { [weak self] in self?.opacity = 0; self?.nudgeWork = nil }
+        nudgeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+    deinit { nudgeWork?.cancel() }
+}
 struct ClockView: View { private var instrumentStyle: ClockInstrumentStyle { model.theme.instrument }
     var showsBorder = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,6 +72,7 @@ struct ClockView: View { private var instrumentStyle: ClockInstrumentStyle { mod
             shape.fill(wash(instrumentStyle.countdownWash)).opacity(anticipation * model.intensity.scale).animation(.easeInOut(duration: 0.3), value: anticipation)
         }.background(model.theme.mainScreenFill, in: shape).overlay(shape.fill(flashState.gradient).opacity(flashState.opacity).allowsHitTesting(false))
         .modifier(ClockRecessedScreen(radius: screenRadius, showsBorder: showsBorder)).onChange(of: model.theme.id) { _ in
+            flashState.cancelNudge()
             flashState.opacity = 0
             flashState.gradient = wash(instrumentStyle.minuteFlash)
         }.onChange(of: model.minuteTick) { _ in
@@ -71,11 +82,13 @@ struct ClockView: View { private var instrumentStyle: ClockInstrumentStyle { mod
         }.onChange(of: model.nudgeTick) { _ in
             if !model.calmMode && !reduceMotion { nudge(peak: 0.95 * model.intensity.scale) } } }
     private func nudge(peak: Double) { guard !reduceMotion else { return }
+        flashState.cancelNudge()
         flashState.gradient = wash(instrumentStyle.nudgeFlash)
         flashState.opacity = 0
         withAnimation(.easeInOut(duration: 0.22).repeatCount(6, autoreverses: true)) { flashState.opacity = peak }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { flashState.opacity = 0 } }
-    private func flash(_ gradient: LinearGradient, peak: Double, duration: Double) { flashState.gradient = gradient
+        flashState.scheduleNudgeReset(after: 1.4) }
+    private func flash(_ gradient: LinearGradient, peak: Double, duration: Double) { flashState.cancelNudge()
+        flashState.gradient = gradient
         flashState.opacity = peak
         withAnimation(.easeOut(duration: duration)) { flashState.opacity = 0 } } }
 extension ClockTheme { var mainScreenRadius: CGFloat { isPhosphor ? 8 : instrument.isSilicone ? 9 : 7 }

@@ -53,7 +53,6 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
             panel = p
         }
         CardToasterSound.shared.prepareIfNeeded()
-        CardNoteStore.shared.prefetchNextCard(excluding: nil)
         panel?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }

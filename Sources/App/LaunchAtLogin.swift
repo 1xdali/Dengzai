@@ -24,7 +24,9 @@ enum LoginItemState {
     private let service: any LoginItemManaging
     init(service: any LoginItemManaging) { self.service = service
         state = service.state }
-    func refresh() { state = service.state }
+    func refresh() { let next = service.state
+        if next != state && next == .enabled { message = nil }
+        state = next }
     func openSettings() { service.openSettings() }
     func setEnabled(_ enabled: Bool) async { guard !busy else { return }
         busy = true; message = nil

@@ -172,7 +172,11 @@ struct AppleNotesClient: AppleNotesSaving {
                     try? inputPipe.fileHandleForWriting.close()
                     let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
                     DispatchQueue.global().asyncAfter(deadline: .now() + timeoutSeconds, execute: deadline)
-                    let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile(); let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit(); deadline.cancel()
+                    var outputData = Data(), errorData = Data()
+                    let group = DispatchGroup()
+                    group.enter(); DispatchQueue.global(qos: .userInitiated).async { outputData = outputPipe.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+                    group.enter(); DispatchQueue.global(qos: .userInitiated).async { errorData = errorPipe.fileHandleForReading.readDataToEndOfFile(); group.leave() }
+                    process.waitUntilExit(); deadline.cancel(); group.wait()
                     if process.terminationStatus == 0 { let text = String(data: outputData, encoding: .utf8) ?? ""
                         continuation.resume(returning: text)
                     } else { let errMessage = String(data: errorData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

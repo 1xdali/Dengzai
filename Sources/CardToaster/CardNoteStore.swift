@@ -272,7 +272,9 @@ final class CardNoteStore: ObservableObject {
     func randomizeCardStyle(_ id: UUID) -> CardStyle? {
         guard !loadFailed, pendingSave == nil, let index = cards.firstIndex(where: { $0.id == id }) else { return nil }
         let cur = cards[index]
-        guard let nextStyle = CardStyle.allCases.filter({ $0 != cur.style }).randomElement() else { return nil }
+        let styles = CardStyle.allCases
+        guard let styleIndex = styles.firstIndex(of: cur.style) else { return nil }
+        let nextStyle = styles[(styleIndex + 1) % styles.count]
         var nextCards = cards
         nextCards[index] = CardNoteRecord(id: cur.id, serialNumber: cur.serialNumber, createdAt: cur.createdAt,
                                           text: cur.text, imageFilenames: cur.imageFilenames, exportFilename: cur.exportFilename, style: nextStyle)

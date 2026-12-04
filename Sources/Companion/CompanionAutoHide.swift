@@ -51,21 +51,21 @@ import SwiftUI
     func updatePointer(at point: NSPoint) { guard let window, !NSApp.isHidden else { return }
         let inside = Self.triggersReveal(point, in: window.frame) || (!hidden && window.frame.insetBy(dx: -3, dy: -3).contains(point))
         let interacting = trackingMenu || NSEvent.pressedMouseButtons != 0
-        if inside || interacting { transition?.invalidate()
+        if inside || (interacting && !retracted && !hidden) { transition?.invalidate()
             transition = nil
             if hidden && !inside { return }
             if hidden { hidden = false
                 window.orderFrontRegardless()
                 visibilityChanged?() }
             setRetracted(false)
-        } else if !hidden && transition == nil { schedule(after: 0.22) { [weak self] in self?.beginHiding() } } }
+        } else if !hidden && !retracted && transition == nil { schedule(after: 0.22) { [weak self] in self?.beginHiding() } } }
     private func beginHiding() { transition = nil
         guard let window, !NSApp.isHidden, !trackingMenu, NSEvent.pressedMouseButtons == 0, !window.frame.insetBy(dx: -3, dy: -3).contains(NSEvent.mouseLocation) else { return }
         setRetracted(true)
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { finishHiding() } else { schedule(after: 0.17) { [weak self] in self?.finishHiding() } } }
     private func finishHiding() { transition = nil
         guard let window else { return }
-        if window.frame.insetBy(dx: -3, dy: -3).contains(NSEvent.mouseLocation) || trackingMenu || NSEvent.pressedMouseButtons != 0 { setRetracted(false)
+        if window.frame.insetBy(dx: -3, dy: -3).contains(NSEvent.mouseLocation) { setRetracted(false)
             return }
         hidden = true
         window.orderOut(nil)

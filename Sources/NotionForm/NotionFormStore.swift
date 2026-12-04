@@ -498,17 +498,31 @@ enum NotionFormPayload {
     }
 
     private func applySchema(_ newSchema: NotionDatabaseSchema, preserveValues: Bool) {
+        if !preserveValues { cleanupStagedFiles() }
         let old = preserveValues ? values : [:]
         schema = newSchema
         var next: [String: NotionFieldValue] = [:]
         for field in newSchema.fields {
-            if let existing = old[field.name] {
+            if let existing = old[field.name], Self.valueMatchesType(existing, type: field.type) {
                 next[field.name] = existing
             } else {
                 next[field.name] = defaultValue(for: field.type)
             }
         }
         values = next
+    }
+
+    private static func valueMatchesType(_ value: NotionFieldValue, type: NotionFieldType) -> Bool {
+        switch (value, type) {
+        case (.text, .title), (.text, .richText), (.text, .url), (.text, .email), (.text, .phoneNumber): return true
+        case (.number, .number): return true
+        case (.select, .select), (.select, .status): return true
+        case (.multiSelect, .multiSelect): return true
+        case (.date, .date): return true
+        case (.checkbox, .checkbox): return true
+        case (.files, .files): return true
+        default: return false
+        }
     }
 
     func defaultValue(for type: NotionFieldType) -> NotionFieldValue {

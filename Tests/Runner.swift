@@ -135,6 +135,13 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try await CardNoteTests().testDraftDownsamplingPrefetchAndCacheRelease(); passed("CardToaster: draft downsampling, predictive next-card prefetch and cache release")
         try await CardNoteTests().testAllFiveCardStylesPersistExportAndLegacyDecode(); passed("CardToaster: all 5 card styles persist, export PNG and decode legacy records")
 
+        let sm = StateMachineTests()
+        try await sm.testHTTPRetryAfterBoundsAndNonFiniteWait(); passed("HTTPRetryAfter bounds, trimming and non-finite wait guard")
+        sm.testPostureToggleOffResetsNotifiedAndAvailabilityStopClearsInactive(); passed("Posture toggle off resets notified latch and availability stop clears inactive reasons")
+        try await sm.testMarketStoreDropsStaleTickAfterStreamErrorAndAvoidsPrematureDelayed(); passed("MarketStore drops stale ticks after stream error and preserves limited state")
+        try await sm.testAppleMusicShutdownAbortsConnectAndMyGoSkipUnblocksArtwork(); passed("AppleMusicStore shutdown aborts in-flight connect and MyGo same-track skip clears artwork gate")
+        sm.testHydrationToastHideWhenDisabledClearsReminderActive(); passed("Hydration toast hide clears reminderActive when reminders are disabled")
+
         print("All \(passedCount) tests passed.")
     }
 }

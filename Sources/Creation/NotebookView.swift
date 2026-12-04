@@ -619,7 +619,8 @@ struct NotebookView: View {
             formStore.setValue(.text(resolved), for: titleField.name)
         }
         let ok = await formStore.submit(bodyMarkdown: store.draft.body, draftDirectory: store.disk.directory)
-        if ok {
+        if ok && !store.locked {
+            store.flush()
             store.finishSavedDraft(destinationName: formStore.schema?.name ?? L("Notion"))
         }
     }
@@ -664,8 +665,15 @@ struct NotebookView: View {
                 let busy = isTableMode ? formStore.submitting : store.busy
                 let enabled = isTableMode ? (canSaveTable || justSaved) : (canSave || justSaved)
                 Button {
+                    guard !justSaved else { return }
                     Task {
-                        if isTableMode { await submitTableEntry() } else { await store.save() }
+                        if isTableMode {
+                            guard canSaveTable else { return }
+                            await submitTableEntry()
+                        } else {
+                            guard canSave else { return }
+                            await store.save()
+                        }
                     }
                 } label: {
                     HStack(spacing: 5) {

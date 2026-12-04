@@ -35,8 +35,9 @@ import Sparkle
         super.init() }
     func probeOnce() {
         #if canImport(Sparkle)
-        guard isEnabled, UserDefaults.standard.object(forKey: Self.automaticCheckKey) as? Bool != false, !didProbe, state == .idle else { return }; didProbe = true
-        guard let updater = try? startUpdater(), !updater.sessionInProgress else { return }; isProbing = true; updater.checkForUpdateInformation()
+        guard isEnabled, UserDefaults.standard.object(forKey: Self.automaticCheckKey) as? Bool != false, !didProbe, state == .idle else { return }
+        guard let updater = try? startUpdater(), !updater.sessionInProgress else { return }
+        didProbe = true; isProbing = true; updater.checkForUpdateInformation()
         #endif
     }
     func check() {
@@ -94,12 +95,14 @@ extension AppUpdates: SPUUserDriver { func show(_ request: SPUUpdatePermissionRe
         if shouldDownload && updateState.stage != .installing { download() } }
     func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {}
     func showUpdateReleaseNotesFailedToDownloadWithError(_ error: Error) {}
-    func showUpdateNotFoundWithError(_ error: Error, acknowledgement: @escaping () -> Void) { let reason = (error as NSError).userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber
+    func showUpdateNotFoundWithError(_ error: Error, acknowledgement: @escaping () -> Void) { downloadAfterCheck = false
+        let reason = (error as NSError).userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber
         switch reason?.intValue {
         case Int(SPUNoUpdateFoundReason.systemIsTooOld.rawValue), Int(SPUNoUpdateFoundReason.systemIsTooNew.rawValue), Int(SPUNoUpdateFoundReason.hardwareDoesNotSupportARM64.rawValue): state = .failure(L("暂无适用于这台 Mac 的新版。"))
         default: state = .current }
         acknowledgement() }
     func showUpdaterError(_ error: Error, acknowledgement: @escaping () -> Void) { NSLog("灯仔更新失败：%@", String(describing: error))
+        downloadAfterCheck = false
         state = .failure(L("更新失败，请重试。"))
         acknowledgement() }
     func showDownloadInitiated(cancellation: @escaping () -> Void) { expectedBytes = 0
@@ -128,7 +131,9 @@ extension AppUpdates: SPUUserDriver { func show(_ request: SPUUpdatePermissionRe
             try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled, let self, state == .restarting else { return }
             state = .retryRestart } }
-    func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) { state = .current
+    func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) { retryTask?.cancel()
+        retryTermination = nil
+        state = .current
         acknowledgement() }
     func dismissUpdateInstallation() { choice = nil
         downloadAfterCheck = false

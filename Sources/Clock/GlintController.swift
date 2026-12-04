@@ -11,8 +11,11 @@ final class GlintController { let model: ClockModel
         let player = makePlayer(); audioPlayer = player; return player }
     private var lastMinute = -1
     private var lastHour = -1
+    private var started = false
     private lazy var availability = PostureAvailability(model:model)
-    func start() { availability.start();scheduleNextTick() }
+    func start() { guard !started else { return }
+        started = true
+        availability.start(); scheduleNextTick() }
     func silence() { audioPlayer?.clearPending() }
     private func scheduleNextTick() { let now = Date().timeIntervalSinceReferenceDate
         let delay = max(0.01, floor(now) + 1 - now)

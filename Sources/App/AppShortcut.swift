@@ -114,10 +114,15 @@ struct AppShortcutControl: View {
             }
         }
         .onDisappear { stop() }
+        .onChange(of: store.recording) { recording in if !recording { removeMonitor() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in stop() }
     }
 
     private func begin() {
+        for other in AppShortcutStore.all where other !== store && other.recording {
+            other.recording = false
+            other.message = nil
+        }
         stop()
         store.recording = true
         store.message = L("按住 ⌘、⌃、⌥ 或 ⇧，再按一个键。按 Esc 取消。")
@@ -134,7 +139,7 @@ struct AppShortcutControl: View {
                     store.message = L("这个组合键已用于另一项功能，请换一个。")
                     return true
                 }
-                stop()
+                removeMonitor()
                 store.set(shortcut)
                 return true
             }
@@ -142,11 +147,17 @@ struct AppShortcutControl: View {
         }
     }
 
-    private func stop() {
+    private func removeMonitor() {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
-        store.recording = false
-        store.message = nil
+    }
+
+    private func stop() {
+        removeMonitor()
+        if store.recording {
+            store.recording = false
+            store.message = nil
+        }
     }
 }

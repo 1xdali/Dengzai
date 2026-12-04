@@ -355,8 +355,9 @@ private struct PreferencesView: View {
                     .onAppear {
                         guard focusSearchOnExpand else { return }
                         DispatchQueue.main.async {
-                            guard focusSearchOnExpand, !compact else { return }
+                            let shouldFocus = focusSearchOnExpand
                             focusSearchOnExpand = false
+                            guard shouldFocus, !compact else { return }
                             searchFocused = true
                         }
                     }

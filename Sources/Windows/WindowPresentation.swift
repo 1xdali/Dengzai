@@ -216,7 +216,11 @@ struct ClockSurfaceLayout: Equatable {
         window.hasShadow = !clock
         if appliedMode == .clock && !wasNotch { classicClockFrame = window.frame }
         let expectedNotchGeometry = currentNotchGeometry()
-        if clock && (wasNotch != notch || (notch && renderedNotchGeometry != expectedNotchGeometry)) { clockHost = makeClockHost() }
+        var rebuiltClockHost = false
+        if clock && (wasNotch != notch || (notch && renderedNotchGeometry != expectedNotchGeometry)) {
+            clockHost = makeClockHost()
+            rebuiltClockHost = true
+        }
         if appliedMode == .text && clock {
             window.makeFirstResponder(nil)
             store.flush()
@@ -224,7 +228,7 @@ struct ClockSurfaceLayout: Equatable {
             noteFrame = fullFrame
             noteSize = fullFrame.size
         }
-        if clock && layoutChanged { clockHost = makeClockHost() }
+        if clock && layoutChanged && !rebuiltClockHost { clockHost = makeClockHost() }
         let old = window.frame
         window.minSize = .zero
         let sharedStyle: NSWindow.StyleMask = [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel]
@@ -329,6 +333,12 @@ struct ClockSurfaceLayout: Equatable {
             } completionHandler: { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    if self.onboarding != nil {
+                        self.modeTransitioning = false
+                        self.pendingModeUpdate = false
+                        self.window.orderOut(nil)
+                        return
+                    }
                     self.window.setFrame(target, display: true)
                     let finalContent = incoming
                     finalContent.frame = NSRect(origin: .zero, size: target.size)
@@ -378,6 +388,7 @@ struct ClockSurfaceLayout: Equatable {
             if autoHide && !NSApp.isHidden {
                 companionAutoHide.start(window: window, didHide: { [weak self] in
                     if self?.notchExpansion.expanded == true { self?.notchExpansion.collapse() }
+                    self?.feedbackToast.hide()
                 }, visibilityChanged: { [weak self] in self?.updateDataVisibility() })
             }
             if !companionAutoHide.hidden && !NSApp.isHidden { window.orderFrontRegardless() }

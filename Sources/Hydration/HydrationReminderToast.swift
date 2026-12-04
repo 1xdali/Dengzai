@@ -9,10 +9,13 @@ import SwiftUI
     private var dismissTimer: Timer?
     private var isHovered = false
     private(set) var isVisible = false
+    private var presentationGeneration = UUID()
 
     func show() {
         dismissTimer?.invalidate()
+        dismissTimer = nil
         isHovered = false
+        presentationGeneration = UUID()
         HydrationReminderScheduler.shared.triggerReminder()
         let panel = self.panel ?? makePanel()
         let nextTimeText = Self.nextScheduledTimeText()
@@ -20,23 +23,27 @@ import SwiftUI
             nextTimeText: nextTimeText,
             autoDismissDuration: 20,
             onAcknowledge: { [weak self] in
+                guard let self, self.isVisible else { return HydrationPreferences.shared.todayDrinkCount }
                 let preferences = HydrationPreferences.shared
                 preferences.recordDrink()
                 HydrationReminderScheduler.shared.clearReminder()
-                self?.scheduleAutoDismiss(after: 1.15)
+                self.scheduleAutoDismiss(after: 1.15)
                 return preferences.todayDrinkCount
             },
             onSnooze: { [weak self] in
+                guard let self, self.isVisible else { return }
                 HydrationReminderScheduler.shared.snooze(minutes: 15)
-                self?.hide()
+                self.hide()
             },
             onDismiss: { [weak self] in
+                guard let self, self.isVisible else { return }
                 HydrationReminderScheduler.shared.clearReminder()
-                self?.hide()
+                self.hide()
             },
             onHoverChange: { [weak self] hovering in
-                self?.isHovered = hovering
-                if !hovering { self?.scheduleAutoDismiss(after: 10) }
+                guard let self, self.isVisible else { return }
+                self.isHovered = hovering
+                if !hovering { self.scheduleAutoDismiss(after: 10) }
             }
         )
         let host = NSHostingView(rootView: root)
@@ -71,6 +78,11 @@ import SwiftUI
         dismissTimer = nil
         guard let panel, isVisible else { return }
         isVisible = false
+        isHovered = false
+        let token = presentationGeneration
+        if !HydrationPreferences.shared.reminderEnabled {
+            HydrationReminderScheduler.shared.clearReminder()
+        }
         let endFrame = NSRect(
             x: panel.frame.origin.x,
             y: panel.frame.origin.y + 12,
@@ -84,7 +96,7 @@ import SwiftUI
             panel.animator().alphaValue = 0
         }, completionHandler: {
             Task { @MainActor in
-                if !self.isVisible {
+                if !self.isVisible && self.presentationGeneration == token {
                     panel.orderOut(nil)
                     panel.contentView = nil
                 }
@@ -105,9 +117,11 @@ import SwiftUI
 
     private func scheduleAutoDismiss(after seconds: TimeInterval) {
         dismissTimer?.invalidate()
+        dismissTimer = nil
+        guard isVisible else { return }
         dismissTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] timer in
             Task { @MainActor in
-                guard let self, self.dismissTimer === timer, !self.isHovered || seconds <= 1.3 else { return }
+                guard let self, self.isVisible, self.dismissTimer === timer, !self.isHovered || seconds <= 1.3 else { return }
                 self.hide()
             }
         }

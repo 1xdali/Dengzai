@@ -66,7 +66,14 @@ struct ClockHydrationScreen: View {
         .accessibilityHint(L("点击记录已喝水"))
         .help(L("点击记录已喝水"))
         .onAppear { prefs.refreshDayIfNeeded() }
-        .onDisappear { resetTask?.cancel() }
+        .onDisappear {
+            resetTask?.cancel()
+            resetTask = nil
+            if justDrank {
+                justDrank = false
+                HydrationReminderScheduler.shared.clearReminder()
+            }
+        }
     }
 
     private var symbolName: String {
@@ -78,6 +85,7 @@ struct ClockHydrationScreen: View {
     }
 
     private func recordDrink() {
+        guard !justDrank else { return }
         prefs.recordDrink()
         HydrationReminderToastController.shared.hide()
         resetTask?.cancel()

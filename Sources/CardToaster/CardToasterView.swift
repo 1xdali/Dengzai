@@ -5,6 +5,11 @@ import UniformTypeIdentifiers
 enum CardToasterStage: Equatable { case idle, popped(UUID), compose }
 
 struct CardToasterView: View {
+    private struct CardPreview {
+        let id: UUID
+        let images: [NSImage]
+    }
+
     @ObservedObject var store: CardNoteStore
     var initialStage: CardToasterStage = .idle
     var fixedStageHeight: CGFloat = 760
@@ -15,7 +20,7 @@ struct CardToasterView: View {
     @State private var cardVisible = false
     @State private var dockVisible = false
     @State private var leverOffset: CGFloat = 0
-    @State private var activeImages: [NSImage] = []
+    @State private var preview: CardPreview?
 
     @State private var draftStyle: CardStyle = CardStyle.lastSelected
     @State private var draftText = ""
@@ -70,11 +75,9 @@ struct CardToasterView: View {
             ToasterChassisBackdrop(shellWidth: shellWidth, shellHeight: shellHeight, slotWidth: slotWidth)
                 .equatable().offset(x: -10, y: chassisBounce).zIndex(0)
 
-            if stage != .idle {
-                slotCardStage
-                    .frame(width: stageWidth, height: max(0, fixedStageHeight - bottomShadowBleed - slotFloorFromBottom), alignment: .bottom)
-                    .clipped().padding(.bottom, slotFloorFromBottom).zIndex(1)
-            }
+            slotCardStage
+                .frame(width: stageWidth, height: max(0, fixedStageHeight - bottomShadowBleed - slotFloorFromBottom), alignment: .bottom)
+                .clipped().padding(.bottom, slotFloorFromBottom).zIndex(1)
 
             toasterFrontPanel.offset(y: chassisBounce).zIndex(2)
 
@@ -95,11 +98,17 @@ struct CardToasterView: View {
         }
         .task {
             if let card = activeCard {
-                activeImages = await store.previewImages(for: card)
+                let images = await store.previewImages(for: card)
+                guard !Task.isCancelled, activeCard?.id == card.id else { return }
+                preview = CardPreview(id: card.id, images: images)
                 store.prefetchNextCard(excluding: card.id)
-            } else {
-                store.prefetchNextCard(excluding: nil)
             }
+        }
+        .task(id: stage) {
+            guard stage == .idle, let next = store.peekNextRandomCard(excluding: nil), next.id != preview?.id else { return }
+            let images = await store.previewImages(for: next)
+            guard !Task.isCancelled, stage == .idle, store.cards.contains(where: { $0.id == next.id }) else { return }
+            preview = CardPreview(id: next.id, images: images)
         }
         .alert(L("卡片"), isPresented: Binding(get: { store.statusMessage != nil }, set: { if !$0 { store.statusMessage = nil } })) {
             Button(L("确定")) { store.statusMessage = nil }
@@ -109,7 +118,7 @@ struct CardToasterView: View {
                 withAnimation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.82)) {
                     cardVisible = false; dockVisible = false; stage = .idle
                 }
-                activeImages = []
+                preview = nil
             }
         }
     }
@@ -172,25 +181,27 @@ struct CardToasterView: View {
 
     // MARK: - 卡片舞台
 
-    @ViewBuilder
     private var slotCardStage: some View {
-        switch stage {
-        case .idle: EmptyView()
-        case .popped:
-            if let card = activeCard {
-                ZStack(alignment: .bottom) {
-                    PoppedCardStageView(card: card, images: activeImages, cardWidth: poppedCardWidth,
-                                        maxHeight: maxCardViewportHeight, cardVisible: cardVisible, reduceMotion: reduceMotion)
-                    SideHardwareDockView(card: card, store: store)
-                        .offset(x: 132, y: dockVisible ? -36 : 240)
-                        .allowsHitTesting(dockVisible)
-                }
+        ZStack(alignment: .bottom) {
+            let popped = activeCard
+            if let card = popped ?? store.cards.first(where: { $0.id == preview?.id }) {
+                let paperVisible = popped != nil && cardVisible
+                // Keep the staged card in the same render tree. The slot clips it at its resting offset.
+                PoppedCardStageView(card: card, images: preview?.id == card.id ? preview?.images ?? [] : [],
+                                    cardWidth: poppedCardWidth, maxHeight: maxCardViewportHeight,
+                                    cardVisible: paperVisible, reduceMotion: reduceMotion)
+                    .accessibilityHidden(!paperVisible)
+                SideHardwareDockView(card: card, store: store)
+                    .offset(x: 132, y: dockVisible ? -36 : 240)
+                    .allowsHitTesting(dockVisible)
+                    .accessibilityHidden(!dockVisible)
             }
-        case .compose:
-            composerCardView
-                .fixedSize(horizontal: false, vertical: true)
-                .offset(x: -21, y: insertingCard ? insertPhaseOffset : (cardVisible ? -18 : 420))
-                .opacity(insertingCard || cardVisible ? 1 : 0)
+            if stage == .compose {
+                composerCardView
+                    .fixedSize(horizontal: false, vertical: true)
+                    .offset(x: -21, y: insertingCard ? insertPhaseOffset : (cardVisible ? -18 : 420))
+                    .opacity(insertingCard || cardVisible ? 1 : 0)
+            }
         }
     }
 
@@ -367,7 +378,12 @@ struct CardToasterView: View {
         let h = min(maxH, maxW / ratio), w = min(maxW, h * ratio)
         return ZStack(alignment: .topTrailing) {
             Image(nsImage: img).resizable().frame(width: w, height: h).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-            Button { withAnimation(.easeOut(duration: 0.16)) { _ = draftImages.remove(at: index) } } label: {
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    guard draftImages.indices.contains(index) else { return }
+                    _ = draftImages.remove(at: index)
+                }
+            } label: {
                 Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 18, height: 18).background(.black.opacity(0.62), in: Circle())
             }.buttonStyle(.plain).padding(5)
@@ -406,7 +422,8 @@ struct CardToasterView: View {
     private func popSpecificCard(_ card: CardNoteRecord, playSound: Bool = true) {
         popTask?.cancel(); cancelDraftImport()
         if playSound { CardToasterSound.shared.playSpringPop() }
-        let cached = store.previewImagesIfCached(for: card)
+        let mounted = preview?.id == card.id ? preview : nil
+        let cached = mounted?.images ?? store.previewImagesIfCached(for: card)
         popTask = Task { @MainActor in
             let departingID = activeCard?.id
             async let decoded: [NSImage] = cached != nil ? cached! : await store.previewImages(for: card)
@@ -417,11 +434,12 @@ struct CardToasterView: View {
             let prepared = await decoded
             guard !Task.isCancelled else { return }
             guard store.cards.contains(where: { $0.id == card.id }) else {
-                if departingID == activeCard?.id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { cardVisible = true } }
+                if let departingID, departingID == activeCard?.id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { cardVisible = true } }
                 return
             }
-            activeImages = prepared; stage = .popped(card.id)
-            if !reduceMotion {
+            if mounted == nil { preview = CardPreview(id: card.id, images: prepared) }
+            stage = .popped(card.id)
+            if !reduceMotion && mounted == nil {
                 cardVisible = false
                 try? await Task.sleep(nanoseconds: 16_000_000)
                 guard !Task.isCancelled, activeCard?.id == card.id else { return }
@@ -439,12 +457,12 @@ struct CardToasterView: View {
         popTask?.cancel()
         CardToasterSound.shared.playCardInsert()
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-        if reduceMotion { cardVisible = false; dockVisible = false; stage = .idle; activeImages = []; return }
+        if reduceMotion { cardVisible = false; dockVisible = false; stage = .idle; return }
         withAnimation(.easeIn(duration: 0.20)) { cardVisible = false; dockVisible = false }
         popTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 210_000_000)
             guard !Task.isCancelled else { return }
-            stage = .idle; activeImages = []
+            stage = .idle
         }
     }
 
@@ -455,7 +473,7 @@ struct CardToasterView: View {
     }
 
     private func openComposer() {
-        popTask?.cancel(); activeImages = []; composerError = nil
+        popTask?.cancel(); composerError = nil
         insertingCard = false; insertPhaseOffset = -18; dockVisible = false; stage = .compose
         if reduceMotion { cardVisible = true; return }
         cardVisible = false
@@ -932,7 +950,7 @@ private struct PoppedCardStageView: View {
 
     @ObservedObject private var lexicon = SpecimenLexiconStore.shared
     @State private var hoveringCard = false
-    @State private var needsScroll = false
+    @State private var paperHeight: CGFloat?
 
     private var cardContent: some View {
         SpecimenCardView(serialText: card.formattedSerial, dateText: card.formattedDate, timeText: card.formattedTime,
@@ -943,13 +961,13 @@ private struct PoppedCardStageView: View {
 
     var body: some View {
         let silhouette = CardSilhouetteShape(style: card.style, isExport: false)
-        Group {
-            if needsScroll {
-                ScrollView(.vertical, showsIndicators: false) { cardContent }.frame(width: cardWidth, height: maxHeight)
-            } else {
-                cardContent.frame(width: cardWidth)
-            }
+        let viewportHeight = min(paperHeight ?? maxHeight, maxHeight)
+        ScrollView(.vertical, showsIndicators: false) {
+            cardContent
         }
+        .id(card.id)
+        .scrollDisabled((paperHeight ?? maxHeight) <= maxHeight)
+        .frame(width: cardWidth, height: viewportHeight)
         .overlay(alignment: .bottom) {
             LinearGradient(colors: [.clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom).frame(height: 12).allowsHitTesting(false)
         }
@@ -960,8 +978,9 @@ private struct PoppedCardStageView: View {
                 .shadow(color: .black.opacity(hoveringCard ? 0.11 : 0.08), radius: 15, y: 8)
                 .allowsHitTesting(false)
         }
-        .onPreferenceChange(CardContentHeightKey.self) { let s = $0 > maxHeight + 1; if needsScroll != s { needsScroll = s } }
-        .onChange(of: card.id) { _ in needsScroll = false }
+        .onPreferenceChange(CardContentHeightKey.self) { height in
+            if height > 0 { paperHeight = height }
+        }
         .rotationEffect(.degrees(hoveringCard ? 0 : -0.8), anchor: .bottom)
         .scaleEffect(hoveringCard ? 1.01 : 1)
         .offset(x: -21, y: cardVisible ? 3 : maxHeight + 24)
@@ -1047,7 +1066,12 @@ private struct SideHardwareDockView: View {
         .background { SideDockBackdrop().equatable() }
         .shadow(color: .black.opacity(0.10), radius: 2, y: 1.5)
         .shadow(color: .black.opacity(0.08), radius: 14, y: 7)
-        .onChange(of: card.id) { _ in copiedFeedback = false }
+        .onChange(of: card.id) { _ in
+            copiedFeedback = false
+            confirmDeleteID = nil
+            exportTask?.cancel()
+            exportTask = nil
+        }
         .onDisappear { exportTask?.cancel(); exportTask = nil }
     }
 
@@ -1088,13 +1112,14 @@ private final class CardShareCoordinator: NSObject, @preconcurrency NSSharingSer
 
     func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
         activePicker = nil
-        if let service { activeService = service } else { restoreLevel() }
+        if let service { activeService = service } else if activeService == nil { restoreLevel() }
     }
     func sharingServicePicker(_ picker: NSSharingServicePicker, delegateFor service: NSSharingService) -> NSSharingServiceDelegate? { self }
     func sharingService(_ service: NSSharingService, sourceWindowForShareItems items: [Any], sharingContentScope: UnsafeMutablePointer<NSSharingService.SharingContentScope>) -> NSWindow? { hostWindow }
     func sharingService(_ service: NSSharingService, willShareItems items: [Any]) {
-        guard let w = hostWindow, w.level == .floating else { return }
-        savedLevel = w.level; w.level = .normal
+        guard let w = hostWindow else { return }
+        if savedLevel == nil && w.level == .floating { savedLevel = w.level }
+        if w.level == .floating { w.level = .normal }
     }
     func sharingService(_ service: NSSharingService, didShareItems items: [Any]) { activeService = nil; restoreLevel() }
     func sharingService(_ service: NSSharingService, didFailToShareItems items: [Any], error: Error) { activeService = nil; restoreLevel() }

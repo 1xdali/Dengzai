@@ -42,7 +42,8 @@ struct CreationChromeInsets: Equatable { let top: CGFloat
     private var startTime: CFTimeInterval = 0
     init(duration: CFTimeInterval, update: @escaping (CGFloat, Bool) -> Void) { self.duration = duration
         self.update = update }
-    func start(in window: NSWindow) { startTime = CACurrentMediaTime()
+    func start(in window: NSWindow) { stop()
+        startTime = CACurrentMediaTime()
         let fps = min(120, max(60, window.screen?.maximumFramesPerSecond ?? 60))
         let timer = Timer(timeInterval: 1.0 / Double(fps), repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() } }
@@ -50,6 +51,7 @@ struct CreationChromeInsets: Equatable { let top: CGFloat
         RunLoop.main.add(timer, forMode: .common) }
     func stop() { timer?.invalidate()
         timer = nil }
+    deinit { timer?.invalidate() }
     private func tick() { let progress = min(1, CGFloat((CACurrentMediaTime() - startTime) / duration))
         let finished = progress >= 1
         if finished { stop() }

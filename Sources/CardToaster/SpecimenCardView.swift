@@ -29,7 +29,7 @@ enum SpecimenPalette {
     static let passBorder = Color(hex: 0x18181A).opacity(0.24)
 }
 
-/// 5 种藏品小卡统一视图（实时展示启用 Metal 单纹理缓存，导出 @3x 保持矢量锐度）。
+/// 5 种藏品小卡共用的展示与导出视图。
 struct SpecimenCardView: View, Equatable {
     let serialText: String
     let dateText: String
@@ -65,8 +65,7 @@ struct SpecimenCardView: View, Equatable {
             case .boardingPass: boardingPassBody
             }
         }
-        .modifier(SpecimenMetalRasterizer(enabled: !isExport))
-        .preferredColorScheme(style == .telemetry ? .dark : .light)
+        .environment(\.colorScheme, style == .telemetry ? .dark : .light)
     }
 
     // MARK: - 1. 印刷标本
@@ -331,6 +330,7 @@ struct SpecimenCardView: View, Equatable {
                 ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
                     Text(SpecimenTextHighlighter.attributedString(for: paragraph, fontSize: bodyFontSize, darkSurface: darkSurface))
                         .lineSpacing(isExport ? 6 : 4.2).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(Text(verbatim: paragraph))
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         } else {
@@ -357,11 +357,6 @@ private struct HorizontalLine: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path(); p.move(to: CGPoint(x: rect.minX, y: rect.midY)); p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)); return p
     }
-}
-
-private struct SpecimenMetalRasterizer: ViewModifier {
-    let enabled: Bool
-    func body(content: Content) -> some View { if enabled { content.drawingGroup() } else { content } }
 }
 
 /// 5 种卡片统一轮廓 Shape

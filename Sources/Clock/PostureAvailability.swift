@@ -24,5 +24,5 @@ final class PostureAvailability { enum Reason: Hashable { case display, sleep, l
         if !anyDisplayAwake { inactive.insert(.display) }
         if let session=CGSessionCopyCurrentDictionary() as? [String:Any], session[kCGSessionOnConsoleKey as String] as? Bool == false { inactive.insert(.session) }
         model.setPostureTrackingActive(inactive.isEmpty) }
-    func stop() { observers.forEach { $0.0.removeObserver($0.1) };observers=[] }
+    func stop() { observers.forEach { $0.0.removeObserver($0.1) }; observers = []; inactive.removeAll() }
     deinit { stop() } }

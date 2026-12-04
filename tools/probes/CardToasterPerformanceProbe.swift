@@ -78,7 +78,6 @@ import SwiftUI
         window.backgroundColor = .clear
         window.level = .floating
         window.contentView = host
-        window.makeKeyAndOrderFront(nil)
         defer { window.orderOut(nil) }
         let originalFrame = window.frame
         func wait(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms * 1_000_000) }
@@ -135,7 +134,7 @@ import SwiftUI
             print(String(format: "%@: input dispatch %.1f ms, main-run-loop p95 %.1f ms, max %.1f ms at +%.1f ms, %d intervals > 16.7 ms",
                          name, dispatchTime, p95, longest.interval, longest.elapsed, sorted.filter { $0.interval > 16.7 }.count))
         }
-        func checkPaperBounds(_ cardLabel: String) {
+        func checkPaperBounds(_ cardLabel: String?) {
             let isLong = cardLabel == "SPECIMEN // \(card.formattedSerial)"
             guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
                 fatalError("Unable to capture card window")
@@ -148,13 +147,14 @@ import SwiftUI
             }
             let nearSlot = alpha(x: 207, y: 230)
             let aboveShortCard = alpha(x: 207, y: 460)
-            if nearSlot < 0.95 || (isLong ? aboveShortCard < 0.95 : aboveShortCard > 0.05) {
+            let nearSlotMismatch = cardLabel == nil ? nearSlot > 0.05 : nearSlot < 0.95
+            if nearSlotMismatch || (isLong ? aboveShortCard < 0.95 : aboveShortCard > 0.05) {
                 try? bitmap.representation(using: .png, properties: [:])?.write(
                     to: URL(fileURLWithPath: ".build/card-toaster-layout-failure.png"))
-                fatalError("Unexpected paper bounds for \(cardLabel), alpha near slot \(nearSlot), above short card \(aboveShortCard)")
+                fatalError("Unexpected paper bounds for \(cardLabel ?? "idle"), alpha near slot \(nearSlot), above short card \(aboveShortCard)")
             }
         }
-        await wait(400)
+        await measureMotion("Window open", duration: 400) { window.makeKeyAndOrderFront(nil) }
         let longCardLabel = "SPECIMEN // \(card.formattedSerial)"
         precondition(!labels().contains(longCardLabel), "The prepared card must stay hidden while idle")
         await measureMotion("First pop after opening", duration: 750) { dragLever(distance: 49) }
@@ -163,6 +163,7 @@ import SwiftUI
         press("收起当前卡片")
         await wait(450)
         precondition(!labels().contains(longCardLabel))
+        checkPaperBounds(nil)
         press("写一张新小卡")
         await wait(500)
         let bodyField = field(in: host)!

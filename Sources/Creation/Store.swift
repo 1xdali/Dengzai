@@ -130,8 +130,11 @@ enum Secret { private static var cached: String?
         case .appleNotes: connected = true
         case .flomo: connected = FlomoClient.endpoint(readFlomoURL()) != nil
         case .obsidian: connected = obsidianDirectory != nil }
-        if draft.savedURL != nil { finishSavedDraft() }
-        updateSaveStatusMessage()
+        if draft.savedURL != nil {
+            finishSavedDraft()
+        } else {
+            updateSaveStatusMessage()
+        }
         refreshDefaultDate() }
     func refreshDefaultDate(now: Date = Date()) { guard !locked, titleIncludesDate, draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, draft.link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !Calendar.current.isDate(draft.created, inSameDayAs: now) else { return }
@@ -228,16 +231,29 @@ enum Secret { private static var cached: String?
                 try await client.uploadImages(in: first, of: &children, directory: disk.directory) { message = L("正在上传图片…") }
                 let payload = try Payload.page(draft, children: Array(children[first]), target: destination)
                 try disk.save(draft)
+                let previousTarget = draft.notionTarget
+                let previousService = draft.pendingService
                 draft.notionTarget = destination
+                draft.pendingService = .notion
                 draft.awaitingConfirmation = true
-                do { try disk.save(draft) } catch { draft.awaitingConfirmation = false; throw error }
+                do { try disk.save(draft) } catch {
+                    draft.awaitingConfirmation = false
+                    draft.notionTarget = previousTarget
+                    draft.pendingService = previousService
+                    throw error
+                }
                 do { message = LF("正在保存到「%@」…", destination.name)
                     page = try await client.create(payload)
                     draft.remotePageID = page?.id
                     draft.remotePageURL = page?.url
                     try disk.save(draft)
-                } catch { if let api = error as? APIError, api.definitelyRejected { draft.awaitingConfirmation = false
-                        try disk.save(draft) }
+                } catch { if let api = error as? APIError, api.definitelyRejected {
+                        var reverted = draft
+                        reverted.awaitingConfirmation = false
+                        reverted.pendingService = nil
+                        try disk.save(reverted)
+                        draft = reverted
+                    }
                     throw error }
                 sent = first.count }
             guard let page else { return }
@@ -246,8 +262,10 @@ enum Secret { private static var cached: String?
                 try await client.uploadImages(in: batch, of: &children, directory: disk.directory) { message = L("正在上传图片…") }
                 try await client.append(page.id, children: Payload.append(Array(children[batch])))
                 sent = batch.upperBound }
-            draft.savedURL = page.url
-            try disk.save(draft)
+            var completed = draft
+            completed.savedURL = page.url
+            try disk.save(completed)
+            draft = completed
             finishSavedDraft()
         } catch { if draft.awaitingConfirmation && draft.savedURL == nil { message = L("保存结果待确认，原文已保留。请点击「确认保存结果」，会从中断处继续，不会重复写入。") + "\n" + error.localizedDescription
                 isError = true

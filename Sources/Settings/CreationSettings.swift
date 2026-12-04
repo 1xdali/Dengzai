@@ -731,14 +731,14 @@ struct CreationSettingsView: View {
         do {
             let choices = try await NotionClient(token: token).availableTargets()
             try Task.checkCancellation()
-            guard form.requestID == requestID else { return }
+            guard form.requestID == requestID, store.service == .notion else { return }
             form.choices = choices
             form.listToken = token
             let current = store.draft.notionTarget?.dataSource ?? store.target.dataSource
             let hasCurrent = choices.contains(where: { $0.id == current })
             form.selectedID = hasCurrent ? current : ""
             if candidate.isEmpty { await store.refreshTargetCapabilities() }
-            guard form.requestID == requestID else { return }
+            guard form.requestID == requestID, store.service == .notion else { return }
             if !candidate.isEmpty && hasCurrent {
                 verify(token: token, selectedID: current)
                 return
@@ -770,7 +770,7 @@ struct CreationSettingsView: View {
             form.appleFolders = folders
             form.appleNotesSucceeded = true
         } catch {
-            guard !Task.isCancelled, form.appleRequestID == requestID else { return }
+            guard !Task.isCancelled, form.appleRequestID == requestID, store.service == .appleNotes else { return }
             form.appleNotesSucceeded = false
             form.appleNotesStatus = error.localizedDescription
         }
@@ -787,7 +787,7 @@ struct CreationSettingsView: View {
             do {
                 let client = NotionClient(token: token, target: NotionTarget(dataSource: selectedID, name: "", titleProperty: "", linkProperty: nil))
                 let destination = try await client.destination()
-                guard form.requestID == requestID else { return }
+                guard form.requestID == requestID, store.service == .notion else { return }
                 guard !store.busy else { throw NoteError(message: L("请等待当前保存结束。")) }
                 if !store.canChangeTarget {
                     let pending = store.draft.notionTarget ?? .legacy
