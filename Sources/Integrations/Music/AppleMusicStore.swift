@@ -161,7 +161,6 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     private var artworkRetryAfter: TimeInterval?
     private var statusGeneration = UUID()
     private var playbackObserver: NSObjectProtocol?
-    private var optionsQuery: Task<Void, Never>?
     init(executor: any MusicExecuting = SystemMusicExecutor(), openMusic: @escaping () -> Void = { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Music.app")) },
          defaults: UserDefaults? = nil, spotifyExecutor: any MusicExecuting = SpotifyMusicExecutor(), mygoExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .mygoMusic),
          openPlayer: @escaping (MusicProvider, Bool) async -> Bool = { await $0.open(activate: $1) }, requestAccessibilityAccess: @escaping @MainActor () -> Bool = { AccessibilityMusicExecutor.requestAccess() },
@@ -170,7 +169,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         self.installedURL = installedURL; let applications = Self.installedApplications(using: installedURL); installedApplications = applications
         let preferred = defaults?.string(forKey: "musicProvider").flatMap(MusicProvider.init(rawValue:)) ?? .appleMusic
         provider = applications[preferred] == nil ? Self.fallbackProvider(in: applications) : preferred }
-    deinit { optionsQuery?.cancel(); polling?.cancel(); artworkTask?.cancel(); if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) } }
+    deinit { polling?.cancel(); artworkTask?.cancel(); if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) } }
     private static func installedApplications(using lookup: @MainActor (MusicProvider) -> URL?) -> [MusicProvider: URL] { MusicProvider.allCases.reduce(into: [:]) { $0[$1] = lookup($1) } }
     private static func fallbackProvider(in applications: [MusicProvider: URL]) -> MusicProvider { MusicProvider.allCases.first { applications[$0] != nil } ?? .appleMusic }
     func refreshInstalledApplications() { let applications = Self.installedApplications(using: installedURL)
@@ -201,11 +200,6 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     func openApplication() { let player = provider
         if player == .appleMusic { openMusic(); return }
         Task { if !(await openPlayer(player, true)), provider == player { message = LF("请先安装 %@，再连接。", player.name) } } }
-    func currentTrackForQuery() async throws -> (MusicProvider, MusicSnapshot)? { guard connected, !shuttingDown else { return nil }
-        let player = provider; guard !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).isEmpty else { return (player, MusicSnapshot()) }
-        if player.playbackNotification != nil, !SystemMusicExecutor.canAutomateWithoutPrompt(player) { throw NoteError(message: L("未获播放器自动化授权。")) }
-        let next = try JSONDecoder().decode(MusicSnapshot.self, from: await executor.execute(.status)); guard connected, provider == player, !shuttingDown else { return nil }
-        return (player, next) }
     func connect() { guard !connected, !busy, !shuttingDown else { return }
         guard installedApplications[provider] != nil else { return }; statusGeneration = UUID(); busy = true
         commandTask = Task { defer { finishCommand() }
@@ -309,7 +303,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
             } catch { if !shuttingDown { fail(error) } } } }
     func pauseForTermination() async { guard !shuttingDown else { return }
         shuttingDown = true; statusGeneration = UUID(); pendingOptions.removeAll()
-        polling?.cancel(); artworkTask?.cancel(); optionsQuery?.cancel()
+        polling?.cancel(); artworkTask?.cancel()
         myGoSessionWatcher = nil
         await commandTask?.value
         guard connected || (provider == .appleMusic && SystemMusicExecutor.canAutomateWithoutPrompt(provider)) else { return }
@@ -343,7 +337,6 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     private func resetConnection() { statusGeneration = UUID()
         polling?.cancel(); polling = nil
         myGoSessionWatcher = nil; myGoRefreshPending = false; myGoRefreshInFlight = false; myGoTrackBeforeSkip = nil; clearArtwork()
-        optionsQuery?.cancel(); optionsQuery = nil
         if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) }
         playbackObserver = nil; pendingOptions.removeAll(); activeOption = nil; confirmedShuffle = nil; confirmedRepeat = nil
         connected = false; snapshot = MusicSnapshot(); playlists = [] }

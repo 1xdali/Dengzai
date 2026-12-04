@@ -268,78 +268,6 @@ struct NotebookView: View {
         palette.isShinchan ? ShinchanArtwork.font(20) : .system(size: 18, weight: .medium, design: palette.heroSkin == .wukong ? .serif : (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : .rounded)
     }
     private var canSave: Bool { !store.busy && !store.loadFailed && store.draft.body.contains(where: { !$0.isWhitespace }) }
-    private var noteBody: some View { VStack(alignment: .leading, spacing: 0) { if store.showsTitle { TextField(L("笔记标题"), text: binding(\.title), prompt: Text(""), axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .foregroundStyle(palette.ink).placeholder(store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : L("起个标题（留空就用正文第一行）"),
-                                 shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading).font(titleFont).lineLimit(1...2).disabled(store.locked).accessibilityLabel(L("笔记标题")).padding(.bottom, 8) }
-            ZStack(alignment: .topLeading) { PaperEditor(text: binding(\.body), editable: !store.locked, mediaDirectory: store.disk.media, inkColor: palette.nsInk,
-                    highlightsFlomoTags: store.service == .flomo || store.service == .obsidian, maximumLength: ShortNotePolicy.limit, onImagePasted: { store.flush()
-                        store.message = LF("已插入图片，保存时会添加到 %@", store.destinationName)
-                        store.isError = false
-                    }, acceptsLocalImages: store.acceptsLocalImages, onImageError: { message in store.message = message; store.isError = true }, onImageDragging: { draggingImage = $0 })
-                if draggingImage {
-                    if store.acceptsLocalImages {
-                        ZStack(alignment: .bottomTrailing) {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(palette.accent.opacity(0.045))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(palette.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
-                                )
-                            HStack(spacing: 6) {
-                                Image(systemName: "photo.badge.plus")
-                                    .font(.system(size: 12, weight: .medium))
-                                Text(LF("松开插入图片 · 单张不能超过 %d MB", MediaFiles.maximumMegabytes))
-                            }
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(palette.ink)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.accent.opacity(0.32), lineWidth: 1))
-                            .padding(8)
-                        }
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(palette.paper.opacity(0.74))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(palette.danger.opacity(0.38), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
-                                )
-                            VStack(spacing: 5) {
-                                HStack(spacing: 6) {
-                                    PhosphorIcon("warning-circle", size: 15)
-                                        .foregroundStyle(palette.danger)
-                                    Text(LF("%@ 暂不支持图片", store.destinationName))
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(palette.ink)
-                                }
-                                Text(L("切换到 Notion 或 Obsidian 后可拖入"))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(palette.muted)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(palette.danger.opacity(0.28), lineWidth: 1))
-                            .shadow(color: Color.black.opacity(palette.isDark ? 0.28 : 0.08), radius: 10, y: 3)
-                        }
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                    }
-                }
-            }.frame(minHeight: 100).animation(.easeOut(duration: 0.14), value: draggingImage).onChange(of: store.service) { _ in draggingImage = false }
-            if store.showsLink { NoteLinkInput(text: binding(\.link), palette: palette, locked: store.locked).padding(.top, 8) }
-            if store.isError || store.draft.awaitingConfirmation { VStack(alignment: .leading, spacing: 6) {
-                    Text(store.message).font(.system(size: 10.5)).foregroundStyle(store.isError ? palette.danger : palette.muted).fixedSize(horizontal: false, vertical: true)
-                    if store.draft.appleImport != nil && !store.busy && store.draft.savedURL == nil { Button(L("取消导入后恢复编辑")) { confirmImportReset = true }.buttonStyle(.link).font(.system(size: 11)) }
-                }.padding(.top, 8) }
-        }.padding(.horizontal, contentSideInset).padding(.vertical, noteSectionGap).alert(L("确认没有导入这篇笔记？"), isPresented: $confirmImportReset) { Button(L("取消"), role: .cancel) {}
-            Button(L("恢复编辑")) { store.clearPendingAfterVerification() }
-        } message: { Text(L("请先在备忘录中取消导入，并确认目标文件夹和「导入的备忘录」中都没有这篇。")) }.task { await store.refreshTargetCapabilities() } }
     private var counterColor: Color {
         if store.draft.textCount >= ShortNotePolicy.limit { return palette.danger }
         if store.draft.textCount >= Int(Double(ShortNotePolicy.limit) * 0.85) { return Color(hex: 0xD97724) }
@@ -795,7 +723,6 @@ struct NoteLinkInput: View {
 extension View { func placeholder(_ text: String, shown: Bool, color: Color, alignment: Alignment = .leading) -> some View {
         overlay(alignment: alignment) { if shown { Text(text).foregroundStyle(color.opacity(0.8)).lineLimit(1).allowsHitTesting(false).accessibilityHidden(true) } } } }
 extension Notification.Name {
-    static let pinNote = Notification.Name("Dengzai.Pin")
     static let saveTableEntry = Notification.Name("Dengzai.SaveTableEntry")
 }
 struct PhosphorScreenTexture: View { var body: some View { Canvas { context, size in

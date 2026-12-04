@@ -108,7 +108,7 @@ jobs:
             assets+=("$stem.zip" appcast.xml)
             printf '\n将全部附件原样复制到公开仓库同名 Release，并设为 Latest。\n' >> "$RUNNER_TEMP/notes.md"
           else
-            printf '\n包含全部插件。未配置公开更新源，此包通过 DMG 安装和升级。\n' >> "$RUNNER_TEMP/notes.md"
+            printf '\n未配置公开更新源，此包通过 DMG 安装和升级。\n' >> "$RUNNER_TEMP/notes.md"
           fi
           gh release create "$tag" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "灯仔 $DENGZAI_VERSION" --notes-file "$RUNNER_TEMP/notes.md"

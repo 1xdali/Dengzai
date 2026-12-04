@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build the shareable DMG with every bundled feature plugin.
+# Build the shareable DMG for 灯仔.
 set -eu
 cd "${0:A:h:h}"
 zsh build.sh

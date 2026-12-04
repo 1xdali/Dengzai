@@ -11,7 +11,6 @@ app="$PWD/dist/灯仔.app"
 codesign --verify --deep --strict "$app"
 executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
 [[ $(lipo -archs "$app/Contents/MacOS/$executable") == arm64 ]]
-python3 tools/check-bundled-plugins.py "$app"
 mkdir "$stage/image"
 ditto "$app" "$stage/image/灯仔.app"
 ln -s /Applications "$stage/image/Applications"

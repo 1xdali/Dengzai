@@ -87,9 +87,6 @@ struct SettingsToggleRow:View { let title:String
     var detail:String? = nil
     @Binding var value:Bool
     var body:some View { SettingsRow(title:title,detail:detail) { Toggle(L(title),isOn:$value).labelsHidden().toggleStyle(.switch).controlSize(.regular).fixedSize() } } }
-struct SettingsSegmentStyle:ButtonStyle { let selected:Bool
-    func makeBody(configuration:Configuration)->some View { configuration.label.font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink).frame(maxWidth:.infinity).frame(height:26)
-            .background(selected ? Color.white : Color.clear,in:RoundedRectangle(cornerRadius:6)).shadow(color:.black.opacity(selected ? 0.08 : 0),radius:1,y:1).opacity(configuration.isPressed ? 0.75 : 1) } }
 struct SettingsAppIconArtwork: View { let image: NSImage?
     var size: CGFloat = SettingsAppIconChoice.iconSize
     var body: some View { Group { if let image { let plate = size * 13 / 16

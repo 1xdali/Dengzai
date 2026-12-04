@@ -10,7 +10,6 @@ if [[ $# -ne 1 ]]; then
   exit 2
 fi
 APP="$1"
-python3 tools/check-bundled-plugins.py "$APP"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 VOL="灯仔 ${VERSION}"
 DMG_NAME="灯仔.dmg"

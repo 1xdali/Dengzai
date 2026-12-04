@@ -1,12 +1,9 @@
 [
   {"id":"notion", "paths":["Sources/Integrations/Notes/Notion*.swift", "Sources/Creation/Store.swift", "Sources/Creation/MediaFiles.swift"], "document":"docs/reference/integrations.md", "section":"## Notion 目标库与保存"},
   {"id":"market", "paths":["Sources/Integrations/Market/*.swift"], "document":"docs/reference/integrations.md", "section":"## 合约行情"},
-  {"id":"exchange", "paths":["Sources/Integrations/Exchange/*.swift"], "document":"docs/reference/integrations.md", "section":"## 外币汇率"},
   {"id":"music", "paths":["Sources/Integrations/Music/*.swift"], "document":"docs/reference/integrations.md", "section":"## Apple Music"},
   {"id":"window", "paths":["Sources/Windows/*.swift", "Sources/Companion/*.swift"], "document":"docs/architecture.md", "section":"## Notch、音乐与输入命中"},
   {"id":"clock", "paths":["Sources/Clock/*.swift", "Sources/Settings/Clock*.swift"], "document":"docs/architecture.md", "section":"## 时钟主题与宿主"},
-  {"id":"history", "paths":["Sources/Hissory/*.swift", "Sources/Shared/HistoryLoader.swift"], "document":"docs/architecture.md", "section":"## 使用记录按天存储"},
-  {"id":"flight", "paths":["Sources/Flight/*.swift"], "document":"docs/architecture.md", "section":"## 当前航程地图与界面边界"},
-  {"id":"plugins", "paths":["Plugins/**", "Sources/Plugins/*.swift", "tools/build-plugins.sh"], "document":"docs/reference/plugin-development.md", "section":null},
+  {"id":"card-toaster", "paths":["Sources/CardToaster/*.swift"], "document":"docs/architecture.md", "section":"## 吐卡机"},
   {"id":"release", "paths":["build.sh", "tools/make-dmg.sh", "tools/package.sh", "tools/package-ci-dmg.sh", "tools/package-update.sh", "tools/restart-preview.sh", "tools/verify-preview.sh"], "document":"docs/release.md", "section":null}
 ]

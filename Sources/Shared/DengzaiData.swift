@@ -1,11 +1,6 @@
 import Foundation
 struct DengzaiData {
-    #if FITNESS_PREVIEW
-    static let current = DengzaiData(support: Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(Bundle.main.bundleIdentifier == "local.dali.dengzai.fitness-verification"
-            ? "VerificationData" : "PreviewData", isDirectory: true))
-    #else
     static let current = DengzaiData(support: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
-    #endif
     static func migratePreferences(in defaults: UserDefaults, domain: String) { guard let saved = defaults.persistentDomain(forName: domain) else { return }
         var migrated = saved; var changed = false
         for (old, new) in [("LearningNotes.", "Dengzai."), ("NSWindow Frame LearningNotes.", "NSWindow Frame Dengzai.")] { for (key, value) in saved where key.hasPrefix(old) { let destination = new + key.dropFirst(old.count)
@@ -20,7 +15,6 @@ struct DengzaiData {
         case answerBook = "AnswerBook"
         case waterDrop = "WaterDropPlanet"
         case ambientLight = "AmbientLight"
-        case fitnessCollection = "FitnessCollection"
         case cardNotes = "CardNotes"
         case plugins = "Plugins"
         var legacyName: String? { switch self {
@@ -30,7 +24,6 @@ struct DengzaiData {
             case .answerBook: return "DengzaiAnswerBook"
             case .waterDrop: return "DengzaiWaterDropPlanet"
             case .ambientLight: return "DengzaiAmbientLight"
-            case .fitnessCollection: return nil
             case .cardNotes: return nil
             case .plugins: return "DengzaiPlugins" } } }
     let support: URL; var root: URL { support.appendingPathComponent("Dengzai", isDirectory: true) }

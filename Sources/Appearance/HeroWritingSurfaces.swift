@@ -357,22 +357,6 @@ struct HeroSaveSurface: View { let skin: HeroSkin
                                     : [Color(hex: 0xFFE388), skin.foil, Color(hex: 0x9C7516)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.25)).overlay(
                         shape.inset(by: 2.2).strokeBorder(Color.white.opacity(pressed ? 0.08 : 0.22), lineWidth: 0.6))
             }.shadow(color: (palette.isDark ? skin.foil : Color.black).opacity(pressed ? 0.12 : 0.32), radius: pressed ? 1.5 : 4.5, y: pressed ? 0 : 1.5).allowsHitTesting(false) } } }
-struct ArcReactorGauge: View { let count: Int
-    let ink: Color
-    var body: some View { Canvas { context, size in
-            let radius = min(size.width, size.height) / 2
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let filled = min(16, max(1, (count + 62) * 16 / 1_000))
-            context.fill(Path(ellipseIn: CGRect(x: center.x - radius * 0.72, y: center.y - radius * 0.72, width: radius * 1.44, height: radius * 1.44)), with: .radialGradient(
-                    Gradient(colors: [ink.opacity(0.32), .clear]), center: center, startRadius: 0, endRadius: radius * 0.72))
-            for index in 0..<16 { let angle = Double(index) * 22.5 - 90
-                var segment = Path()
-                segment.addArc(center: center, radius: radius - 1.5, startAngle: .degrees(angle + 3), endAngle: .degrees(angle + 19), clockwise: false)
-                context.stroke(segment, with: .color(ink.opacity(index < filled ? 1 : 0.24)), lineWidth: 1.8) }
-            let core = HeroPaths.polygon([(0, -0.48), (0.46, 0.30), (-0.46, 0.30)]).applying(CGAffineTransform(scaleX: radius, y: radius)).applying(CGAffineTransform(translationX: center.x, y: center.y))
-            context.fill(core, with: .color(ink.opacity(0.22)))
-            context.stroke(core, with: .color(ink), style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
-        }.accessibilityHidden(true).allowsHitTesting(false) } }
 private enum HeroPaths { static func polygon(_ points: [(CGFloat, CGFloat)], closed: Bool = true) -> Path { Path { path in
             path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
             if closed { path.closeSubpath() } } }

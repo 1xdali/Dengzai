@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 enum CardStyle: String, Codable, CaseIterable, Equatable, Identifiable {
     case specimen, receipt, telemetry, film, boardingPass
     var id: String { rawValue }
-    var usesDarkBody: Bool { self == .telemetry }
 
     var shortTitle: String {
         switch self {
@@ -65,13 +64,11 @@ struct CardNoteRecord: Identifiable, Codable, Equatable {
     var formattedSerial: String { String(format: "NO.%03d", serialNumber) }
     var formattedDate: String { CardNoteFormatting.date.string(from: createdAt) }
     var formattedTime: String { CardNoteFormatting.time.string(from: createdAt) }
-    var formattedShortDate: String { CardNoteFormatting.shortDate.string(from: createdAt) }
 }
 
 private enum CardNoteFormatting {
     static let date = make("yyyy.MM.dd")
     static let time = make("HH:mm")
-    static let shortDate = make("MM.dd")
     static let decoder: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
     static let encoder: JSONEncoder = { let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]; e.dateEncodingStrategy = .iso8601; return e }()
     private static func make(_ format: String) -> DateFormatter { let f = DateFormatter(); f.dateFormat = format; return f }

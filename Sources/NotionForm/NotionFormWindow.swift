@@ -71,12 +71,6 @@ import SwiftUI
         return true
     }
 
-    func unload() async {
-        panel?.orderOut(nil)
-        panel?.contentView = nil
-        panel = nil
-    }
-
     func windowDidMove(_ notification: Notification) {
         if let panel { defaults.set(NSStringFromRect(panel.frame), forKey: frameKey) }
     }

@@ -143,20 +143,15 @@ final class ClockModel: ObservableObject {
     @Published private(set) var isStanding = false
     @Published private(set) var postureDue = false
     @Published private(set) var completedBreaksToday = 0
-    @Published private(set) var focusCompletionsToday = 0
     @Published private(set) var celebrationText = ""
-    private(set) var celebrationUntil = Date.distantPast
     private var postureNotified = false
     private var cycleSittingSeconds: TimeInterval = 0
     private var standingAccumulated: TimeInterval = 0
     private var activityDay = Date()
-    var postureTitle: String { isStanding ? L("活动中") : L("工作中") }; var cycleSittingElapsed: TimeInterval { isStanding ? cycleSittingSeconds : postureElapsed(at:date) }
-    var cycleStandingElapsed: TimeInterval { isStanding ? postureElapsed(at:date) : 0 }
     var standingMinutesToday: Int { Int((standingAccumulated + (isStanding ? postureOnlineDuration(from:max(sessionStart,Calendar.current.startOfDay(for:date)),to:date) : 0)) / 60) }
-    func celebrate(_ text: String, at now: Date) { celebrationText = text; celebrationUntil = now.addingTimeInterval(5) }
+    func celebrate(_ text: String, at now: Date) { celebrationText = text }
     private func refreshActivityDay(at now: Date) { if !Calendar.current.isDate(activityDay, inSameDayAs: now) { activityDay = now; standingAccumulated = 0
-            if completedBreaksToday != 0 { completedBreaksToday = 0 }
-            if focusCompletionsToday != 0 { focusCompletionsToday = 0 } } }
+            if completedBreaksToday != 0 { completedBreaksToday = 0 } } }
     func togglePosture(at now: Date = Date()) { refreshActivityDay(at: now)
         var rewarded = false
         if isStanding { let standing = postureElapsed(at:now)
@@ -174,7 +169,7 @@ final class ClockModel: ObservableObject {
         defaults.set(posturePauses.map { ["start":$0.start,"end":$0.end] },forKey:"posture.pauses"); defaults.set(posturePausedAt,forKey:"posture.pausedAt"); defaults.set(postureEnabled, forKey: "posture.enabled")
         defaults.set(workIntervalMinutes, forKey: "posture.workMinutes"); defaults.set(activityIntervalMinutes, forKey: "posture.activityMinutes"); defaults.set(isStanding, forKey: "posture.standing")
         defaults.set(sessionStart, forKey: "posture.started"); defaults.set(postureNotified, forKey: "posture.notified"); defaults.set(postureDue, forKey: "posture.due"); defaults.set(cycleSittingSeconds, forKey: "posture.cycleSitting")
-        defaults.set(standingAccumulated, forKey: "posture.totalStanding"); defaults.set(completedBreaksToday, forKey: "posture.breaks"); defaults.set(focusCompletionsToday, forKey: "posture.focusCompletions")
+        defaults.set(standingAccumulated, forKey: "posture.totalStanding"); defaults.set(completedBreaksToday, forKey: "posture.breaks")
         defaults.set(activityDay, forKey: "posture.day") }
     @Published var callActive = false
     var soundSuppressed: Bool { muted || callActive }
@@ -197,7 +192,7 @@ final class ClockModel: ObservableObject {
             return DateInterval(start:start,end:end) }
         posturePausedAt=d.object(forKey:"posture.pausedAt") as? Date; postureNotified = d.bool(forKey: "posture.notified"); postureDue = d.bool(forKey: "posture.due"); let savedCycle = d.double(forKey: "posture.cycleSitting")
         cycleSittingSeconds = savedCycle.isFinite ? min(604800, max(0, savedCycle)) : 0; refreshPostureDue(at: Date()); activityDay = d.object(forKey: "posture.day") as? Date ?? Date()
-        completedBreaksToday = min(100000, max(0, d.integer(forKey: "posture.breaks"))); focusCompletionsToday = min(100000, max(0, d.integer(forKey: "posture.focusCompletions")))
+        completedBreaksToday = min(100000, max(0, d.integer(forKey: "posture.breaks")))
         let savedStanding = d.double(forKey: "posture.totalStanding"); standingAccumulated = savedStanding.isFinite ? min(86400, max(0, savedStanding)) : 0; d.set(theme.id, forKey: "instrumentTheme"); loaded = true
         refreshActivityDay(at: Date()); updateElapsed()
         savePosture() }

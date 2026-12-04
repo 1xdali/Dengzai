@@ -25,15 +25,6 @@ struct CompanionMarketRow: View {
     }
 }
 
-struct CompanionMarketSettings: View {
-    let palette: ThemePalette
-    let store: MarketStore
-    var body: some View {
-        SettingsSection(title: "行情数据", footer: "币安 USDT 永续合约 · 陪伴显示一个交易对", palette: palette) {
-            CompanionMarketRow(store: store)
-        }
-    }
-}
 struct ClockContractSettings: View {
     @ObservedObject var store: MarketStore
     @State private var choosing = false

@@ -15,15 +15,12 @@ enum MarketConnection: Equatable {
     @Published var networkAllowed: Bool { didSet { guard networkAllowed != oldValue else { return }
             defaults.set(networkAllowed, forKey: "networkAllowed")
             if !networkAllowed { catalogRequest?.task.cancel()
-                catalogRequest = nil
-                priceRequest?.task.cancel()
-                priceRequest = nil
-                lastLookup = nil }
+                catalogRequest = nil }
             syncArtwork()
             restart() } }
     @Published private(set) var clockAssets: [MarketAsset]
     @Published var asset: MarketAsset { didSet { defaults.set(asset.rawValue, forKey: "asset")
-            quote = quotes[asset]; lastReceived = received[asset]
+            quote = quotes[asset]
             refreshFreshness() } }
     var companionAsset: MarketAsset = .btc { didSet { guard oldValue != companionAsset else { return }
             pruneQuotes(); syncArtwork()
@@ -31,7 +28,6 @@ enum MarketConnection: Equatable {
     @Published private(set) var artworks: [MarketAsset: CGImage] = [:]
     @Published private(set) var quote: MarketQuote?
     @Published private(set) var connection: MarketConnection = .paused
-    @Published private(set) var lastReceived: Date?
     @Published private(set) var nextConnectionAt: Date
     private let defaults: UserDefaults
     private let provider: any MarketDataProviding
@@ -47,8 +43,6 @@ enum MarketConnection: Equatable {
     private var catalog: [MarketAsset] = []
     private var catalogFetchedAt = Date.distantPast
     private var catalogRequest: (id: UUID, task: Task<[MarketAsset], Error>)?
-    private var priceRequest: (id: UUID, asset: MarketAsset, task: Task<MarketQuote, Error>)?
-    private var lastLookup: (asset: MarketAsset, quote: MarketQuote)?
     @Published private(set) var quotes: [MarketAsset: MarketQuote] = [:]
     @Published private(set) var delayedAssets: Set<MarketAsset> = []
     private var received: [MarketAsset: Date] = [:]
@@ -63,8 +57,7 @@ enum MarketConnection: Equatable {
     deinit { task?.cancel()
         freshnessTask?.cancel()
         artworkTasks.values.forEach { $0.task.cancel() }
-        catalogRequest?.task.cancel()
-        priceRequest?.task.cancel() }
+        catalogRequest?.task.cancel() }
     func step(_ offset: Int) { let index = clockAssets.firstIndex(of: asset) ?? 0
         let count = clockAssets.count
         asset = clockAssets[(index + offset % count + count) % count] }
@@ -109,23 +102,6 @@ enum MarketConnection: Equatable {
         try Task.checkCancellation()
         guard networkAllowed else { throw CancellationError() }
         return contracts }
-    func priceForQuery(_ asset: MarketAsset) async throws -> MarketQuote { guard networkAllowed else { throw CancellationError() }
-        let now = Date()
-        if let quote = quotes[asset], quote.isFresh(at: now) { return quote }
-        if let lastLookup, lastLookup.asset == asset, lastLookup.quote.isFresh(at: now) { return lastLookup.quote }
-        if let priceRequest { guard priceRequest.asset == asset else { throw MarketDataError.unavailable(429) }
-            return try await priceRequest.task.value }
-        let nextLookup = Date(timeIntervalSince1970: defaults.double(forKey: "nextPriceLookup")); guard max(limitedUntil, nextLookup) <= now else { throw MarketDataError.unavailable(429) }
-        defaults.set(now.addingTimeInterval(3).timeIntervalSince1970, forKey: "nextPriceLookup"); let id = UUID()
-        let request = Task { [weak self, provider] in
-            defer { if self?.priceRequest?.id == id { self?.priceRequest = nil } }
-            do { let quote = try await provider.price(for: asset)
-                try Task.checkCancellation()
-                guard let self, self.networkAllowed else { throw CancellationError() }; self.lastLookup = (asset, quote); return quote
-            } catch { if case MarketDataError.throttled(_, let until) = error { self?.recordCooldown(until) }
-                throw error } }
-        priceRequest = (id, asset, request)
-        return try await request.value }
     func setVisible(_ value: Bool, overrideEnabled: Bool = false) { guard visible != value || self.overrideEnabled != overrideEnabled else { return }
         self.overrideEnabled = overrideEnabled; visible = value
         restart() }
@@ -184,8 +160,7 @@ enum MarketConnection: Equatable {
         if quotes[asset] != next { quotes[asset] = next }
         received[asset] = Date()
         if delayedAssets.contains(asset) { delayedAssets.remove(asset) }
-        if asset == self.asset { if quote != next { quote = next }
-            lastReceived = received[asset] }
+        if asset == self.asset { if quote != next { quote = next } }
         let focusedFresh = received[focusedAsset] != nil && !delayedAssets.contains(focusedAsset)
         let state: MarketConnection = focusedFresh ? .live : (connection == .connecting ? .connecting : .delayed)
         if connection != state { connection = state } } }

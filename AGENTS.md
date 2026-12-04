@@ -1,7 +1,7 @@
 # 项目协作约定
 
 - 先调研再决策，不闭门造车也不盲目套库：解决任何问题、做任何功能改进或优化前，先检索开源项目、官方文档与技术实践中的成熟方案和已知坑点，按性能、功能贴合度、系统兼容与依赖/协议成本做对比；有明显更优的现成方案时适配复用，若自研实现更轻量、更贴合本项目则保持最佳实践，只吸收外部边界经验。
-- 只在用户要求生成安装包时运行 `zsh tools/package.sh`，生成包含所有插件的唯一 DMG。插件随 App 一起发布。见[安装包与签名](docs/release.md#安装包与签名)。
+- 只在用户要求生成安装包时运行 `zsh tools/package.sh`，生成正式 DMG。见[安装包与签名](docs/release.md#安装包与签名)。
 - 每次按用户要求完成安装包后，提交对应源码、资源、测试与文档到本地 Git；无需再次确认。除非用户明确要求，不推送远程。
 - `.build/` 和 `dist/` 为生成产物，不纳入代码提交。
 - 验证应围绕改动及发布风险进行，不反复测试未修改的低风险功能。
@@ -18,8 +18,7 @@
 
 - 修改窗口、动画、计时或存储前，读 `docs/architecture.md` 对应模块；涉及布局取舍时核对 `docs/history/interaction-decisions.md` 相关关键词。
 - 遇到透明窗口无法点击、无法拖拽或鼠标穿透时，读 `docs/history/clock-pointer-pass-through.md`；先区分系统派发与视图命中，不能用视图截图 alpha 或注入事件成功代替真实鼠标验证。
-- 修改 Notion、行情、汇率或音乐时，读 `docs/reference/integrations.md` 对应服务；构建、签名或发布时读 `docs/release.md`。
-- 新建或修改功能插件（`Plugins/Features/`、插件清单、`PluginManager`、`FeaturePluginSession`）时，读 `docs/reference/plugin-development.md`。
+- 修改 Notion、行情、天气或音乐时，读 `docs/reference/integrations.md` 对应服务；构建、签名或发布时读 `docs/release.md`。
 - 回复功能说明时以 `docs/usage.md` 为入口；历史决策和采样证据在 `docs/history/`，不将旧方案当作当前行为。
 - `tools/restart-preview.sh` 实现上面的构建、正常退出、重启要求；脚本不会打 DMG、提交或推送。
 - Claude 的 Read hook 已配置模块资料注入，真实会话尚待登录恢复后验证；未验证或没有该 hook 的工具按本节读取，不依赖全局规则已被加载。

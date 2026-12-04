@@ -24,7 +24,6 @@ import Combine
     var window: NSWindow!
     var item: NSStatusItem!
     private let hotKeys = AppHotKeys()
-    var pinObserver: NSObjectProtocol?
     var themeObserver: NSObjectProtocol?
     var appearanceObserver: NSKeyValueObservation?
     var lockFD: Int32 = -1
@@ -208,14 +207,6 @@ import Combine
         glint.start()
         buildMenu()
 
-        pinObserver = NotificationCenter.default.addObserver(forName: .pinNote, object: nil, queue: .main) { [weak self] notification in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.window.level = self.modes.mode == .clock && NotchPreferences.shared.enabled
-                    ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-                    : self.modes.mode == .clock || (notification.object as? Bool == true) ? .floating : .normal
-            }
-        }
         themeObserver = NotificationCenter.default.addObserver(forName: .themeDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshWindowPalette() }
         }
@@ -425,8 +416,7 @@ import Combine
         let notionFormItem = statusMenu.addItem(withTitle: L("表格速记"), action: #selector(showNotionForm), keyEquivalent: "")
         notionFormItem.target = self
         notionFormItem.image = StatusMenuArtwork.notionFormIcon()
-        let cardToasterItem = statusMenu.addItem(withTitle: L("吐卡机"), action: #selector(toggleCardToaster), keyEquivalent: "")
-        cardToasterItem.target = self
+        addFeatureItem("吐卡机", action: #selector(toggleCardToaster), page: .card)
 
         statusMenu.addItem(.separator())
         addFeatureItem("喝水提醒", action: #selector(showHydrationSettings), page: .hydration)
@@ -434,6 +424,7 @@ import Combine
         statusMenu.addItem(.separator())
         let prefsItem = statusMenu.addItem(withTitle: L("设置…"), action: #selector(settings), keyEquivalent: ",")
         prefsItem.target = self
+        prefsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
         statusMenu.addItem(.separator())
         statusMenu.addItem(withTitle: L("退出灯仔"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = statusMenu

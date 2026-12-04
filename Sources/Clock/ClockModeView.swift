@@ -138,12 +138,3 @@ struct ClockControlDeck: View {
     private var speaker: some View { ClockEngravedIcon(name: muted ? "speaker-slash" : "speaker-high", size: 12).frame(width: 12, height: Self.controlSize).contentShape(Rectangle()) }
     private var gear: some View { ClockEngravedIcon(name: "gear", size: 13).frame(width: Self.controlSize, height: Self.controlSize) }
 }
-
-struct ClockToolButtonStyle: ButtonStyle {
-    var filled = true
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Color.white.opacity(filled ? (configuration.isPressed ? 0.16 : 0.055) : 0), in: RoundedRectangle(cornerRadius: 7))
-            .opacity(configuration.isPressed ? 0.7 : 1)
-    }
-}

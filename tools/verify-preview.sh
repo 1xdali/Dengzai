@@ -3,13 +3,13 @@ set -eu
 cd "${0:A:h:h}"
 
 if (( $# == 0 )); then
-    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|creation-theme|clock|card-toaster|companion-toolbar|companion-daylight|companion-music|onboarding|market-weather] ...'
+    print -u2 '用法：zsh tools/verify-preview.sh [logic|window|creation-theme|clock|card-toaster|companion-toolbar|companion-music|onboarding|market-weather] ...'
     exit 2
 fi
 
 for scenario in "$@"; do
     case "$scenario" in
-        logic|window|creation-theme|clock|card-toaster|companion-toolbar|companion-daylight|companion-music|onboarding|market-weather) ;;
+        logic|window|creation-theme|clock|card-toaster|companion-toolbar|companion-music|onboarding|market-weather) ;;
         *) print -u2 -- "未知验收场景：$scenario"; exit 2 ;;
     esac
 done
@@ -25,13 +25,6 @@ for scenario in "$@"; do
                 -target arm64-apple-macos13.0 -module-cache-path .build/clang \
                 Sources/**/*.swift tools/probes/CardToasterPerformanceProbe.swift -o .build/card-toaster-performance-probe
             .build/card-toaster-performance-probe
-            ;;
-        companion-daylight)
-            mkdir -p .build/clang
-            swiftc -parse-as-library -D WINDOW_TRANSITION_TEST \
-                -target arm64-apple-macos13.0 -module-cache-path .build/clang \
-                Sources/**/*.swift tools/probes/CompanionDaylightProbe.swift -o .build/companion-daylight-probe
-            .build/companion-daylight-probe
             ;;
         creation-theme) zsh test-window.sh --creation-theme ;;
         companion-music)
