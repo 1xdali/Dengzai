@@ -115,7 +115,7 @@ struct ExpandableNotchView: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         .foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.9))
-        .companionSilhouette(style: preferences.appearanceStyle)
+        .companionSilhouette(style: preferences.appearanceStyle, barHeight: geometry.height)
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .preferredColorScheme(.dark)
         .background(NotchOutsideDismiss(expansion: expansion))

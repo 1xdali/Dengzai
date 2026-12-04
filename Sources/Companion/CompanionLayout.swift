@@ -31,7 +31,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
     }
     func slotWidth(showsSeconds: Bool = false, use24Hour: Bool = true) -> CGFloat {
         switch self {
-        case .market: return 98
+        case .market: return 118
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
@@ -121,8 +121,8 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     func zone(of item: CompanionItem) -> CompanionZone? { CompanionZone.allCases.first { self[$0].contains(item) } }
     func contains(_ item: CompanionItem) -> Bool { all.contains(item) }
 
-    static let outerPadding: CGFloat = 20
-    static let innerPadding: CGFloat = 10
+    static let outerPadding: CGFloat = 26
+    static let innerPadding: CGFloat = 6
     static let barItemSpacing: CGFloat = 2
     static let trayDividerGap: CGFloat = 8
     static let leftBase: CGFloat = outerPadding + innerPadding
@@ -136,10 +136,6 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     func wingWidths(showsSeconds: Bool = false, use24Hour: Bool = true) -> (left: CGFloat, right: CGFloat) {
         let l = Self.leftBase + Self.barItemsWidth(left, showsSeconds: showsSeconds, use24Hour: use24Hour)
         let r = Self.rightBase + Self.barItemsWidth(right, showsSeconds: showsSeconds, use24Hour: use24Hour)
-        if expandable {
-            let w = max(Self.minimumWing, l, r)
-            return (w, w)
-        }
         return (max(Self.minimumWing, l), max(Self.minimumWing, r))
     }
 

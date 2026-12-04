@@ -24,6 +24,8 @@ private struct BraunMicroGrill: View {
 }
 
 private struct BraunCharcoalShell: View {
+    var barHeight: CGFloat = 32
+    private var grillTop: CGFloat { max(8, ((barHeight - 11.7) / 2).rounded()) }
     var body: some View {
         LinearGradient(
             stops: [
@@ -36,13 +38,13 @@ private struct BraunCharcoalShell: View {
         )
         .overlay(alignment: .topLeading) {
             BraunMicroGrill()
-                .padding(.leading, 11.5)
-                .padding(.top, 10)
+                .padding(.leading, 14)
+                .padding(.top, grillTop)
         }
         .overlay(alignment: .topTrailing) {
             BraunMicroGrill()
-                .padding(.trailing, 11.5)
-                .padding(.top, 10)
+                .padding(.trailing, 14)
+                .padding(.top, grillTop)
         }
         .overlay {
             UnevenNotchShape(includesTopEdge: false)
@@ -62,13 +64,13 @@ private struct BraunCharcoalShell: View {
 
 extension View {
     @ViewBuilder
-    func companionSilhouette(style: CompanionAppearanceStyle = .classic) -> some View {
+    func companionSilhouette(style: CompanionAppearanceStyle = .classic, barHeight: CGFloat = 32) -> some View {
         switch style {
         case .classic:
             background(.black)
                 .clipShape(UnevenNotchShape())
         case .braunCharcoal:
-            background(BraunCharcoalShell())
+            background(BraunCharcoalShell(barHeight: barHeight))
                 .clipShape(UnevenNotchShape())
         }
     }

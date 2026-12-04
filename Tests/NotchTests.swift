@@ -263,14 +263,14 @@ private actor FakeMusicExecutor: MusicExecuting {
 
 func testCompanionLayoutPresetsMigrationAndEditing() throws {
     let standard = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard())
-    XCTAssertEqual(standard.wing, 292); XCTAssertEqual(standard.rightWing, 250)
+    XCTAssertEqual(standard.wing, 314); XCTAssertEqual(standard.rightWing, 252)
     let standard12h = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard(), use24Hour: false)
-    XCTAssertEqual(standard12h.wing, 320); XCTAssertEqual(standard12h.rightWing, 250)
+    XCTAssertEqual(standard12h.wing, 342); XCTAssertEqual(standard12h.rightWing, 252)
     let noMusic = CompanionLayout.standard(music: false).wingWidths()
-    XCTAssertEqual(noMusic.left, 186); XCTAssertEqual(noMusic.right, 158)
-    XCTAssertEqual(CompanionLayout.standard(music: false, market: false).wingWidths().left, 86)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 128); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 128)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 128)
+    XCTAssertEqual(noMusic.left, 208); XCTAssertEqual(noMusic.right, 160)
+    XCTAssertEqual(CompanionLayout.standard(music: false, market: false).wingWidths().left, 88)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 150); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 88)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 150); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).right, 116)
     XCTAssertEqual(NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, showsMusic: true, showsMarket: true, expandable: true),
                    NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .compact))
     func defaults(_ values: [String: Any]) -> UserDefaults {

@@ -77,7 +77,7 @@ struct NotchView: View {
         )
         .frame(width: geometry.size.width, height: geometry.height)
         .foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.85))
-        .companionSilhouette(style: preferences.appearanceStyle)
+        .companionSilhouette(style: preferences.appearanceStyle, barHeight: geometry.height)
         .preferredColorScheme(.dark)
     }
 }
@@ -128,12 +128,13 @@ struct CompanionWing<Content: View>: View {
     var body: some View {
         let items = layout[side]
         let flexible = items.contains(.nowPlaying)
+        let hugsCamera = side == .right && items == [.time]
         HStack(spacing: CompanionLayout.barItemSpacing) {
-            if side == .right && !flexible { Spacer(minLength: 0) }
+            if side == .right && !flexible && !hugsCamera { Spacer(minLength: 0) }
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
-                content(item, index, side == .left && items == [.time])
+                content(item, index, (side == .left || hugsCamera) && items == [.time])
             }
-            if side == .left && !flexible { Spacer(minLength: 0) }
+            if (side == .left || hugsCamera) && !flexible { Spacer(minLength: 0) }
         }
         .padding(.leading, side == .left ? CompanionLayout.outerPadding : CompanionLayout.innerPadding)
         .padding(.trailing, side == .left ? CompanionLayout.innerPadding : CompanionLayout.outerPadding)
