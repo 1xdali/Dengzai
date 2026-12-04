@@ -12,8 +12,14 @@ struct NotchGeometry: Equatable {
     func expanded(_ expanded: Bool, layout: CompanionLayout? = nil, panelHeight: CGFloat = 32) -> Self {
         guard expanded else { return self }
         let right = rightWing ?? wing
-        let extra = max(0, (560 - size.width) / 2, (layout?.trayWidth(.trayLeft) ?? 0) - wing - gap / 2, (layout?.trayWidth(.trayRight) ?? 0) - right - gap / 2)
-        return .init(gap: gap, height: height, wing: wing + extra, rightWing: right + extra, expansionHeight: panelHeight)
+        let targetWing = max(
+            wing,
+            right,
+            (560 - gap) / 2,
+            (layout?.trayWidth(.trayLeft) ?? 0) - gap / 2,
+            (layout?.trayWidth(.trayRight) ?? 0) - gap / 2
+        )
+        return .init(gap: gap, height: height, wing: targetWing, rightWing: targetWing, expansionHeight: panelHeight)
     }
 
     static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, showsMusic: Bool, showsMarket: Bool, showsSeconds: Bool = false, expandable: Bool = false, use24Hour: Bool = true) -> Self {
@@ -128,13 +134,12 @@ struct CompanionWing<Content: View>: View {
     var body: some View {
         let items = layout[side]
         let flexible = items.contains(.nowPlaying)
-        let hugsCamera = side == .right && items == [.time]
         HStack(spacing: CompanionLayout.barItemSpacing) {
-            if side == .right && !flexible && !hugsCamera { Spacer(minLength: 0) }
+            if side == .right && !flexible { Spacer(minLength: 0) }
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
-                content(item, index, (side == .left || hugsCamera) && items == [.time])
+                content(item, index, side == .left && items == [.time])
             }
-            if (side == .left || hugsCamera) && !flexible { Spacer(minLength: 0) }
+            if side == .left && !flexible { Spacer(minLength: 0) }
         }
         .padding(.leading, side == .left ? CompanionLayout.outerPadding : CompanionLayout.innerPadding)
         .padding(.trailing, side == .left ? CompanionLayout.innerPadding : CompanionLayout.outerPadding)
