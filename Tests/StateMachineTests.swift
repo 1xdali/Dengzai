@@ -136,4 +136,39 @@ final class StateMachineTests: XCTestCase {
         HydrationReminderToastController.shared.hide()
         XCTAssertFalse(HydrationReminderScheduler.shared.reminderActive)
     }
+
+    @MainActor func testFullscreenDetectionAndPreferenceDefault() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        // Entire screen covered (video/game/Keynote fullscreen)
+        XCTAssertTrue(CompanionFullscreenMonitor.isWindowFullscreen(windowRect: screen, screenRect: screen, safeTop: 37, menuBarVisible: true))
+        // MacBook notch fullscreen space (menu bar hidden, window fills below notch)
+        let belowNotch = CGRect(x: 0, y: 37, width: 1512, height: 945)
+        XCTAssertTrue(CompanionFullscreenMonitor.isWindowFullscreen(windowRect: belowNotch, screenRect: screen, safeTop: 37, menuBarVisible: false))
+        // Regular maximized window on desktop (menu bar visible) must NOT false-trigger
+        XCTAssertFalse(CompanionFullscreenMonitor.isWindowFullscreen(windowRect: belowNotch, screenRect: screen, safeTop: 37, menuBarVisible: true))
+        // Partial window
+        XCTAssertFalse(CompanionFullscreenMonitor.isWindowFullscreen(windowRect: CGRect(x: 100, y: 100, width: 800, height: 600), screenRect: screen, safeTop: 37, menuBarVisible: false))
+
+        let prefs = NotchPreferences(defaults: AuditTests().defaults())
+        XCTAssertTrue(prefs.hideInFullscreen)
+        prefs.hideInFullscreen = false
+        XCTAssertFalse(prefs.hideInFullscreen)
+    }
+
+    @MainActor func testCardNoteStoreUpdatePreservesIdentityAndReplacesTextAndStyle() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dengzai-card-edit-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = CardNoteStore(directory: dir)
+        let created = try await store.createCard(text: "初始想法", images: [], style: .specimen)
+        let updated = try await store.updateCard(id: created.id, text: "修改后的复盘笔记", images: [], style: .telemetry)
+        XCTAssertEqual(updated.id, created.id)
+        XCTAssertEqual(updated.serialNumber, created.serialNumber)
+        XCTAssertEqual(updated.createdAt, created.createdAt)
+        XCTAssertEqual(updated.text, "修改后的复盘笔记")
+        XCTAssertEqual(updated.style, .telemetry)
+        let reloaded = CardNoteStore(directory: dir)
+        XCTAssertEqual(reloaded.cards.count, 1)
+        XCTAssertEqual(reloaded.cards.first?.text, "修改后的复盘笔记")
+        XCTAssertEqual(reloaded.cards.first?.style, .telemetry)
+    }
 }

@@ -79,6 +79,7 @@ final class NotchPreferences: ObservableObject {
 
     @Published var marketAsset: MarketAsset { didSet { defaults.set(marketAsset.rawValue, forKey: "marketAsset") } }
     @Published var autoHide: Bool { didSet { defaults.set(autoHide, forKey: "autoHide") } }
+    @Published var hideInFullscreen: Bool { didSet { defaults.set(hideInFullscreen, forKey: "hideInFullscreen") } }
     @Published var appearanceStyle: CompanionAppearanceStyle { didSet { defaults.set(appearanceStyle.rawValue, forKey: "appearanceStyle") } }
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled") } }
 
@@ -126,6 +127,7 @@ final class NotchPreferences: ObservableObject {
         }
         marketAsset = MarketAsset(rawValue: defaults.string(forKey: "marketAsset") ?? "") ?? .btc
         autoHide = defaults.bool(forKey: "autoHide")
+        hideInFullscreen = defaults.object(forKey: "hideInFullscreen") as? Bool ?? true
         appearanceStyle = CompanionAppearanceStyle(rawValue: defaults.string(forKey: "appearanceStyle") ?? "") ?? .braunCharcoal
         enabled = defaults.bool(forKey: "enabled")
         if let stored = Self.loadLayout(defaults, key: Self.layoutKey) {

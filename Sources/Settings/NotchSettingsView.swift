@@ -51,6 +51,11 @@ struct NotchDisplaySettingsCard: View {
                     value: $preferences.autoHide
                 )
                 SettingsToggleRow(
+                    title: "全屏时自动隐藏",
+                    detail: "全屏观看视频或演示时隐藏陪伴栏",
+                    value: $preferences.hideInFullscreen
+                )
+                SettingsToggleRow(
                     title: "24 小时制",
                     detail: "与桌面时钟共用，陪伴栏仅显示小时和分钟",
                     value: Binding(

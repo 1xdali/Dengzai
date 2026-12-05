@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 1.13.5（构建 625），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 1.13.6（构建 626），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 升级到 1.3 会迁移旧版的创作偏好和部分窗口位置到新键名。降级时，旧版不会读取新键名；如需保留旧版设置，升级前请备份偏好。
 
@@ -62,5 +62,5 @@ TradingView 唤起可在解锁桌面、显示陪伴顶栏行情并退出 Trading
 ## 手动把正式包放到公开仓库
 
 1. 从私有 Release 下载所有附件，在指定的公开仓库创建**同名 tag**（例如 `v1.0`）的正式 Release，把附件原名上传，然后发布并设为 **Latest**。
-2. `Dengzai-<版本>-arm64.dmg` 供首次安装；同名 `.zip` 配 `appcast.xml` 供应用内升级，`SHA256SUMS.txt` 供核对。保持附件原名和内容不变。
+2. `Dengzai-<版本>-arm64.dmg` 供首次安装；同名 `.zip` 配 `appcast.xml` 供应用内升级，`SHA256SUMS.txt` 供核对，`dengzai.rb` 可直接提交到公开 Homebrew Tap 仓库（`Casks/dengzai.rb`）供用户通过 `brew install --cask <owner>/dengzai/dengzai` 免隔离弹窗安装。保持附件原名和内容不变。
 3. 用户装好后在「设置 → 关于 → 软件更新」检查新版。旧安装若没有更新源，或曾使用已停用的轻量更新地址，先手动安装一次新版 DMG。GitHub Actions 的临时 macOS 签名没有 Apple 公证；正式发给用户前，用接收方 Mac 从上一版测试一次下载安装和应用内升级。

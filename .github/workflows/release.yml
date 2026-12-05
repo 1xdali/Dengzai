@@ -103,6 +103,9 @@ jobs:
           tag="v$DENGZAI_VERSION"
           stem="Dengzai-$DENGZAI_VERSION-arm64"
           assets=("$stem.dmg" SHA256SUMS.txt)
+          if [[ -f dengzai.rb ]]; then
+            assets+=(dengzai.rb)
+          fi
           printf 'Build: %s\n\n源码构建：%s\n' "$DENGZAI_BUILD_NUMBER" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
           if [[ -f appcast.xml ]]; then
             assets+=("$stem.zip" appcast.xml)

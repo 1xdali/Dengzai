@@ -31,7 +31,10 @@ hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO -imagekey 
 hdiutil verify "$stage/$dmg_name"
 assets=("$zip_name" "$dmg_name" appcast.xml)
 (cd "$stage" && shasum -a 256 "${assets[@]}" > SHA256SUMS.txt)
+dmg_sha=$(shasum -a 256 "$stage/$dmg_name" | awk '{print $1}')
+cask_repo="${DENGZAI_UPDATE_REPOSITORY:-${GITHUB_REPOSITORY:-1xdali/Dengzai}}"
+python3 tools/generate-cask.py "$DENGZAI_VERSION" "$dmg_sha" "$cask_repo" "$stage/dengzai.rb"
 rm -rf "$out"
 mkdir -p "$out"
-for asset in "${assets[@]}" SHA256SUMS.txt; do mv "$stage/$asset" "$out/"; done
+for asset in "${assets[@]}" SHA256SUMS.txt dengzai.rb; do mv "$stage/$asset" "$out/"; done
 print -r -- "$out"

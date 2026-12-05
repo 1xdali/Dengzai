@@ -18,6 +18,9 @@ name="Dengzai-$DENGZAI_VERSION-arm64.dmg"
 hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO -imagekey zlib-level=9 "$stage/$name"
 hdiutil verify "$stage/$name"
 (cd "$stage" && shasum -a 256 "$name" > SHA256SUMS.txt)
+dmg_sha=$(awk '{print $1}' "$stage/SHA256SUMS.txt")
+cask_repo="${DENGZAI_UPDATE_REPOSITORY:-${GITHUB_REPOSITORY:-1xdali/Dengzai}}"
+python3 tools/generate-cask.py "$DENGZAI_VERSION" "$dmg_sha" "$cask_repo" "$stage/dengzai.rb"
 rm -rf "$out"
 mkdir -p "$out"
-mv "$stage/$name" "$stage/SHA256SUMS.txt" "$out/"
+mv "$stage/$name" "$stage/SHA256SUMS.txt" "$stage/dengzai.rb" "$out/"

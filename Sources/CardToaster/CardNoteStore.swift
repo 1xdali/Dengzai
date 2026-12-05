@@ -237,6 +237,70 @@ final class CardNoteStore: ObservableObject {
         return record
     }
 
+    @discardableResult
+    func updateCard(id: UUID, text: String, images: [NSImage], style: CardStyle) async throws -> CardNoteRecord {
+        guard !loadFailed else { throw CardNoteError.storeCorrupted }
+        guard pendingSave == nil else { throw CardNoteError.busy }
+        guard let index = cards.firstIndex(where: { $0.id == id }) else { throw CancellationError() }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty || !images.isEmpty else { throw CardNoteError.emptyContent }
+        guard images.count <= Self.maxImagesPerCard else { throw CardNoteError.tooManyImages }
+
+        let existing = cards[index]
+        let revTag = String(UUID().uuidString.prefix(6)).lowercased()
+        let filenames = images.indices.map { "\(id.uuidString.lowercased())-\(revTag)-\($0 + 1).jpg" }
+        let updated = CardNoteRecord(
+            id: existing.id,
+            serialNumber: existing.serialNumber,
+            createdAt: existing.createdAt,
+            text: trimmed,
+            imageFilenames: filenames,
+            exportFilename: String(format: "%@-%03d-%@.png", style.rawValue, existing.serialNumber, String(id.uuidString.prefix(8)).lowercased()),
+            style: style
+        )
+        var nextCards = cards
+        nextCards[index] = updated
+        let urls = filenames.map(originalURL)
+        let oldURLs = existing.imageFilenames.map(originalURL)
+        let oldExport = exportURL(for: existing)
+        let nextIndex = CardNoteIndex(nextSerialNumber: nextSerialNumber, cards: nextCards)
+        let indexURL = self.indexURL, originals = originalsDirectory
+        let write = Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            try fm.createDirectory(at: originals, withIntermediateDirectories: true)
+            do {
+                for (image, url) in zip(images, urls) {
+                    guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                          let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+                        throw CardNoteError.invalidImageData
+                    }
+                    CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+                    guard CGImageDestinationFinalize(dest) else { throw CardNoteError.invalidImageData }
+                }
+                try Self.persist(nextIndex, to: indexURL)
+            } catch {
+                urls.forEach { try? fm.removeItem(at: $0) }
+                throw error
+            }
+            oldURLs.forEach { try? fm.removeItem(at: $0) }
+            try? fm.removeItem(at: oldExport)
+        }
+        pendingSave = write
+        defer { pendingSave = nil }
+        try await write.value
+        oldURLs.forEach { previews.removeObject(forKey: $0 as NSURL) }
+        exportRevisions.removeValue(forKey: id)
+        cards = nextCards
+        return updated
+    }
+
+    func draftPhotos(for card: CardNoteRecord) async -> [CardDraftPhoto] {
+        let urls = card.imageFilenames.map(originalURL)
+        return await Task.detached(priority: .userInitiated) {
+            urls.compactMap { CardDraftPhoto.prepare(.file($0)) }
+        }.value
+    }
+
     func finishPendingSave() async { _ = await pendingSave?.result }
 
     private func refillUnseenBagIfNeeded(excluding currentID: UUID?) {

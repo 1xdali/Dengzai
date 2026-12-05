@@ -141,6 +141,8 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try await sm.testMarketStoreDropsStaleTickAfterStreamErrorAndAvoidsPrematureDelayed(); passed("MarketStore drops stale ticks after stream error and preserves limited state")
         try await sm.testAppleMusicShutdownAbortsConnectAndMyGoSkipUnblocksArtwork(); passed("AppleMusicStore shutdown aborts in-flight connect and MyGo same-track skip clears artwork gate")
         sm.testHydrationToastHideWhenDisabledClearsReminderActive(); passed("Hydration toast hide clears reminderActive when reminders are disabled")
+        sm.testFullscreenDetectionAndPreferenceDefault(); passed("CompanionFullscreenMonitor geometry detection and hideInFullscreen preference")
+        try await sm.testCardNoteStoreUpdatePreservesIdentityAndReplacesTextAndStyle(); passed("CardToaster updateCard preserves identity and persists edited text and style")
 
         print("All \(passedCount) tests passed.")
     }

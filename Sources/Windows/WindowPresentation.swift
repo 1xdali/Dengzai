@@ -193,7 +193,7 @@ struct ClockSurfaceLayout: Equatable {
     }
 
     func applyMode() {
-        if onboarding != nil { companionAutoHide.stop(); window?.orderOut(nil); return }
+        if onboarding != nil { companionAutoHide.stop(); companionFullscreen.stop(); window?.orderOut(nil); return }
         guard window != nil else { return }
         if modeTransitioning { pendingModeUpdate = true; return }
         if let noteChromeAnimation {
@@ -206,7 +206,9 @@ struct ClockSurfaceLayout: Equatable {
         if modeChanged { feedbackToast.hide() }
         let notch = modes.mode == .clock && NotchPreferences.shared.enabled
         let autoHide = notch && NotchPreferences.shared.autoHide
+        let hideInFullscreen = notch && NotchPreferences.shared.hideInFullscreen
         if !autoHide { companionAutoHide.stop() }
+        if !hideInFullscreen { companionFullscreen.stop() }
         let wasNotch = renderedNotch
         let layoutChanged = modes.mode == .clock && !notch && renderedClockLayout != desktopClockLayout
         let animate = !notch && !wasNotch && (modeChanged || layoutChanged) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -385,13 +387,32 @@ struct ClockSurfaceLayout: Equatable {
         if !modeTransitioning { feedbackToast.reposition(below: window) }
         window.deminiaturize(nil)
         if clock {
-            if autoHide && !NSApp.isHidden {
-                companionAutoHide.start(window: window, didHide: { [weak self] in
-                    if self?.notchExpansion.expanded == true { self?.notchExpansion.collapse() }
-                    self?.feedbackToast.hide()
-                }, visibilityChanged: { [weak self] in self?.updateDataVisibility() })
+            if hideInFullscreen && !NSApp.isHidden {
+                companionFullscreen.start(screen: { [weak self] in self?.window?.screen ?? NSScreen.main }) { [weak self] fullscreen in
+                    guard let self, self.modes.mode == .clock, NotchPreferences.shared.enabled else { return }
+                    if fullscreen {
+                        if self.notchExpansion.expanded { self.notchExpansion.collapse() }
+                        self.companionAutoHide.stop()
+                        self.feedbackToast.hide()
+                        self.window?.orderOut(nil)
+                        self.updateDataVisibility()
+                    } else {
+                        self.applyMode()
+                    }
+                }
             }
-            if !companionAutoHide.hidden && !NSApp.isHidden { window.orderFrontRegardless() }
+            if hideInFullscreen && companionFullscreen.isFullscreen {
+                companionAutoHide.stop()
+                window.orderOut(nil)
+            } else {
+                if autoHide && !NSApp.isHidden {
+                    companionAutoHide.start(window: window, didHide: { [weak self] in
+                        if self?.notchExpansion.expanded == true { self?.notchExpansion.collapse() }
+                        self?.feedbackToast.hide()
+                    }, visibilityChanged: { [weak self] in self?.updateDataVisibility() })
+                }
+                if !companionAutoHide.hidden && !NSApp.isHidden { window.orderFrontRegardless() }
+            }
         } else {
             glint.silence()
             window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)

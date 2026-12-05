@@ -34,6 +34,7 @@ import Combine
     var noteHost: NSView!
     var clockHost: NSView!
     let companionAutoHide = CompanionAutoHide()
+    let companionFullscreen = CompanionFullscreenMonitor()
     let notchExpansion = NotchExpansionState()
     var renderedNotch = false
     var renderedNotchGeometry: NotchGeometry?
@@ -536,6 +537,7 @@ import Combine
         storesStopped = true
         hotKeys.stop()
         companionAutoHide.stop()
+        companionFullscreen.stop()
         HydrationReminderScheduler.shared.stop()
         glint.model.setPostureTrackingActive(false)
         market?.setVisible(false)
@@ -544,7 +546,7 @@ import Combine
 
     func applicationWillTerminate(_ notification: Notification) { stopLocalStores() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
-    func applicationDidHide(_ notification: Notification) { companionAutoHide.stop(); feedbackToast.hide(); glint.silence(); updateDataVisibility() }
+    func applicationDidHide(_ notification: Notification) { companionAutoHide.stop(); companionFullscreen.stop(); feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) { scheduleModeUpdate(clockOnly: true); updateDataVisibility() }
 
     @objc func returnToClock() {
