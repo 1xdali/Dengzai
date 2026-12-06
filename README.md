@@ -69,23 +69,60 @@ brew uninstall --cask dengzai
 ### 拟物桌面时钟（Clock）
 内置 **9 套拟物主题**（金属、终端、灯仔、软胶、像素、蓝图、纯白、纯黑、交易），拉动左侧物理摇杆即可随机换肤；自带城市天气小屏、多合约轮播与机身声音拨片。
 
-<p align="center">
-  <img src="docs/assets/desktop-clock.jpg" width="480" alt="拟物桌面时钟" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/assets/skins/clock-metal.webp" width="240" alt="金属" /><br /><sub><b>金属</b></sub></td>
+    <td align="center" width="33%"><img src="docs/assets/skins/clock-terminal.webp" width="240" alt="终端" /><br /><sub><b>终端</b></sub></td>
+    <td align="center" width="33%"><img src="docs/assets/skins/clock-lamp.webp" width="240" alt="灯仔" /><br /><sub><b>灯仔</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/clock-silicone.webp" width="240" alt="软胶" /><br /><sub><b>软胶</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-pixel.webp" width="240" alt="像素" /><br /><sub><b>像素</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-blueprint.webp" width="240" alt="蓝图" /><br /><sub><b>蓝图</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/clock-white.webp" width="240" alt="纯白" /><br /><sub><b>纯白</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-black.webp" width="240" alt="纯黑" /><br /><sub><b>纯黑</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-trading.webp" width="240" alt="交易" /><br /><sub><b>交易</b></sub></td>
+  </tr>
+</table>
 
 ### 吐卡机（Card Toaster）
 博朗工业风抽卡机，下拉金属拉杆随机弹出藏品小卡。内置 **5 种主题**（标本、小票、终端、胶片、票根），支持所见即所得写卡与编辑、卡包总览检索，以及 **长图 / 3:4 小红书 / 9:16 / 1:1** 语义分页高清导出与自定义水印。
 
-<p align="center">
-  <img src="docs/assets/card-toaster.jpg" width="480" alt="博朗风吐卡机" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-specimen.webp" width="160" alt="标本" /><br /><sub><b>标本</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-receipt.webp" width="160" alt="小票" /><br /><sub><b>小票</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-telemetry.webp" width="160" alt="终端" /><br /><sub><b>终端</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-film.webp" width="160" alt="胶片" /><br /><sub><b>胶片</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-boardingPass.webp" width="160" alt="票根" /><br /><sub><b>票根</b></sub></td>
+  </tr>
+</table>
 
 ### 创作与表格速记（Creation）
-禅模式短笔记，支持 Markdown、图片粘贴与多套纸纹皮肤，可保存至 **Notion、Apple 备忘录、flomo、Obsidian**；独立浮窗「Notion 表格速记」支持自定义字段顺序与 `⌘↵` 快速写入。
+禅模式短笔记，支持 Markdown、图片粘贴与 **12 套主题皮肤**，可保存至 **Notion、Apple 备忘录、flomo、Obsidian**；独立浮窗「Notion 表格速记」支持自定义字段顺序与 `⌘↵` 快速写入。
 
-<p align="center">
-  <img src="docs/assets/creation-writer.jpg" width="320" alt="克制创作短笔记" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-lamp.webp" width="190" alt="灯仔" /><br /><sub><b>灯仔</b></sub></td>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-pixel.webp" width="190" alt="像素" /><br /><sub><b>像素</b></sub></td>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-blueprint.webp" width="190" alt="蓝图" /><br /><sub><b>蓝图</b></sub></td>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-silicone.webp" width="190" alt="软胶" /><br /><sub><b>软胶</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/creation-terminal.webp" width="190" alt="终端" /><br /><sub><b>终端</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-white.webp" width="190" alt="纯白" /><br /><sub><b>纯白</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-black.webp" width="190" alt="纯黑" /><br /><sub><b>纯黑</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-shinchan.webp" width="190" alt="小新" /><br /><sub><b>小新</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/creation-tiga.webp" width="190" alt="迪迦" /><br /><sub><b>迪迦</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-iron-man.webp" width="190" alt="钢铁侠" /><br /><sub><b>钢铁侠</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-wukong.webp" width="190" alt="悟空" /><br /><sub><b>悟空</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-batman.webp" width="190" alt="蝙蝠侠" /><br /><sub><b>蝙蝠侠</b></sub></td>
+  </tr>
+</table>
 
 ### 喝水提醒（Hydration）
 克制的定时顶部轻提醒，支持自定义间隔（30–120 分钟）、生效时段、午休免打扰与今日临时暂停，不强迫记录水量。

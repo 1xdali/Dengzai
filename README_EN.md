@@ -69,23 +69,60 @@ Fits MacBook notches and external displays with Classic & Braun Charcoal styles,
 ### Desktop Clock
 **9 tactile themes** (Metal, Terminal, Delight, Silicone, Pixel, Blueprint, Pure White, Pure Black, Trading) with a physical lever to shuffle themes, city weather mini-display, multi-ticker rotation, and hardware mute switch.
 
-<p align="center">
-  <img src="docs/assets/desktop-clock.jpg" width="480" alt="Skeuomorphic Desktop Clock" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/assets/skins/clock-metal.webp" width="240" alt="Metal" /><br /><sub><b>Metal</b></sub></td>
+    <td align="center" width="33%"><img src="docs/assets/skins/clock-terminal.webp" width="240" alt="Terminal" /><br /><sub><b>Terminal</b></sub></td>
+    <td align="center" width="33%"><img src="docs/assets/skins/clock-lamp.webp" width="240" alt="Delight" /><br /><sub><b>Delight</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/clock-silicone.webp" width="240" alt="Silicone" /><br /><sub><b>Silicone</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-pixel.webp" width="240" alt="Pixel" /><br /><sub><b>Pixel</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-blueprint.webp" width="240" alt="Blueprint" /><br /><sub><b>Blueprint</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/clock-white.webp" width="240" alt="Pure White" /><br /><sub><b>Pure White</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-black.webp" width="240" alt="Pure Black" /><br /><sub><b>Pure Black</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/clock-trading.webp" width="240" alt="Trading" /><br /><sub><b>Trading</b></sub></td>
+  </tr>
+</table>
 
 ### Card Toaster
 Braun-inspired card toaster with a tactile spring lever and **5 collectible card styles** (Specimen, Receipt, Telemetry, 35mm Film, Boarding Pass), WYSIWYG composer & editor, searchable archive overview, and semantic multi-page HD PNG export (`Auto` / `3:4` / `9:16` / `1:1`) with custom watermark & serial toggles.
 
-<p align="center">
-  <img src="docs/assets/card-toaster.jpg" width="480" alt="Braun-inspired Card Toaster" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-specimen.webp" width="160" alt="Specimen" /><br /><sub><b>Specimen</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-receipt.webp" width="160" alt="Receipt" /><br /><sub><b>Receipt</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-telemetry.webp" width="160" alt="Telemetry" /><br /><sub><b>Telemetry</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-film.webp" width="160" alt="35mm Film" /><br /><sub><b>35mm Film</b></sub></td>
+    <td align="center" width="20%"><img src="docs/assets/skins/card-boardingPass.webp" width="160" alt="Boarding Pass" /><br /><sub><b>Boarding Pass</b></sub></td>
+  </tr>
+</table>
 
 ### Creation & Notion Form
-Distraction-free Zen writer with Markdown, image paste, paper textures, and multi-destination saving (**Notion, Apple Notes, flomo, Obsidian**), plus a floating Notion database quick-entry form (`⌘↵` to submit).
+Distraction-free Zen writer with Markdown, image paste, **12 custom skins**, and multi-destination saving (**Notion, Apple Notes, flomo, Obsidian**), plus a floating Notion database quick-entry form (`⌘↵` to submit).
 
-<p align="center">
-  <img src="docs/assets/creation-writer.jpg" width="320" alt="Zen Short-Note Writer" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-lamp.webp" width="190" alt="Delight" /><br /><sub><b>Delight</b></sub></td>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-pixel.webp" width="190" alt="Pixel" /><br /><sub><b>Pixel</b></sub></td>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-blueprint.webp" width="190" alt="Blueprint" /><br /><sub><b>Blueprint</b></sub></td>
+    <td align="center" width="25%"><img src="docs/assets/skins/creation-silicone.webp" width="190" alt="Silicone" /><br /><sub><b>Silicone</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/creation-terminal.webp" width="190" alt="Terminal" /><br /><sub><b>Terminal</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-white.webp" width="190" alt="Pure White" /><br /><sub><b>Pure White</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-black.webp" width="190" alt="Pure Black" /><br /><sub><b>Pure Black</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-shinchan.webp" width="190" alt="Shinchan" /><br /><sub><b>Shinchan</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/assets/skins/creation-tiga.webp" width="190" alt="Tiga" /><br /><sub><b>Tiga</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-iron-man.webp" width="190" alt="Iron Man" /><br /><sub><b>Iron Man</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-wukong.webp" width="190" alt="Wukong" /><br /><sub><b>Wukong</b></sub></td>
+    <td align="center"><img src="docs/assets/skins/creation-batman.webp" width="190" alt="Batman" /><br /><sub><b>Batman</b></sub></td>
+  </tr>
+</table>
 
 ### Hydration Reminder
 Lightweight top-of-screen toast nudges with custom intervals (30–120 min), active hours, lunch quiet window, and one-click pause — no water-logging guilt.
