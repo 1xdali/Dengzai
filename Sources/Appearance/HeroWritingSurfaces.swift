@@ -276,7 +276,7 @@ struct WukongTitleEmblem: View { let dark: Bool
         let cinnabar = Color(hex: 0xA6231B)
         let shape = WukongPlaqueShape(notch: 3.5)
         HStack(spacing: 4) { Circle().fill(dark ? gold : cinnabar).frame(width: 3.2, height: 3.2)
-            Text("齊天大聖").font(.system(size: 11.5, weight: .semibold, design: .serif)).tracking(2).foregroundStyle(dark ? Color(hex: 0xFFD978) : cinnabar)
+            Text("大圣").font(.system(size: 11.5, weight: .semibold, design: .serif)).tracking(2).foregroundStyle(dark ? Color(hex: 0xFFD978) : cinnabar)
             Circle().fill(dark ? gold : cinnabar).frame(width: 3.2, height: 3.2)
         }.padding(.horizontal, 9).padding(.vertical, 3).background { shape.fill(LinearGradient(colors: dark
                         ? [Color(hex: 0x2D2218), Color(hex: 0x1C150F)]
@@ -285,9 +285,8 @@ struct WukongTitleEmblem: View { let dark: Bool
 struct BatmanTitleEmblem: View { let dark: Bool
     var body: some View { let gold = HeroSkin.batman.foil
         let shape = BatmanWingShape(bevel: 5.5)
-        HStack(spacing: 5) { BatmanGlyph(width: 13, color: dark ? gold : Color(hex: 0x1A202C))
-            Text("BATMAN").font(.system(size: 10, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(dark ? gold : Color(hex: 0x1A202C))
-        }.padding(.horizontal, 9).padding(.vertical, 3.5).background { shape.fill(LinearGradient(colors: dark
+        BatmanGlyph(width: 14, color: dark ? gold : Color(hex: 0x1A202C))
+            .padding(.horizontal, 10).padding(.vertical, 4.5).background { shape.fill(LinearGradient(colors: dark
                         ? [Color(hex: 0x1E2430), Color(hex: 0x10131A)]
                         : [Color(hex: 0xFFFFFF), Color(hex: 0xDDE2EB)], startPoint: .top, endPoint: .bottom))
         }.overlay(shape.strokeBorder(LinearGradient(colors: dark
