@@ -59,6 +59,7 @@
 
 ```sh
 brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
+brew trust 1xdali/dengzai
 brew install --cask dengzai
 ```
 

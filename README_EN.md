@@ -59,6 +59,7 @@ Automatically clears the Gatekeeper quarantine attribute on install:
 
 ```sh
 brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
+brew trust 1xdali/dengzai
 brew install --cask dengzai
 ```
 

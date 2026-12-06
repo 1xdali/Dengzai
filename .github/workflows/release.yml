@@ -112,6 +112,7 @@ jobs:
 
           \`\`\`sh
           brew tap 1xdali/dengzai https://github.com/$GITHUB_REPOSITORY
+          brew trust 1xdali/dengzai
           brew install --cask dengzai
           # 升级
           brew upgrade --cask dengzai

@@ -67,5 +67,6 @@ TradingView 唤起可在解锁桌面、显示陪伴顶栏行情并退出 Trading
 - 公开仓库可直接作为 Homebrew Tap 使用：
   ```sh
   brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
+  brew trust 1xdali/dengzai
   brew install --cask dengzai
   ```
