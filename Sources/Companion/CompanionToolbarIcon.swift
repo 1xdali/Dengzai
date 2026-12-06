@@ -26,6 +26,7 @@ struct CompanionItemGlyph: View {
         case .time: Text("9:41").font(.system(size: size * 0.7, weight: .semibold, design: .monospaced)).fixedSize()
         case .sound: outline(muted ? "speaker-slash" : "speaker-high", extent: size - 1.5)
         case .notionForm: CompanionNotionFormGlyph(size: size - 0.5)
+        case .cardToaster: CompanionCardToasterGlyph(size: size - 0.5)
         case .settings: outline("gear", extent: size - 0.5)
         case .clock: FloatingClockIcon(size: size)
         case .write: CompanionPencilGlyph(extent: size - 1.5)
@@ -69,6 +70,51 @@ struct CompanionNotionFormGlyph: View {
         }
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+struct CompanionCardToasterGlyph: View {
+    let size: CGFloat
+    var body: some View {
+        let side = size * 0.94
+        let stroke = max(1.05, side * 0.078)
+        let inner = max(0.95, side * 0.068)
+        let cardW = side * 0.62
+        let cardH = side * 0.56
+        let bodyH = side * 0.48
+        ZStack(alignment: .bottom) {
+            // Popped card peeking above the toaster slot
+            RoundedRectangle(cornerRadius: side * 0.12, style: .continuous)
+                .strokeBorder(lineWidth: stroke)
+                .overlay(alignment: .top) {
+                    VStack(spacing: inner * 1.4) {
+                        Capsule().frame(width: cardW * 0.52, height: inner)
+                        Capsule().frame(width: cardW * 0.36, height: inner).opacity(0.65)
+                    }
+                    .padding(.top, stroke * 1.9)
+                }
+                .frame(width: cardW, height: cardH)
+                .offset(y: -bodyH + stroke * 0.9)
+
+            // Toaster lower body
+            RoundedRectangle(cornerRadius: side * 0.18, style: .continuous)
+                .fill(.primary.opacity(0.14))
+                .overlay(
+                    RoundedRectangle(cornerRadius: side * 0.18, style: .continuous)
+                        .strokeBorder(lineWidth: stroke)
+                )
+                .overlay(alignment: .leading) {
+                    Circle().frame(width: inner * 1.6, height: inner * 1.6)
+                        .padding(.leading, side * 0.18)
+                }
+                .overlay(alignment: .trailing) {
+                    Capsule().frame(width: side * 0.24, height: inner * 1.1)
+                        .padding(.trailing, side * 0.16)
+                }
+                .frame(width: side, height: bodyH)
+        }
+        .frame(width: side, height: side, alignment: .bottom)
         .accessibilityHidden(true)
     }
 }

@@ -1,22 +1,153 @@
-# 灯仔
+<div align="center">
+  <img src="Resources/AppIcons/classic.png" width="112" height="112" alt="灯仔 App Icon" />
+  <h1>灯仔 · Delight</h1>
+  <p><strong>macOS 上克制而专注的桌面伴侣</strong><br/>顶部陪伴栏 · 拟物桌面时钟 · 博朗风吐卡机 · 短笔记与 Notion 表格速记 · 轻量喝水提醒</p>
 
-灯仔是 macOS 上克制而专注的桌面伴侣：顶部陪伴条和桌面时钟呈现时间、天气、音乐与合约行情，创作窗口支持短笔记（保存至 Notion、Apple 备忘录、flomo 或 Obsidian）与独立浮窗的 Notion 表格速记，并内置轻量的定时喝水提醒。
+  <p>
+    <strong>简体中文</strong> · <a href="README_EN.md">English</a>
+  </p>
 
-支持 Apple Silicon／macOS 13 及以上。第一次使用从菜单栏小灯打开设置；连接与授权步骤见[使用说明](docs/usage.md)。
+  <p>
+    <a href="https://github.com/1xdali/Dengzai/releases/latest">
+      <img src="https://img.shields.io/github/v/release/1xdali/Dengzai?style=flat-square&color=F04A1A&label=Release" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/macOS-13.0%2B-111112?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
+    <img src="https://img.shields.io/badge/Apple_Silicon-arm64-111112?style=flat-square" alt="Apple Silicon" />
+    <img src="https://img.shields.io/badge/Swift-Native-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift Native" />
+    <a href="Casks/dengzai.rb">
+      <img src="https://img.shields.io/badge/Homebrew-Cask-FBB040?style=flat-square&logo=homebrew&logoColor=black" alt="Homebrew Cask" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License" />
+    </a>
+  </p>
 
-## 开发
+  <br/>
+  <img src="docs/assets/companion-bar.png" width="820" alt="灯仔顶部陪伴栏" />
+</div>
 
-安装 Xcode Command Line Tools 后，在仓库根目录运行：
+<br/>
+
+<table>
+  <tr>
+    <td align="center" width="58%">
+      <img src="docs/assets/desktop-clock.jpg" width="420" alt="拟物桌面时钟" /><br/>
+      <sub><strong>拟物桌面时钟</strong> · 9 套主题 / 摇杆换肤 / 天气与合约行情</sub>
+    </td>
+    <td align="center" width="42%" rowspan="2">
+      <img src="docs/assets/creation-writer.jpg" width="285" alt="克制创作短笔记" /><br/>
+      <sub><strong>短笔记创作</strong> · 禅模式 / 纸纹主题 / 多平台保存</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="58%">
+      <img src="docs/assets/card-toaster.jpg" width="420" alt="博朗风吐卡机" /><br/>
+      <sub><strong>吐卡机</strong> · 5 种藏品小卡 / 语义分页高清导出</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 安装
+
+> 支持 **Apple Silicon（M 系列芯片）** · **macOS 13 Ventura 及以上**。
+
+### Homebrew（推荐）
+
+无需手动绕过 Gatekeeper，安装脚本会自动清理隔离属性：
 
 ```sh
-zsh tools/restart-preview.sh   # 构建并正常重启 dist/灯仔.app
-zsh test.sh                    # 运行架构护栏与单元测试
+brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
+brew install --cask dengzai
 ```
 
-`Sources/` 按功能组织，`Resources/` 是随包素材，`Tests/` 放回归测试。
+后续升级与卸载：
 
-[文档导航](docs/README.md) · [改动验收](docs/release.md#改动验收)
+```sh
+brew upgrade --cask dengzai
+brew uninstall --cask dengzai
+```
 
-## 分支说明
+### 手动下载 DMG
 
-- `system`：保存此前完整多插件体系的阶段性里程碑分支，**请勿删除此分支**。
+前往 [Releases](https://github.com/1xdali/Dengzai/releases/latest) 下载最新的 `Dengzai-<版本>-arm64.dmg`，拖入「应用程序」文件夹。
+
+> 本项目目前采用免费临时签名（未经过 Apple 公证）。若首次打开提示「已损坏」或「无法验证开发者」，在终端执行一次即可：
+>
+> ```sh
+> xattr -cr /Applications/灯仔.app
+> ```
+
+---
+
+## 核心功能
+
+| 模块 | 亮点 |
+| --- | --- |
+| **顶部陪伴栏（Companion）** | 贴合刘海与外接屏，支持「经典 / 博朗炭黑」外观、**全屏自动隐藏**、标准 / 简洁预设与自定义槽位拖拽；集成 Apple Music / Spotify / 播客 / MyGo Music 控制与币安永续合约实时行情。 |
+| **拟物桌面时钟（Clock）** | 内置 **9 套拟物主题**（金属、终端、灯仔、软胶、像素、蓝图、纯白、纯黑、交易），拉动左侧物理摇杆即可随机换肤；自带城市天气小屏、多合约轮播与机身声音拨片。 |
+| **吐卡机（Card Toaster）** | 博朗工业风抽卡机，下拉金属拉杆随机弹出藏品小卡。内置 **5 种主题**（标本、小票、终端、胶片、票根），支持所见即所得写卡与编辑、卡包总览检索，以及 **长图 / 3:4 小红书 / 9:16 / 1:1** 语义分页高清导出与自定义水印。 |
+| **创作与表格速记（Creation）** | 禅模式短笔记，支持 Markdown、图片粘贴与多套纸纹皮肤，可保存至 **Notion、Apple 备忘录、flomo、Obsidian**；独立浮窗「Notion 表格速记」支持自定义字段顺序与 `⌘↵` 快速写入。 |
+| **喝水提醒（Hydration）** | 克制的定时顶部轻提醒，支持自定义间隔（30–120 分钟）、生效时段、午休免打扰与今日临时暂停，不强迫记录水量。 |
+
+更多交互细节、快捷键与配置方式见 [使用说明](docs/usage.md)。
+
+---
+
+## 隐私与本地优先
+
+- **100% 本地优先，零遥测**：不收集使用数据，不要求注册账号，所有本机数据统一存放在 `~/Library/Application Support/Dengzai/`，可在设置中一键打开或清空。
+- **本机加密凭证库**：Notion 集成密钥与 flomo Webhook 采用 `CryptoKit` **AES-256-GCM + HKDF-SHA256** 绑定本机硬件 UUID 加密保存（目录 `0700` / 文件 `0600` 原子写入），无需依赖系统登录钥匙串，Homebrew 升级零弹窗。
+- **联网完全可控**：行情（Binance）与天气（Open-Meteo）联网均可在「设置 → 网络与隐私」独立关闭；笔记服务仅在点击保存时直连目标接口。
+
+---
+
+## 从源码构建
+
+需要 macOS 13+ 与 Xcode Command Line Tools（纯 Swift / AppKit / SwiftUI，无第三方重型依赖）：
+
+```sh
+git clone https://github.com/1xdali/Dengzai.git
+cd Dengzai
+
+zsh tools/restart-preview.sh   # 构建并重启 dist/灯仔.app
+zsh test.sh                    # 运行架构护栏与全部单元测试
+zsh tools/package.sh           # 生成本地签名 DMG（dist/灯仔.dmg）
+```
+
+### 目录结构
+
+```text
+Sources/
+  App/          应用入口、菜单栏、新手引导与全局协调
+  Clock/        拟物桌面时钟、9 套主题、摇杆与天气小屏
+  Companion/    顶部陪伴栏、全屏隐藏监测、媒体与行情条
+  CardToaster/  吐卡机、5 种藏品卡、语义分页导出与高亮词库
+  Creation/     短笔记编辑器、纸纹主题与多目标保存
+  NotionForm/   Notion 表格速记浮窗
+  Hydration/    轻量喝水提醒
+  Settings/     独立设置窗口与开源许可
+  Shared/       DengzaiData、CredentialVault、多语言与基础工具
+Resources/      图标、字体、多语言目录与随包素材
+Tests/          逻辑、状态机、持久化与窗口回归测试
+Casks/          Homebrew Cask 定义（dengzai.rb）
+docs/           使用说明、架构文档与发布验收指南
+```
+
+- 详细文档：[文档导航](docs/README.md) · [系统架构](docs/architecture.md) · [构建与验收](docs/release.md)
+- 分支说明：`system` 分支保留此前完整多插件体系的阶段性里程碑，请勿删除。
+
+---
+
+## 致谢
+
+感谢以下优秀的开源项目与字体素材（完整许可文本内置于「设置 → 关于灯仔 → 开源许可」）：
+
+- [Glint](https://github.com/salahu01/glint-app) · [Bloub](https://github.com/jeremy-prt/bloub) · [Phosphor Icons](https://phosphoricons.com)
+- [Ark Pixel Font 方舟像素字体](https://github.com/TakWolf/ark-pixel-font) · [ZCOOL KuaiLe 站酷快乐体](https://github.com/googlefonts/zcool-kuaile)
+- [Natural Earth](https://www.naturalearthdata.com)
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。

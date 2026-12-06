@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -77,15 +78,17 @@ private enum CardNoteFormatting {
 private struct CardNoteIndex: Codable { var version: Int = 1; var nextSerialNumber: Int; var cards: [CardNoteRecord] }
 
 enum CardNoteError: LocalizedError {
-    case emptyContent, tooManyImages, invalidImageData, renderFailed, storeCorrupted, busy
+    case emptyContent, tooManyImages, invalidImageData, unreadableAttachments, renderFailed, storeCorrupted, busy, exportFolderExists
     var errorDescription: String? {
         switch self {
         case .emptyContent: return L("请至少添加一张图片或写点文字")
         case .tooManyImages: return L("每张小卡最多支持 3 张图片")
         case .invalidImageData: return L("无法读取图片数据")
+        case .unreadableAttachments: return L("有原附件无法读取，已保留原卡片。请恢复附件后重新打开编辑。")
         case .renderFailed: return L("生成手机卡片图片失败")
         case .busy: return L("卡片正在保存")
         case .storeCorrupted: return L("卡包索引损坏，已保留原文件，暂不覆盖")
+        case .exportFolderExists: return L("所选位置已有同名导出文件夹。请选择其他位置，或重命名现有文件夹后再导出。")
         }
     }
 }
@@ -107,7 +110,7 @@ final class CardNoteStore: ObservableObject {
     private(set) var nextSerialNumber = 1
     private var pendingSave: Task<Void, Error>?
     private var prefetchTask: Task<Void, Never>?
-    private var exportRevisions: [UUID: Int] = [:]
+    private var exportCache: [UUID: (key: String, urls: [URL])] = [:]
     private let previews = NSCache<NSURL, CGImage>()
     private var unseenBag: [UUID] = []
 
@@ -128,6 +131,26 @@ final class CardNoteStore: ObservableObject {
         } catch {
             loadFailed = true
             statusMessage = CardNoteError.storeCorrupted.localizedDescription
+        }
+    }
+
+    private static func makeExportFilename(style: CardStyle, serialNumber: Int, id: UUID) -> String {
+        String(format: "%@-%03d-%@.png", style.rawValue, serialNumber, String(id.uuidString.prefix(8)).lowercased())
+    }
+
+    private func removeExportFiles(for card: CardNoteRecord) {
+        Self.removeExportFiles(in: exportsDirectory, exportFilename: card.exportFilename)
+    }
+
+    private nonisolated static func removeExportFiles(in exportsDirectory: URL, exportFilename: String) {
+        let fm = FileManager.default
+        let baseURL = exportsDirectory.appendingPathComponent(exportFilename)
+        try? fm.removeItem(at: baseURL)
+        let stem = baseURL.deletingPathExtension().lastPathComponent
+        let pagePrefix = "\(stem)-p"
+        guard let names = try? fm.contentsOfDirectory(atPath: exportsDirectory.path) else { return }
+        for name in names where name.hasPrefix(pagePrefix) && name.hasSuffix(".png") {
+            try? fm.removeItem(at: exportsDirectory.appendingPathComponent(name))
         }
     }
 
@@ -205,7 +228,7 @@ final class CardNoteStore: ObservableObject {
         let id = UUID(), serial = nextSerialNumber
         let filenames = images.indices.map { "\(id.uuidString.lowercased())-\($0 + 1).jpg" }
         let record = CardNoteRecord(id: id, serialNumber: serial, createdAt: createdAt, text: trimmed, imageFilenames: filenames,
-                                    exportFilename: String(format: "%@-%03d-%@.png", style.rawValue, serial, String(id.uuidString.prefix(8)).lowercased()),
+                                    exportFilename: Self.makeExportFilename(style: style, serialNumber: serial, id: id),
                                     style: style)
         let urls = filenames.map(originalURL), records = [record] + cards
         let index = CardNoteIndex(nextSerialNumber: serial + 1, cards: records)
@@ -255,14 +278,15 @@ final class CardNoteStore: ObservableObject {
             createdAt: existing.createdAt,
             text: trimmed,
             imageFilenames: filenames,
-            exportFilename: String(format: "%@-%03d-%@.png", style.rawValue, existing.serialNumber, String(id.uuidString.prefix(8)).lowercased()),
+            exportFilename: Self.makeExportFilename(style: style, serialNumber: existing.serialNumber, id: id),
             style: style
         )
         var nextCards = cards
         nextCards[index] = updated
         let urls = filenames.map(originalURL)
         let oldURLs = existing.imageFilenames.map(originalURL)
-        let oldExport = exportURL(for: existing)
+        let oldExportFilename = existing.exportFilename
+        let exportsDir = exportsDirectory
         let nextIndex = CardNoteIndex(nextSerialNumber: nextSerialNumber, cards: nextCards)
         let indexURL = self.indexURL, originals = originalsDirectory
         let write = Task.detached(priority: .userInitiated) {
@@ -283,21 +307,24 @@ final class CardNoteStore: ObservableObject {
                 throw error
             }
             oldURLs.forEach { try? fm.removeItem(at: $0) }
-            try? fm.removeItem(at: oldExport)
+            Self.removeExportFiles(in: exportsDir, exportFilename: oldExportFilename)
         }
         pendingSave = write
         defer { pendingSave = nil }
         try await write.value
         oldURLs.forEach { previews.removeObject(forKey: $0 as NSURL) }
-        exportRevisions.removeValue(forKey: id)
+        exportCache.removeValue(forKey: id)
         cards = nextCards
         return updated
     }
 
-    func draftPhotos(for card: CardNoteRecord) async -> [CardDraftPhoto] {
+    func draftPhotos(for card: CardNoteRecord) async throws -> [CardDraftPhoto] {
         let urls = card.imageFilenames.map(originalURL)
-        return await Task.detached(priority: .userInitiated) {
-            urls.compactMap { CardDraftPhoto.prepare(.file($0)) }
+        return try await Task.detached(priority: .userInitiated) {
+            try urls.map { url in
+                guard let photo = CardDraftPhoto.prepare(.file(url)) else { throw CardNoteError.unreadableAttachments }
+                return photo
+            }
         }.value
     }
 
@@ -336,14 +363,15 @@ final class CardNoteStore: ObservableObject {
         let styles = CardStyle.allCases
         guard let styleIndex = styles.firstIndex(of: cur.style) else { return nil }
         let nextStyle = styles[(styleIndex + 1) % styles.count]
+        let nextExportFilename = Self.makeExportFilename(style: nextStyle, serialNumber: cur.serialNumber, id: cur.id)
         var nextCards = cards
         nextCards[index] = CardNoteRecord(id: cur.id, serialNumber: cur.serialNumber, createdAt: cur.createdAt,
-                                          text: cur.text, imageFilenames: cur.imageFilenames, exportFilename: cur.exportFilename, style: nextStyle)
+                                          text: cur.text, imageFilenames: cur.imageFilenames, exportFilename: nextExportFilename, style: nextStyle)
         do { try Self.persist(CardNoteIndex(nextSerialNumber: nextSerialNumber, cards: nextCards), to: indexURL) }
         catch { statusMessage = error.localizedDescription; return nil }
         cards = nextCards
-        exportRevisions.removeValue(forKey: id)
-        try? FileManager.default.removeItem(at: exportURL(for: cur))
+        exportCache.removeValue(forKey: id)
+        removeExportFiles(for: cur)
         return nextStyle
     }
 
@@ -355,56 +383,128 @@ final class CardNoteStore: ObservableObject {
         catch { statusMessage = error.localizedDescription; return }
         cards = remaining
         unseenBag.removeAll { $0 == id }
-        exportRevisions.removeValue(forKey: id)
+        exportCache.removeValue(forKey: id)
         for name in removed.imageFilenames {
             let url = originalURL(for: name)
             previews.removeObject(forKey: url as NSURL)
             try? FileManager.default.removeItem(at: url)
         }
-        try? FileManager.default.removeItem(at: exportURL(for: removed))
+        removeExportFiles(for: removed)
     }
 
     @discardableResult
-    func copyExportedImageToPasteboard(_ card: CardNoteRecord) async throws -> Bool {
-        let url = try await ensureExportFile(for: card)
-        let (data, tiff) = try await Task.detached(priority: .userInitiated) {
-            let data = try Data(contentsOf: url)
-            return (data, NSBitmapImageRep(data: data)?.representation(using: .tiff, properties: [:]))
-        }.value
-        try Task.checkCancellation()
+    func copyExportedImageToPasteboard(_ card: CardNoteRecord, options: CardExportOptions? = nil) async throws -> Bool {
+        let urls = try await ensureExportFiles(for: card, options: options)
+        guard let first = urls.first else { return false }
         let pb = NSPasteboard.general
         pb.clearContents()
-        let copied = pb.setData(data, forType: .png)
-        if let tiff { pb.setData(tiff, forType: .tiff) }
-        return copied
+        if urls.count == 1 {
+            let (data, tiff) = try await Task.detached(priority: .userInitiated) {
+                let data = try Data(contentsOf: first)
+                return (data, NSBitmapImageRep(data: data)?.representation(using: .tiff, properties: [:]))
+            }.value
+            try Task.checkCancellation()
+            let copied = pb.setData(data, forType: .png)
+            if let tiff { pb.setData(tiff, forType: .tiff) }
+            return copied
+        }
+        return pb.writeObjects(urls as [NSURL])
     }
 
     func saveExportWithPanel(from sourceURL: URL, for card: CardNoteRecord) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = "Delight-\(card.formattedSerial)-\(card.formattedDate).png"
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let dest = panel.url, sourceURL.standardizedFileURL != dest.standardizedFileURL else { return }
-        do { try Data(contentsOf: sourceURL).write(to: dest, options: .atomic) }
-        catch { statusMessage = error.localizedDescription }
+        saveExportsWithPanel(from: [sourceURL], for: card)
     }
 
-    func ensureExportFile(for card: CardNoteRecord) async throws -> URL {
+    func saveExportsWithPanel(from sourceURLs: [URL], for card: CardNoteRecord) {
+        guard !sourceURLs.isEmpty else { return }
+        if sourceURLs.count == 1, let sourceURL = sourceURLs.first {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.png]
+            panel.nameFieldStringValue = "Delight-\(card.formattedSerial)-\(card.formattedDate).png"
+            panel.canCreateDirectories = true
+            guard panel.runModal() == .OK, let dest = panel.url, sourceURL.standardizedFileURL != dest.standardizedFileURL else { return }
+            do { try Data(contentsOf: sourceURL).write(to: dest, options: .atomic) }
+            catch { statusMessage = error.localizedDescription }
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = L("导出到此文件夹")
+        panel.message = LF("将在新文件夹中导出 %d 张高清卡片 PNG", sourceURLs.count)
+        guard panel.runModal() == .OK, let dir = panel.url else { return }
+        do {
+            try Self.writeExportBatch(from: sourceURLs, for: card, in: dir)
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
+    static func writeExportBatch(from sourceURLs: [URL], for card: CardNoteRecord, in directory: URL) throws {
+        let files = FileManager.default
+        let name = "Delight-\(card.formattedSerial)-\(card.formattedDate)"
+        let destination = directory.appendingPathComponent(name, isDirectory: true)
+        let staging = directory.appendingPathComponent(".dengzai-\(UUID())", isDirectory: true)
+        try files.createDirectory(at: staging, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: staging) }
+        for (index, source) in sourceURLs.enumerated() {
+            let filename = "\(name)-\(index + 1)of\(sourceURLs.count).png"
+            try files.copyItem(at: source, to: staging.appendingPathComponent(filename))
+        }
+        // Both folders are on the same volume. Publish the whole set in one non-replacing move.
+        guard renamex_np(staging.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            let code = errno
+            if code == EEXIST { throw CardNoteError.exportFolderExists }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+        }
+    }
+
+    func ensureExportFile(for card: CardNoteRecord, options: CardExportOptions? = nil) async throws -> URL {
+        let urls = try await ensureExportFiles(for: card, options: options)
+        guard let first = urls.first else { throw CardNoteError.renderFailed }
+        return first
+    }
+
+    func ensureExportFiles(for card: CardNoteRecord, options: CardExportOptions? = nil) async throws -> [URL] {
         guard cards.contains(card) else { throw CancellationError() }
-        let url = exportURL(for: card), rev = SpecimenLexiconStore.shared.revision
-        if exportRevisions[card.id] == rev, FileManager.default.fileExists(atPath: url.path) { return url }
+        let resolvedOptions = options ?? CardExportPreferences.shared.currentOptions
+        let lexRev = SpecimenLexiconStore.shared.revision
+        let cacheKey = "\(card.style.rawValue)|\(card.exportFilename)|\(card.text)|\(card.imageFilenames.joined(separator: ","))|\(lexRev)|\(resolvedOptions.cacheSignature)"
+        if let cached = exportCache[card.id], cached.key == cacheKey,
+           !cached.urls.isEmpty, cached.urls.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
+            return cached.urls
+        }
         let pairs = await Self.decodeBatch(Array(card.imageFilenames.map(originalURL).enumerated()), maxPixel: 1320, priority: .userInitiated)
         try Task.checkCancellation()
         let images = pairs.sorted { $0.0 < $1.0 }.map { NSImage(cgImage: $0.1, size: NSSize(width: $0.1.width, height: $0.1.height)) }
-        guard let bitmap = SpecimenCardRenderer.render(card: card, images: images) else { throw CardNoteError.renderFailed }
-        let data = try await Task.detached(priority: .userInitiated) { try SpecimenCardRenderer.encodePNG(bitmap) }.value
+        let bitmaps = SpecimenCardRenderer.renderPages(card: card, images: images, options: resolvedOptions)
+        guard !bitmaps.isEmpty else { throw CardNoteError.renderFailed }
+        let encoded = try await Task.detached(priority: .userInitiated) {
+            try bitmaps.map { try SpecimenCardRenderer.encodePNG($0) }
+        }.value
         try Task.checkCancellation()
         guard cards.contains(card) else { throw CancellationError() }
-        if rev != SpecimenLexiconStore.shared.revision { return try await ensureExportFile(for: card) }
+        if lexRev != SpecimenLexiconStore.shared.revision {
+            return try await ensureExportFiles(for: card, options: options)
+        }
         try FileManager.default.createDirectory(at: exportsDirectory, withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
-        exportRevisions[card.id] = rev
-        return url
+        removeExportFiles(for: card)
+        let baseURL = exportURL(for: card)
+        let stem = baseURL.deletingPathExtension().lastPathComponent
+        var written: [URL] = []
+        if encoded.count == 1 {
+            try encoded[0].write(to: baseURL, options: .atomic)
+            written = [baseURL]
+        } else {
+            for (idx, data) in encoded.enumerated() {
+                let pageURL = exportsDirectory.appendingPathComponent("\(stem)-p\(idx + 1).png")
+                try data.write(to: pageURL, options: .atomic)
+                written.append(pageURL)
+            }
+        }
+        exportCache[card.id] = (cacheKey, written)
+        return written
     }
 
     private nonisolated static func persist(_ index: CardNoteIndex, to url: URL) throws {

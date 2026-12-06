@@ -23,6 +23,7 @@ private actor FakeMarketProvider: MarketDataProviding {
     var activeStreams = 0
     var listeners: [@Sendable (MarketAsset, MarketQuote) -> Void] = []
     var fail = false
+    var catalogLimitedUntil: Date?
     var requestedAssets: [MarketAsset] = []
     var artworkRequests: [MarketAsset] = []
     var cancelledArtwork: [MarketAsset] = []
@@ -46,6 +47,11 @@ private actor FakeMarketProvider: MarketDataProviding {
         }
         while !Task.isCancelled { try await Task.sleep(nanoseconds: 10_000_000_000) }
     }
+    func contracts() async throws -> [MarketAsset] {
+        if let catalogLimitedUntil { throw MarketDataError.throttled(status: 429, until: catalogLimitedUntil) }
+        return MarketAsset.presets
+    }
+    func limitCatalog(until: Date) { catalogLimitedUntil = until }
     func emit(_ asset: MarketAsset, price: Double, time: Double) {
         for receive in listeners { receive(asset, MarketQuote(price: price, changePercent: -0.2, time: Date(timeIntervalSince1970: time))) }
     }
@@ -56,6 +62,49 @@ private actor FakeMarketProvider: MarketDataProviding {
 }
 
 final class MarketTests: XCTestCase {
+    @MainActor func testCatalogCooldownCancelsStreamAndResumesQuotes() async throws {
+        let domain = "market-catalog-cooldown-\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let provider = FakeMarketProvider()
+        let store = MarketStore(defaults: defaults, provider: provider)
+        store.setVisible(true)
+        defer { store.setVisible(false) }
+
+        for _ in 0..<60 where store.connection != .live { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(store.quote?.price, 78_000)
+        let until = Date().addingTimeInterval(0.5)
+        await provider.limitCatalog(until: until)
+        do {
+            _ = try await store.loadContracts()
+            fatalError("Expected catalog rate limit")
+        } catch MarketDataError.throttled(let status, let deadline) {
+            XCTAssertEqual(status, 429)
+            XCTAssertEqual(deadline, until)
+        }
+        var activeStreams = await provider.activeCount()
+        for _ in 0..<60 where activeStreams != 0 {
+            try await Task.sleep(for: .milliseconds(25))
+            activeStreams = await provider.activeCount()
+        }
+        XCTAssertEqual(activeStreams, 0)
+        XCTAssertEqual(store.connection, .limited)
+        XCTAssertEqual(defaults.double(forKey: "limitedUntil"), until.timeIntervalSince1970)
+        await provider.emit(.btc, price: 99_000, time: 1_001)
+        let nextConnection = store.nextConnectionAt
+        XCTAssertTrue(nextConnection >= until)
+        XCTAssertEqual(store.quote?.price, 78_000)
+
+        while Date() < nextConnection.addingTimeInterval(2), store.connection != .live {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        XCTAssertEqual(store.connection, .live)
+        let requests = await provider.requestCount()
+        XCTAssertEqual(requests, 2)
+        await provider.emit(.btc, price: 80_000, time: 1_002)
+        for _ in 0..<60 where store.quote?.price != 80_000 { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(store.quote?.price, 80_000)
+    }
     @MainActor func testReopeningPickerSharesInFlightCatalog() async throws {
         let domain = "market-catalog-\(UUID())"
         let defaults = UserDefaults(suiteName: domain)!
@@ -302,6 +351,9 @@ final class MarketTests: XCTestCase {
         restored.setVisible(false)
         let now = Date(timeIntervalSince1970: 1000)
         XCTAssertEqual(MarketRetryPolicy.cooldown(status: 429, retryAfter: "3600", now: now), now.addingTimeInterval(3600))
+        XCTAssertEqual(MarketRetryPolicy.cooldown(status: 418, retryAfter: "259200", now: now), now.addingTimeInterval(259200))
+        XCTAssertEqual(MarketRetryPolicy.cooldown(status: 418, retryAfter: "Thu, 01 Jan 1970 02:00:00 GMT",
+                                                   now: Date(timeIntervalSince1970: 0)), Date(timeIntervalSince1970: 7200))
         XCTAssertEqual(MarketRetryPolicy.cooldown(status: 418, retryAfter: nil, now: now), now.addingTimeInterval(1800))
         XCTAssertEqual(MarketRetryPolicy.cooldown(status: 429, retryAfter: "NaN", now: now), now.addingTimeInterval(120))
         XCTAssertEqual(MarketRetryPolicy.delay(attempt: 0), 10)

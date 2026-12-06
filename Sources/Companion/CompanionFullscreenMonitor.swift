@@ -1,135 +1,213 @@
 import AppKit
 import CoreGraphics
 
-@MainActor final class CompanionFullscreenMonitor: ObservableObject {
-    @Published private(set) var isFullscreen = false
-    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
-    private var settleWork: DispatchWorkItem?
-    private var targetScreen: (() -> NSScreen?)?
-    private var onChange: ((Bool) -> Void)?
-    private var running = false
+@MainActor final class CompanionFullscreenMonitor {
+    struct WindowSample {
+        let id: CGWindowID
+        let bounds: CGRect
+        let layer: Int
+        let alpha: CGFloat
+        let pid: pid_t
+    }
 
-    func start(screen: @escaping () -> NSScreen?, onChange: @escaping (Bool) -> Void) {
-        self.targetScreen = screen
+    private struct Detection {
+        let fullscreenWindow: WindowSample?
+    }
+
+    var isFullscreen: Bool { fullscreenWindow != nil }
+    private var fullscreenWindow: WindowSample?
+    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var presentationObserver: NSKeyValueObservation?
+    private var clickMonitor: Any?
+    private var fallbackTimer: Timer?
+    private var settleWork: DispatchWorkItem?
+    private var targetDisplay: CGDirectDisplayID?
+    private var onChange: ((Bool) -> Void)?
+
+    func start(on screen: NSScreen?, onChange: @escaping (Bool) -> Void) {
+        guard let display = screen?.companionDisplayID else { stop(); return }
         self.onChange = onChange
-        guard !running else {
-            evaluate()
-            return
-        }
-        running = true
-        let ws = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
-            let token = ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.scheduleEvaluate(after: name == NSWorkspace.activeSpaceDidChangeNotification ? 0.32 : 0.08) }
+        guard targetDisplay != display else { return }
+        let wasRunning = targetDisplay != nil
+        targetDisplay = display
+        settleWork?.cancel()
+        settleWork = nil
+        fullscreenWindow = nil
+        if let screen { fullscreenWindow = detectFullscreen(on: screen)?.fullscreenWindow }
+        guard !wasRunning else { return }
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification,
+                     NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleEvaluation() }
             }
-            observers.append((ws, token))
+            observers.append((workspace, token))
         }
-        let nc = NotificationCenter.default
-        let screenToken = nc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scheduleEvaluate(after: 0.1) }
+        let appNotifications = NotificationCenter.default
+        let screenToken = appNotifications.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleEvaluation() }
         }
-        observers.append((nc, screenToken))
-        evaluate()
+        observers.append((appNotifications, screenToken))
+        presentationObserver = NSApp.observe(\.currentSystemPresentationOptions) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.scheduleEvaluation() }
+        }
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp, .otherMouseUp]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleEvaluation() }
+        }
+        // A same-Space fullscreen change can come from a shortcut, a script, or the app itself.
+        // macOS does not publish a window-geometry event for other apps without Accessibility.
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.settleWork == nil else { return }
+                self.evaluate(allowRestore: true)
+            }
+        }
+        timer.tolerance = 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        fallbackTimer = timer
     }
 
     func stop() {
         settleWork?.cancel()
         settleWork = nil
+        fallbackTimer?.invalidate()
+        fallbackTimer = nil
+        presentationObserver?.invalidate()
+        presentationObserver = nil
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
         observers.forEach { $0.0.removeObserver($0.1) }
         observers.removeAll()
-        targetScreen = nil
+        targetDisplay = nil
         onChange = nil
-        running = false
-        if isFullscreen { isFullscreen = false }
+        fullscreenWindow = nil
     }
 
     deinit {
         settleWork?.cancel()
+        fallbackTimer?.invalidate()
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         observers.forEach { $0.0.removeObserver($0.1) }
     }
 
-    private func scheduleEvaluate(after delay: TimeInterval) {
-        evaluate()
+    private func scheduleEvaluation() {
+        guard targetDisplay != nil else { return }
+        if settleWork == nil { evaluate(allowRestore: false) }
         settleWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.evaluate() }
+            MainActor.assumeIsolated {
+                self?.settleWork = nil
+                self?.evaluate(allowRestore: true)
+            }
         }
         settleWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
 
-    func evaluate() {
-        guard running else { return }
-        let next = detectFullscreen(on: targetScreen?() ?? NSScreen.main)
-        guard next != isFullscreen else { return }
-        isFullscreen = next
-        onChange?(next)
+    private func evaluate(allowRestore: Bool) {
+        guard let display = targetDisplay,
+              let screen = NSScreen.screens.first(where: { $0.companionDisplayID == display }),
+              let detection = detectFullscreen(on: screen) else { return }
+        let next = detection.fullscreenWindow
+        let wasFullscreen = isFullscreen
+        guard next != nil || allowRestore else { return }
+        fullscreenWindow = next
+        if wasFullscreen != isFullscreen { onChange?(isFullscreen) }
     }
 
-    private func detectFullscreen(on screen: NSScreen?) -> Bool {
-        guard let screen,
-              let front = NSWorkspace.shared.frontmostApplication,
-              front.bundleIdentifier != Bundle.main.bundleIdentifier,
-              front.bundleIdentifier != "com.apple.finder" else {
-            return false
+    private func detectFullscreen(on screen: NSScreen) -> Detection? {
+        guard let display = screen.companionDisplayID,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let windows: [WindowSample] = list.compactMap { info in
+            guard let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds),
+                  let layer = info[kCGWindowLayer as String] as? Int,
+                  let alpha = info[kCGWindowAlpha as String] as? CGFloat,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+            return WindowSample(id: id, bounds: rect, layer: layer, alpha: alpha, pid: pid)
         }
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-        let screenCG = Self.cgRect(for: screen.frame, primaryHeight: primaryHeight)
-        let safeTop = screen.safeAreaInsets.top
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            return false
-        }
-
-        let targetPID = front.processIdentifier
-        var hasMenuBarOnScreen = false
-        var frontWindowRects: [CGRect] = []
-
-        for info in list {
-            guard let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { continue }
-            let layer = info[kCGWindowLayer as String] as? Int ?? 0
-            if layer == 24 && rect.intersects(screenCG) && rect.height >= 18 && rect.height <= 64 {
-                hasMenuBarOnScreen = true
-            }
-            if layer == 0,
-               let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t,
-               ownerPID == targetPID,
-               rect.width > 100, rect.height > 100 {
-                frontWindowRects.append(rect)
-            }
-        }
-
-        return frontWindowRects.contains { rect in
-            Self.isWindowFullscreen(
-                windowRect: rect,
-                screenRect: screenCG,
-                safeTop: safeTop,
-                menuBarVisible: hasMenuBarOnScreen
-            )
-        }
-    }
-
-    nonisolated static func cgRect(for appKitFrame: NSRect, primaryHeight: CGFloat) -> CGRect {
-        CGRect(
-            x: appKitFrame.minX,
-            y: primaryHeight - appKitFrame.maxY,
-            width: appKitFrame.width,
-            height: appKitFrame.height
+        let workspace = NSWorkspace.shared
+        let frontPID = workspace.frontmostApplication?.processIdentifier
+        let appPIDs = Set(workspace.runningApplications.compactMap { app -> pid_t? in
+            guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !app.isHidden,
+                  app.activationPolicy == .regular || app.processIdentifier == frontPID else { return nil }
+            return app.processIdentifier
+        })
+        let presentation = NSApp.currentSystemPresentationOptions
+        let immersivePresentation = presentation.contains(.fullScreen) ||
+            (!presentation.intersection([.hideMenuBar, .autoHideMenuBar]).isEmpty &&
+             !presentation.intersection([.hideDock, .autoHideDock]).isEmpty)
+        let bounds = CGDisplayBounds(display)
+        let visible = screen.visibleFrame
+        let desktop = CGRect(x: bounds.minX + visible.minX - screen.frame.minX,
+                             y: bounds.minY + screen.frame.maxY - visible.maxY,
+                             width: visible.width, height: visible.height)
+        let candidate = Self.fullscreenWindow(
+            windows: windows, screen: bounds, desktop: desktop, safeTop: screen.safeAreaInsets.top,
+            applicationPIDs: appPIDs, frontPID: frontPID,
+            systemFullscreen: immersivePresentation, previous: fullscreenWindow
         )
+        return Detection(fullscreenWindow: candidate)
     }
 
-    nonisolated static func isWindowFullscreen(
-        windowRect: CGRect,
-        screenRect: CGRect,
-        safeTop: CGFloat,
-        menuBarVisible: Bool
-    ) -> Bool {
-        let intersection = windowRect.intersection(screenRect)
-        guard !intersection.isNull, intersection.width >= screenRect.width - 2 else { return false }
-        let coversEntireScreen = intersection.height >= screenRect.height - 2
-        if coversEntireScreen { return true }
-        let coversBelowNotch = !menuBarVisible && safeTop > 0 && intersection.height >= screenRect.height - safeTop - 2
-        return coversBelowNotch
+    nonisolated static func fullscreenWindow(
+        windows: [WindowSample], screen: CGRect, desktop: CGRect, safeTop: CGFloat,
+        applicationPIDs: Set<pid_t>, frontPID: pid_t?, systemFullscreen: Bool, previous: WindowSample? = nil
+    ) -> WindowSample? {
+        guard !screen.isEmpty else { return nil }
+        let menuLayer = Int(CGWindowLevelForKey(.mainMenuWindow))
+        let normalLayer = Int(CGWindowLevelForKey(.normalWindow))
+        // A background observer can see no presentation options during native fullscreen.
+        // AppKit and Chromium can also leave a toolbar ordered in just above the screen.
+        let nativeToolbarOwners = Set(windows.compactMap { window -> pid_t? in
+            let aboveScreen = abs(window.bounds.maxY - screen.minY) <= 2
+            let transparentAtTop = window.alpha == 0 && abs(window.bounds.minY - screen.minY) <= 2
+            guard window.layer == normalLayer, aboveScreen || transparentAtTop,
+                  abs(window.bounds.minX - screen.minX) <= 2, abs(window.bounds.maxX - screen.maxX) <= 2,
+                  (18...80).contains(window.bounds.height) else { return nil }
+            return window.pid
+        })
+        let visibleWindows = windows.filter { $0.alpha > 0 }
+        let frontWindow = systemFullscreen ? visibleWindows.first(where: {
+            $0.pid == frontPID && $0.layer >= normalLayer && $0.bounds.width > 100 && $0.bounds.height > 100
+        }) : nil
+        let nativeFullscreenOnScreen = frontWindow.map { screen.contains(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) } ?? false
+        var menuBarVisible = false
+        for window in visibleWindows {
+            guard window.bounds.intersects(screen) else { continue }
+            let covered = screen.intersection(window.bounds)
+            let topGap = covered.minY - screen.minY
+            if window.layer == menuLayer, abs(window.bounds.minY - screen.minY) <= 2,
+               (18...64).contains(window.bounds.height), covered.width >= screen.width - 2 {
+                menuBarVisible = true
+                continue
+            }
+            guard applicationPIDs.contains(window.pid), window.layer >= normalLayer,
+                  covered.width >= screen.width - 2, covered.maxY >= screen.maxY - 2 else { continue }
+            let nativePresentation = nativeFullscreenOnScreen && window.pid == frontPID
+            if (nativePresentation || nativeToolbarOwners.contains(window.pid)) && topGap <= safeTop + 66 {
+                return window
+            }
+            let keptFullscreen = window.pid != frontPID && previous?.pid == window.pid
+                && previous?.id == window.id && previous?.bounds == window.bounds
+            let coversScreen = topGap <= 2 || ((!menuBarVisible || keptFullscreen) && safeTop > 0 && topGap <= safeTop + 2)
+            let matchesDesktop = abs(covered.minX - desktop.minX) <= 2 && abs(covered.maxX - desktop.maxX) <= 2
+                && abs(covered.minY - desktop.minY) <= 2 && abs(covered.maxY - desktop.maxY) <= 2
+            if coversScreen && (window.layer > normalLayer || !matchesDesktop || keptFullscreen) { return window }
+            // A maximized desktop window in front of a borderless window can cover
+            // all of its content except the strip occupied by the desktop menu.
+            if topGap <= max(safeTop, 64) + 2 { return nil }
+        }
+        return nil
+    }
+}
+
+extension NSScreen {
+    var companionDisplayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 }

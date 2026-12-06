@@ -13,7 +13,9 @@ struct ClockSurfaceLayout: Equatable {
     func updateDataVisibility() {
         if !modeTransitioning && modes.mode == .clock { ThumbnailCache.shared.removeAll() }
         let notch = NotchPreferences.shared.enabled
-        let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && (!notch || !companionAutoHide.hidden) && window.occlusionState.contains(.visible)
+        let companionSuppressed = notch && (companionFullscreen.isFullscreen || companionAutoHide.hidden)
+        let visible = onboarding == nil && !NSApp.isHidden && !modeTransitioning && !companionSuppressed
+            && window?.isVisible == true && window.occlusionState.contains(.visible)
         market?.setVisible(modes.mode == .clock && visible && (!notch || NotchPreferences.shared.displaysMarket), overrideEnabled: notch && NotchPreferences.shared.displaysMarket)
         AppleMusicStore.shared.setVisible(modes.mode == .clock && notch && NotchPreferences.shared.displaysMusic && visible)
     }
@@ -123,13 +125,25 @@ struct ClockSurfaceLayout: Equatable {
         return host
     }
 
+    private var companionScreen: NSScreen? {
+        if let display = companionDisplayID,
+           let screen = NSScreen.screens.first(where: { $0.companionDisplayID == display }) { return screen }
+        if let window {
+            let center = NSPoint(x: window.frame.midX, y: window.frame.midY)
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) { return screen }
+            if let screen = window.screen { return screen }
+        }
+        return NSScreen.main
+    }
+
     func currentNotchGeometry() -> NotchGeometry {
         let layout = NotchPreferences.shared.layout
         let base = NotchGeometry.resolve(
-            screen: window?.screen ?? NSScreen.main,
+            screen: companionScreen,
             layout: layout,
             use24Hour: glint.model.use24Hour,
-            compactWidth: notchExpansion.mode == .collapsed ? NotchPreferences.shared.compactWidth.fraction : 0
+            compactWidth: notchExpansion.mode == .collapsed ? NotchPreferences.shared.compactWidth.fraction : 0,
+            style: NotchPreferences.shared.appearanceStyle
         )
         switch notchExpansion.mode {
         case .collapsed: return base
@@ -138,7 +152,7 @@ struct ClockSurfaceLayout: Equatable {
     }
 
     func resizeCompactBar() {
-        guard let window, let screen = window.screen ?? NSScreen.main, modes.mode == .clock, appliedMode == .clock, renderedNotch, NotchPreferences.shared.enabled,
+        guard let window, let screen = companionScreen, modes.mode == .clock, appliedMode == .clock, renderedNotch, NotchPreferences.shared.enabled,
               !modeTransitioning, onboarding == nil, notchExpansion.mode == .collapsed, renderedNotchGeometry?.expansionHeight == 0,
               let host = clockHost as? NotchHostingView<NotchPresentationView>, window.contentView === host else { return }
         let geometry = currentNotchGeometry()
@@ -192,8 +206,22 @@ struct ClockSurfaceLayout: Equatable {
         )
     }
 
+    private func hideCompanionForFullscreen() {
+        if notchExpansion.expanded { notchExpansion.collapse() }
+        companionAutoHide.stop()
+        feedbackToast.hide()
+        window.orderOut(nil)
+        updateDataVisibility()
+    }
+
     func applyMode() {
-        if onboarding != nil { companionAutoHide.stop(); companionFullscreen.stop(); window?.orderOut(nil); return }
+        if onboarding != nil {
+            companionAutoHide.stop()
+            companionFullscreen.stop()
+            window?.orderOut(nil)
+            updateDataVisibility()
+            return
+        }
         guard window != nil else { return }
         if modeTransitioning { pendingModeUpdate = true; return }
         if let noteChromeAnimation {
@@ -206,9 +234,20 @@ struct ClockSurfaceLayout: Equatable {
         if modeChanged { feedbackToast.hide() }
         let notch = modes.mode == .clock && NotchPreferences.shared.enabled
         let autoHide = notch && NotchPreferences.shared.autoHide
-        let hideInFullscreen = notch && NotchPreferences.shared.hideInFullscreen
+        let notchScreen = notch ? companionScreen : nil
+        companionDisplayID = notchScreen?.companionDisplayID
         if !autoHide { companionAutoHide.stop() }
-        if !hideInFullscreen { companionFullscreen.stop() }
+        if notch && NotchPreferences.shared.hideInFullscreen && !NSApp.isHidden {
+            companionFullscreen.start(on: notchScreen) { [weak self] fullscreen in
+                guard let self, self.modes.mode == .clock, NotchPreferences.shared.enabled,
+                      NotchPreferences.shared.hideInFullscreen, !NSApp.isHidden else { return }
+                if fullscreen { self.hideCompanionForFullscreen() }
+                else { self.scheduleModeUpdate(clockOnly: true) }
+            }
+            if companionFullscreen.isFullscreen { hideCompanionForFullscreen() }
+        } else {
+            companionFullscreen.stop()
+        }
         let wasNotch = renderedNotch
         let layoutChanged = modes.mode == .clock && !notch && renderedClockLayout != desktopClockLayout
         let animate = !notch && !wasNotch && (modeChanged || layoutChanged) && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -256,7 +295,7 @@ struct ClockSurfaceLayout: Equatable {
             size = NSSize(width: max(CreationChrome.minimumWidth, preferred.width), height: max(CreationChrome.minimumFullHeight, preferred.height))
         }
 
-        let screen = window.screen ?? NSScreen.main
+        let screen = notch ? notchScreen : window.screen ?? NSScreen.main
         var origin = NSPoint(x: old.maxX - size.width, y: old.maxY - size.height)
         if appliedMode == nil, let area = screen?.visibleFrame {
             origin = NSPoint(x: area.maxX - size.width - 24, y: area.maxY - size.height - 24)
@@ -385,26 +424,9 @@ struct ClockSurfaceLayout: Equatable {
         }
 
         if !modeTransitioning { feedbackToast.reposition(below: window) }
-        window.deminiaturize(nil)
-        if clock {
-            if hideInFullscreen && !NSApp.isHidden {
-                companionFullscreen.start(screen: { [weak self] in self?.window?.screen ?? NSScreen.main }) { [weak self] fullscreen in
-                    guard let self, self.modes.mode == .clock, NotchPreferences.shared.enabled else { return }
-                    if fullscreen {
-                        if self.notchExpansion.expanded { self.notchExpansion.collapse() }
-                        self.companionAutoHide.stop()
-                        self.feedbackToast.hide()
-                        self.window?.orderOut(nil)
-                        self.updateDataVisibility()
-                    } else {
-                        self.applyMode()
-                    }
-                }
-            }
-            if hideInFullscreen && companionFullscreen.isFullscreen {
-                companionAutoHide.stop()
-                window.orderOut(nil)
-            } else {
+        if !companionFullscreen.isFullscreen {
+            window.deminiaturize(nil)
+            if clock {
                 if autoHide && !NSApp.isHidden {
                     companionAutoHide.start(window: window, didHide: { [weak self] in
                         if self?.notchExpansion.expanded == true { self?.notchExpansion.collapse() }
@@ -412,14 +434,14 @@ struct ClockSurfaceLayout: Equatable {
                     }, visibilityChanged: { [weak self] in self?.updateDataVisibility() })
                 }
                 if !companionAutoHide.hidden && !NSApp.isHidden { window.orderFrontRegardless() }
+            } else {
+                glint.silence()
+                window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)
+                clearTitlebarMaterial(window)
+                hideWindowControls(window)
+                window.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
             }
-        } else {
-            glint.silence()
-            window.appearance = NSAppearance(named: currentPalette.isDark ? .darkAqua : .aqua)
-            clearTitlebarMaterial(window)
-            hideWindowControls(window)
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
         }
         updateDataVisibility()
     }

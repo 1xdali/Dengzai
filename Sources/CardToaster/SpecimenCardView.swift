@@ -40,12 +40,24 @@ struct SpecimenCardView: View, Equatable {
     var width: CGFloat = 256
     var isExport: Bool = false
     var lexiconRevision: Int = 0
+    var showSerial: Bool = true
+    var watermarkText: String? = "Delight"
+    var pageIndex: Int = 1
+    var pageCount: Int = 1
+    var maxPhotoHeightOverride: CGFloat? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.serialText == rhs.serialText && lhs.dateText == rhs.dateText && lhs.timeText == rhs.timeText
             && lhs.text == rhs.text && lhs.style == rhs.style && lhs.width == rhs.width
             && lhs.isExport == rhs.isExport && lhs.lexiconRevision == rhs.lexiconRevision
+            && lhs.showSerial == rhs.showSerial && lhs.watermarkText == rhs.watermarkText
+            && lhs.pageIndex == rhs.pageIndex && lhs.pageCount == rhs.pageCount
+            && lhs.maxPhotoHeightOverride == rhs.maxPhotoHeightOverride
             && lhs.images.count == rhs.images.count && zip(lhs.images, rhs.images).allSatisfy { $0 === $1 }
+    }
+
+    private func badgeLabel(_ prefix: String) -> String {
+        showSerial ? "\(prefix) // \(serialText)" : prefix
     }
 
     private var paragraphs: [String] {
@@ -91,11 +103,11 @@ struct SpecimenCardView: View, Equatable {
 
             VStack(alignment: .leading, spacing: 0) {
                 if !images.isEmpty {
-                    SpecimenPhotoGrid(images: images, containerWidth: max(120, width - hInset * 2), isExport: isExport)
+                    SpecimenPhotoGrid(images: images, containerWidth: max(120, width - hInset * 2), isExport: isExport, maxSingleHeight: maxPhotoHeightOverride)
                         .padding(.bottom, isExport ? 16 : 12)
                 }
                 HStack(spacing: 8) {
-                    Text("SPECIMEN // \(serialText)")
+                    Text(badgeLabel("SPECIMEN"))
                         .font(.system(size: isExport ? 10.5 : 8, weight: .bold, design: .monospaced))
                         .tracking(isExport ? 1.0 : 0.6).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(.white)
@@ -129,7 +141,7 @@ struct SpecimenCardView: View, Equatable {
             SpecimenPalette.receiptPaper
             VStack(alignment: .leading, spacing: 0) {
                 if !images.isEmpty {
-                    SpecimenPhotoGrid(images: images, containerWidth: max(120, width - inset * 2 - (isExport ? 12 : 8)), isExport: isExport)
+                    SpecimenPhotoGrid(images: images, containerWidth: max(120, width - inset * 2 - (isExport ? 12 : 8)), isExport: isExport, maxSingleHeight: maxPhotoHeightOverride)
                         .padding(isExport ? 6 : 4)
                         .overlay(RoundedRectangle(cornerRadius: 2).stroke(SpecimenPalette.receiptRule, style: StrokeStyle(lineWidth: 0.9, dash: [4, 3])))
                         .padding(.bottom, isExport ? 14 : 10)
@@ -137,7 +149,7 @@ struct SpecimenCardView: View, Equatable {
                 dashedRule.padding(.bottom, 2)
                 dashedRule.padding(.bottom, isExport ? 8 : 6)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("RECEIPT // \(serialText)")
+                    Text(badgeLabel("RECEIPT"))
                         .font(.system(size: isExport ? 12 : 9.5, weight: .bold, design: .monospaced))
                         .tracking(0.8).foregroundStyle(SpecimenPalette.receiptInk).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: 0)
@@ -168,14 +180,14 @@ struct SpecimenCardView: View, Equatable {
             TelemetryRulerMarks(inset: isExport ? 8 : 5.5).allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 0) {
                 if !images.isEmpty {
-                    SpecimenPhotoGrid(images: images, containerWidth: max(120, width - inset * 2 - (isExport ? 10 : 6)), isExport: isExport)
+                    SpecimenPhotoGrid(images: images, containerWidth: max(120, width - inset * 2 - (isExport ? 10 : 6)), isExport: isExport, maxSingleHeight: maxPhotoHeightOverride)
                         .padding(isExport ? 5 : 3)
                         .background(RoundedRectangle(cornerRadius: isExport ? 7 : 5, style: .continuous).fill(SpecimenPalette.telemetryWell))
                         .overlay(RoundedRectangle(cornerRadius: isExport ? 7 : 5, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7))
                         .padding(.bottom, isExport ? 16 : 12)
                 }
                 HStack(spacing: 8) {
-                    Text("TELEMETRY // \(serialText)")
+                    Text(badgeLabel("TELEMETRY"))
                         .font(.system(size: isExport ? 10 : 7.8, weight: .bold, design: .monospaced))
                         .tracking(isExport ? 1.0 : 0.6).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(SpecimenPalette.telemetryAmber)
@@ -218,12 +230,12 @@ struct SpecimenCardView: View, Equatable {
 
             VStack(alignment: .leading, spacing: isExport ? 10 : 7.5) {
                 if !images.isEmpty {
-                    SpecimenPhotoGrid(images: images, containerWidth: innerW - (isExport ? 10 : 8), isExport: isExport)
+                    SpecimenPhotoGrid(images: images, containerWidth: innerW - (isExport ? 10 : 8), isExport: isExport, maxSingleHeight: maxPhotoHeightOverride)
                         .padding(isExport ? 5 : 4)
                         .background(SpecimenPalette.filmCream, in: RoundedRectangle(cornerRadius: isExport ? 5 : 4, style: .continuous))
                 }
                 HStack(spacing: 6) {
-                    Text("FRAME // \(serialText)")
+                    Text(badgeLabel("FRAME"))
                         .font(.system(size: isExport ? 10 : 7.8, weight: .bold, design: .monospaced))
                         .tracking(0.8).foregroundStyle(SpecimenPalette.filmBase).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: 0)
@@ -257,13 +269,13 @@ struct SpecimenCardView: View, Equatable {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     if !images.isEmpty {
-                        SpecimenPhotoGrid(images: images, containerWidth: max(120, width - inset * 2), isExport: isExport)
+                        SpecimenPhotoGrid(images: images, containerWidth: max(120, width - inset * 2), isExport: isExport, maxSingleHeight: maxPhotoHeightOverride)
                             .padding(.bottom, isExport ? 14 : 10)
                     }
                     VStack(spacing: 0) {
                         Rectangle().fill(SpecimenPalette.passBorder).frame(height: 0.85)
                         HStack(spacing: 0) {
-                            Text("PASS // \(serialText)")
+                            Text(badgeLabel("PASS"))
                                 .font(.system(size: isExport ? 12 : 9.2, weight: .bold, design: .monospaced))
                                 .tracking(0.6).foregroundStyle(SpecimenPalette.ink).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                                 .padding(.vertical, isExport ? 7 : 5)
@@ -273,7 +285,7 @@ struct SpecimenCardView: View, Equatable {
                                 .font(.system(size: isExport ? 9 : 7.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(SpecimenPalette.ink.opacity(0.75)).padding(.horizontal, isExport ? 9 : 6)
                             Rectangle().fill(SpecimenPalette.passBorder).frame(width: 0.75, height: isExport ? 26 : 20)
-                            Text("1/1").font(.system(size: isExport ? 9 : 7.5, weight: .semibold, design: .monospaced))
+                            Text("\(pageIndex)/\(pageCount)").font(.system(size: isExport ? 9 : 7.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(SpecimenPalette.muted).padding(.leading, isExport ? 9 : 6)
                         }
                         Rectangle().fill(SpecimenPalette.passBorder).frame(height: 0.85)
@@ -286,10 +298,12 @@ struct SpecimenCardView: View, Equatable {
 
                 HStack(alignment: .center, spacing: 8) {
                     VStack(alignment: .leading, spacing: isExport ? 5 : 3.5) {
-                        HStack(spacing: 4.5) {
-                            Circle().fill(SpecimenPalette.vermilion).frame(width: isExport ? 6 : 4.5, height: isExport ? 6 : 4.5)
-                            Text("Delight").font(.system(size: isExport ? 11 : 9, weight: .bold, design: .monospaced))
-                                .tracking(0.8).foregroundStyle(SpecimenPalette.ink)
+                        if let brand = watermarkText, !brand.isEmpty {
+                            HStack(spacing: 4.5) {
+                                Circle().fill(SpecimenPalette.vermilion).frame(width: isExport ? 6 : 4.5, height: isExport ? 6 : 4.5)
+                                Text(brand).font(.system(size: isExport ? 11 : 9, weight: .bold, design: .monospaced))
+                                    .tracking(0.8).foregroundStyle(SpecimenPalette.ink).lineLimit(1)
+                            }
                         }
                         Text("\(dateText)  \(timeText)")
                             .font(.system(size: isExport ? 9.5 : 7.8, weight: .medium, design: .monospaced))
@@ -317,7 +331,7 @@ struct SpecimenCardView: View, Equatable {
     private func cardCountMeta(color: Color, slashColor: Color) -> some View {
         HStack(spacing: 5) {
             if !images.isEmpty { Text(String(format: "%02d IMG", images.count)) }
-            Text("1/1").foregroundStyle(slashColor)
+            Text("\(pageIndex)/\(pageCount)").foregroundStyle(slashColor)
         }
         .font(.system(size: isExport ? 9.5 : 8, weight: .semibold, design: .monospaced))
         .tracking(0.8).foregroundStyle(color)
@@ -344,10 +358,12 @@ struct SpecimenCardView: View, Equatable {
                 .font(.system(size: isExport ? 9.5 : 8, weight: .medium, design: .monospaced))
                 .tracking(0.6).foregroundStyle(dateColor)
             Spacer(minLength: 0)
-            HStack(spacing: 4.5) {
-                Circle().fill(SpecimenPalette.vermilion).frame(width: isExport ? 5 : 4, height: isExport ? 5 : 4)
-                Text("Delight").font(.system(size: isExport ? 10 : 8.5, weight: .semibold, design: .monospaced))
-                    .tracking(0.8).foregroundStyle(brandColor)
+            if let brand = watermarkText, !brand.isEmpty {
+                HStack(spacing: 4.5) {
+                    Circle().fill(SpecimenPalette.vermilion).frame(width: isExport ? 5 : 4, height: isExport ? 5 : 4)
+                    Text(brand).font(.system(size: isExport ? 10 : 8.5, weight: .semibold, design: .monospaced))
+                        .tracking(0.8).foregroundStyle(brandColor).lineLimit(1)
+                }
             }
         }
     }
@@ -504,25 +520,30 @@ struct SpecimenPhotoGrid: View {
     let images: [NSImage]
     let containerWidth: CGFloat
     var isExport: Bool = false
+    var maxSingleHeight: CGFloat? = nil
 
     private var gutter: CGFloat { isExport ? 6 : 4 }
     private var radius: CGFloat { isExport ? 4 : 3.5 }
 
     var body: some View {
+        let singleMax = maxSingleHeight ?? (isExport ? 440 : 220)
         switch images.count {
-        case 1: tile(images[0], maxW: containerWidth, maxH: isExport ? 440 : 220)
+        case 1: tile(images[0], maxW: containerWidth, maxH: singleMax)
         case 2:
+            let eachMax = min(isExport ? 280 : 148, (singleMax - gutter) * 0.5)
             VStack(spacing: gutter) {
-                tile(images[0], maxW: containerWidth, maxH: isExport ? 280 : 148)
-                tile(images[1], maxW: containerWidth, maxH: isExport ? 280 : 148)
+                tile(images[0], maxW: containerWidth, maxH: eachMax)
+                tile(images[1], maxW: containerWidth, maxH: eachMax)
             }
         case 3:
             let half = max(40, (containerWidth - gutter) * 0.5)
+            let topMax = min(isExport ? 260 : 138, (singleMax - gutter) * 0.56)
+            let botMax = min(isExport ? 200 : 108, (singleMax - gutter) * 0.44)
             VStack(spacing: gutter) {
-                tile(images[0], maxW: containerWidth, maxH: isExport ? 260 : 138)
+                tile(images[0], maxW: containerWidth, maxH: topMax)
                 HStack(spacing: gutter) {
-                    tile(images[1], maxW: half, maxH: isExport ? 200 : 108)
-                    tile(images[2], maxW: half, maxH: isExport ? 200 : 108)
+                    tile(images[1], maxW: half, maxH: botMax)
+                    tile(images[2], maxW: half, maxH: botMax)
                 }
             }
         default: EmptyView()
@@ -576,14 +597,208 @@ struct SpecimenCornerMarks: View {
 
 @MainActor
 enum SpecimenCardRenderer {
-    /// 渲染专为手机阅读优化的高清无大底 PNG（390pt @3x = 1170px 宽）。
-    static func render(card: CardNoteRecord, images: [NSImage]) -> CGImage? {
-        let renderer = ImageRenderer(content: SpecimenCardView(
-            serialText: card.formattedSerial, dateText: card.formattedDate, timeText: card.formattedTime,
-            text: card.text, images: images, style: card.style, width: 390, isExport: true
-        ))
-        renderer.scale = 3.0
-        return renderer.cgImage
+    static let exportScale: CGFloat = 3.0
+
+    private struct CardPageContent {
+        var images: [NSImage]
+        var text: String
+        var maxPhotoHeight: CGFloat?
+    }
+
+    /// 渲染专为手机阅读优化的高清 PNG（默认 390pt @3x = 1170px 宽）。
+    static func render(card: CardNoteRecord, images: [NSImage], options: CardExportOptions = CardExportOptions()) -> CGImage? {
+        renderPages(card: card, images: images, options: options).first
+    }
+
+    /// 按导出比例与语义分页配置渲染一张或多张完整高清 PNG 位图。
+    static func renderPages(card: CardNoteRecord, images: [NSImage], options: CardExportOptions = CardExportOptions()) -> [CGImage] {
+        let scale = exportScale
+        let targetCanvasPt = options.aspectRatio.canvasPointSize
+        let marginPt: CGFloat = targetCanvasPt == nil ? 0 : 18
+        let cardWidthPt: CGFloat = targetCanvasPt.map { $0.width - marginPt * 2 } ?? 390
+
+        func renderCard(_ content: CardPageContent, pageIndex: Int = 1, pageCount: Int = 1) -> CGImage? {
+            let renderer = ImageRenderer(content: SpecimenCardView(
+                serialText: card.formattedSerial,
+                dateText: card.formattedDate,
+                timeText: card.formattedTime,
+                text: content.text,
+                images: content.images,
+                style: card.style,
+                width: cardWidthPt,
+                isExport: true,
+                showSerial: options.showSerial,
+                watermarkText: options.resolvedWatermark,
+                pageIndex: pageIndex,
+                pageCount: pageCount,
+                maxPhotoHeightOverride: content.maxPhotoHeight
+            ))
+            renderer.scale = scale
+            return renderer.cgImage
+        }
+
+        guard let canvasPt = targetCanvasPt else {
+            guard let base = renderCard(CardPageContent(images: images, text: card.text, maxPhotoHeight: nil)) else { return [] }
+            return [base]
+        }
+
+        let canvasW = Int((canvasPt.width * scale).rounded())
+        let canvasH = Int((canvasPt.height * scale).rounded())
+        let marginPx = Int((marginPt * scale).rounded())
+        let maxCardHPx = max(120, canvasH - marginPx * 2)
+        let maxCardHPt = CGFloat(maxCardHPx) / scale
+        let darkMat = card.style == .telemetry || card.style == .film
+
+        // Non-splitting mode: single complete card (centered if shorter, tall long image if taller)
+        if !options.splitLongCard {
+            guard let base = renderCard(CardPageContent(images: images, text: card.text, maxPhotoHeight: nil)) else { return [] }
+            let targetH = max(canvasH, base.height + marginPx * 2)
+            return [composePage(cardImage: base, canvasW: canvasW, canvasH: targetH, darkMat: darkMat) ?? base]
+        }
+
+        // First try fitting the entire card on 1 page (scaling photo comfortably if needed)
+        let singlePhotoCap: CGFloat? = images.isEmpty ? nil : min(440, max(120, maxCardHPt - 150))
+        if let whole = renderCard(CardPageContent(images: images, text: card.text, maxPhotoHeight: singlePhotoCap)),
+           whole.height <= maxCardHPx {
+            return [composePage(cardImage: whole, canvasW: canvasW, canvasH: canvasH, darkMat: darkMat) ?? whole]
+        }
+
+        // Semantic multi-page pagination: every page is a complete, intact card!
+        let paragraphs = card.text
+            .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map { String($0).trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+
+        var pageSpecs: [CardPageContent] = []
+        var textQueue = paragraphs
+
+        // 1. Place photos cleanly without ever cropping a photo across pages
+        if !images.isEmpty {
+            let dedicatedPhotoCap = max(120, maxCardHPt - 155)
+            // Try putting all images on page 1 (and pack opening paragraphs if room allows)
+            let photoOnly = CardPageContent(images: images, text: "", maxPhotoHeight: dedicatedPhotoCap)
+            if let imgTest = renderCard(photoOnly), imgTest.height <= maxCardHPx {
+                var pageText = ""
+                while let nextPara = textQueue.first {
+                    let candidateText = pageText.isEmpty ? nextPara : "\(pageText)\n\(nextPara)"
+                    if let test = renderCard(CardPageContent(images: images, text: candidateText, maxPhotoHeight: dedicatedPhotoCap)),
+                       test.height <= maxCardHPx {
+                        pageText = candidateText
+                        textQueue.removeFirst()
+                    } else {
+                        break
+                    }
+                }
+                pageSpecs.append(CardPageContent(images: images, text: pageText, maxPhotoHeight: dedicatedPhotoCap))
+            } else {
+                // Multiple tall photos: give each photo its own clean card
+                for img in images {
+                    pageSpecs.append(CardPageContent(images: [img], text: "", maxPhotoHeight: dedicatedPhotoCap))
+                }
+            }
+        }
+
+        // 2. Greedily pack remaining paragraphs into complete text cards
+        while !textQueue.isEmpty {
+            var currentLines: [String] = []
+            while let nextPara = textQueue.first {
+                let candidate = (currentLines + [nextPara]).joined(separator: "\n")
+                if let test = renderCard(CardPageContent(images: [], text: candidate, maxPhotoHeight: nil)),
+                   test.height <= maxCardHPx {
+                    currentLines.append(nextPara)
+                    textQueue.removeFirst()
+                } else if currentLines.isEmpty {
+                    // Single paragraph alone exceeds one page -> split cleanly by character count
+                    let (head, tail) = splitOversizedParagraph(nextPara) { piece in
+                        guard let img = renderCard(CardPageContent(images: [], text: piece, maxPhotoHeight: nil)) else { return false }
+                        return img.height <= maxCardHPx
+                    }
+                    currentLines.append(head)
+                    textQueue.removeFirst()
+                    if !tail.isEmpty { textQueue.insert(tail, at: 0) }
+                    break
+                } else {
+                    break
+                }
+            }
+            if !currentLines.isEmpty {
+                pageSpecs.append(CardPageContent(images: [], text: currentLines.joined(separator: "\n"), maxPhotoHeight: nil))
+            }
+        }
+
+        guard !pageSpecs.isEmpty else {
+            guard let fallback = renderCard(CardPageContent(images: images, text: card.text, maxPhotoHeight: nil)) else { return [] }
+            return [fallback]
+        }
+
+        let total = pageSpecs.count
+        var result: [CGImage] = []
+        result.reserveCapacity(total)
+        for (idx, spec) in pageSpecs.enumerated() {
+            if let bitmap = renderCard(spec, pageIndex: idx + 1, pageCount: total) {
+                let targetH = max(canvasH, bitmap.height + marginPx * 2)
+                result.append(composePage(cardImage: bitmap, canvasW: canvasW, canvasH: targetH, darkMat: darkMat) ?? bitmap)
+            }
+        }
+        return result
+    }
+
+    private static func splitOversizedParagraph(_ text: String, fits: (String) -> Bool) -> (String, String) {
+        let chars = Array(text)
+        guard chars.count > 1 else { return (text, "") }
+        var low = 1
+        var high = chars.count
+        var best = 1
+        while low <= high {
+            let mid = (low + high) / 2
+            let candidate = String(chars[..<mid])
+            if fits(candidate) {
+                best = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        // Prefer breaking at natural punctuation within the last 18 characters
+        let breakChars: Set<Character> = ["。", "！", "？", "；", "，", ".", "!", "?", ";", ",", " "]
+        let searchMin = max(1, best - 18)
+        for i in stride(from: best, through: searchMin, by: -1) where breakChars.contains(chars[i - 1]) {
+            best = i
+            break
+        }
+        let head = String(chars[..<best]).trimmingCharacters(in: .whitespaces)
+        let tail = String(chars[best...]).trimmingCharacters(in: .whitespaces)
+        return (head.isEmpty ? String(chars[..<best]) : head, tail)
+    }
+
+    private static func composePage(
+        cardImage: CGImage,
+        canvasW: Int,
+        canvasH: Int,
+        darkMat: Bool
+    ) -> CGImage? {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: canvasW,
+            height: canvasH,
+            bitsPerComponent: 8,
+            bytesPerRow: canvasW * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        if darkMat {
+            ctx.setFillColor(red: 0.06, green: 0.065, blue: 0.075, alpha: 1.0)
+        } else {
+            ctx.setFillColor(red: 0.925, green: 0.922, blue: 0.898, alpha: 1.0)
+        }
+        ctx.fill(CGRect(x: 0, y: 0, width: canvasW, height: canvasH))
+
+        let drawX = CGFloat(canvasW - cardImage.width) * 0.5
+        let drawY = CGFloat(canvasH - cardImage.height) * 0.5
+        ctx.draw(cardImage, in: CGRect(x: drawX, y: drawY, width: CGFloat(cardImage.width), height: CGFloat(cardImage.height)))
+        return ctx.makeImage()
     }
 
     nonisolated static func encodePNG(_ bitmap: CGImage) throws -> Data {

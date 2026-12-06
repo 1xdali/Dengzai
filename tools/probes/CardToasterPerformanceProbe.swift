@@ -90,11 +90,15 @@ import SwiftUI
         func labels() -> [String] {
             (nodes(window) + nodes(host)).flatMap { node in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"].compactMap { value(node, $0) as? String } }
         }
-        func press(_ label: String) {
+        func button(_ label: String) -> NSObject {
             guard let node = (nodes(window) + nodes(host)).first(where: { node in
                 value(node, "accessibilityRole") as? String == "AXButton" &&
                     ["accessibilityTitle", "accessibilityLabel"].contains { value(node, $0) as? String == L(label) }
             }) else { fatalError("Missing \(label): \(labels())") }
+            return node
+        }
+        func press(_ label: String) {
+            let node = button(label)
             let selector = NSSelectorFromString("accessibilityPerformPress")
             typealias Press = @convention(c) (AnyObject, Selector) -> Bool
             precondition(unsafeBitCast(node.method(for: selector), to: Press.self)(node, selector))
@@ -239,6 +243,31 @@ import SwiftUI
         let reusedExport = try URL(fileURLWithPath: export.path).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         precondition(firstExport == reusedExport)
         print("PASS: native compose, stable caret, Shift + Return, Command + S leaves draft open, multiline save, lever drags, short and long card paper bounds, switching, retract, card settings and cached HD export")
+
+        if cardBeforeSettings != longCardLabel {
+            dragLever(distance: 49)
+            await wait(600)
+        }
+        precondition(labels().contains(longCardLabel))
+        let originalURLs = card.imageFilenames.map(store.originalURL)
+        let damaged = Data("unreadable attachment".utf8)
+        try damaged.write(to: originalURLs[0], options: .atomic)
+        let attachmentsBeforeEdit = try originalURLs.map { try Data(contentsOf: $0) }
+        let indexURL = store.directory.appendingPathComponent("index.json")
+        let indexBeforeEdit = try Data(contentsOf: indexURL)
+        press("编辑这张小卡")
+        await wait(550)
+        precondition(labels().contains(CardNoteError.unreadableAttachments.localizedDescription), "\(labels())")
+        let editField = field(in: host)!
+        precondition(window.makeFirstResponder(editField))
+        let editor = editField.currentEditor() as! NSTextView
+        editor.insertText("Changed text", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        await wait(100)
+        precondition(value(button("保存"), "isAccessibilityEnabled") as? Bool == false)
+        let indexAfterEdit = try Data(contentsOf: indexURL)
+        let afterBytes = try originalURLs.map { try Data(contentsOf: $0) }
+        precondition(indexAfterEdit == indexBeforeEdit && afterBytes == attachmentsBeforeEdit)
+        print("PASS: editing a card with an unreadable attachment displays the error, disables Save and preserves the index and original files")
         #endif
     }
 }

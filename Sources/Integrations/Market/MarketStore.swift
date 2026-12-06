@@ -52,7 +52,9 @@ enum MarketConnection: Equatable {
     init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.Markets")!, provider: any MarketDataProviding = BinanceMarketData()) { self.defaults = defaults; self.provider = provider
         enabled = defaults.object(forKey: "enabled") as? Bool ?? true; networkAllowed = defaults.object(forKey: "networkAllowed") as? Bool ?? true; asset = MarketAsset(rawValue: defaults.string(forKey: "asset") ?? "") ?? .btc
         let saved = Self.normalizedAssets((defaults.stringArray(forKey: "clockAssets") ?? []).compactMap(MarketAsset.init(rawValue:))); clockAssets = saved.isEmpty ? MarketAsset.presets : saved
-        nextConnectionAt = Date(timeIntervalSince1970: defaults.double(forKey: "nextConnectAfter")); limitedUntil = Date(timeIntervalSince1970: defaults.double(forKey: "limitedUntil"))
+        let cooldown = Date(timeIntervalSince1970: defaults.double(forKey: "limitedUntil"))
+        limitedUntil = cooldown
+        nextConnectionAt = max(cooldown, Date(timeIntervalSince1970: defaults.double(forKey: "nextConnectAfter")))
         syncArtwork() }
     deinit { task?.cancel()
         freshnessTask?.cancel()
@@ -110,13 +112,17 @@ enum MarketConnection: Equatable {
         restart() }
     private func reserve(until date: Date) { nextConnectionAt = max(nextConnectionAt, date)
         defaults.set(nextConnectionAt.timeIntervalSince1970, forKey: "nextConnectAfter") }
-    private func recordCooldown(_ until: Date) { limitedUntil = max(limitedUntil, until)
+    private func recordCooldown(_ until: Date, reportedBy reportingGeneration: UUID? = nil) {
+        let extended = until > limitedUntil
+        limitedUntil = max(limitedUntil, until)
         defaults.set(limitedUntil.timeIntervalSince1970, forKey: "limitedUntil")
-        reserve(until: until)
-        if networkAllowed && visible && (enabled || overrideEnabled) && limitedUntil > Date() {
-            streamGeneration = UUID()
-            if connection != .limited { connection = .limited }
-        } }
+        reserve(until: limitedUntil)
+        // The current stream handles its own failure in the reconnect loop. A
+        // catalog response or an older stream can require stopping a newer stream.
+        if extended, limitedUntil > Date(), reportingGeneration != generation, task != nil {
+            restart()
+        }
+    }
     private var visibleAssets: [MarketAsset] { overrideEnabled ? [companionAsset] : clockAssets }
     private var focusedAsset: MarketAsset { if overrideEnabled { return companionAsset }
         return clockAssets.contains(asset) ? asset : clockAssets[0] }
@@ -140,7 +146,7 @@ enum MarketConnection: Equatable {
                             self.receive(asset, quote) } }
                 } catch { guard let self else { return }
                     if self.streamGeneration == streamToken { self.streamGeneration = UUID() }
-                    if case MarketDataError.throttled(_, let until) = error { self.recordCooldown(until) }
+                    if case MarketDataError.throttled(_, let until) = error { self.recordCooldown(until, reportedBy: token) }
                     guard self.generation == token, !Task.isCancelled else { return }
                     if case MarketDataError.throttled = error { self.connection = .limited
                     } else { self.connection = .reconnecting

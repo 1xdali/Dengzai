@@ -26,10 +26,10 @@ struct NotchGeometry: Equatable {
         metrics(width: width, cameraGap: cameraGap, safeTop: safeTop, menuHeight: menuHeight, layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
     }
 
-    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0) -> Self {
+    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0, style: CompanionAppearanceStyle = .classic) -> Self {
         let gap = safeTop > 0 ? cameraGap : 0
         let height = safeTop > 0 ? safeTop : max(32, menuHeight)
-        let wings = layout.wingWidths(showsSeconds: showsSeconds, use24Hour: use24Hour)
+        let wings = layout.wingWidths(showsSeconds: showsSeconds, use24Hour: use24Hour, style: style)
         let limit = max(0, (width - gap - 24) / 2)
         let left = min(wings.left, limit), right = min(wings.right, limit)
         let extra = layout.expandable ? min(100, limit - max(left, right)) * compactWidth : 0
@@ -40,11 +40,11 @@ struct NotchGeometry: Equatable {
         resolve(screen: screen, layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
     }
 
-    static func resolve(screen: NSScreen?, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0) -> Self {
+    static func resolve(screen: NSScreen?, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0, style: CompanionAppearanceStyle = .classic) -> Self {
         guard let screen else {
-            return metrics(width: 1440, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth)
+            return metrics(width: 1440, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth, style: style)
         }
-        return metrics(width: screen.frame.width, cameraGap: cameraGap(screen), safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth)
+        return metrics(width: screen.frame.width, cameraGap: cameraGap(screen), safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth, style: style)
     }
 
     static func cameraGap(_ screen: NSScreen) -> CGFloat {
@@ -108,7 +108,7 @@ struct CompanionBarContent: View {
     }
 
     private func wing(_ layout: CompanionLayout, side: CompanionZone, width: CGFloat) -> some View {
-        CompanionWing(layout: layout, side: side, width: width) { item, _, timeLeading in
+        CompanionWing(layout: layout, side: side, width: width, outerPadding: CompanionLayout.outerPadding(for: preferences.appearanceStyle)) { item, _, timeLeading in
             CompanionItemView(
                 item: item,
                 context: .bar,
@@ -129,6 +129,7 @@ struct CompanionWing<Content: View>: View {
     let layout: CompanionLayout
     let side: CompanionZone
     let width: CGFloat
+    var outerPadding: CGFloat = CompanionLayout.outerPadding
     @ViewBuilder let content: (CompanionItem, Int, Bool) -> Content
 
     var body: some View {
@@ -141,8 +142,8 @@ struct CompanionWing<Content: View>: View {
             }
             if side == .left && !flexible { Spacer(minLength: 0) }
         }
-        .padding(.leading, side == .left ? CompanionLayout.outerPadding : CompanionLayout.innerPadding)
-        .padding(.trailing, side == .left ? CompanionLayout.innerPadding : CompanionLayout.outerPadding)
+        .padding(.leading, side == .left ? outerPadding : CompanionLayout.innerPadding)
+        .padding(.trailing, side == .left ? CompanionLayout.innerPadding : outerPadding)
         .frame(width: width)
     }
 }
@@ -216,6 +217,8 @@ struct CompanionItemView: View {
             iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
         case .notionForm:
             iconButton { close(); (NSApp.delegate as? AppDelegate)?.showNotionForm() }
+        case .cardToaster:
+            iconButton { close(); (NSApp.delegate as? AppDelegate)?.toggleCardToaster() }
         case .settings:
             iconButton { close(); settings() }
         case .clock:

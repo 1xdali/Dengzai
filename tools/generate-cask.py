@@ -13,13 +13,21 @@ def render_cask(version: str, sha256: str, repository: str) -> str:
   url "https://github.com/{repository}/releases/download/v#{{version}}/Dengzai-#{{version}}-arm64.dmg"
   name "灯仔"
   name "Dengzai"
+  name "Delight"
   desc "Lightweight macOS desktop clock, notch companion, short-note writer, and card toaster"
   homepage "https://github.com/{repository}"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
 
   depends_on macos: ">= :ventura"
   depends_on arch: :arm64
 
   app "灯仔.app"
+
+  uninstall quit: "local.dali.dengzai"
 
   postflight do
     system_command "/usr/bin/xattr",
@@ -29,6 +37,7 @@ def render_cask(version: str, sha256: str, repository: str) -> str:
 
   zap trash: [
     "~/Library/Application Support/Dengzai",
+    "~/Library/Preferences/local.dali.dengzai.plist",
     "~/Library/Preferences/local.dali.dengzai.Dengzai.plist",
     "~/Library/Preferences/local.dali.dengzai.Glint.plist",
     "~/Library/Preferences/local.dali.dengzai.Markets.plist",

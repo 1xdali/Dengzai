@@ -26,9 +26,17 @@ private struct TransitionAppleNotes: AppleNotesSaving {
     @MainActor static func main() throws {
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApplication.shared.finishLaunching()
-        _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        checkCreationThemeSwatches()
-        try checkCreationCollaboration()
+        if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--fullscreen-fixture" {
+            runFullscreenFixture(directory: URL(fileURLWithPath: CommandLine.arguments[2]),
+                                 display: CGDirectDisplayID(CommandLine.arguments[3])!)
+            return
+        }
+        let verifyFullscreen = CommandLine.arguments.contains("--companion-fullscreen")
+        if !verifyFullscreen {
+            _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            checkCreationThemeSwatches()
+            try checkCreationCollaboration()
+        }
         if CommandLine.arguments.contains("--creation-theme") { return }
         let domain = "dengzai-window-test-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
@@ -41,11 +49,13 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         }
         let previousNotch = NotchPreferences.shared.enabled
         let previousAutoHide = NotchPreferences.shared.autoHide
+        let previousFullscreen = NotchPreferences.shared.hideInFullscreen
         NotchPreferences.shared.enabled = false
         NotchPreferences.shared.autoHide = false
         defer {
             NotchPreferences.shared.enabled = previousNotch
             NotchPreferences.shared.autoHide = previousAutoHide
+            if verifyFullscreen { NotchPreferences.shared.hideInFullscreen = previousFullscreen }
         }
         let model = ClockModel(defaults: defaults)
         defaults.set(false, forKey: "enabled")
@@ -62,6 +72,10 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         app.window = DengzaiPanel(contentRect: NSRect(x: 300, y: 250, width: 360, height: 420), styleMask: [.borderless, .closable, .miniaturizable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         app.window.isReleasedWhenClosed = false
         app.window.delegate = app
+        if verifyFullscreen {
+            try checkCompanionFullscreen(app, directory: directory)
+            return
+        }
         let note = app.makeNotebookHost()
         app.noteHost = note
         app.clockHost = app.makeClockHost()
@@ -339,6 +353,124 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         lazyApp.window.orderOut(nil)
         print("PASS: mounting the clock and opening settings do not allocate the editor until first edit")
         print("PASS: flight/market visibility transitions, fixed anchor and geometry, cached surface reuse, rapid changes, draft and focus preserved")
+    }
+
+    @MainActor private static func checkCompanionFullscreen(_ app: AppDelegate, directory: URL) throws {
+        let screen = NSScreen.screens.last!
+        let display = screen.companionDisplayID!
+        let previousApp = NSWorkspace.shared.frontmostApplication
+        defer { previousApp?.activate(options: []) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let command = directory.appendingPathComponent("fullscreen-command")
+        let ready = directory.appendingPathComponent("fullscreen-ready")
+        let fixture = Process()
+        fixture.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+        fixture.arguments = ["--fullscreen-fixture", directory.path, String(display)]
+        try fixture.run()
+        func waitFor(_ description: String, until predicate: () -> Bool) throws {
+            let deadline = Date().addingTimeInterval(5)
+            while !predicate() && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+            guard predicate() else {
+                throw NSError(domain: "DengzaiFullscreenTest", code: 1, userInfo: [NSLocalizedDescriptionKey: description])
+            }
+        }
+        defer {
+            try? "quit".write(to: command, atomically: true, encoding: .utf8)
+            try? waitFor("Fixture should quit") { !fixture.isRunning }
+            if fixture.isRunning { fixture.terminate() }
+            app.companionFullscreen.stop()
+            app.companionAutoHide.stop()
+            app.window.orderOut(nil)
+        }
+        try waitFor("Fixture should show a regular window") { FileManager.default.fileExists(atPath: ready.path) }
+        NotchPreferences.shared.enabled = true
+        NotchPreferences.shared.hideInFullscreen = true
+        app.window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        app.window.setFrame(screen.frame.insetBy(dx: screen.frame.width / 4, dy: screen.frame.height / 4), display: false)
+        app.clockHost = app.makeClockHost()
+        app.notchExpansion.expanded = true
+        app.applyMode()
+        func companionOnScreen() -> Bool {
+            guard app.window.isVisible, app.window.screen?.companionDisplayID == display,
+                  let visibleWindows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
+                return false
+            }
+            return visibleWindows.contains { $0[kCGWindowNumber as String] as? Int == app.window.windowNumber }
+        }
+        try waitFor("Companion should show before fullscreen", until: companionOnScreen)
+        try "native".write(to: command, atomically: true, encoding: .utf8)
+        try waitFor("Native fullscreen should hide the companion and collapse its tray") {
+            app.companionFullscreen.isFullscreen && !app.window.isVisible && !app.notchExpansion.expanded
+        }
+        NotchPreferences.shared.hideInFullscreen = false
+        app.applyMode()
+        try waitFor("Disabling fullscreen auto-hide should show the companion on the same display", until: companionOnScreen)
+        NotchPreferences.shared.hideInFullscreen = true
+        app.applyMode()
+        try waitFor("Enabling fullscreen auto-hide should hide the companion again") {
+            app.companionFullscreen.isFullscreen && !app.window.isVisible
+        }
+        try "windowed".write(to: command, atomically: true, encoding: .utf8)
+        try waitFor("Exiting native fullscreen should restore the companion on the original display") {
+            !app.companionFullscreen.isFullscreen && companionOnScreen()
+        }
+        try "borderless".write(to: command, atomically: true, encoding: .utf8)
+        try waitFor("Borderless fullscreen in the same Space should hide the companion") {
+            app.companionFullscreen.isFullscreen && !app.window.isVisible
+        }
+        NotchPreferences.shared.autoHide = true
+        app.applyMode()
+        let edge = NSPoint(x: app.window.frame.midX, y: app.window.frame.maxY - 2)
+        app.companionAutoHide.updatePointer(at: edge)
+        precondition(!app.window.isVisible, "The pointer must not reveal the companion during fullscreen")
+        try "windowed".write(to: command, atomically: true, encoding: .utf8)
+        try waitFor("Exiting borderless fullscreen should release fullscreen suppression") {
+            !app.companionFullscreen.isFullscreen
+        }
+        try waitFor("Exiting borderless fullscreen should restore the companion") {
+            app.companionAutoHide.updatePointer(at: edge)
+            return companionOnScreen()
+        }
+        print("PASS: native and same-Space fullscreen hide and restore the companion on display \(display), including live preference changes (Screen Recording: \(CGPreflightScreenCaptureAccess()))")
+    }
+
+    @MainActor private static func runFullscreenFixture(directory: URL, display: CGDirectDisplayID) {
+        let screen = NSScreen.screens.first { $0.companionDisplayID == display }!
+        let command = directory.appendingPathComponent("fullscreen-command")
+        let ready = directory.appendingPathComponent("fullscreen-ready")
+        NSApp.setActivationPolicy(.regular)
+        let window = NSWindow(contentRect: screen.frame.insetBy(dx: screen.frame.width / 4, dy: screen.frame.height / 4),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false, screen: screen)
+        window.collectionBehavior = .fullScreenPrimary
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        let borderless = NSWindow(contentRect: screen.frame, styleMask: [.borderless],
+                                  backing: .buffered, defer: false, screen: screen)
+        borderless.setFrame(screen.frame, display: false)
+        borderless.level = .floating
+        var lastCommand = ""
+        let deadline = Date().addingTimeInterval(45)
+        try? Data().write(to: ready)
+        while Date() < deadline {
+            if let next = try? String(contentsOf: command, encoding: .utf8), next != lastCommand {
+                lastCommand = next
+                switch next {
+                case "native": window.toggleFullScreen(nil)
+                case "windowed":
+                    borderless.orderOut(nil)
+                    if window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+                case "borderless": borderless.orderFrontRegardless()
+                case "quit": return
+                default: break
+                }
+            }
+            let end = Date().addingTimeInterval(0.05)
+            if let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+        }
     }
 
     @MainActor private static func checkZenWindow(_ app: AppDelegate, note: NSView) {

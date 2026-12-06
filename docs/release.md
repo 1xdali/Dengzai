@@ -1,6 +1,6 @@
 # 构建与发布
 
-当前版本 1.13.6（构建 626），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
+当前版本 1.14.0（构建 627），支持 Apple Silicon／macOS 13 及以上。需 Xcode Command Line Tools。
 
 升级到 1.3 会迁移旧版的创作偏好和部分窗口位置到新键名。降级时，旧版不会读取新键名；如需保留旧版设置，升级前请备份偏好。
 
@@ -20,6 +20,8 @@ zsh tools/verify-preview.sh window # 按改动选择一项或多项
 3. 界面测试使用合成数据和临时目录；不为验收写真实笔记。探针注入事件不能证明系统会把真实鼠标事件交给透明窗口；遇到穿透按[鼠标复盘](history/clock-pointer-pass-through.md)分层检查。
 
 TradingView 唤起可在解锁桌面、显示陪伴顶栏行情并退出 TradingView 后运行 `swift tools/probes/TradingViewColdLaunchProbe.swift`。探针从 Finder 前台点按行情，核对冷启动和复用已有进程。保持灯仔运行，正常退出 TradingView 后再次运行探针，可核对退出后重新启动。
+
+陪伴栏全屏隐藏可用 `zsh test-window.sh --companion-fullscreen` 验收。探针用独立进程切换原生全屏和原地无边框全屏，核对陪伴栏退出全屏后回到原显示器，并在全屏中切换隐藏开关。
 
 软件更新可运行 `zsh tools/check-app-update-settings.sh`：用本机签名测试源、临时 App 和原生设置页按钮验证下载进度、固定窗口与更新重启。
 
@@ -45,22 +47,25 @@ TradingView 唤起可在解锁桌面、显示陪伴顶栏行情并退出 Trading
 
 打包脚本生成相邻的 `.sha256` 文件。交付前校验并只读挂载 DMG，核对版本、构建号、签名与主程序。随后提交对应源码、资源、测试和文档到本地 Git，不纳入 `.build/` 和 `dist/`，未经要求不推送。旧版发布结果见 Git 历史，单项测量见[历史索引](history/README.md)。
 
-## 自动发布到私有 GitHub Releases
+## 自动发布到 GitHub Releases 与 Homebrew
 
-`1xdali/Dengzai` 保持私有。推送 `main` 时，Actions 以构建号最高的正式 Release 为基准。版本未变时只上传测试附件；要发新版，在 `tools/release-defaults.env` 同时提高 App 版本号和构建号，再推送 `main`。从 6.0.3 调整为 1.0 是一次性例外，构建号仍从 603 增至 604，后续版本从 1.0 继续递增。Actions 会生成正式 DMG 并自动发布到[私有 Releases](https://github.com/1xdali/Dengzai/releases)，不用再点 Publish。
+推送 `main` 时，Actions 以构建号最高的正式 Release 为基准。版本未变时只上传测试附件；要发新版，在 `tools/release-defaults.env` 同时提高 App 版本号和构建号，并同步更新 `Casks/dengzai.rb`（可用 `python3 tools/generate-cask.py <版本> :no_check 1xdali/Dengzai Casks/dengzai.rb` 或在发版后填入对应 DMG 的 SHA256），再推送 `main`。Actions 会生成正式 DMG、校验文件与 `dengzai.rb` 并自动发布到 [GitHub Releases](https://github.com/1xdali/Dengzai/releases)。
 
-没有配置公开更新源时，Release 只包含 DMG 和校验文件，用户通过 DMG 安装或升级。配置公开更新源后，正式 Release 还会附带 Sparkle 更新 ZIP 和签名 `appcast.xml`。之前安装的包若还没有更新源，需要手动装一次带更新源的新版。启用应用内更新时，在私有仓库的 **Settings → Secrets and variables → Actions** 配置：
+没有配置 Sparkle 更新源时，用户通过 Homebrew（`brew upgrade --cask dengzai`）或手动下载 DMG 升级。若需启用应用内自动更新，在仓库 **Settings → Secrets and variables → Actions** 配置：
 
 | 类型 | 名称 | 值 |
 | --- | --- | --- |
-| Variable | `DENGZAI_UPDATE_REPOSITORY` | 你用来托管下载文件的公开 GitHub 仓库，格式 `owner/repo`。发版后保持同一个地址。 |
+| Variable | `DENGZAI_UPDATE_REPOSITORY` | 托管下载文件的公开 GitHub 仓库（可直接填 `1xdali/Dengzai`）。 |
 | Variable | `DENGZAI_UPDATE_PUBLIC_KEY` | Sparkle Ed25519 公钥。 |
 | Secret | `DENGZAI_SPARKLE_PRIVATE_KEY` | 对应的 32 字节 Ed25519 私钥种子的 Base64，用于签名 App 更新。私钥须备份，不能放进源码或公开仓库。 |
 
 签名密钥可用 Sparkle SDK 的 `bin/generate_keys --account dengzai-release` 创建并保存在钥匙串。`-p` 输出公钥，`-x <仓库外的临时文件>` 导出私钥供写入 Actions Secret。发布前应限制临时文件权限，录入后清除临时导出文件。
 
-## 手动把正式包放到公开仓库
+### Homebrew Cask 维护
 
-1. 从私有 Release 下载所有附件，在指定的公开仓库创建**同名 tag**（例如 `v1.0`）的正式 Release，把附件原名上传，然后发布并设为 **Latest**。
-2. `Dengzai-<版本>-arm64.dmg` 供首次安装；同名 `.zip` 配 `appcast.xml` 供应用内升级，`SHA256SUMS.txt` 供核对，`dengzai.rb` 可直接提交到公开 Homebrew Tap 仓库（`Casks/dengzai.rb`）供用户通过 `brew install --cask <owner>/dengzai/dengzai` 免隔离弹窗安装。保持附件原名和内容不变。
-3. 用户装好后在「设置 → 关于 → 软件更新」检查新版。旧安装若没有更新源，或曾使用已停用的轻量更新地址，先手动安装一次新版 DMG。GitHub Actions 的临时 macOS 签名没有 Apple 公证；正式发给用户前，用接收方 Mac 从上一版测试一次下载安装和应用内升级。
+- `Casks/dengzai.rb` 由 `tools/generate-cask.py` 生成，包含 `livecheck`、`uninstall quit: "local.dali.dengzai"`、`postflight`（自动清理 `com.apple.quarantine`）与 `zap trash`。
+- 公开仓库可直接作为 Homebrew Tap 使用：
+  ```sh
+  brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
+  brew install --cask dengzai
+  ```

@@ -1,0 +1,132 @@
+<div align="center">
+  <img src="Resources/AppIcons/classic.png" width="112" height="112" alt="Delight App Icon" />
+  <h1>Delight · 灯仔</h1>
+  <p><strong>A restrained, tactile desktop companion for macOS</strong><br/>Notch Companion · Skeuomorphic Desktop Clock · Braun-inspired Card Toaster · Short Notes &amp; Notion Quick Form · Hydration Nudge</p>
+
+  <p>
+    <a href="README.md">简体中文</a> · <strong>English</strong>
+  </p>
+
+  <p>
+    <a href="https://github.com/1xdali/Dengzai/releases/latest">
+      <img src="https://img.shields.io/github/v/release/1xdali/Dengzai?style=flat-square&color=F04A1A&label=Release" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/macOS-13.0%2B-111112?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
+    <img src="https://img.shields.io/badge/Apple_Silicon-arm64-111112?style=flat-square" alt="Apple Silicon" />
+    <img src="https://img.shields.io/badge/Swift-Native-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift Native" />
+    <a href="Casks/dengzai.rb">
+      <img src="https://img.shields.io/badge/Homebrew-Cask-FBB040?style=flat-square&logo=homebrew&logoColor=black" alt="Homebrew Cask" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License" />
+    </a>
+  </p>
+
+  <br/>
+  <img src="docs/assets/companion-bar.png" width="820" alt="Delight Notch Companion Bar" />
+</div>
+
+<br/>
+
+<table>
+  <tr>
+    <td align="center" width="58%">
+      <img src="docs/assets/desktop-clock.jpg" width="420" alt="Skeuomorphic Desktop Clock" /><br/>
+      <sub><strong>Desktop Clock</strong> · 9 tactile themes, shuffle lever, weather &amp; tickers</sub>
+    </td>
+    <td align="center" width="42%" rowspan="2">
+      <img src="docs/assets/creation-writer.jpg" width="285" alt="Zen Short-Note Writer" /><br/>
+      <sub><strong>Zen Writer</strong> · Paper themes, Markdown &amp; multi-target save</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="58%">
+      <img src="docs/assets/card-toaster.jpg" width="420" alt="Braun-inspired Card Toaster" /><br/>
+      <sub><strong>Card Toaster</strong> · 5 collectible styles &amp; multi-page HD PNG export</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Installation
+
+> Requires **Apple Silicon (arm64)** and **macOS 13 Ventura or later**.
+
+### Homebrew (Recommended)
+
+Automatically clears the Gatekeeper quarantine attribute on install:
+
+```sh
+brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
+brew install --cask dengzai
+```
+
+Upgrade or uninstall:
+
+```sh
+brew upgrade --cask dengzai
+brew uninstall --cask dengzai
+```
+
+### Direct DMG Download
+
+Download the latest `Dengzai-<version>-arm64.dmg` from [GitHub Releases](https://github.com/1xdali/Dengzai/releases/latest) and drag `灯仔.app` into `/Applications`.
+
+> Builds are currently ad-hoc signed (unnotarized). If macOS Gatekeeper warns on first launch, run once in Terminal:
+>
+> ```sh
+> xattr -cr /Applications/灯仔.app
+> ```
+
+---
+
+## Features
+
+| Module | Highlights |
+| --- | --- |
+| **Notch Companion** | Fits MacBook notches and external displays with Classic & Braun Charcoal styles, **fullscreen auto-hide**, Standard/Compact presets, drag-and-drop toolbar slots, Apple Music / Spotify / Podcasts / MyGo Music controls, and live Binance perpetual tickers. |
+| **Desktop Clock** | **9 tactile themes** (Metal, Terminal, Delight, Silicone, Pixel, Blueprint, Pure White, Pure Black, Trading) with a physical lever to shuffle themes, city weather mini-display, multi-ticker rotation, and hardware mute switch. |
+| **Card Toaster** | Braun-inspired card toaster with a tactile spring lever and **5 collectible card styles** (Specimen, Receipt, Telemetry, 35mm Film, Boarding Pass), WYSIWYG composer & editor, searchable archive overview, and semantic multi-page HD PNG export (`Auto` / `3:4` / `9:16` / `1:1`) with custom watermark & serial toggles. |
+| **Creation & Notion Form** | Distraction-free Zen writer with Markdown, image paste, paper textures, and multi-destination saving (**Notion, Apple Notes, flomo, Obsidian**), plus a floating Notion database quick-entry form (`⌘↵` to submit). |
+| **Hydration Reminder** | Lightweight top-of-screen toast nudges with custom intervals (30–120 min), active hours, lunch quiet window, and one-click pause — no water-logging guilt. |
+
+---
+
+## Privacy & Local-First
+
+- **Zero telemetry, no accounts**: All local data lives under `~/Library/Application Support/Dengzai/` and can be revealed or trashed in one click from Settings.
+- **Local encrypted credential vault**: Notion tokens and flomo webhooks are encrypted on disk using `CryptoKit` **AES-256-GCM + HKDF-SHA256** bound to your Mac's hardware UUID (`0700` dir / `0600` atomic writes) — avoiding repeated Keychain password prompts across ad-hoc Homebrew upgrades.
+- **Explicit network controls**: Market (Binance) and weather (Open-Meteo) networking can be toggled independently in **Settings → Network & Privacy**.
+
+---
+
+## Build from Source
+
+Requires macOS 13+ and Xcode Command Line Tools (pure Swift / AppKit / SwiftUI):
+
+```sh
+git clone https://github.com/1xdali/Dengzai.git
+cd Dengzai
+
+zsh tools/restart-preview.sh   # Build & restart dist/灯仔.app
+zsh test.sh                    # Run architecture guardrails & unit tests
+zsh tools/package.sh           # Build local DMG (dist/灯仔.dmg)
+```
+
+- Documentation (Chinese): [Usage](docs/usage.md) · [Architecture](docs/architecture.md) · [Release & Verification](docs/release.md)
+- Branch note: Keep the `system` branch intact (historical multi-plugin milestone).
+
+---
+
+## Credits
+
+Built with inspiration and open-source assets from (full notices bundled in **Settings → About → Open Source Licenses**):
+
+- [Glint](https://github.com/salahu01/glint-app) · [Bloub](https://github.com/jeremy-prt/bloub) · [Phosphor Icons](https://phosphoricons.com)
+- [Ark Pixel Font](https://github.com/TakWolf/ark-pixel-font) · [ZCOOL KuaiLe](https://github.com/googlefonts/zcool-kuaile)
+- [Natural Earth](https://www.naturalearthdata.com)
+
+## License
+
+Released under the [MIT License](LICENSE).

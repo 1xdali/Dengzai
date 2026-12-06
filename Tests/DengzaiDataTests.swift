@@ -54,3 +54,46 @@ func testDengzaiPreferenceMigration() throws {
     XCTAssertEqual(migrated["unrelated"] as? String, "keep")
     XCTAssertTrue(migrated.keys.allSatisfy { !$0.contains("LearningNotes") })
 }
+
+func testLocalCredentialVaultEncryptionPermissionsAndRecovery() throws {
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appendingPathComponent("dengzai-vault-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fm.removeItem(at: dir) }
+
+    let vault = LocalCredentialVault(directory: dir, machineIDProvider: { "MAC-TEST-UUID-A" })
+    XCTAssertEqual(vault.read(CredentialVault.Key.notion), "")
+
+    let secretToken = "ntn_test_super_secret_token_987654321"
+    let flomoURL = "https://flomoapp.com/iwh/test/secret123/"
+    try vault.write(secretToken, for: CredentialVault.Key.notion)
+    try vault.write(flomoURL, for: CredentialVault.Key.flomo)
+
+    // Verify encrypted at rest (no plaintext leak) and strict 0700 / 0600 POSIX permissions
+    let rawText = String(decoding: try Data(contentsOf: vault.fileURL), as: UTF8.self)
+    XCTAssertFalse(rawText.contains(secretToken))
+    XCTAssertFalse(rawText.contains(flomoURL))
+    let dirPerms = (try fm.attributesOfItem(atPath: dir.path)[.posixPermissions] as? NSNumber)?.intValue
+    let filePerms = (try fm.attributesOfItem(atPath: vault.fileURL.path)[.posixPermissions] as? NSNumber)?.intValue
+    XCTAssertEqual(dirPerms, 0o700)
+    XCTAssertEqual(filePerms, 0o600)
+
+    // Reload from disk with same machine ID -> exact values preserved
+    let reloaded = LocalCredentialVault(directory: dir, machineIDProvider: { "MAC-TEST-UUID-A" })
+    XCTAssertEqual(reloaded.read(CredentialVault.Key.notion), secretToken)
+    XCTAssertEqual(reloaded.read(CredentialVault.Key.flomo), flomoURL)
+
+    // Delete single key preserves sibling key
+    try reloaded.delete(CredentialVault.Key.flomo)
+    let afterDelete = LocalCredentialVault(directory: dir, machineIDProvider: { "MAC-TEST-UUID-A" })
+    XCTAssertEqual(afterDelete.read(CredentialVault.Key.notion), secretToken)
+    XCTAssertEqual(afterDelete.read(CredentialVault.Key.flomo), "")
+
+    // Foreign machine ID cannot decrypt and safely recovers by backing up unreadable vault on next write
+    let foreign = LocalCredentialVault(directory: dir, machineIDProvider: { "MAC-OTHER-UUID-B" })
+    XCTAssertEqual(foreign.read(CredentialVault.Key.notion), "")
+    try foreign.write("ntn_new_machine_token", for: CredentialVault.Key.notion)
+    let backups = try fm.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("credentials.vault.corrupted-") }
+    XCTAssertEqual(backups.count, 1)
+    let foreignReloaded = LocalCredentialVault(directory: dir, machineIDProvider: { "MAC-OTHER-UUID-B" })
+    XCTAssertEqual(foreignReloaded.read(CredentialVault.Key.notion), "ntn_new_machine_token")
+}

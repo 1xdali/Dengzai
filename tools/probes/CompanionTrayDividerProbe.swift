@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import SwiftUI
 
 /// Renders the expanded companion row with the music controls on the left and icons on the right,
@@ -10,23 +9,14 @@ import SwiftUI
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
-        _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
         let domain = "dengzai.tray-divider-probe.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
-        defer { try? FileManager.default.removeItem(at: root) }
-        var listings: [PluginListing] = []
-        for id in ["flight", "water-drop"] {
-            let package = try JSONEncoder().encode(PluginPackage(id: id, version: "1.0.0", api: PluginFiles.api, executable: Data([0])))
-            let listing = PluginListing(id: id, name: id, summary: "", version: "1.0.0", url: root, sha256: PluginFiles.digest(package))
-            try PluginFiles.writePackage(package, listing: listing, root: root)
-            listings.append(listing)
-        }
-        let plugins = PluginManager(root: root, catalog: listings, bundledPackages: nil)
         let preferences = NotchPreferences(defaults: defaults)
-        preferences.setLayout(CompanionLayout(left: [.market], right: [.time, .hissory], trayLeft: [.nowPlaying, .musicControls],
-                                              trayRight: [.sound, .flight, .waterDrop, .clock, .write, .settings]))
+        // The pixel scan expects the classic tray's solid black background.
+        preferences.appearanceStyle = .classic
+        preferences.setLayout(CompanionLayout(left: [.market], right: [.time], trayLeft: [.nowPlaying, .musicControls],
+                                              trayRight: [.sound, .notionForm, .cardToaster, .clock, .write, .settings]))
         let music = AppleMusicStore(executor: ProbeMusicExecutor(), openMusic: {}, defaults: defaults)
         let model = ClockModel(defaults: defaults)
         let window = NSWindow(contentRect: NSRect(x: 80, y: 200, width: 460, height: 32), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -37,8 +27,6 @@ import SwiftUI
             window.contentView?.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
         }
-        for _ in 0..<80 where !plugins.installed.isSuperset(of: ["flight", "water-drop"]) { settle(0.025) }
-        precondition(plugins.installed.isSuperset(of: ["flight", "water-drop"]), "Probe plugins were not installed: \(plugins.installed)")
         music.connect()
         for _ in 0..<80 where !music.connected { settle(0.025) }
         precondition(music.connected, "Fake Apple Music did not connect")
@@ -52,7 +40,7 @@ import SwiftUI
             else { precondition(preferences.trayDividerFraction == nil, "Default must be measured before any position is saved") }
             window.setContentSize(NSSize(width: width, height: 32))
             window.contentView = NSHostingView(rootView: NotchExpandedPanel(model: model, preferences: preferences, music: music, market: nil,
-                width: width, activity: {}, write: {}, settings: {}, close: {}, plugins: plugins))
+                width: width, write: {}, settings: {}, close: {}))
             window.orderFront(nil)
             settle()
             settle()
@@ -101,32 +89,6 @@ import SwiftUI
                      "Right icons must stay against the outer edge")
         print("PASS: divider hugs the left group, stops with equal gaps at its right limit, right icons stay at the edge")
 
-        // The intrinsic text width must survive a proposal narrower than the airplane and readout together.
-        func readoutFrame(_ elapsed: String) -> CGRect {
-            let host = NSHostingView(rootView: FlightControlLabel(elapsed: elapsed, active: true)
-                .frame(width: 42, height: 28, alignment: .trailing))
-            window.contentView = host
-            settle()
-            func find(_ element: NSObject) -> CGRect? {
-                if ["accessibilityValue", "accessibilityLabel", "accessibilityTitle"].contains(where: { key in
-                    element.responds(to: NSSelectorFromString(key)) && (element.value(forKey: key) as? String) == elapsed
-                }),
-                   element.responds(to: NSSelectorFromString("accessibilityFrame")) {
-                    return (element.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue
-                }
-                guard element.responds(to: NSSelectorFromString("accessibilityChildren")),
-                      let children = element.value(forKey: "accessibilityChildren") as? [NSObject] else { return nil }
-                return children.lazy.compactMap(find).first
-            }
-            guard let frame = find(window) ?? find(host), !frame.isEmpty else { fatalError("Missing flight time \(elapsed)") }
-            return frame
-        }
-        let shortTime = readoutFrame("24m")
-        let longTime = readoutFrame("1h 13m")
-        precondition(abs(longTime.height - shortTime.height) < 1 && longTime.width - shortTime.width >= 17,
-                     "The long flight time must fit on one line: \(shortTime), \(longTime)")
-        precondition(abs(longTime.maxX - shortTime.maxX) < 1, "The readout must grow toward the left")
-        print("PASS: 1h 13m stays on one line and grows toward the left")
     }
 }
 

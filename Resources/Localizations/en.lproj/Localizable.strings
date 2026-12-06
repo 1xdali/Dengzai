@@ -1188,7 +1188,7 @@
 "无法完成这次调整。" = "Could not complete this adjustment.";
 "无法完整核对 Notion 中的内容，原文已保留。" = "Could not fully verify the content in Notion. Original text has been kept.";
 "无法完整读取目标库列表，请重试。" = "Could not load the full database list. Please try again.";
-"无法将密钥保存到 Mac 钥匙串。" = "Could not save the key to macOS Keychain.";
+"无法将密钥保存到本机加密存储。" = "Could not save the key to local encrypted storage.";
 "无法打开 TradingView" = "Could not open TradingView";
 "无法打开 TradingView，请重试" = "Could not open TradingView. Please try again.";
 "无法更新 Mac 钥匙串中的密钥。" = "Could not update the key in macOS Keychain.";
@@ -1869,7 +1869,7 @@
 "类 Soulver 的自然语言便签计算器：APR/APY 互转、月化/日化换算、DCA 定投与金字塔建仓。" = "Soulver-style natural-language notepad calculator: APR/APY conversion, monthly/daily equivalents, DCA, and pyramid scaling.";
 "粘贴" = "Paste";
 "粘贴 flomo 记录 API 地址" = "Paste flomo API URL";
-"粘贴集成密钥（仅保存在本机钥匙串）" = "Paste integration token (stored only in local Keychain)";
+"粘贴集成密钥（仅加密保存在本机）" = "Paste integration token (encrypted locally on this Mac)";
 "精细" = "Detailed";
 "系统与媒体" = "System & Media";
 "系统尚未启用，请在登录项中检查。" = "Not enabled by the system yet. Check Login Items in System Settings.";
@@ -1974,6 +1974,8 @@
 "自动记录专注，离开后结算。" = "Automatically tracks focus and settles when you leave.";
 "自动识别" = "Auto Detect";
 "自动隐藏" = "Auto Hide";
+"全屏时自动隐藏" = "Hide in Full Screen";
+"陪伴栏所在屏幕进入全屏时隐藏，退出全屏后恢复" = "Hide when an app goes full screen on the companion bar’s display and restore the bar after it exits full screen";
 "天光边框" = "Daylight Border";
 "边框随时间变色" = "Color changes with time";
 "自定义" = "Custom";
@@ -2641,3 +2643,6 @@
 "轮播" = "Rotate";
 "显示今日喝水记录，点击即记为已喝" = "Show today's water count; click to log a sip";
 "在天气与喝水之间自动切换" = "Automatically alternate between weather and hydration";
+"有原附件无法读取，已保留原卡片。请恢复附件后重新打开编辑。" = "An original attachment couldn’t be read. Restore the attachment and reopen the editor. The original card has been preserved.";
+"所选位置已有同名导出文件夹。请选择其他位置，或重命名现有文件夹后再导出。" = "An export folder with this name already exists. Choose another location or rename the existing folder before exporting.";
+"将在新文件夹中导出 %d 张高清卡片 PNG" = "Export %d high-resolution card PNGs into a new folder.";

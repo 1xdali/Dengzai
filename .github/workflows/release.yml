@@ -43,18 +43,17 @@ jobs:
           publish=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | python3 tools/app-release-decision.py "$version" "$build")
           updates=false
           if [[ "$publish" == true && -n "$UPDATE_REPOSITORY" ]]; then
-            if [[ ! "$UPDATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || "$(printf %s "$UPDATE_REPOSITORY" | tr A-Z a-z)" == "$(printf %s "$GITHUB_REPOSITORY" | tr A-Z a-z)" ]]; then
-              echo 'Set the DENGZAI_UPDATE_REPOSITORY variable to the public downloads repository.' >&2
+            if [[ ! "$UPDATE_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+              echo 'Set DENGZAI_UPDATE_REPOSITORY to a valid owner/repo slug.' >&2
               exit 1
             fi
-            # No write token for the public repository is needed or used.
             [[ "$(curl --fail --silent --show-error "https://api.github.com/repos/$UPDATE_REPOSITORY" | jq -r .visibility)" == public ]]
             base="https://github.com/$UPDATE_REPOSITORY/releases"
             echo "DENGZAI_UPDATE_FEED_URL=$base/latest/download/appcast.xml" >> "$GITHUB_ENV"
             echo "DENGZAI_UPDATE_ASSET_BASE=$base/download/v$version" >> "$GITHUB_ENV"
             updates=true
           elif [[ "$publish" == true ]]; then
-            echo '::notice::No public update repository configured; publishing the private DMG without an appcast.'
+            echo '::notice::No Sparkle update feed configured; publishing DMG and Homebrew Cask.'
           fi
           echo "DENGZAI_VERSION=$version" >> "$GITHUB_ENV"
           echo "DENGZAI_BUILD_NUMBER=$build" >> "$GITHUB_ENV"
@@ -95,7 +94,7 @@ jobs:
         with:
           name: Dengzai-${{ needs.package.outputs.version }}-arm64
           path: release
-      - name: Publish to the private repository
+      - name: Publish GitHub Release
         shell: bash
         working-directory: release
         run: |
@@ -106,12 +105,28 @@ jobs:
           if [[ -f dengzai.rb ]]; then
             assets+=(dengzai.rb)
           fi
-          printf 'Build: %s\n\n源码构建：%s\n' "$DENGZAI_BUILD_NUMBER" "$GITHUB_SHA" > "$RUNNER_TEMP/notes.md"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Build: $DENGZAI_BUILD_NUMBER · Commit: $GITHUB_SHA
+
+          ### Homebrew 安装 / 升级
+
+          \`\`\`sh
+          brew tap 1xdali/dengzai https://github.com/$GITHUB_REPOSITORY
+          brew install --cask dengzai
+          # 升级
+          brew upgrade --cask dengzai
+          \`\`\`
+
+          ### 手动下载 DMG
+
+          下载下方 \`$stem.dmg\` 拖入「应用程序」。本包采用免费临时签名（未公证），如系统提示「已损坏」或「无法验证开发者」，执行一次：
+
+          \`\`\`sh
+          xattr -cr /Applications/灯仔.app
+          \`\`\`
+          EOF
           if [[ -f appcast.xml ]]; then
             assets+=("$stem.zip" appcast.xml)
-            printf '\n将全部附件原样复制到公开仓库同名 Release，并设为 Latest。\n' >> "$RUNNER_TEMP/notes.md"
-          else
-            printf '\n未配置公开更新源，此包通过 DMG 安装和升级。\n' >> "$RUNNER_TEMP/notes.md"
           fi
           gh release create "$tag" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "灯仔 $DENGZAI_VERSION" --notes-file "$RUNNER_TEMP/notes.md"

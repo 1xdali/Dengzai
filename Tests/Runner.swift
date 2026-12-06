@@ -126,6 +126,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
 
         try testDengzaiDataMigration(); passed("local data migration keeps legacy files and does not overwrite current stores")
         try testDengzaiPreferenceMigration(); passed("legacy settings and window positions migrate to Dengzai without overwriting current settings")
+        try testLocalCredentialVaultEncryptionPermissionsAndRecovery(); passed("CredentialVault: AES-256-GCM local encryption, 0700/0600 permissions, machine binding and corrupted-vault recovery")
         try testCompanionLayoutPresetsMigrationAndEditing(); passed("Companion layout: preset sizes, legacy migration, persistence, validation and legacy switches")
         HydrationTests().testHydrationReminderPlan(); passed("Hydration reminder plan: interval window, lunch break, pause and invalid interval")
         testCreationZenModePolicy(); passed("Creation Zen mode: cropped window and independent edge reveals")
@@ -136,6 +137,8 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try await CardNoteTests().testAllFiveCardStylesPersistExportAndLegacyDecode(); passed("CardToaster: all 5 card styles persist, export PNG and decode legacy records")
 
         let sm = StateMachineTests()
+        try await MarketTests().testCatalogCooldownCancelsStreamAndResumesQuotes(); passed("market catalog cooldown closes the active stream and resumes quotes after the connection budget")
+        try CardNoteTests().testMultiPageExportPublishesWholeFolderWithoutReplacingIt(); passed("multi-page export publishes a complete folder without replacing an existing batch")
         try await sm.testHTTPRetryAfterBoundsAndNonFiniteWait(); passed("HTTPRetryAfter bounds, trimming and non-finite wait guard")
         sm.testPostureToggleOffResetsNotifiedAndAvailabilityStopClearsInactive(); passed("Posture toggle off resets notified latch and availability stop clears inactive reasons")
         try await sm.testMarketStoreDropsStaleTickAfterStreamErrorAndAvoidsPrematureDelayed(); passed("MarketStore drops stale ticks after stream error and preserves limited state")
@@ -143,6 +146,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         sm.testHydrationToastHideWhenDisabledClearsReminderActive(); passed("Hydration toast hide clears reminderActive when reminders are disabled")
         sm.testFullscreenDetectionAndPreferenceDefault(); passed("CompanionFullscreenMonitor geometry detection and hideInFullscreen preference")
         try await sm.testCardNoteStoreUpdatePreservesIdentityAndReplacesTextAndStyle(); passed("CardToaster updateCard preserves identity and persists edited text and style")
+        try await sm.testCardExportAspectRatioSlicingAndWatermarkOptions(); passed("CardToaster export aspect ratios (3:4/9:16/1:1), smart multi-page slicing, single long image and watermark/serial options")
 
         print("All \(passedCount) tests passed.")
     }

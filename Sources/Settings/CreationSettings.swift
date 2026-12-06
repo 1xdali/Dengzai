@@ -551,7 +551,7 @@ struct CreationSettingsView: View {
         VStack(alignment: .leading, spacing: 7) {
             step(1, L("创建内部集成，允许读取和插入内容"), link: (L("创建"), "https://www.notion.so/profile/integrations"))
             step(2, L("在数据库的「连接」中添加此集成"), link: (L("打开"), store.target.url))
-            step(3, L("粘贴集成密钥（仅保存在本机钥匙串）"), link: nil)
+            step(3, L("粘贴集成密钥（仅加密保存在本机）"), link: nil)
             HStack(spacing: 8) {
                 SecureField(L("Notion 集成密钥"), text: $form.token, prompt: Text(""))
                     .textFieldStyle(.plain)

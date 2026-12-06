@@ -197,7 +197,7 @@ struct CompanionToolbarEditor: View {
     private static let emptyTrayHeight: CGFloat = 34
 
     private func zone(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, height: CGFloat) -> some View {
-        CompanionWing(layout: layout, side: zone, width: width) { item, _, timeLeading in
+        CompanionWing(layout: layout, side: zone, width: width, outerPadding: CompanionLayout.outerPadding(for: preferences.appearanceStyle)) { item, _, timeLeading in
             chip(item, context: .bar, zone: zone, timeLeading: timeLeading)
         }
         .frame(height: height)

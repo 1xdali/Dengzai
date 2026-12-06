@@ -23,7 +23,7 @@ enum MarketDataError: Error {
 struct MarketRetryPolicy { static let minimumSpacing: TimeInterval = 10
     static func delay(attempt: Int) -> TimeInterval { min(300, 10 * pow(2, Double(min(5, max(0, attempt))))) }
     static func cooldown(status: Int, retryAfter: String?, now: Date = Date()) -> Date { let fallback: TimeInterval = status == 418 ? 1800 : 120
-        return now.addingTimeInterval(max(fallback, HTTPRetryAfter.delay(retryAfter, fallback: fallback, now: now))) } }
+        return now.addingTimeInterval(max(fallback, HTTPRetryAfter.delay(retryAfter, fallback: fallback, now: now, maxDelay: .infinity))) } }
 protocol MarketDataProviding: Sendable { func stream(assets: [MarketAsset], receive: @escaping @Sendable (MarketAsset, MarketQuote) -> Void) async throws
     func contracts() async throws -> [MarketAsset]
     func price(for asset: MarketAsset) async throws -> MarketQuote

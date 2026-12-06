@@ -12,6 +12,30 @@ final class CardNoteTests: XCTestCase {
         return image
     }
 
+    func testMultiPageExportPublishesWholeFolderWithoutReplacingIt() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("dengzai-batch-\(UUID())", isDirectory: true)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        let card = CardNoteRecord(id: UUID(), serialNumber: 1, createdAt: Date(), text: "Test",
+                                  imageFilenames: [], exportFilename: "card.png")
+        let sources = (1...2).map { root.appendingPathComponent("source-\($0).png") }
+        try Data([1]).write(to: sources[0])
+        XCTAssertThrowsError(try CardNoteStore.writeExportBatch(from: sources, for: card, in: root))
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: root.path), ["source-1.png"])
+        try Data([2]).write(to: sources[1])
+        try CardNoteStore.writeExportBatch(from: sources, for: card, in: root)
+
+        let folder = "Delight-\(card.formattedSerial)-\(card.formattedDate)"
+        let output = root.appendingPathComponent(folder, isDirectory: true)
+        let pages = (1...2).map { output.appendingPathComponent("\(folder)-\($0)of2.png") }
+        XCTAssertEqual(try pages.map { try Data(contentsOf: $0) }, [Data([1]), Data([2])])
+        try Data([3]).write(to: sources[0])
+        XCTAssertThrowsError(try CardNoteStore.writeExportBatch(from: sources, for: card, in: root))
+        XCTAssertEqual(try pages.map { try Data(contentsOf: $0) }, [Data([1]), Data([2])])
+        XCTAssertEqual(Set(try files.contentsOfDirectory(atPath: root.path)), ["source-1.png", "source-2.png", folder])
+    }
+
     func testCreateMultiImageCardsExportPNGAndReload() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("dengzai-card-tests-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }

@@ -35,6 +35,7 @@ import Combine
     var clockHost: NSView!
     let companionAutoHide = CompanionAutoHide()
     let companionFullscreen = CompanionFullscreenMonitor()
+    var companionDisplayID: CGDirectDisplayID?
     let notchExpansion = NotchExpansionState()
     var renderedNotch = false
     var renderedNotchGeometry: NotchGeometry?
@@ -168,7 +169,8 @@ import Combine
 
         AppleMusicStore.shared.$message.dropFirst().sink { [weak self] message in
             DispatchQueue.main.async {
-                guard let self, let message, NotchPreferences.shared.enabled, self.modes.mode == .clock else { return }
+                guard let self, let message, NotchPreferences.shared.enabled,
+                      self.modes.mode == .clock, !self.companionFullscreen.isFullscreen else { return }
                 self.feedbackToast.show(message, below: self.window, accent: Color(hex: 0x91D4DF))
             }
         }.store(in: &modeSubscriptions)
@@ -194,13 +196,13 @@ import Combine
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, NotchPreferences.shared.enabled else { return }
-                self.clockHost = self.makeClockHost()
                 self.scheduleModeUpdate(clockOnly: true)
             }
         }
         glint.model.$celebrationText.dropFirst().sink { [weak self] text in
             DispatchQueue.main.async {
                 guard let self, let window = self.window else { return }
+                guard !self.companionFullscreen.isFullscreen else { return }
                 self.feedbackToast.show(text, below: window, accent: Color(hex: self.glint.model.theme.glow), matchesClockCabinet: true)
             }
         }.store(in: &modeSubscriptions)
@@ -547,7 +549,10 @@ import Combine
     func applicationWillTerminate(_ notification: Notification) { stopLocalStores() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
     func applicationDidHide(_ notification: Notification) { companionAutoHide.stop(); companionFullscreen.stop(); feedbackToast.hide(); glint.silence(); updateDataVisibility() }
-    func applicationDidUnhide(_ notification: Notification) { scheduleModeUpdate(clockOnly: true); updateDataVisibility() }
+    func applicationDidUnhide(_ notification: Notification) {
+        if modes.mode == .clock { applyMode() }
+        updateDataVisibility()
+    }
 
     @objc func returnToClock() {
         for panel in auxiliaryWindows where panel.closeIfKey() { return }

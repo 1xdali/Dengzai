@@ -52,7 +52,7 @@ struct NotchDisplaySettingsCard: View {
                 )
                 SettingsToggleRow(
                     title: "全屏时自动隐藏",
-                    detail: "全屏观看视频或演示时隐藏陪伴栏",
+                    detail: "陪伴栏所在屏幕进入全屏时隐藏，退出全屏后恢复",
                     value: $preferences.hideInFullscreen
                 )
                 SettingsToggleRow(

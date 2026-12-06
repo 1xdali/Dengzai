@@ -3,6 +3,7 @@ import SwiftUI
 struct CardSettingsView: View {
     let palette: ThemePalette
     @ObservedObject private var lexicon = SpecimenLexiconStore.shared
+    @ObservedObject private var exportPrefs = CardExportPreferences.shared
 
     @State private var positiveInput = ""
     @State private var negativeInput = ""
@@ -21,6 +22,7 @@ struct CardSettingsView: View {
                         detail: "在任意应用中唤出或收起吐卡机"
                     )
                 }
+                exportSection
                 previewSection
                 lexiconSection(
                     title: "积极情绪词",
@@ -54,6 +56,54 @@ struct CardSettingsView: View {
             .padding(.top, 8)
             .padding(.bottom, SettingsMetrics.pageInset)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var exportSection: some View {
+        SettingsSection(
+            title: "手机导出",
+            detail: "控制拷贝、AirDrop 与导出高清 PNG 的画幅比例、超长切图和水印",
+            palette: palette
+        ) {
+            SettingsRow(title: "画幅比例", detail: "选择固定比例便于发小红书或朋友圈") {
+                Picker("", selection: $exportPrefs.aspectRatio) {
+                    ForEach(CardExportAspectRatio.allCases) { ratio in
+                        Text(ratio.label).tag(ratio)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 320)
+            }
+
+            if exportPrefs.aspectRatio != .auto {
+                SettingsToggleRow(
+                    title: "超长自动切成多张",
+                    detail: "内容超出画幅高度时自动避开文字行切分成多张图；关闭则导出单张长图",
+                    value: $exportPrefs.splitLongCard
+                )
+            }
+
+            SettingsToggleRow(
+                title: "显示卡片编号",
+                detail: "关闭后导出图隐藏 NO.001 编号",
+                value: $exportPrefs.showSerial
+            )
+
+            SettingsToggleRow(
+                title: "显示底部水印",
+                detail: "开启后在卡片底部显示品牌或自定义文字",
+                value: $exportPrefs.showWatermark
+            )
+
+            if exportPrefs.showWatermark {
+                SettingsRow(title: "自定义水印", detail: "留空默认显示 Delight") {
+                    TextField(L("Delight"), text: $exportPrefs.watermarkText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12.5))
+                        .frame(width: 170)
+                }
+            }
         }
     }
 

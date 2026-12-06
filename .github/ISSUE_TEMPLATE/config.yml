@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用说明 / Usage Guide
+    url: https://github.com/1xdali/Dengzai/blob/main/docs/usage.md
+    about: 查看配置、快捷键、吐卡机与外部笔记连接说明
+  - name: 下载与 Homebrew 安装 / Releases
+    url: https://github.com/1xdali/Dengzai/releases/latest
+    about: 获取最新版 DMG 与更新说明

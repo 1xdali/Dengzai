@@ -1,7 +1,7 @@
 import Foundation
 
 enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, nowPlaying, musicControls, time, sound, notionForm, settings, clock, write
+    case market, nowPlaying, musicControls, time, sound, notionForm, cardToaster, settings, clock, write
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -11,6 +11,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .time: return L("时间")
         case .sound: return L("时钟声音")
         case .notionForm: return L("表格速记")
+        case .cardToaster: return L("吐卡机")
         case .settings: return L("设置")
         case .clock: return L("切换到时钟")
         case .write: return L("开始创作")
@@ -24,6 +25,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .time: return L("点按时间切换 12／24 小时制")
         case .sound: return L("开关时钟声音")
         case .notionForm: return L("打开表格速记")
+        case .cardToaster: return L("打开吐卡机")
         case .settings: return L("打开设置")
         case .clock: return L("从顶部陪伴切换为桌面时钟")
         case .write: return L("打开创作便签")
@@ -35,7 +37,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
-        case .sound, .settings, .clock, .write, .notionForm: return 24
+        case .sound, .settings, .clock, .write, .notionForm, .cardToaster: return 24
         }
     }
     var isMusic: Bool { self == .nowPlaying || self == .musicControls }
@@ -79,7 +81,7 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     static func standard(music: Bool = true, market: Bool = true) -> Self {
         .init(
             left: (market ? [.market] : []) + (music ? [.nowPlaying] : []) + [.time],
-            right: (music ? [.musicControls] : []) + [.sound, .settings, .notionForm, .clock, .write]
+            right: (music ? [.musicControls] : []) + [.sound, .settings, .notionForm, .cardToaster, .clock, .write]
         )
     }
 
@@ -87,7 +89,7 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         left: [.market],
         right: [.time],
         trayLeft: [.nowPlaying, .musicControls],
-        trayRight: [.sound, .settings, .notionForm, .clock, .write]
+        trayRight: [.sound, .settings, .notionForm, .cardToaster, .clock, .write]
     )
 
     static var presets: [(name: String, detail: String, layout: CompanionLayout)] {
@@ -121,7 +123,8 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     func zone(of item: CompanionItem) -> CompanionZone? { CompanionZone.allCases.first { self[$0].contains(item) } }
     func contains(_ item: CompanionItem) -> Bool { all.contains(item) }
 
-    static let outerPadding: CGFloat = 26
+    static let outerPadding: CGFloat = 18
+    static let braunOuterPadding: CGFloat = 26
     static let innerPadding: CGFloat = 6
     static let barItemSpacing: CGFloat = 2
     static let trayDividerGap: CGFloat = 8
@@ -129,13 +132,18 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     static let rightBase: CGFloat = innerPadding + outerPadding
     static let minimumWing: CGFloat = 48
 
+    static func outerPadding(for style: CompanionAppearanceStyle) -> CGFloat {
+        style == .braunCharcoal ? braunOuterPadding : outerPadding
+    }
+
     private static func barItemsWidth(_ items: [CompanionItem], showsSeconds: Bool, use24Hour: Bool) -> CGFloat {
         CGFloat(max(0, items.count - 1)) * barItemSpacing + items.reduce(0) { $0 + $1.slotWidth(showsSeconds: showsSeconds, use24Hour: use24Hour) }
     }
 
-    func wingWidths(showsSeconds: Bool = false, use24Hour: Bool = true) -> (left: CGFloat, right: CGFloat) {
-        let l = Self.leftBase + Self.barItemsWidth(left, showsSeconds: showsSeconds, use24Hour: use24Hour)
-        let r = Self.rightBase + Self.barItemsWidth(right, showsSeconds: showsSeconds, use24Hour: use24Hour)
+    func wingWidths(showsSeconds: Bool = false, use24Hour: Bool = true, style: CompanionAppearanceStyle = .classic) -> (left: CGFloat, right: CGFloat) {
+        let base = Self.outerPadding(for: style) + Self.innerPadding
+        let l = base + Self.barItemsWidth(left, showsSeconds: showsSeconds, use24Hour: use24Hour)
+        let r = base + Self.barItemsWidth(right, showsSeconds: showsSeconds, use24Hour: use24Hour)
         return (max(Self.minimumWing, l), max(Self.minimumWing, r))
     }
 

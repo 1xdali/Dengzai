@@ -12,21 +12,12 @@ import SwiftUI
         let domain = "dengzai.toolbar-preview-probe.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
-        defaults.set(try JSONEncoder().encode(["left": ["lamp", "market"], "right": ["settings"]]), forKey: NotchPreferences.layoutKey)
+        defaults.set(try JSONEncoder().encode(["left": ["lamp", "hissory", "market"], "right": ["answerBook", "calcPad", "settings"]]), forKey: NotchPreferences.layoutKey)
         let preferences = NotchPreferences(defaults: defaults)
         precondition(preferences.layout == CompanionLayout(left: [.market], right: [.settings]))
         preferences.setLayout(.standard())
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let listings = try [("hissory", "时间小蛇"), ("answer-book", "答案之书"), ("calc-pad", "投资算盘")].map { id, name in
-            let package = try JSONEncoder().encode(PluginPackage(id: id, version: "1.0.0", api: PluginFiles.api, executable: Data([0])))
-            let listing = PluginListing(id: id, name: name, summary: "", version: "1.0.0", url: root, sha256: PluginFiles.digest(package))
-            try PluginFiles.writePackage(package, listing: listing, root: root)
-            return listing
-        }
-        let plugins = PluginManager(root: root, catalog: listings, bundledPackages: nil)
         let host = NSHostingView(rootView: ScrollView {
-            CompanionToolbarEditor(preferences: preferences, plugins: plugins, provider: .appleMusic, palette: .mono(.white))
+            CompanionToolbarEditor(preferences: preferences, provider: .appleMusic, palette: .mono(.white))
                 .padding(20).frame(width: 540).background(.white)
         }.frame(width: 540, height: 540))
         let window = NSWindow(contentRect: NSRect(x: 100, y: 200, width: 540, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
@@ -123,12 +114,11 @@ import SwiftUI
             settle()
         }
         func verifyPreview(_ name: String, musicZone: CompanionZone, timeZone: CompanionZone) throws {
-            precondition(HissoryHorizonMark.artwork != nil, "Example artwork is missing")
             let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(name + ".png"))
             let all = nodes(window) + nodes(host)
-            for (item, zone) in [(CompanionItem.market, CompanionZone.left), (.nowPlaying, musicZone), (.hissory, timeZone), (.time, timeZone)] {
+            for (item, zone) in [(CompanionItem.market, CompanionZone.left), (.nowPlaying, musicZone), (.time, timeZone)] {
                 precondition(all.contains { read($0, "accessibilityIdentifier") as? String == "companion-preview-\(item.rawValue)-\(zone.rawValue)" },
                              "Missing \(item.title) in \(zone.title); visible labels: \(all.compactMap(label))")
             }
@@ -155,27 +145,23 @@ import SwiftUI
         }
 
         settle()
-        precondition(plugins.installed == ["hissory", "answer-book", "calc-pad"])
-        let calcPadLibrary = "companion-library-calcPad"
-        _ = frame(calcPadLibrary)
-        if CommandLine.arguments.contains("--drag") || CommandLine.arguments.contains("--calc-pad") {
+        let cardToasterLibrary = "companion-library-cardToaster"
+        _ = frame(cardToasterLibrary)
+        if CommandLine.arguments.contains("--drag") {
             precondition(CGPreflightPostEventAccess(), "System pointer automation unavailable")
             preferences.setLayout(CompanionLayout(left: [.market], right: [.clock], trayRight: [.write]))
             settle()
             let clock = frame("companion-preview-clock-right")
-            drag(from: frame(calcPadLibrary), to: CGPoint(x: clock.midX - 6, y: clock.midY))
-            precondition(preferences.layout.right == [.calcPad, .clock])
+            drag(from: frame(cardToasterLibrary), to: CGPoint(x: clock.midX - 6, y: clock.midY))
+            precondition(preferences.layout.right == [.cardToaster, .clock])
             let write = frame("companion-preview-write-trayRight")
-            drag(from: frame("companion-preview-calcPad-right"), to: CGPoint(x: write.midX - 6, y: write.midY))
+            drag(from: frame("companion-preview-cardToaster-right"), to: CGPoint(x: write.midX - 6, y: write.midY))
             let saved = NotchPreferences(defaults: defaults).layout
-            precondition(saved.trayRight == [.calcPad, .write] && saved.right == [.clock])
-            precondition(!saved.visible(installed: []).contains(.calcPad))
-            precondition(saved.visible(installed: ["calc-pad"]).zone(of: .calcPad) == .trayRight)
-            let library = frame(calcPadLibrary)
-            drag(from: frame("companion-preview-calcPad-trayRight"), to: CGPoint(x: library.midX, y: library.midY))
-            precondition(!NotchPreferences(defaults: defaults).layout.contains(.calcPad))
-            print("PASS: Investment Calculator drag from library to top bar, move to tray, reload, hide when unavailable, and drag out")
-            if CommandLine.arguments.contains("--calc-pad") { return }
+            precondition(saved.trayRight == [.cardToaster, .write] && saved.right == [.clock])
+            let library = frame(cardToasterLibrary)
+            drag(from: frame("companion-preview-cardToaster-trayRight"), to: CGPoint(x: library.midX, y: library.midY))
+            precondition(!NotchPreferences(defaults: defaults).layout.contains(.cardToaster))
+            print("PASS: Card Toaster drag from library to top bar, move to tray, reload and drag out")
             preferences.setLayout(.standard())
             settle()
         }
@@ -203,7 +189,8 @@ import SwiftUI
         precondition(wide.size.width - narrow.size.width == 200 && wide.frame(on: screen).midX == narrow.frame(on: screen).midX)
         precondition(wide.gap == narrow.gap && wide.height == narrow.height)
         let small = NotchGeometry.metrics(width: 330, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: .compact, compactWidth: 1)
-        precondition(small.size.width == 306)
+        precondition(small.wing == 153 && small.rightWing == 91 && small.size.width == 244,
+                     "Compact width must cap the larger wing without stretching the shorter wing to match: \(small)")
         print("PASS: compact width persists, preserves the fixed editor preview, and keeps the native top bar centered")
         clickPreset()
         precondition(preferences.layout == .standard())
@@ -234,7 +221,7 @@ import SwiftUI
             precondition(preferences.trayDividerFraction != startFraction && NotchPreferences(defaults: defaults).trayDividerFraction == preferences.trayDividerFraction)
             print("PASS: dragging the divider moves the left controls both ways, keeps the top row fixed, and saves on release")
 
-            preferences.setLayout(try CompanionLayout.compact.removing(.time).removing(.hissory))
+            preferences.setLayout(try CompanionLayout.compact.removing(.time).removing(.notionForm))
             settle()
             let market = frame("companion-preview-market-left")
             let well = frame("陪伴栏预览")
@@ -247,32 +234,17 @@ import SwiftUI
             precondition(preferences.layout.right.contains(.time), "First drag into the empty right wing was lost: \(preferences.layout)")
             let sound = frame("companion-preview-sound-trayRight")
             drag(from: frame("companion-preview-time-right"), to: CGPoint(x: sound.midX, y: sound.midY))
-            precondition(preferences.layout.zone(of: .time) == .trayRight && !preferences.layout.contains(.hissory))
+            precondition(preferences.layout.zone(of: .time) == .trayRight && !preferences.layout.contains(.notionForm))
             let currentMarket = frame("companion-preview-market-left")
-            drag(from: frame("companion-library-hissory"), to: CGPoint(x: currentMarket.midX, y: currentMarket.midY))
-            precondition(preferences.layout.zone(of: .hissory) == .left && preferences.layout.zone(of: .time) == .trayRight)
+            drag(from: frame("companion-library-notionForm"), to: CGPoint(x: currentMarket.midX, y: currentMarket.midY))
+            precondition(preferences.layout.zone(of: .notionForm) == .left && preferences.layout.zone(of: .time) == .trayRight)
             let song = frame("companion-preview-nowPlaying-trayLeft")
-            drag(from: frame("companion-preview-hissory-left"), to: CGPoint(x: song.midX, y: song.midY))
-            precondition(preferences.layout.zone(of: .hissory) == .trayLeft && preferences.layout.zone(of: .time) == .trayRight)
+            drag(from: frame("companion-preview-notionForm-left"), to: CGPoint(x: song.midX, y: song.midY))
+            precondition(preferences.layout.zone(of: .notionForm) == .trayLeft && preferences.layout.zone(of: .time) == .trayRight)
             let library = frame("companion-library-time")
             drag(from: frame("companion-preview-time-trayRight"), to: CGPoint(x: library.midX, y: library.midY))
-            precondition(!preferences.layout.contains(.time) && preferences.layout.zone(of: .hissory) == .trayLeft)
+            precondition(!preferences.layout.contains(.time) && preferences.layout.zone(of: .notionForm) == .trayLeft)
             print("PASS: first system drag without a focus click, then all four zones and drag-to-remove")
-
-            let bookLayout = CompanionLayout(left: [.market], right: [.sound, .clock, .write])
-            preferences.setLayout(bookLayout)
-            settle()
-            let bookClock = frame("companion-preview-clock-right")
-            let beforeBookClock = CGPoint(x: bookClock.midX - 7, y: bookClock.midY)
-            let afterBookClock = CGPoint(x: bookClock.midX + 7, y: bookClock.midY)
-            drag(from: frame("companion-library-answerBook"), through: [beforeBookClock, afterBookClock, beforeBookClock]) { step in
-                precondition(preferences.layout == bookLayout)
-                let bookX = frame("companion-preview-answerBook-right").midX
-                let clockX = frame("companion-preview-clock-right").midX
-                precondition(step == 1 ? bookX > clockX : bookX < clockX, "Book insertion did not track the pointer")
-            }
-            precondition(preferences.layout.right == [.sound, .answerBook, .clock, .write])
-            print("PASS: dragging Answer Book up from the library and reversing reorders its neighbours before release")
 
             // Bring Settings in from the library, reverse twice over the Clock's original midpoint,
             // and read the neighbour's actual on-screen position while the button is still down.
@@ -298,15 +270,15 @@ import SwiftUI
             precondition(abs(frame(clockID).midX - heldClockX[2]) < 2, "Release must keep the previewed position")
             print("PASS: Settings insertion moves Clock both ways before release and saves the shown order on release")
         }
-        print("PASS: both preset buttons, sample cover, separate time and snake, hidden unavailable plugins, and screenshots")
+        print("PASS: both preset buttons, sample cover, time placement, legacy item migration and screenshots")
     }
 
     @MainActor private static func verifyIconSizing(output: URL) throws {
-        let icons: [CompanionItem] = [.sound, .answerBook, .calcPad, .clock, .settings, .write]
+        let icons: [CompanionItem] = [.sound, .notionForm, .cardToaster, .clock, .settings, .write]
         for context: CompanionItemView.Context in [.bar, .tray] {
             let top = context == .bar
             let rowHeight = top ? 24 : 26
-            let extents: [CGFloat] = top ? [15.5, 16.5, 14.5, 17, 16.5, 15.5] : [13.5, 14.5, 12.5, 17, 14.5, 13.5]
+            let extents: [CGFloat] = top ? [15.5, 15.5, 15.5, 17, 16.5, 15.5] : [13.5, 13.5, 13.5, 17, 14.5, 13.5]
             let renderer = ImageRenderer(content: HStack(spacing: 0) {
                 ForEach(icons) { item in
                     CompanionSampleItem(item: item, context: context, asset: .btc, provider: .appleMusic)

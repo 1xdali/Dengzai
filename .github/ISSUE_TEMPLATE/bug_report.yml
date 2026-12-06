@@ -1,0 +1,37 @@
+name: 问题反馈 / Bug Report
+description: 反馈灯仔使用中的异常、界面错位或闪退问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 感谢反馈！请尽量补充复现步骤与截图，方便快速定位。
+  - type: input
+    id: version
+    attributes:
+      label: 灯仔版本 / App Version
+      placeholder: 例如 1.13.6 (626)
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本与机型 / macOS & Hardware
+      placeholder: 例如 macOS 15.4 · MacBook Pro M3 Pro（是否外接副屏）
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 观察到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为与截图 / Expected Behavior & Screenshots
+      placeholder: 预期应该发生什么？可以直接拖入截图或录屏。

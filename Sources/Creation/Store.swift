@@ -1,28 +1,18 @@
 import AppKit
 import SwiftUI
-import Security
-enum Secret { private static var cached: String?
-    static let service = "com.dali.learning-notes.notion"
-    static func read() -> String { if let cached { return cached }
-        let value = readCredential(service: service)
-        if !value.isEmpty { cached = value }
-        return value }
-    static func readCredential(service: String) -> String {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "integration", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return "" }
-        return String(data: data, encoding: .utf8) ?? "" }
-    static func write(_ value: String) throws { try writeCredential(value, service: service)
-        cached = value
-        UserDefaults.standard.set(true, forKey: "NotionConfigured") }
-    static func writeCredential(_ value: String, service: String) throws { let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "integration"]
-        let update = [kSecValueData as String: Data(value.utf8)]
-        let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound { var item = query
-            item[kSecValueData as String] = Data(value.utf8)
-            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw NoteError(message: L("无法将密钥保存到 Mac 钥匙串。")) }
-        } else if status != errSecSuccess { throw NoteError(message: L("无法更新 Mac 钥匙串中的密钥。")) } } }
+enum Secret {
+    static let service = CredentialVault.Key.notion
+    static func read() -> String { CredentialVault.shared.read(service) }
+    static func readCredential(service: String) -> String { CredentialVault.shared.read(service) }
+    static func write(_ value: String) throws {
+        try writeCredential(value, service: service)
+        UserDefaults.standard.set(!value.isEmpty, forKey: "NotionConfigured")
+    }
+    static func writeCredential(_ value: String, service: String) throws {
+        do { try CredentialVault.shared.write(value, for: service) }
+        catch { throw NoteError(message: L("无法将密钥保存到本机加密存储。")) }
+    }
+}
 @MainActor final class NoteStore: ObservableObject {
     @Published var draft: Draft
     @Published var busy = false
@@ -106,8 +96,8 @@ enum Secret { private static var cached: String?
     private var pendingWrite: DispatchWorkItem?
     var locked: Bool { busy || draft.awaitingConfirmation || draft.savedURL != nil || loadFailed }
     init(directory: URL? = nil, targetDefaults: UserDefaults = .standard, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }, makeAppleNotesClient: @escaping () -> any AppleNotesSaving = { AppleNotesClient() },
-         readFlomoURL: @escaping () -> String = { Secret.readCredential(service: "com.dali.learning-notes.flomo") },
-         writeFlomoURL: @escaping (String) throws -> Void = { try Secret.writeCredential($0, service: "com.dali.learning-notes.flomo") }, flomoClient: FlomoClient = FlomoClient()) { self.targetDefaults = targetDefaults
+         readFlomoURL: @escaping () -> String = { Secret.readCredential(service: CredentialVault.Key.flomo) },
+         writeFlomoURL: @escaping (String) throws -> Void = { try Secret.writeCredential($0, service: CredentialVault.Key.flomo) }, flomoClient: FlomoClient = FlomoClient()) { self.targetDefaults = targetDefaults
         self.target = NotionTarget.load(defaults: targetDefaults)
         self.service = NoteService.load(defaults: targetDefaults)
         self.appleNotesTarget = AppleNotesTarget.load(defaults: targetDefaults)

@@ -201,14 +201,15 @@ struct CompanionTrayWing<Content: View>: View {
         let flexible = items.contains(.nowPlaying)
         let split = zone.isLeft && !flexible ? (items.firstIndex(of: .musicControls) ?? 0) : 0
         let entries = Array(items.enumerated())
-        HStack(spacing: CompanionLayout.barItemSpacing) {
+        let outer = CompanionLayout.outerPadding(for: braun ? .braunCharcoal : .classic)
+        return HStack(spacing: CompanionLayout.barItemSpacing) {
             if !zone.isLeft && !flexible { Spacer(minLength: 0) }
             ForEach(entries[..<split], id: \.element) { index, item in measuredItem(item, index) }
             if zone.isLeft && !flexible { Spacer(minLength: 0) }
             ForEach(entries[split...], id: \.element) { index, item in measuredItem(item, index) }
         }
-        .padding(.leading, zone.isLeft ? CompanionLayout.outerPadding : flexible ? CompanionLayout.trayDividerGap : 0)
-        .padding(.trailing, zone.isLeft ? CompanionLayout.trayDividerGap : CompanionLayout.outerPadding)
+        .padding(.leading, zone.isLeft ? outer : flexible ? CompanionLayout.trayDividerGap : 0)
+        .padding(.trailing, zone.isLeft ? CompanionLayout.trayDividerGap : outer)
         .onPreferenceChange(TrayItemMetrics.self) { metrics in
             let content = metrics.reduce(0) { $0 + $1.width } + CGFloat(max(0, metrics.count - 1)) * CompanionLayout.barItemSpacing
             let edge = zone.isLeft ? metrics.last?.trailing : metrics.first?.leading
