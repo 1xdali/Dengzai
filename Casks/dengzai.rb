@@ -1,5 +1,5 @@
 cask "dengzai" do
-  version "1.14.1"
+  version "1.14.2"
   sha256 :no_check
 
   url "https://github.com/1xdali/Dengzai/releases/download/v#{version}/Dengzai-#{version}-arm64.dmg"
@@ -14,6 +14,7 @@ cask "dengzai" do
     strategy :github_latest
   end
 
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: :ventura
 
