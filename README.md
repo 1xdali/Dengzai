@@ -58,8 +58,8 @@
 无需手动绕过 Gatekeeper，安装脚本会自动清理隔离属性：
 
 ```sh
-brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
-brew trust 1xdali/dengzai
+brew tap 1xdali/tap https://github.com/1xdali/Dengzai
+brew trust 1xdali/tap
 brew install --cask dengzai
 ```
 

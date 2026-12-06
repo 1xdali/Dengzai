@@ -63,10 +63,10 @@ TradingView 唤起可在解锁桌面、显示陪伴顶栏行情并退出 Trading
 
 ### Homebrew Cask 维护
 
-- `Casks/dengzai.rb` 由 `tools/generate-cask.py` 生成，包含 `livecheck`、`uninstall quit: "local.dali.dengzai"`、`postflight`（自动清理 `com.apple.quarantine`）与 `zap trash`。
+- `Casks/dengzai.rb` 由 `tools/generate-cask.py` 生成，包含 `livecheck`、`uninstall quit: "local.dali.dengzai"`、`postflight_steps`（自动清理 `com.apple.quarantine`）与 `zap trash`。
 - 公开仓库可直接作为 Homebrew Tap 使用：
   ```sh
-  brew tap 1xdali/dengzai https://github.com/1xdali/Dengzai
-  brew trust 1xdali/dengzai
+  brew tap 1xdali/tap https://github.com/1xdali/Dengzai
+  brew trust 1xdali/tap
   brew install --cask dengzai
   ```

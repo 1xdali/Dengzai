@@ -14,7 +14,7 @@ def render_cask(version: str, sha256: str, repository: str) -> str:
   name "灯仔"
   name "Dengzai"
   name "Delight"
-  desc "Lightweight macOS desktop clock, notch companion, short-note writer, and card toaster"
+  desc "Desktop clock, notch companion, short-note writer, and card toaster"
   homepage "https://github.com/{repository}"
 
   livecheck do
@@ -22,26 +22,26 @@ def render_cask(version: str, sha256: str, repository: str) -> str:
     strategy :github_latest
   end
 
-  depends_on macos: ">= :ventura"
   depends_on arch: :arm64
+  depends_on macos: :ventura
 
   app "灯仔.app"
 
-  uninstall quit: "local.dali.dengzai"
-
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{{appdir}}/灯仔.app"],
-                   must_succeed: false
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:         ["-dr", "com.apple.quarantine", "{{{{appdir}}}}/灯仔.app"],
+        must_succeed: false
   end
+
+  uninstall quit: "local.dali.dengzai"
 
   zap trash: [
     "~/Library/Application Support/Dengzai",
-    "~/Library/Preferences/local.dali.dengzai.plist",
     "~/Library/Preferences/local.dali.dengzai.Dengzai.plist",
     "~/Library/Preferences/local.dali.dengzai.Glint.plist",
     "~/Library/Preferences/local.dali.dengzai.Markets.plist",
     "~/Library/Preferences/local.dali.dengzai.Notch.plist",
+    "~/Library/Preferences/local.dali.dengzai.plist",
     "~/Library/Preferences/local.dali.dengzai.WaterDropPlanet.plist",
   ]
 end

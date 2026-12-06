@@ -111,8 +111,8 @@ jobs:
           ### Homebrew 安装 / 升级
 
           \`\`\`sh
-          brew tap 1xdali/dengzai https://github.com/$GITHUB_REPOSITORY
-          brew trust 1xdali/dengzai
+          brew tap 1xdali/tap https://github.com/$GITHUB_REPOSITORY
+          brew trust 1xdali/tap
           brew install --cask dengzai
           # 升级
           brew upgrade --cask dengzai
