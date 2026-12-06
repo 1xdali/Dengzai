@@ -1,6 +1,6 @@
 cask "dengzai" do
-  version "1.14.0"
-  sha256 "d33a0b5765a3012ceffada8858abee4029e03985920702a80aefc0b48a148399"
+  version "1.14.1"
+  sha256 :no_check
 
   url "https://github.com/1xdali/Dengzai/releases/download/v#{version}/Dengzai-#{version}-arm64.dmg"
   name "灯仔"

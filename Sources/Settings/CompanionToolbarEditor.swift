@@ -187,6 +187,11 @@ struct CompanionToolbarEditor: View {
                     .frame(height: 1)
                     .allowsHitTesting(false)
             }
+            .overlay(alignment: .bottom) {
+                if shown.expandable {
+                    PixelDengzaiPlaygroundView()
+                }
+            }
         }
         .frame(height: 112)
         .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.well] = $1 }
