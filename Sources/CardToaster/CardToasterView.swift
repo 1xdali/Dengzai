@@ -495,10 +495,10 @@ struct CardToasterView: View {
                   prompt: Text(L("写下此刻的想法… 情绪词与交易词会自动高亮"))
                     .foregroundColor((dark ? SpecimenPalette.telemetryMuted : SpecimenPalette.muted).opacity(0.78)),
                   axis: .vertical)
-            .textFieldStyle(.plain).lineLimit(4, reservesSpace: true).disabled(savingAnimation)
+            .textFieldStyle(.plain).lineLimit(6...9).disabled(savingAnimation)
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(dark ? .white.opacity(0.92) : SpecimenPalette.ink)
-            .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
     }
 
     @ViewBuilder
