@@ -106,7 +106,8 @@ jobs:
             assets+=(dengzai.rb)
           fi
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          Build: $DENGZAI_BUILD_NUMBER · Commit: $GITHUB_SHA
+          Build: $DENGZAI_BUILD_NUMBER
+          Commit: $GITHUB_SHA
 
           ### Homebrew 安装 / 升级
 
