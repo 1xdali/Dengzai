@@ -26,27 +26,6 @@
   <img src="docs/assets/companion-bar.png" width="820" alt="灯仔顶部陪伴栏" />
 </div>
 
-<br/>
-
-<table>
-  <tr>
-    <td align="center" width="58%">
-      <img src="docs/assets/desktop-clock.jpg" width="420" alt="拟物桌面时钟" /><br/>
-      <sub><strong>拟物桌面时钟</strong> · 9 套主题 / 摇杆换肤 / 天气与合约行情</sub>
-    </td>
-    <td align="center" width="42%" rowspan="2">
-      <img src="docs/assets/creation-writer.jpg" width="285" alt="克制创作短笔记" /><br/>
-      <sub><strong>短笔记创作</strong> · 禅模式 / 纸纹主题 / 多平台保存</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="58%">
-      <img src="docs/assets/card-toaster.jpg" width="420" alt="博朗风吐卡机" /><br/>
-      <sub><strong>吐卡机</strong> · 5 种藏品小卡 / 语义分页高清导出</sub>
-    </td>
-  </tr>
-</table>
-
 ---
 
 ## 安装
@@ -84,13 +63,32 @@ brew uninstall --cask dengzai
 
 ## 核心功能
 
-| 模块 | 亮点 |
-| --- | --- |
-| **顶部陪伴栏（Companion）** | 贴合刘海与外接屏，支持「经典 / 博朗炭黑」外观、**全屏自动隐藏**、标准 / 简洁预设与自定义槽位拖拽；集成 Apple Music / Spotify / 播客 / MyGo Music 控制与币安永续合约实时行情。 |
-| **拟物桌面时钟（Clock）** | 内置 **9 套拟物主题**（金属、终端、灯仔、软胶、像素、蓝图、纯白、纯黑、交易），拉动左侧物理摇杆即可随机换肤；自带城市天气小屏、多合约轮播与机身声音拨片。 |
-| **吐卡机（Card Toaster）** | 博朗工业风抽卡机，下拉金属拉杆随机弹出藏品小卡。内置 **5 种主题**（标本、小票、终端、胶片、票根），支持所见即所得写卡与编辑、卡包总览检索，以及 **长图 / 3:4 小红书 / 9:16 / 1:1** 语义分页高清导出与自定义水印。 |
-| **创作与表格速记（Creation）** | 禅模式短笔记，支持 Markdown、图片粘贴与多套纸纹皮肤，可保存至 **Notion、Apple 备忘录、flomo、Obsidian**；独立浮窗「Notion 表格速记」支持自定义字段顺序与 `⌘↵` 快速写入。 |
-| **喝水提醒（Hydration）** | 克制的定时顶部轻提醒，支持自定义间隔（30–120 分钟）、生效时段、午休免打扰与今日临时暂停，不强迫记录水量。 |
+### 顶部陪伴栏（Companion）
+贴合刘海与外接屏，支持「经典 / 博朗炭黑」双外观、**全屏自动隐藏**、标准 / 简洁预设与自定义槽位拖拽；集成 Apple Music / Spotify / 播客 / MyGo Music 控制与币安永续合约实时行情。
+
+### 拟物桌面时钟（Clock）
+内置 **9 套拟物主题**（金属、终端、灯仔、软胶、像素、蓝图、纯白、纯黑、交易），拉动左侧物理摇杆即可随机换肤；自带城市天气小屏、多合约轮播与机身声音拨片。
+
+<p align="center">
+  <img src="docs/assets/desktop-clock.jpg" width="480" alt="拟物桌面时钟" />
+</p>
+
+### 吐卡机（Card Toaster）
+博朗工业风抽卡机，下拉金属拉杆随机弹出藏品小卡。内置 **5 种主题**（标本、小票、终端、胶片、票根），支持所见即所得写卡与编辑、卡包总览检索，以及 **长图 / 3:4 小红书 / 9:16 / 1:1** 语义分页高清导出与自定义水印。
+
+<p align="center">
+  <img src="docs/assets/card-toaster.jpg" width="480" alt="博朗风吐卡机" />
+</p>
+
+### 创作与表格速记（Creation）
+禅模式短笔记，支持 Markdown、图片粘贴与多套纸纹皮肤，可保存至 **Notion、Apple 备忘录、flomo、Obsidian**；独立浮窗「Notion 表格速记」支持自定义字段顺序与 `⌘↵` 快速写入。
+
+<p align="center">
+  <img src="docs/assets/creation-writer.jpg" width="320" alt="克制创作短笔记" />
+</p>
+
+### 喝水提醒（Hydration）
+克制的定时顶部轻提醒，支持自定义间隔（30–120 分钟）、生效时段、午休免打扰与今日临时暂停，不强迫记录水量。
 
 更多交互细节、快捷键与配置方式见 [使用说明](docs/usage.md)。
 

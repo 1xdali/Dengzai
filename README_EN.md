@@ -26,27 +26,6 @@
   <img src="docs/assets/companion-bar.png" width="820" alt="Delight Notch Companion Bar" />
 </div>
 
-<br/>
-
-<table>
-  <tr>
-    <td align="center" width="58%">
-      <img src="docs/assets/desktop-clock.jpg" width="420" alt="Skeuomorphic Desktop Clock" /><br/>
-      <sub><strong>Desktop Clock</strong> · 9 tactile themes, shuffle lever, weather &amp; tickers</sub>
-    </td>
-    <td align="center" width="42%" rowspan="2">
-      <img src="docs/assets/creation-writer.jpg" width="285" alt="Zen Short-Note Writer" /><br/>
-      <sub><strong>Zen Writer</strong> · Paper themes, Markdown &amp; multi-target save</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="58%">
-      <img src="docs/assets/card-toaster.jpg" width="420" alt="Braun-inspired Card Toaster" /><br/>
-      <sub><strong>Card Toaster</strong> · 5 collectible styles &amp; multi-page HD PNG export</sub>
-    </td>
-  </tr>
-</table>
-
 ---
 
 ## Installation
@@ -84,13 +63,32 @@ Download the latest `Dengzai-<version>-arm64.dmg` from [GitHub Releases](https:/
 
 ## Features
 
-| Module | Highlights |
-| --- | --- |
-| **Notch Companion** | Fits MacBook notches and external displays with Classic & Braun Charcoal styles, **fullscreen auto-hide**, Standard/Compact presets, drag-and-drop toolbar slots, Apple Music / Spotify / Podcasts / MyGo Music controls, and live Binance perpetual tickers. |
-| **Desktop Clock** | **9 tactile themes** (Metal, Terminal, Delight, Silicone, Pixel, Blueprint, Pure White, Pure Black, Trading) with a physical lever to shuffle themes, city weather mini-display, multi-ticker rotation, and hardware mute switch. |
-| **Card Toaster** | Braun-inspired card toaster with a tactile spring lever and **5 collectible card styles** (Specimen, Receipt, Telemetry, 35mm Film, Boarding Pass), WYSIWYG composer & editor, searchable archive overview, and semantic multi-page HD PNG export (`Auto` / `3:4` / `9:16` / `1:1`) with custom watermark & serial toggles. |
-| **Creation & Notion Form** | Distraction-free Zen writer with Markdown, image paste, paper textures, and multi-destination saving (**Notion, Apple Notes, flomo, Obsidian**), plus a floating Notion database quick-entry form (`⌘↵` to submit). |
-| **Hydration Reminder** | Lightweight top-of-screen toast nudges with custom intervals (30–120 min), active hours, lunch quiet window, and one-click pause — no water-logging guilt. |
+### Notch Companion
+Fits MacBook notches and external displays with Classic & Braun Charcoal styles, **fullscreen auto-hide**, Standard/Compact presets, drag-and-drop toolbar slots, Apple Music / Spotify / Podcasts / MyGo Music controls, and live Binance perpetual tickers.
+
+### Desktop Clock
+**9 tactile themes** (Metal, Terminal, Delight, Silicone, Pixel, Blueprint, Pure White, Pure Black, Trading) with a physical lever to shuffle themes, city weather mini-display, multi-ticker rotation, and hardware mute switch.
+
+<p align="center">
+  <img src="docs/assets/desktop-clock.jpg" width="480" alt="Skeuomorphic Desktop Clock" />
+</p>
+
+### Card Toaster
+Braun-inspired card toaster with a tactile spring lever and **5 collectible card styles** (Specimen, Receipt, Telemetry, 35mm Film, Boarding Pass), WYSIWYG composer & editor, searchable archive overview, and semantic multi-page HD PNG export (`Auto` / `3:4` / `9:16` / `1:1`) with custom watermark & serial toggles.
+
+<p align="center">
+  <img src="docs/assets/card-toaster.jpg" width="480" alt="Braun-inspired Card Toaster" />
+</p>
+
+### Creation & Notion Form
+Distraction-free Zen writer with Markdown, image paste, paper textures, and multi-destination saving (**Notion, Apple Notes, flomo, Obsidian**), plus a floating Notion database quick-entry form (`⌘↵` to submit).
+
+<p align="center">
+  <img src="docs/assets/creation-writer.jpg" width="320" alt="Zen Short-Note Writer" />
+</p>
+
+### Hydration Reminder
+Lightweight top-of-screen toast nudges with custom intervals (30–120 min), active hours, lunch quiet window, and one-click pause — no water-logging guilt.
 
 ---
 
