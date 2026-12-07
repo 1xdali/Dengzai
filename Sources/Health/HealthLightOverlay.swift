@@ -109,16 +109,7 @@ private final class HealthLightCanvasView: NSView {
     private let leftEdge = CAGradientLayer()
     private let rightEdge = CAGradientLayer()
 
-    private let rimContainer = CALayer()
-    private let conicLayer = CAGradientLayer()
-    private let rimMask = CAShapeLayer()
-
-    private let crispRimContainer = CALayer()
-    private let crispConicLayer = CAGradientLayer()
-    private let crispRimMask = CAShapeLayer()
-
     private var currentScene: EdgeLightScene = .lookFar
-    private var currentCornerRadius: CGFloat = 14
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -151,30 +142,6 @@ private final class HealthLightCanvasView: NSView {
             edge.locations = [0.0, 0.22, 0.52, 0.78, 1.0]
             pulseLayer.addSublayer(edge)
         }
-
-        // Flowing wide inner rim (Siri-style rotating conic gradient masked to border)
-        conicLayer.type = .conic
-        conicLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
-        conicLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
-        rimMask.fillColor = NSColor.clear.cgColor
-        rimMask.strokeColor = NSColor.white.cgColor
-        rimMask.lineWidth = 7.0
-        rimContainer.mask = rimMask
-        rimContainer.addSublayer(conicLayer)
-        rimContainer.opacity = 0.72
-        pulseLayer.addSublayer(rimContainer)
-
-        // Crisp 2pt specular edge highlight
-        crispConicLayer.type = .conic
-        crispConicLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
-        crispConicLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
-        crispRimMask.fillColor = NSColor.clear.cgColor
-        crispRimMask.strokeColor = NSColor.white.cgColor
-        crispRimMask.lineWidth = 2.2
-        crispRimContainer.mask = crispRimMask
-        crispRimContainer.addSublayer(crispConicLayer)
-        crispRimContainer.opacity = 0.92
-        envelopeLayer.addSublayer(crispRimContainer)
     }
 
     override func layout() {
@@ -190,8 +157,6 @@ private final class HealthLightCanvasView: NSView {
         intensityLayer.frame = b
         envelopeLayer.frame = b
         pulseLayer.frame = b
-        rimContainer.frame = b
-        crispRimContainer.frame = b
 
         let sideThickness: CGFloat = 76
         let bottomThickness: CGFloat = currentScene == .standUp ? 190 : 76
@@ -199,19 +164,6 @@ private final class HealthLightCanvasView: NSView {
         bottomEdge.frame = CGRect(x: 0, y: 0, width: b.width, height: bottomThickness)
         leftEdge.frame = CGRect(x: 0, y: 0, width: sideThickness, height: b.height)
         rightEdge.frame = CGRect(x: b.width - sideThickness, y: 0, width: sideThickness, height: b.height)
-
-        let diag = hypot(b.width, b.height)
-        let conicFrame = CGRect(x: (b.width - diag) / 2, y: (b.height - diag) / 2, width: diag, height: diag)
-        conicLayer.frame = conicFrame
-        crispConicLayer.frame = conicFrame
-
-        let outerPath = CGPath(roundedRect: b.insetBy(dx: 1.1, dy: 1.1), cornerWidth: currentCornerRadius, cornerHeight: currentCornerRadius, transform: nil)
-        crispRimMask.frame = b
-        crispRimMask.path = outerPath
-
-        let innerPath = CGPath(roundedRect: b.insetBy(dx: 3.5, dy: 3.5), cornerWidth: currentCornerRadius, cornerHeight: currentCornerRadius, transform: nil)
-        rimMask.frame = b
-        rimMask.path = innerPath
 
         CATransaction.commit()
     }
@@ -225,7 +177,6 @@ private final class HealthLightCanvasView: NSView {
     ) {
         stop()
         currentScene = scene
-        currentCornerRadius = cornerRadius
         layoutSublayers()
         setColor(color, scene: scene)
         setIntensity(intensity)
@@ -277,15 +228,6 @@ private final class HealthLightCanvasView: NSView {
         }
         pulseAnim.repeatCount = .infinity
         pulseLayer.add(pulseAnim, forKey: "pulse")
-
-        // 3. Smooth Siri-like conic rim rotation (GPU)
-        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-        spin.fromValue = 0.0
-        spin.toValue = Double.pi * 2.0
-        spin.duration = 11.0
-        spin.repeatCount = .infinity
-        conicLayer.add(spin, forKey: "spin")
-        crispConicLayer.add(spin, forKey: "spin")
     }
 
     func setIntensity(_ intensity: Double) {
@@ -301,20 +243,19 @@ private final class HealthLightCanvasView: NSView {
         let highlight = Self.cgColor(preset.highlightHex)
 
         let standardColors: [CGColor] = [
-            primary.copy(alpha: 0.72)!,
-            secondary.copy(alpha: 0.34)!,
-            primary.copy(alpha: 0.13)!,
-            primary.copy(alpha: 0.03)!,
+            primary.copy(alpha: 0.62)!,
+            secondary.copy(alpha: 0.28)!,
+            primary.copy(alpha: 0.11)!,
+            primary.copy(alpha: 0.025)!,
             primary.copy(alpha: 0.0)!
         ]
         let sunriseBottomColors: [CGColor] = [
-            primary.copy(alpha: 0.88)!,
-            secondary.copy(alpha: 0.52)!,
-            highlight.copy(alpha: 0.22)!,
-            primary.copy(alpha: 0.06)!,
+            primary.copy(alpha: 0.78)!,
+            secondary.copy(alpha: 0.42)!,
+            highlight.copy(alpha: 0.16)!,
+            primary.copy(alpha: 0.04)!,
             primary.copy(alpha: 0.0)!
         ]
-        let conicColors: [CGColor] = [primary, secondary, highlight, secondary, primary]
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -322,16 +263,12 @@ private final class HealthLightCanvasView: NSView {
         leftEdge.colors = standardColors
         rightEdge.colors = standardColors
         bottomEdge.colors = scene == .standUp ? sunriseBottomColors : standardColors
-        conicLayer.colors = conicColors
-        crispConicLayer.colors = conicColors
         CATransaction.commit()
     }
 
     func stop() {
         envelopeLayer.removeAllAnimations()
         pulseLayer.removeAllAnimations()
-        conicLayer.removeAllAnimations()
-        crispConicLayer.removeAllAnimations()
     }
 
     private static func cgColor(_ hex: UInt) -> CGColor {
