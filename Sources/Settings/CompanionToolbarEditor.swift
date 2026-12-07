@@ -157,12 +157,8 @@ struct CompanionToolbarEditor: View {
                     }
                 }
                 .frame(width: total, height: geometry.size.height)
-                .foregroundStyle(
-                    preferences.appearanceStyle == .braunCharcoal
-                        ? Color(hex: 0xF2F0E8).opacity(0.92)
-                        : .white.opacity(shown.expandable ? 0.9 : 0.85)
-                )
-                .companionSilhouette(style: preferences.appearanceStyle)
+                .foregroundStyle(preferences.appearanceStyle.barForegroundColor(expandable: shown.expandable))
+                .companionSilhouette(style: preferences.appearanceStyle, liveBackdrop: false)
                 .shadow(color: .black.opacity(0.14), radius: 8, y: 4)
                 .environment(\.colorScheme, .dark)
 
@@ -225,13 +221,13 @@ struct CompanionToolbarEditor: View {
         let delta: (DragGesture.Value) -> CGFloat = { $0.translation.width / max(scale, 0.01) }
         let divider = layout.expandable ? clamped(saved + (dividerDrag ?? 0)) : baseline
 
-        let braun = preferences.appearanceStyle == .braunCharcoal
+        let style = preferences.appearanceStyle
         return HStack(spacing: 0) {
-            trayWing(.trayLeft, layout: layout, width: divider, braun: braun)
-            trayWing(.trayRight, layout: layout, width: width - divider, braun: braun)
+            trayWing(.trayLeft, layout: layout, width: divider, style: style)
+            trayWing(.trayRight, layout: layout, width: width - divider, style: style)
         }
         .overlay(alignment: .top) {
-            if layout.expandable && braun {
+            if layout.expandable && style == .braunCharcoal {
                 VStack(spacing: 0) {
                     Rectangle().fill(Color.black.opacity(0.45)).frame(height: 0.6)
                     Rectangle().fill(Color(hex: 0xF2F0E8).opacity(0.075)).frame(height: 0.5)
@@ -239,6 +235,13 @@ struct CompanionToolbarEditor: View {
                 .padding(.horizontal, 16)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+            } else if layout.expandable && style == .obsidianGlass {
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(height: 0.5)
+                    .padding(.horizontal, 14)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .overlay(alignment: .leading) {
@@ -269,14 +272,14 @@ struct CompanionToolbarEditor: View {
         }
     }
 
-    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, braun: Bool) -> some View {
+    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, style: CompanionAppearanceStyle) -> some View {
         Group {
             if layout.expandable {
                 CompanionTrayWing(
                     items: layout[zone],
                     zone: zone,
                     width: width,
-                    braun: braun,
+                    style: style,
                     measured: {
                         if $0.differs(from: trayContentWidths[zone]) { trayContentWidths[zone] = $0 }
                     }
@@ -793,7 +796,7 @@ struct CompanionSampleItem: View {
     var body: some View {
         switch item {
         case .market:
-            CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork, dotMatrix: style == .braunCharcoal)
+            CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork, style: style)
         case .nowPlaying:
             CompanionNowPlaying(image: nil, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false)
                 .companionMusicSlot(context)
@@ -811,6 +814,23 @@ struct CompanionSampleItem: View {
                     if provider.supportsPlaylists {
                         PhosphorIcon("playlist", size: bar ? 16 : 15)
                             .foregroundStyle(Color(hex: 0xF2F0E8).opacity(0.85))
+                            .background(PhosphorInk("playlist", size: bar ? 16 : 15))
+                            .frame(width: 22, height: bar ? 22 : 24)
+                    }
+                }
+            } else if style == .obsidianGlass {
+                HStack(spacing: 3) {
+                    ObsidianMusicKeyGroup {
+                        ForEach(["skip-back", "pause", "skip-forward"], id: \.self) { name in
+                            let systemSymbol = provider == .podcasts && name != "pause"
+                                ? (name == "skip-back" ? "gobackward" : "goforward")
+                                : nil
+                            ObsidianMusicKeycap(symbol: name, systemSymbol: systemSymbol, inBar: bar, accent: name == "pause")
+                        }
+                    }
+                    if provider.supportsPlaylists {
+                        PhosphorIcon("playlist", size: bar ? 16 : 15)
+                            .foregroundStyle(.white.opacity(0.88))
                             .background(PhosphorInk("playlist", size: bar ? 16 : 15))
                             .frame(width: 22, height: bar ? 22 : 24)
                     }
@@ -839,12 +859,16 @@ struct CompanionSampleItem: View {
                 }
             }
         case .time:
-            let color = style == .braunCharcoal ? Color(hex: 0xF2F0E8) : Color(hex: NotchMinuteColor.colors[0])
+            let color: Color = switch style {
+            case .braunCharcoal: Color(hex: 0xF2F0E8)
+            case .obsidianGlass: .white.opacity(0.96)
+            case .classic: Color(hex: NotchMinuteColor.colors[0])
+            }
             CompanionTimeLabel(
                 time: "09:41",
                 color: color,
                 alignment: timeLeading ? .leading : .trailing,
-                dotMatrix: style == .braunCharcoal
+                style: style
             )
             .fixedSize(horizontal: true, vertical: false)
         default:

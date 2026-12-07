@@ -258,9 +258,19 @@ struct ClockSurfaceLayout: Equatable {
         if appliedMode == .clock && !wasNotch { classicClockFrame = window.frame }
         let expectedNotchGeometry = currentNotchGeometry()
         var rebuiltClockHost = false
-        if clock && (wasNotch != notch || (notch && renderedNotchGeometry != expectedNotchGeometry)) {
+        if clock && wasNotch != notch {
             clockHost = makeClockHost()
             rebuiltClockHost = true
+        } else if clock && notch && renderedNotchGeometry != expectedNotchGeometry {
+            if let host = clockHost as? NotchHostingView<NotchPresentationView> {
+                var content = host.rootView
+                content.geometry = expectedNotchGeometry
+                host.rootView = content
+                renderedNotchGeometry = expectedNotchGeometry
+            } else {
+                clockHost = makeClockHost()
+                rebuiltClockHost = true
+            }
         }
         if appliedMode == .text && clock {
             window.makeFirstResponder(nil)

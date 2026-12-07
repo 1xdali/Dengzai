@@ -2646,3 +2646,5 @@
 "有原附件无法读取，已保留原卡片。请恢复附件后重新打开编辑。" = "An original attachment couldn’t be read. Restore the attachment and reopen the editor. The original card has been preserved.";
 "所选位置已有同名导出文件夹。请选择其他位置，或重命名现有文件夹后再导出。" = "An export folder with this name already exists. Choose another location or rename the existing folder before exporting.";
 "将在新文件夹中导出 %d 张高清卡片 PNG" = "Export %d high-resolution card PNGs into a new folder.";
+"博朗炭黑" = "Braun Charcoal";
+"黑曜玻璃" = "Obsidian Glass";

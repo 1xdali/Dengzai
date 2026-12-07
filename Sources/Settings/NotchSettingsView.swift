@@ -125,9 +125,7 @@ private struct CompanionStyleSwitcher: View {
             ForEach(CompanionAppearanceStyle.allCases) { style in
                 let selected = selection == style
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                        selection = style
-                    }
+                    selection = style
                 } label: {
                     HStack(spacing: 6) {
                         swatch(for: style)
@@ -151,6 +149,7 @@ private struct CompanionStyleSwitcher: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .animation(.spring(response: 0.24, dampingFraction: 0.84), value: selection)
         .padding(3)
         .background(Color.black.opacity(0.06), in: Capsule(style: .continuous))
     }
@@ -172,6 +171,27 @@ private struct CompanionStyleSwitcher: View {
                     .fill(Color(hex: 0xF56B24))
                     .frame(width: 3.5, height: 3.5)
             }
+        case .obsidianGlass:
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: 0x10131C), Color(hex: 0x2F394D)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 9, height: 9)
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.65), Color.white.opacity(0.12)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.9
+                        )
+                )
         }
     }
 }

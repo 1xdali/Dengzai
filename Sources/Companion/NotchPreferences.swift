@@ -4,11 +4,13 @@ import Combine
 enum CompanionAppearanceStyle: String, CaseIterable, Identifiable, Sendable {
     case classic
     case braunCharcoal
+    case obsidianGlass
     var id: String { rawValue }
     var title: String {
         switch self {
         case .classic: return L("经典")
         case .braunCharcoal: return L("博朗炭黑")
+        case .obsidianGlass: return L("黑曜玻璃")
         }
     }
 }

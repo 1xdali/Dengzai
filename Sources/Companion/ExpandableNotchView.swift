@@ -114,7 +114,7 @@ struct ExpandableNotchView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
-        .foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.9))
+        .foregroundStyle(preferences.appearanceStyle.barForegroundColor(expandable: true))
         .companionSilhouette(style: preferences.appearanceStyle, barHeight: geometry.height)
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .preferredColorScheme(.dark)
@@ -136,13 +136,13 @@ struct NotchExpandedPanel: View {
     var body: some View {
         let layout = preferences.layout.expandable ? preferences.layout : .compact
         let divider = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: contentWidths)
-        let braun = preferences.appearanceStyle == .braunCharcoal
+        let style = preferences.appearanceStyle
         HStack(spacing: 0) {
-            trayWing(.trayLeft, layout: layout, width: divider, braun: braun)
-            trayWing(.trayRight, layout: layout, width: width - divider, braun: braun)
+            trayWing(.trayLeft, layout: layout, width: divider, style: style)
+            trayWing(.trayRight, layout: layout, width: width - divider, style: style)
         }
         .overlay(alignment: .top) {
-            if braun {
+            if style == .braunCharcoal {
                 VStack(spacing: 0) {
                     Rectangle().fill(Color.black.opacity(0.45)).frame(height: 0.6)
                     Rectangle().fill(Color(hex: 0xF2F0E8).opacity(0.075)).frame(height: 0.5)
@@ -150,21 +150,28 @@ struct NotchExpandedPanel: View {
                 .padding(.horizontal, 16)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+            } else if style == .obsidianGlass {
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(height: 0.5)
+                    .padding(.horizontal, 14)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .overlay(alignment: .leading) {
             CompanionTrayDivider().offset(x: divider - 0.5).allowsHitTesting(false).accessibilityHidden(true)
         }
-        .background(braun ? Color.clear : Color.black)
+        .background(style == .classic ? Color.black : Color.clear)
         .preferredColorScheme(.dark)
     }
 
-    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, braun: Bool) -> some View {
+    private func trayWing(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, style: CompanionAppearanceStyle) -> some View {
         CompanionTrayWing(
             items: layout[zone],
             zone: zone,
             width: width,
-            braun: braun,
+            style: style,
             measured: { if $0.differs(from: contentWidths[zone]) { contentWidths[zone] = $0 } }
         ) { item, _ in
             CompanionItemView(
@@ -193,7 +200,7 @@ struct CompanionTrayWing<Content: View>: View {
     let items: [CompanionItem]
     let zone: CompanionZone
     let width: CGFloat
-    var braun: Bool = false
+    var style: CompanionAppearanceStyle = .classic
     var measured: (TrayWingMeasure) -> Void = { _ in }
     @ViewBuilder let content: (CompanionItem, Int) -> Content
 
@@ -201,7 +208,7 @@ struct CompanionTrayWing<Content: View>: View {
         let flexible = items.contains(.nowPlaying)
         let split = zone.isLeft && !flexible ? (items.firstIndex(of: .musicControls) ?? 0) : 0
         let entries = Array(items.enumerated())
-        let outer = CompanionLayout.outerPadding(for: braun ? .braunCharcoal : .classic)
+        let outer = CompanionLayout.outerPadding(for: style)
         return HStack(spacing: CompanionLayout.barItemSpacing) {
             if !zone.isLeft && !flexible { Spacer(minLength: 0) }
             ForEach(entries[..<split], id: \.element) { index, item in measuredItem(item, index) }
@@ -216,7 +223,7 @@ struct CompanionTrayWing<Content: View>: View {
             measured(TrayWingMeasure(content: flexible ? nil : content, edgeInset: edge ?? 0))
         }
         .frame(width: width, height: 32)
-        .foregroundStyle(braun ? Color(hex: 0xF2F0E8).opacity(0.84) : .white.opacity(0.72))
+        .foregroundStyle(style.trayForegroundColor)
         .buttonStyle(.plain)
     }
 

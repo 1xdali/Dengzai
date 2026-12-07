@@ -1,26 +1,48 @@
 import SwiftUI
 import AppKit
-private enum MarketIconImages { static let images: [MarketAsset: NSImage] = { var result: [MarketAsset: NSImage] = [:]
-        for asset in [MarketAsset.btc, .eth, .hype] { var url = Bundle.main.url(forResource: asset.rawValue, withExtension: "svg", subdirectory: "MarketIcons")
-            #if WINDOW_TRANSITION_TEST
-            if url == nil { url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/MarketIcons/\(asset.rawValue).svg") }
-            #endif
-            if let url, let source = NSImage(contentsOf: url), let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64,
-                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 256, bitsPerPixel: 32), let context = NSGraphicsContext(bitmapImageRep: bitmap) {
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current = context
-                source.draw(in: NSRect(x: 0, y: 0, width: 64, height: 64))
-                NSGraphicsContext.restoreGraphicsState()
-                let image = NSImage(size: NSSize(width: 64, height: 64))
-                image.addRepresentation(bitmap)
-                result[asset] = image } }
-        return result
-    }() }
+private enum MarketIconImages {
+    private static var cache: [String: NSImage] = [:]
+    private static var missing: Set<String> = []
+    private static let lock = NSLock()
+
+    static func image(for asset: MarketAsset) -> NSImage? {
+        let key = asset.rawValue
+        lock.lock()
+        if let cached = cache[key] { lock.unlock(); return cached }
+        if missing.contains(key) { lock.unlock(); return nil }
+        lock.unlock()
+
+        var url = Bundle.main.url(forResource: key, withExtension: "svg", subdirectory: "MarketIcons")
+        #if WINDOW_TRANSITION_TEST
+        if url == nil { url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/MarketIcons/\(key).svg") }
+        #endif
+        var rendered: NSImage?
+        if let url, let source = NSImage(contentsOf: url), let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 256, bitsPerPixel: 32), let context = NSGraphicsContext(bitmapImageRep: bitmap) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            source.draw(in: NSRect(x: 0, y: 0, width: 64, height: 64))
+            NSGraphicsContext.restoreGraphicsState()
+            let image = NSImage(size: NSSize(width: 64, height: 64))
+            image.addRepresentation(bitmap)
+            rendered = image
+        }
+
+        lock.lock()
+        if let rendered { cache[key] = rendered } else { missing.insert(key) }
+        lock.unlock()
+        return rendered
+    }
+}
 struct MarketAssetIcon: View { let asset: MarketAsset
     var size: CGFloat = 15
-    var body: some View { Group { if asset == .xau { ZStack { Circle().fill(Color(hex: 0xC99B20))
+    var artwork: CGImage? = nil
+    var body: some View { Group {
+            if let artwork {
+                Image(decorative: artwork, scale: 1).resizable().interpolation(.high).scaledToFill().clipShape(Circle())
+            } else if asset == .xau { ZStack { Circle().fill(Color(hex: 0xC99B20))
                     GoldBars().fill(Color(hex: 0xFFF2B5)).padding(size * 0.16) }
-            } else if let image = MarketIconImages.images[asset] { Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+            } else if let image = MarketIconImages.image(for: asset) { Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
             } else { Circle().fill(Color(hex: 0x526989)).overlay(Text(asset.iconLabel).font(.system(size: size * 0.6, weight: .bold)).foregroundStyle(.white)) }
         }.frame(width: size, height: size).accessibilityHidden(true) } }
 struct MonochromeMarketAssetIcon: View { let asset: MarketAsset
@@ -39,7 +61,7 @@ struct MonochromeMarketAssetIcon: View { let asset: MarketAsset
             bitmap.setFillColor(NSColor.white.cgColor)
             bitmap.addPath(bars.cgPath)
             bitmap.fillPath()
-        } else if let icon = MarketIconImages.images[asset] { NSGraphicsContext.saveGraphicsState()
+        } else if let icon = MarketIconImages.image(for: asset) { NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: bitmap, flipped: false)
             icon.draw(in: bounds)
             NSGraphicsContext.restoreGraphicsState()

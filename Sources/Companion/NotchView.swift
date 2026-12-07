@@ -82,7 +82,7 @@ struct NotchView: View {
             close: {}
         )
         .frame(width: geometry.size.width, height: geometry.height)
-        .foregroundStyle(preferences.appearanceStyle == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.85))
+        .foregroundStyle(preferences.appearanceStyle.barForegroundColor(expandable: false))
         .companionSilhouette(style: preferences.appearanceStyle, barHeight: geometry.height)
         .preferredColorScheme(.dark)
     }
@@ -201,6 +201,15 @@ struct CompanionItemView: View {
                     }.disabled(!music.connected)
                     if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: bar ? 16 : 15).frame(width: 22, height: bar ? 22 : 24).background(PhosphorInk("playlist", size: bar ? 16 : 15)) }
                 }
+            } else if preferences.appearanceStyle == .obsidianGlass {
+                HStack(spacing: 3) {
+                    ObsidianMusicKeyGroup {
+                        obsidianMusicTool("skip-back", music.provider == .podcasts ? L("后退") : L("上一首"), systemIcon: music.provider == .podcasts ? "gobackward" : nil) { music.perform(.previous) }
+                        obsidianMusicTool(music.snapshot.playing ? "pause" : "play", L("播放或暂停"), accent: true) { music.perform(.playPause) }
+                        obsidianMusicTool("skip-forward", music.provider == .podcasts ? L("快进") : L("下一首"), systemIcon: music.provider == .podcasts ? "goforward" : nil) { music.perform(.next) }
+                    }.disabled(!music.connected)
+                    if music.provider.supportsPlaylists { MusicPlaylistButton(music: music, iconSize: bar ? 16 : 15).frame(width: 22, height: bar ? 22 : 24).background(PhosphorInk("playlist", size: bar ? 16 : 15)) }
+                }
             } else {
                 HStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -212,7 +221,7 @@ struct CompanionItemView: View {
                 }
             }
         case .time:
-            NotchTimeButton(model: model, alignment: timeLeading ? .leading : .trailing, dotMatrix: preferences.appearanceStyle == .braunCharcoal).fixedSize(horizontal: true, vertical: false)
+            NotchTimeButton(model: model, alignment: timeLeading ? .leading : .trailing, style: preferences.appearanceStyle).fixedSize(horizontal: true, vertical: false)
         case .sound:
             iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
         case .notionForm:
@@ -240,6 +249,14 @@ struct CompanionItemView: View {
     private func braunMusicTool(_ name: String, _ title: String, systemIcon: String? = nil, accent: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             BraunMusicKeycap(symbol: name, systemSymbol: systemIcon, inBar: bar, accent: accent)
+        }
+        .buttonStyle(BraunKeycapPressStyle())
+        .accessibilityLabel(title)
+    }
+
+    private func obsidianMusicTool(_ name: String, _ title: String, systemIcon: String? = nil, accent: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ObsidianMusicKeycap(symbol: name, systemSymbol: systemIcon, inBar: bar, accent: accent)
         }
         .buttonStyle(BraunKeycapPressStyle())
         .accessibilityLabel(title)
@@ -305,7 +322,7 @@ struct NotchMarketView: View {
     @State private var notice: String?
     var body: some View {
         Button { Task { notice = await open() } } label: {
-            CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price, artwork: store.artworks[preferences.marketAsset], dotMatrix: preferences.appearanceStyle == .braunCharcoal)
+            CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price, artwork: store.artworks[preferences.marketAsset], style: preferences.appearanceStyle)
         }.buttonStyle(.plain)
             .accessibilityLabel(LF("%@ 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView", preferences.marketAsset.name))
             .alert(L("无法打开 TradingView"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -318,11 +335,21 @@ struct CompanionMarketLabel: View {
     let asset: MarketAsset
     let price: Double?
     var artwork: CGImage? = nil
-    var dotMatrix: Bool = false
+    var style: CompanionAppearanceStyle = .classic
+    private var dotMatrix: Bool { style == .braunCharcoal }
     var body: some View {
-        HStack(spacing: 7) {
-            NotchPixelAssetIcon(asset: asset, size: 17, artwork: artwork)
-            PixelClockText(text: price.map { MarketFormat.price($0, asset: asset) } ?? "—", pixel: dotMatrix ? 1.6 : 1.5, dotMatrix: dotMatrix).fixedSize()
+        HStack(spacing: style == .obsidianGlass ? 6 : 7) {
+            if style == .obsidianGlass {
+                MarketAssetIcon(asset: asset, size: 17, artwork: artwork)
+                Text(price.map { MarketFormat.price($0, asset: asset) } ?? "—")
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.95))
+                    .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                    .fixedSize()
+            } else {
+                NotchPixelAssetIcon(asset: asset, size: 17, artwork: artwork)
+                PixelClockText(text: price.map { MarketFormat.price($0, asset: asset) } ?? "—", pixel: dotMatrix ? 1.6 : 1.5, dotMatrix: dotMatrix).fixedSize()
+            }
         }.padding(.horizontal, 3).frame(minHeight: 26).contentShape(Rectangle())
     }
 }
@@ -357,17 +384,23 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> { override f
 struct NotchTimeButton: View {
     @ObservedObject var model: ClockModel
     var alignment: HorizontalAlignment = .trailing
-    var dotMatrix = false
+    var style: CompanionAppearanceStyle = .classic
     private var reminder: String? { model.postureDue ? model.postureReminderText : nil }
     private var wallTime: String { NotchTimeDisplay.text(date: model.date, use24Hour: model.use24Hour, showsSeconds: false) }
-    private var color: Color { dotMatrix ? Color(hex: 0xF2F0E8) : NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor) }
+    private var color: Color {
+        switch style {
+        case .braunCharcoal: return Color(hex: 0xF2F0E8)
+        case .obsidianGlass: return .white.opacity(0.96)
+        case .classic: return NotchMinuteColor.tint(at: model.date, phosphor: model.theme.isPhosphor)
+        }
+    }
     private var help: String { reminder != nil ? L("点击切换工作／活动状态") : L("点击切换 12／24 小时制") }
     private func click() {
         if model.postureDue { model.togglePosture() } else { model.use24Hour.toggle() }
     }
     var body: some View {
         Button(action: click) {
-            CompanionTimeLabel(time: wallTime, reminder: reminder, color: color, alignment: alignment, dotMatrix: dotMatrix)
+            CompanionTimeLabel(time: wallTime, reminder: reminder, color: color, alignment: alignment, style: style)
         }.buttonStyle(.plain).accessibilityLabel(reminder ?? LF("当前时间 %@", wallTime)).accessibilityHint(help)
     }
 }
@@ -377,11 +410,23 @@ struct CompanionTimeLabel: View {
     var reminder: String? = nil
     let color: Color
     let alignment: HorizontalAlignment
-    var dotMatrix: Bool = false
+    var style: CompanionAppearanceStyle = .classic
     var body: some View {
         VStack(alignment: alignment, spacing: 0) {
-            if let reminder { PixelReminderText(text: reminder, pixel: 1) }
-            else { PixelClockText(text: time, dotMatrix: dotMatrix) }
+            if style == .obsidianGlass {
+                if let reminder {
+                    Text(reminder)
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                } else {
+                    Text(time)
+                        .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                }
+            } else {
+                if let reminder { PixelReminderText(text: reminder, pixel: 1) }
+                else { PixelClockText(text: time, dotMatrix: style == .braunCharcoal) }
+            }
         }.foregroundStyle(color).padding(.horizontal, 3).frame(minHeight: 26, alignment: alignment == .leading ? .leading : .trailing).contentShape(Rectangle())
     }
 }

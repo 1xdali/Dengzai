@@ -64,7 +64,7 @@ Download the latest `Dengzai-<version>-arm64.dmg` from [GitHub Releases](https:/
 ## Features
 
 ### Notch Companion
-Fits MacBook notches and external displays with Classic & Braun Charcoal styles, **fullscreen auto-hide**, Standard/Compact presets, drag-and-drop toolbar slots, Apple Music / Spotify / Podcasts / MyGo Music controls, and live Binance perpetual tickers.
+Fits MacBook notches and external displays with Classic, Braun Charcoal & Obsidian Glass styles, **fullscreen auto-hide**, Standard/Compact presets, drag-and-drop toolbar slots, Apple Music / Spotify / Podcasts / MyGo Music controls, and live Binance perpetual tickers.
 
 ### Desktop Clock
 **9 tactile themes** (Metal, Terminal, Delight, Silicone, Pixel, Blueprint, Pure White, Pure Black, Trading) with a physical lever to shuffle themes, city weather mini-display, multi-ticker rotation, and hardware mute switch.
