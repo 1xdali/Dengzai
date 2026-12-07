@@ -226,6 +226,7 @@ enum PreferencesPage: String, CaseIterable {
     case card = "卡片"
     case companion = "陪伴"
     case clock = "时钟"
+    case aiUsage = "AI 用量"
     case health = "健康"
     case about = "关于"
 
@@ -239,6 +240,7 @@ enum PreferencesPage: String, CaseIterable {
         case .card: return "吐卡机情绪词、交易词语义高亮词库"
         case .companion: return "顶部栏的音乐、行情与时间"
         case .clock: return "桌面时钟的主题、天气小屏、行情与时间制式"
+        case .aiUsage: return "Codex、Claude、Antigravity 与 Grok 账号登录及本地用量"
         case .health: return "喝水提醒、屏幕光环：看远处、站起来与深呼吸"
         case .about: return "灯仔、软件更新、版本、新手引导与开源许可"
         }
@@ -304,6 +306,7 @@ private struct PreferencesView: View {
                     sidebar(.card)
                     sidebar(.companion)
                     sidebar(.clock)
+                    sidebar(.aiUsage)
                     sidebar(.health)
                 }
                 .padding(.horizontal, 10)
@@ -381,7 +384,8 @@ private struct PreferencesView: View {
             case .creation: CreationSettingsView(palette: palette, store: store, openNotionForm: openNotionForm)
             case .card: CardSettingsView(palette: palette)
             case .companion: companionPage
-            case .clock: ClockSettingsView(model: model, market: market, palette: palette)
+            case .clock: ClockSettingsView(model: model, market: market, palette: palette, openAIUsage: { navigation.select(.aiUsage) })
+            case .aiUsage: AIUsageSettingsPage(palette: palette, openPage: { navigation.select($0) })
             case .health: HealthSettingsPage(palette: palette)
             case .about: about
             }

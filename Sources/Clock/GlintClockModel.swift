@@ -27,6 +27,19 @@ enum NumberVisibility: Int, CaseIterable {
 enum ClockFontStyle: Int, CaseIterable {
     case rounded, digital
     var label: String { self == .rounded ? L("圆润") : L("电子数码") } }
+enum ClockTopTickerMode: String, CaseIterable, Identifiable, Sendable {
+    case market
+    case aiUsage
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .market: return L("合约行情")
+        case .aiUsage: return L("AI 用量")
+        }
+    }
+}
+
 enum ClockScreenContent: String, CaseIterable, Identifiable {
     case weather
     case hydration
@@ -86,6 +99,7 @@ final class ClockModel: ObservableObject {
     @Published var showsFlightDisplay: Bool   { didSet { save() } }
     @Published var showsThemeLever: Bool      { didSet { save() } }
     @Published var screenContentRaw: String   { didSet { save() } }
+    @Published var topTickerModeRaw: String   { didSet { save() } }
     @Published var calmMode: Bool             { didSet { save() } }
     var theme: ClockTheme { clockThemes[min(max(0, themeIndex), clockThemes.count - 1)] }
     private var leverThemeRound: [Int] = []
@@ -97,6 +111,10 @@ final class ClockModel: ObservableObject {
     var screenContent: ClockScreenContent {
         get { ClockScreenContent(rawValue: screenContentRaw) ?? .weather }
         set { screenContentRaw = newValue.rawValue }
+    }
+    var topTickerMode: ClockTopTickerMode {
+        get { ClockTopTickerMode(rawValue: topTickerModeRaw) ?? .market }
+        set { topTickerModeRaw = newValue.rawValue }
     }
     func screenPanel(at date: Date? = nil, installed: [ClockScreenPanel] = [], weatherConfigured: Bool = true) -> ClockScreenPanel {
         switch screenContent {
@@ -183,7 +201,9 @@ final class ClockModel: ObservableObject {
         } else { themeIndex = d.integer(forKey: "themeIndex") == 5 ? 1 : 0 }
         let savedVisibility = d.integer(forKey: "numberVisibility"); numberVisibilityRaw = savedVisibility == NumberVisibility.hideAll.rawValue ? NumberVisibility.hideSeconds.rawValue : savedVisibility
         showsFlightDisplay = d.object(forKey: "showsFlightDisplay") as? Bool ?? true; showsThemeLever = d.object(forKey: "showsThemeLever") as? Bool ?? true
-        screenContentRaw = ClockScreenContent(rawValue: d.string(forKey: "screenContent") ?? "")?.rawValue ?? ClockScreenContent.weather.rawValue; calmMode = d.bool(forKey: "calmMode")
+        screenContentRaw = ClockScreenContent(rawValue: d.string(forKey: "screenContent") ?? "")?.rawValue ?? ClockScreenContent.weather.rawValue
+        topTickerModeRaw = ClockTopTickerMode(rawValue: d.string(forKey: "topTickerMode") ?? "")?.rawValue ?? ClockTopTickerMode.market.rawValue
+        calmMode = d.bool(forKey: "calmMode")
         nextNudgeDate = nudgeInterval > 0 ? date.addingTimeInterval(Double(nudgeInterval * 60)) : nil; postureEnabled = d.bool(forKey: "posture.enabled"); let savedWork = d.object(forKey: "posture.workMinutes") as? Int ?? 30
         let savedActivity = d.object(forKey: "posture.activityMinutes") as? Int ?? 3; workIntervalMinutes = (1...240).contains(savedWork) ? savedWork : 30; activityIntervalMinutes = (1...60).contains(savedActivity) ? savedActivity : 3
         isStanding = d.bool(forKey: "posture.standing"); sessionStart = min(Date(), d.object(forKey: "posture.started") as? Date ?? Date())
@@ -200,6 +220,7 @@ final class ClockModel: ObservableObject {
         defaults.set(fontStyle.rawValue, forKey: "fontStyle"); defaults.set(muted, forKey: "muted"); defaults.set(nudgeInterval, forKey: "nudgeInterval"); defaults.set(use24Hour, forKey: "use24Hour")
         defaults.set(intensity.rawValue, forKey: "intensity"); defaults.set(numberVisibilityRaw, forKey: "numberVisibility"); defaults.set(showsFlightDisplay, forKey: "showsFlightDisplay")
         defaults.set(showsThemeLever, forKey: "showsThemeLever"); defaults.set(screenContentRaw, forKey: "screenContent")
+        defaults.set(topTickerModeRaw, forKey: "topTickerMode")
         defaults.set(calmMode, forKey: "calmMode") }
     private func saveTheme() { guard loaded else { return }
         defaults.set(themeIndex, forKey: "themeIndex")

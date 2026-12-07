@@ -166,6 +166,8 @@ struct CompanionItemView: View {
         switch item {
         case .market:
             if let market { NotchMarketView(store: market) } else { Color.clear.frame(width: 0) }
+        case .aiUsage:
+            NotchAIUsageView(preferences: preferences)
         case .nowPlaying:
             Group {
                 if music.connected || !bar {
@@ -328,6 +330,101 @@ struct NotchMarketView: View {
             .alert(L("无法打开 TradingView"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
                 Button(L("好")) { notice = nil }
             } message: { Text(notice ?? "") }
+    }
+}
+
+struct NotchAIUsageView: View {
+    @ObservedObject var preferences: NotchPreferences
+    @ObservedObject private var aiUsage = AIUsageStore.shared
+
+    var body: some View {
+        let provider = aiUsage.selectedProvider
+        let snapshot = aiUsage.snapshot(for: provider)
+        let mode = aiUsage.displayMode
+        let windowPref = aiUsage.preferredWindow
+        Button {
+            aiUsage.cycleSelectedProvider()
+        } label: {
+            CompanionAIUsageLabel(
+                provider: provider,
+                readout: snapshot.compactReadout(mode: mode, windowPreference: windowPref),
+                displayPercent: snapshot.displayPercent(mode: mode, windowPreference: windowPref),
+                displayMode: mode,
+                style: preferences.appearanceStyle
+            )
+        }
+        .buttonStyle(.plain)
+        .help("\(provider.name) · \(snapshot.detailLine(mode: mode, windowPreference: windowPref))")
+        .accessibilityLabel("\(provider.name) \(snapshot.detailLine(mode: mode, windowPreference: windowPref))")
+        .contextMenu {
+            ForEach(aiUsage.enabledProviders) { item in
+                Button("\(item.name) · \(aiUsage.snapshot(for: item).detailLine(mode: mode, windowPreference: windowPref))") {
+                    aiUsage.selectedProvider = item
+                }
+            }
+            Divider()
+            Button(windowPref == .fiveHour ? L("切换为当周") : L("切换为 5 小时")) { aiUsage.togglePreferredWindow() }
+            Button(mode == .used ? L("切换为显示剩余") : L("切换为显示已用")) { aiUsage.toggleDisplayMode() }
+            Button(L("立即刷新 AI 用量")) { aiUsage.refresh(force: true) }
+        }
+    }
+}
+
+struct CompanionAIUsageLabel: View {
+    let provider: AIUsageProvider
+    let readout: String
+    var displayPercent: Int? = nil
+    var displayMode: AIUsageDisplayMode = .used
+    var style: CompanionAppearanceStyle = .classic
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if style == .obsidianGlass {
+                AIProviderBadge(
+                    provider: provider,
+                    size: 17,
+                    onLightSurface: true
+                )
+                .shadow(color: .black.opacity(0.28), radius: 2, y: 0.6)
+            } else {
+                AIProviderBadge(
+                    provider: provider,
+                    size: 16,
+                    monochromeTint: style == .braunCharcoal ? Color(hex: 0xF2F0E8) : nil
+                )
+            }
+            if style == .obsidianGlass {
+                HStack(spacing: 4) {
+                    Text(readout)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.95))
+                        .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                    if let pct = displayPercent {
+                        miniBar(percent: pct)
+                    }
+                }
+                .fixedSize()
+            } else {
+                Text(readout)
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                    .foregroundStyle(style == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.88))
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, 3)
+        .frame(minHeight: 26)
+        .contentShape(Rectangle())
+    }
+
+    private func miniBar(percent: Int) -> some View {
+        let ratio = CGFloat(max(0, min(100, percent))) / 100.0
+        let danger = displayMode == .used ? (percent >= 85) : (percent <= 15)
+        let fill = danger ? Color(hex: 0xFB7185) : Color(hex: provider.brandHex)
+        return ZStack(alignment: .leading) {
+            Capsule().fill(Color.white.opacity(0.22))
+            Capsule().fill(fill).frame(width: 18 * ratio)
+        }
+        .frame(width: 18, height: 3.5)
     }
 }
 

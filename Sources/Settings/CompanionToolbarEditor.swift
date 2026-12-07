@@ -797,6 +797,18 @@ struct CompanionSampleItem: View {
         switch item {
         case .market:
             CompanionMarketLabel(asset: asset, price: samplePrice, artwork: marketArtwork, style: style)
+        case .aiUsage:
+            let aiStore = AIUsageStore.shared
+            let aiSnap = aiStore.snapshot(for: aiStore.selectedProvider)
+            CompanionAIUsageLabel(
+                provider: aiStore.selectedProvider,
+                readout: aiSnap.hasData
+                    ? aiSnap.compactReadout(mode: aiStore.displayMode, windowPreference: aiStore.preferredWindow)
+                    : "74%",
+                displayPercent: aiSnap.displayPercent(mode: aiStore.displayMode, windowPreference: aiStore.preferredWindow) ?? 74,
+                displayMode: aiStore.displayMode,
+                style: style
+            )
         case .nowPlaying:
             CompanionNowPlaying(image: nil, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false)
                 .companionMusicSlot(context)

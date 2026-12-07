@@ -43,6 +43,8 @@ struct SettingsSidebarArtwork: View {
                     Capsule().fill(Color(hex: 0xD8D8DC)).frame(width: 6.5, height: 1.3)
                 }.frame(width: 10, alignment: .leading)
             }.offset(y: -0.6)
+        case .aiUsage:
+            symbol("gauge.with.dots.needle.67percent", size: 12.5).flatShadow()
         case .health:
             Image(systemName: "heart.fill")
                 .font(.system(size: 11.2, weight: .semibold))
@@ -115,6 +117,7 @@ struct SettingsSidebarArtwork: View {
         case .card: return (0xFF7B4A, 0xE64518, false)
         case .companion: return (0xFFFFFF, 0xECECF0, true)
         case .clock: return (0x86C9E2, 0x3E7FA6, false)
+        case .aiUsage: return (0x34D399, 0x059669, false)
         case .health: return (0xFFFFFF, 0xF2F2F6, true)
         }
     }

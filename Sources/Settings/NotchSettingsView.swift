@@ -95,6 +95,8 @@ struct NotchDisplaySettingsCard: View {
                 if let market {
                     CompanionMarketRow(store: market)
                 }
+
+                CompanionAIUsageRow()
             }
         }
         .font(SettingsMetrics.body)
@@ -112,6 +114,73 @@ struct NotchDisplaySettingsCard: View {
         .onAppear { music.refreshInstalledApplications() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             music.refreshInstalledApplications()
+        }
+    }
+}
+
+private struct CompanionAIUsageRow: View {
+    @ObservedObject private var store = AIUsageStore.shared
+    @State private var choosing = false
+
+    var body: some View {
+        let current = store.selectedProvider
+        let currentReadout = store.snapshot(for: current)
+            .compactReadout(mode: store.displayMode, windowPreference: store.preferredWindow)
+
+        SettingsRow(
+            title: "AI 用量",
+            detail: "拖入「AI 用量」到陪伴栏后，点按可轮换 Codex / Claude / Antigravity / Grok"
+        ) {
+            Button { choosing = true } label: {
+                HStack(spacing: 6) {
+                    AIProviderBadge(provider: current, size: 16, onLightSurface: true)
+                    Text("\(current.name) (\(currentReadout))")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(SettingsMetrics.ink)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(SettingsMetrics.muted)
+                }
+            }
+            .buttonStyle(SettingsActionStyle(horizontalPadding: 10))
+            .popover(isPresented: $choosing, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(store.enabledProviders) { provider in
+                        let readout = store.snapshot(for: provider)
+                            .compactReadout(mode: store.displayMode, windowPreference: store.preferredWindow)
+                        let selected = provider == store.selectedProvider
+                        Button {
+                            store.selectedProvider = provider
+                            choosing = false
+                        } label: {
+                            HStack(spacing: 8) {
+                                AIProviderBadge(provider: provider, size: 18, onLightSurface: true)
+                                Text(provider.name)
+                                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                                    .foregroundStyle(SettingsMetrics.ink)
+                                Spacer(minLength: 14)
+                                Text(readout)
+                                    .font(.system(size: 12, weight: .medium, design: .monospaced).monospacedDigit())
+                                    .foregroundStyle(SettingsMetrics.muted)
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(Color.accentColor)
+                                    .opacity(selected ? 1 : 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                selected ? Color.black.opacity(0.06) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(6)
+                .frame(minWidth: 200)
+            }
         }
     }
 }

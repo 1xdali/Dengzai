@@ -21,6 +21,7 @@ struct CompanionItemGlyph: View {
     var body: some View {
         switch item {
         case .market: NotchPixelAssetIcon(asset: asset, size: size + 2, artwork: artwork)
+        case .aiUsage: AIProviderBadge(provider: AIUsageStore.shared.selectedProvider, size: size + 2)
         case .nowPlaying: Image(systemName: "music.note").font(.system(size: size - 1))
         case .musicControls: PhosphorIcon("play", size: size)
         case .time: Text("9:41").font(.system(size: size * 0.7, weight: .semibold, design: .monospaced)).fixedSize()

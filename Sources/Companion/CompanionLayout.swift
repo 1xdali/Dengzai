@@ -1,11 +1,12 @@
 import Foundation
 
 enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, nowPlaying, musicControls, time, sound, notionForm, cardToaster, settings, clock, write
+    case market, aiUsage, nowPlaying, musicControls, time, sound, notionForm, cardToaster, settings, clock, write
     var id: String { rawValue }
     var title: String {
         switch self {
         case .market: return L("行情")
+        case .aiUsage: return L("AI 用量")
         case .nowPlaying: return L("正在播放")
         case .musicControls: return L("播放控制")
         case .time: return L("时间")
@@ -20,6 +21,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
     var detail: String {
         switch self {
         case .market: return L("所选交易对价格，点按打开 TradingView")
+        case .aiUsage: return L("Codex / Claude / Antigravity / Grok 本地订阅用量，点按切换")
         case .nowPlaying: return L("封面与曲名，未连接时显示连接按钮")
         case .musicControls: return L("上一首、播放／暂停、下一首与歌单")
         case .time: return L("点按时间切换 12／24 小时制")
@@ -34,6 +36,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
     func slotWidth(showsSeconds: Bool = false, use24Hour: Bool = true) -> CGFloat {
         switch self {
         case .market: return 118
+        case .aiUsage: return 96
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)

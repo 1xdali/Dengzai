@@ -89,6 +89,7 @@ if [[ -d Resources/Localizations ]]; then
 fi
 ditto Resources/MarketIcons "$APP/Contents/Resources/MarketIcons"
 ditto Resources/NoteServiceIcons "$APP/Contents/Resources/NoteServiceIcons"
+ditto Resources/AIProviderIcons "$APP/Contents/Resources/AIProviderIcons"
 rm -rf "$APP/Contents/Resources/Themes"
 for theme in Shinchan Tiga IronMan Wukong Batman; do
     if [[ -d "Resources/Themes/$theme" ]]; then ditto "Resources/Themes/$theme" "$APP/Contents/Resources/Themes/$theme"; fi

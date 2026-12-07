@@ -165,7 +165,8 @@ struct ClockSurfaceLayout: Equatable {
     }
 
     private var desktopClockLayout: ClockSurfaceLayout {
-        ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: market?.enabled == true)
+        let showsTopTicker = glint.model.topTickerMode == .aiUsage || market?.enabled == true
+        return ClockSurfaceLayout(flight: glint.model.showsFlightDisplay, market: showsTopTicker)
     }
 
     func makeClockHost(showsBorder: Bool = true) -> NSView {

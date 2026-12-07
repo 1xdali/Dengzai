@@ -19,7 +19,9 @@ struct ClockModeView: View {
     var body: some View {
         let _ = languageStore.effective
         VStack(spacing: ClockInstrumentLayout.rowGap * scale) {
-            if let market {
+            if model.topTickerMode == .aiUsage && (marketDisplayOverride ?? true) {
+                ClockAIUsageMarquee(width: displayWidth - 4, openSettings: settings)
+            } else if let market {
                 ClockMarketMarquee(store: market, width: displayWidth - 4, enabledOverride: marketDisplayOverride)
             }
             HStack(alignment: .center, spacing: ClockInstrumentLayout.screenGap * scale) {

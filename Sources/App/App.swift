@@ -145,7 +145,8 @@ import Combine
             glint.model.$showsThemeLever.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             glint.model.$fontStyle.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             glint.model.$use24Hour.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$numberVisibilityRaw.dropFirst().map { _ in () }.eraseToAnyPublisher()
+            glint.model.$numberVisibilityRaw.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$topTickerModeRaw.dropFirst().map { _ in () }.eraseToAnyPublisher()
         ]).sink { [weak self] in
             self?.scheduleModeUpdate(clockOnly: true)
         }.store(in: &modeSubscriptions)
@@ -193,6 +194,7 @@ import Combine
         #if !UNIT_TEST
         HydrationReminderScheduler.shared.start()
         EdgeLightScheduler.shared.start()
+        AIUsageStore.shared.start()
         #endif
 
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -547,6 +549,7 @@ import Combine
         companionFullscreen.stop()
         HydrationReminderScheduler.shared.stop()
         EdgeLightScheduler.shared.stop()
+        AIUsageStore.shared.stop()
         glint.model.setPostureTrackingActive(false)
         market?.setVisible(false)
         store?.flush()
