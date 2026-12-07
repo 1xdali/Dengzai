@@ -42,7 +42,26 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
         guard let thumbnail = context.makeImage() else { return nil }
         sidebarThumbnails[key] = thumbnail
         return thumbnail }
-    func apply() { NSApp.applicationIconImage=image(for:selected) } }
+    func apply() { NSApp.applicationIconImage=image(for:selected) }
+    func applyAsync() {
+        let target = selected
+        guard target != .classic else { return }
+        if let cached = images[target] { NSApp.applicationIconImage = cached; return }
+        let url = Bundle.main.url(forResource: target.rawValue, withExtension: "png", subdirectory: "AppIcons")
+            ?? Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+        guard let url else { return }
+        Task.detached(priority: .utility) {
+            guard let data = try? Data(contentsOf: url), let bitmap = NSBitmapImageRep(data: data) else { return }
+            bitmap.size = NSSize(width: 128, height: 128)
+            let image = NSImage(size: bitmap.size)
+            image.addRepresentation(bitmap)
+            await MainActor.run {
+                let store = AppIconStore.shared
+                store.images[target] = image
+                if store.selected == target { NSApp.applicationIconImage = image }
+            }
+        }
+    } }
 struct SettingsSidebarAppIcon: View { let store: AppIconStore
     let icon: DengzaiIcon
     @Environment(\.displayScale) private var displayScale

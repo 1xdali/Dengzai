@@ -54,7 +54,8 @@ import Combine
     var appliedMode: WindowMode?
     var modeTransitioning = false
     var pendingModeUpdate = false
-    private var modeUpdateScheduled = false
+    var modeUpdateScheduled = false
+    var modeUpdateGeneration = 0
     private var compactResizeScheduled = false
     let feedbackToast = FeedbackToastPresenter()
     var modeSubscriptions = Set<AnyCancellable>()
@@ -94,7 +95,7 @@ import Combine
             NSApp.terminate(nil)
             return
         }
-        AppIconStore.shared.apply()
+        AppIconStore.shared.applyAsync()
         store = NoteStore(saveDelay: 0.4)
         _ = AppLanguageStore.shared
         _ = ThemeStore.shared
@@ -140,11 +141,11 @@ import Combine
         }.store(in: &modeSubscriptions)
 
         Publishers.MergeMany([
-            glint.model.$showsFlightDisplay.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$showsThemeLever.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$fontStyle.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$use24Hour.map { _ in () }.eraseToAnyPublisher(),
-            glint.model.$numberVisibilityRaw.map { _ in () }.eraseToAnyPublisher()
+            glint.model.$showsFlightDisplay.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$showsThemeLever.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$fontStyle.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$use24Hour.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            glint.model.$numberVisibilityRaw.dropFirst().map { _ in () }.eraseToAnyPublisher()
         ]).sink { [weak self] in
             self?.scheduleModeUpdate(clockOnly: true)
         }.store(in: &modeSubscriptions)
@@ -191,6 +192,7 @@ import Combine
 
         #if !UNIT_TEST
         HydrationReminderScheduler.shared.start()
+        EdgeLightScheduler.shared.start()
         #endif
 
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -299,8 +301,9 @@ import Combine
         guard !clockOnly || modes.mode == .clock else { return }
         guard !modeUpdateScheduled else { return }
         modeUpdateScheduled = true
+        let generation = modeUpdateGeneration
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.modeUpdateGeneration == generation else { return }
             self.modeUpdateScheduled = false
             self.applyMode()
         }
@@ -357,7 +360,7 @@ import Combine
     }
 
     @objc func showHydrationSettings() {
-        showPreferences(.hydration)
+        showPreferences(.health)
     }
 
     func buildMenu() {
@@ -422,7 +425,7 @@ import Combine
         addFeatureItem("吐卡机", action: #selector(toggleCardToaster), page: .card)
 
         statusMenu.addItem(.separator())
-        addFeatureItem("喝水提醒", action: #selector(showHydrationSettings), page: .hydration)
+        addFeatureItem("健康", action: #selector(showHydrationSettings), page: .health)
 
         statusMenu.addItem(.separator())
         let prefsItem = statusMenu.addItem(withTitle: L("设置…"), action: #selector(settings), keyEquivalent: ",")
@@ -524,7 +527,9 @@ import Combine
         guard !terminationReplied else { return }
         terminationReplied = true
         Task { @MainActor in
-            await CardNoteStore.shared.finishPendingSave()
+            if CardNoteStore.isSharedInitialized {
+                await CardNoteStore.shared.finishPendingSave()
+            }
             if clearDataOnQuit {
                 stopLocalStores()
                 do { try DengzaiData.current.trashLocalData() }
@@ -541,6 +546,7 @@ import Combine
         companionAutoHide.stop()
         companionFullscreen.stop()
         HydrationReminderScheduler.shared.stop()
+        EdgeLightScheduler.shared.stop()
         glint.model.setPostureTrackingActive(false)
         market?.setVisible(false)
         store?.flush()

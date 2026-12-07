@@ -215,6 +215,8 @@ struct ClockSurfaceLayout: Equatable {
     }
 
     func applyMode() {
+        modeUpdateGeneration &+= 1
+        modeUpdateScheduled = false
         if onboarding != nil {
             companionAutoHide.stop()
             companionFullscreen.stop()

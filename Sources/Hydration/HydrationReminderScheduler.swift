@@ -86,6 +86,7 @@ import AppKit
                 self.snoozeDate = nil
                 self.reschedule(from: max(now, fireAt.addingTimeInterval(1)))
                 HydrationReminderToastController.shared.show()
+                EdgeLightScheduler.shared.triggerHydrationIfLinked()
             }
         }
     }
@@ -117,6 +118,7 @@ import AppKit
                 self.snoozeDate = nil
                 self.reschedule(from: max(now, fireAt.addingTimeInterval(1)))
                 HydrationReminderToastController.shared.show()
+                EdgeLightScheduler.shared.triggerHydrationIfLinked()
             }
         }
     }

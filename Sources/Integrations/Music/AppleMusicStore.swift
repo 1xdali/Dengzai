@@ -319,7 +319,9 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         clearArtwork(); guard visible else { return }; artworkKey = key; let generation = artworkGeneration
         artworkTask = Task { [weak self, executor = executor, snapshot = snapshot] in
             do { let data = try await executor.artwork(for: snapshot)
-                guard let self, !Task.isCancelled, self.artworkGeneration == generation else { return }; self.artwork = MusicArtwork.decode(data)
+                let decoded = await Task.detached(priority: .utility) { MusicArtwork.decodeCGImage(data) }.value
+                guard let self, !Task.isCancelled, self.artworkGeneration == generation else { return }
+                self.artwork = decoded.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
                 if self.artwork == nil { self.artworkRetryAfter = ProcessInfo.processInfo.systemUptime + 60 }
             } catch { guard let self, self.artworkGeneration == generation else { return }
                 self.artworkRetryAfter = ProcessInfo.processInfo.systemUptime + 60 } } }
@@ -345,11 +347,23 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
             return }
         if provider == .mygoMusic, myGoSessionWatcher == nil { myGoSessionWatcher = MyGoSessionWatcher { [weak self] in self?.refreshMyGoSession() }
             refreshMyGoSession() }
+        let intervalSeconds: UInt64 = provider.playbackNotification != nil ? 45 : 10
         polling = Task { [weak self] in
-            while !Task.isCancelled { do { try await Task.sleep(nanoseconds: 10_000_000_000) } catch { return }
+            while !Task.isCancelled { do { try await Task.sleep(nanoseconds: intervalSeconds * 1_000_000_000) } catch { return }
                 guard let self, !Task.isCancelled else { return }
                 if self.provider == .mygoMusic { self.refreshMyGoSession() } else if !self.busy { await self.refresh() } } } } }
-enum MusicArtwork { static func decode(_ data: Data) -> NSImage? { guard !data.isEmpty, data.count <= 16 * 1024 * 1024, let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 64, kCGImageSourceCreateThumbnailWithTransform: true
+enum MusicArtwork {
+    static func decodeCGImage(_ data: Data) -> CGImage? {
+        guard !data.isEmpty, data.count <= 16 * 1024 * 1024,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 64,
+                kCGImageSourceCreateThumbnailWithTransform: true
               ] as CFDictionary) else { return nil }
-        return NSImage(cgImage: thumbnail, size: NSSize(width: thumbnail.width, height: thumbnail.height)) } }
+        return thumbnail
+    }
+    static func decode(_ data: Data) -> NSImage? {
+        decodeCGImage(data).map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+    }
+}

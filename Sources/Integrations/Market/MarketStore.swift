@@ -163,10 +163,12 @@ enum MarketConnection: Equatable {
         guard connection == .live || connection == .delayed else { return }; let fresh = received[focusedAsset] != nil && !delayed.contains(focusedAsset); let state: MarketConnection = fresh ? .live : .delayed
         if connection != state { connection = state } }
     private func receive(_ asset: MarketAsset, _ next: MarketQuote) { guard quotes[asset] == nil || next.time >= quotes[asset]!.time else { return }
-        if quotes[asset] != next { quotes[asset] = next }
+        let previous = quotes[asset]
+        let visuallyChanged = previous == nil || previous?.price != next.price || previous?.changePercent != next.changePercent
+        if visuallyChanged { quotes[asset] = next }
         received[asset] = Date()
         if delayedAssets.contains(asset) { delayedAssets.remove(asset) }
-        if asset == self.asset { if quote != next { quote = next } }
+        if asset == self.asset && (quote == nil || quote?.price != next.price || quote?.changePercent != next.changePercent) { quote = next }
         let focusedFresh = received[focusedAsset] != nil && !delayedAssets.contains(focusedAsset)
         let state: MarketConnection = focusedFresh ? .live : (connection == .connecting ? .connecting : .delayed)
         if connection != state { connection = state } } }

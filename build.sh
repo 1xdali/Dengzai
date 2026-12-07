@@ -33,7 +33,7 @@ PY
     SWIFT_FLAGS+=(-F "$SPARKLE_SDK" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
 fi
 APP_SOURCES=(Sources/**/*.swift)
-swiftc -Osize -whole-module-optimization -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang -Xlinker -dead_strip "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o ".build/release/$EXECUTABLE"
+swiftc -O -whole-module-optimization -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang -Xlinker -dead_strip "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o ".build/release/$EXECUTABLE"
 # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
 xcrun strip -S -x ".build/release/$EXECUTABLE" 2> .build/release/strip.log
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

@@ -124,8 +124,8 @@ Distraction-free Zen writer with Markdown, image paste, **12 custom skins**, and
   </tr>
 </table>
 
-### Hydration Reminder
-Lightweight top-of-screen toast nudges with custom intervals (30–120 min), active hours, lunch quiet window, and one-click pause — no water-logging guilt.
+### Health & Screen Edge Light
+Unifies **Hydration, Look Far, Stand Up, and Deep Breath** into a 4-track daily rhythm dashboard: GPU-composited click-through screen-edge glow (with automatic fullscreen skip), unified capsule toast banners with 60fps vector animations, 6 curated optical color presets, active hours, lunch quiet window, and one-click reset.
 
 ---
 

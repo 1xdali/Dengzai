@@ -15,6 +15,9 @@ import CoreGraphics
     }
 
     var isFullscreen: Bool { fullscreenWindow != nil }
+    static func isFullscreen(on screen: NSScreen) -> Bool {
+        CompanionFullscreenMonitor().detectFullscreen(on: screen)?.fullscreenWindow != nil
+    }
     private var fullscreenWindow: WindowSample?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var presentationObserver: NSKeyValueObservation?

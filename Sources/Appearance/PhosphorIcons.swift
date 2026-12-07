@@ -837,7 +837,13 @@ struct PhosphorIcon: View {
     var size: CGFloat = 16
     init(_ name: String, size: CGFloat = 16) { self.name = name; self.size = size }
     var body: some View { PhosphorShape(name: name).fill().frame(width: size, height: size).accessibilityHidden(true) }
+    private static var imageCache: [String: NSImage] = [:]
+    private static let cacheLock = NSLock()
     static func image(_ name: String, size: CGFloat) -> NSImage {
+        let key = "\(name)#\(Int((size * 10).rounded()))"
+        cacheLock.lock()
+        if let cached = imageCache[key] { cacheLock.unlock(); return cached }
+        cacheLock.unlock()
         let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             NSColor.black.setFill()
             let path = PhosphorShape(name: name).path(in: rect).cgPath
@@ -846,6 +852,9 @@ struct PhosphorIcon: View {
             return true
         }
         image.isTemplate = true
+        cacheLock.lock()
+        imageCache[key] = image
+        cacheLock.unlock()
         return image
     }
 }

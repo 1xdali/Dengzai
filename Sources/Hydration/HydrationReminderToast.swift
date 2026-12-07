@@ -104,15 +104,19 @@ import SwiftUI
         })
     }
 
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
     private static func nextScheduledTimeText() -> String {
         let prefs = HydrationPreferences.shared
         guard prefs.reminderEnabled,
               let next = HydrationReminderScheduler.plan(from: Date(), preferences: prefs, limit: 1).first else {
             return ""
         }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: next)
+        return timeFormatter.string(from: next)
     }
 
     private func scheduleAutoDismiss(after seconds: TimeInterval) {
@@ -181,7 +185,6 @@ private struct HydrationReminderToastView: View {
     @State private var hovering = false
     @State private var rippleScale: CGFloat = 0.72
     @State private var rippleOpacity: Double = 0
-    @State private var progress: CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let iceLight = Color(hex: 0xBAE6FD)
@@ -192,206 +195,76 @@ private struct HydrationReminderToastView: View {
     private var acknowledged: Bool { drinkCount != nil }
 
     var body: some View {
-        let capsule = Capsule(style: .continuous)
-
-        ZStack {
-            // Precision matte charcoal shell (harmonized with Braun companion bar)
-            capsule
-                .fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(hex: 0x222328), location: 0),
-                            .init(color: Color(hex: 0x15161A), location: 0.52),
-                            .init(color: Color(hex: 0x0E0F12), location: 1)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay(
-                    // Subtle radial aqua ambient reflection on left behind the liquid orb
-                    RadialGradient(
-                        colors: [
-                            (acknowledged ? mintDone : aquaCore).opacity(acknowledged ? 0.24 : 0.16),
-                            Color.clear
-                        ],
-                        center: UnitPoint(x: 0.12, y: 0.5),
-                        startRadius: 2,
-                        endRadius: 96
-                    )
-                    .clipShape(capsule)
-                )
-
-            HStack(spacing: 12) {
-                // Embedded Liquid Glass Orb with animated dual-sine wave
-                ZStack {
-                    // Expanding confirmation ripple
-                    Circle()
-                        .strokeBorder((acknowledged ? mintDone : aquaCore).opacity(rippleOpacity), lineWidth: 1.5)
-                        .frame(width: 40, height: 40)
-                        .scaleEffect(rippleScale)
-
-                    LiquidVesselOrb(
-                        filled: acknowledged,
-                        animate: !reduceMotion,
-                        topTint: acknowledged ? Color(hex: 0x6EE7B7) : iceLight,
-                        bottomTint: acknowledged ? Color(hex: 0x059669) : aquaDeep
-                    )
-                    .frame(width: 38, height: 38)
+        HealthReminderToastShell(
+            accent: aquaCore,
+            highlight: iceLight,
+            acknowledged: acknowledged,
+            title: acknowledged ? L("已喝水") : L("该喝口水啦"),
+            autoDismissDuration: autoDismissDuration,
+            rippleScale: rippleScale,
+            rippleOpacity: rippleOpacity,
+            onHoverChange: { over in
+                withAnimation(.easeOut(duration: 0.16)) { hovering = over }
+                onHoverChange(over)
+            }
+        ) {
+            LiquidVesselOrb(
+                filled: acknowledged,
+                animate: !reduceMotion,
+                topTint: acknowledged ? Color(hex: 0x6EE7B7) : iceLight,
+                bottomTint: acknowledged ? Color(hex: 0x059669) : aquaDeep
+            )
+        } subtitle: {
+            if let drinkCount {
+                Text(LF("今日已喝 %d 次", drinkCount))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(warmIvory.opacity(0.72))
+                    .lineLimit(1)
+            } else {
+                HealthToastSubtitleDotRow(accent: aquaCore, text: L("歇口气，喝一口水"))
+            }
+        } actions: {
+            if acknowledged {
+                if !nextTimeText.isEmpty {
+                    nextReminder
+                        .transition(.opacity)
                 }
+            } else {
+                HStack(spacing: 6) {
+                    HealthToastPrimaryButton(title: L("喝了"), accent: aquaCore, highlight: iceLight) {
+                        triggerAcknowledge()
+                    }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(acknowledged ? L("已喝水") : L("该喝口水啦"))
-                        .font(.system(size: acknowledged ? 15 : 13.5, weight: .semibold))
-                        .tracking(-0.2)
-                        .foregroundStyle(warmIvory)
-                        .lineLimit(1)
-
-                    if let drinkCount {
-                        Text(LF("今日已喝 %d 次", drinkCount))
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(warmIvory.opacity(0.72))
+                    Button(action: onSnooze) {
+                        Text("+15m")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .lineLimit(1)
-                    } else {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(aquaCore)
-                                .frame(width: 4.5, height: 4.5)
-                                .shadow(color: aquaCore.opacity(0.8), radius: 3)
-                            Text(L("歇口气，喝一口水"))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(warmIvory.opacity(0.54))
-                                .lineLimit(1)
-                        }
-                    }
-                }
-
-                Spacer(minLength: 2)
-
-                if acknowledged {
-                    if !nextTimeText.isEmpty {
-                        nextReminder
-                            .transition(.opacity)
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        Button {
-                            triggerAcknowledge()
-                        } label: {
-                            Text(L("喝了"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(Color(hex: 0x09131C))
-                                .padding(.horizontal, 14)
-                                .frame(height: 30)
-                                .background(
-                                    LinearGradient(
-                                        colors: [iceLight, aquaCore],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    ),
-                                    in: Capsule(style: .continuous)
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.45), lineWidth: 0.65)
-                                )
-                                .shadow(color: aquaCore.opacity(0.32), radius: 6, y: 2)
-                        }
-                        .buttonStyle(TactilePillPressStyle())
-
-                        Button(action: onSnooze) {
-                            Text("+15m")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .foregroundStyle(warmIvory.opacity(0.8))
-                                .padding(.horizontal, 10)
-                                .frame(height: 30)
-                                .background(
-                                    LinearGradient(
-                                        colors: [Color(hex: 0x2B2D34), Color(hex: 0x1E2026)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    ),
-                                    in: Capsule(style: .continuous)
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6)
-                                )
-                        }
-                        .buttonStyle(TactilePillPressStyle())
-                        .help(L("15 分钟后再提醒"))
-
-                        Button(action: onDismiss) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(warmIvory.opacity(hovering ? 0.65 : 0.36))
-                                .frame(width: 24, height: 24)
-                                .background(Color.white.opacity(hovering ? 0.09 : 0.04), in: Circle())
-                        }
-                        .buttonStyle(TactilePillPressStyle())
-                        .accessibilityLabel(L("关闭喝水提醒"))
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-                }
-            }
-            .padding(.leading, 14)
-            .padding(.trailing, 12)
-            .padding(.vertical, 12)
-
-            // Ultra-fine bottom liquid progress filament
-            if !acknowledged {
-                GeometryReader { geo in
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [aquaCore.opacity(0.0), aquaCore.opacity(0.75), iceLight.opacity(0.9)],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(warmIvory.opacity(0.8))
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: 0x2B2D34), Color(hex: 0x1E2026)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                in: Capsule(style: .continuous)
                             )
-                        )
-                        .frame(width: max(0, (geo.size.width - 56) * progress), height: 1.5)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                        .padding(.leading, 28)
-                        .padding(.bottom, 1)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6)
+                            )
+                    }
+                    .buttonStyle(HealthToastPressStyle())
+                    .help(L("15 分钟后再提醒"))
+
+                    HealthToastCloseButton(hovering: hovering, accessibilityLabel: L("关闭喝水提醒"), action: onDismiss)
                 }
-                .allowsHitTesting(false)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
+                .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
-        }
-        .frame(width: HydrationReminderToastController.toastSize.width, height: HydrationReminderToastController.toastSize.height)
-        .clipShape(capsule)
-        .overlay(
-            // Machined top specular rim + hairline enclosure
-            capsule
-                .strokeBorder(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.white.opacity(0.24), location: 0),
-                            .init(color: Color.white.opacity(0.07), location: 0.45),
-                            .init(color: (acknowledged ? mintDone : aquaCore).opacity(0.22), location: 1)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.9
-                )
-        )
-        .preferredColorScheme(.dark)
-        .onAppear {
-            if !reduceMotion {
-                withAnimation(.linear(duration: autoDismissDuration)) {
-                    progress = 0
-                }
-            }
-        }
-        .onHover { over in
-            withAnimation(.easeOut(duration: 0.16)) { hovering = over }
-            if !acknowledged { onHoverChange(over) }
         }
     }
 

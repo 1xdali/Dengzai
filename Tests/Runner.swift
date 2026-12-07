@@ -147,6 +147,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         sm.testFullscreenDetectionAndPreferenceDefault(); passed("CompanionFullscreenMonitor geometry detection and hideInFullscreen preference")
         try await sm.testCardNoteStoreUpdatePreservesIdentityAndReplacesTextAndStyle(); passed("CardToaster updateCard preserves identity and persists edited text and style")
         try await sm.testCardExportAspectRatioSlicingAndWatermarkOptions(); passed("CardToaster export aspect ratios (3:4/9:16/1:1), smart multi-page slicing, single long image and watermark/serial options")
+        EdgeLightTests().testPreferencesPersistenceEnvelopeAndHydrationLink(); passed("EdgeLight preferences, 4-3-5 breath envelope, fullscreen guard and hydration link")
 
         print("All \(passedCount) tests passed.")
     }

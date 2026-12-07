@@ -43,8 +43,18 @@ struct SettingsSidebarArtwork: View {
                     Capsule().fill(Color(hex: 0xD8D8DC)).frame(width: 6.5, height: 1.3)
                 }.frame(width: 10, alignment: .leading)
             }.offset(y: -0.6)
-        case .hydration:
-            symbol("drop.fill", size: 12.5).flatShadow()
+        case .health:
+            Image(systemName: "heart.fill")
+                .font(.system(size: 11.2, weight: .semibold))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [Color(hex: 0xFF6B8B), Color(hex: 0xFF2D55)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .shadow(color: Color(hex: 0xFF2D55).opacity(0.28), radius: 1.4, y: 0.7)
+                .offset(x: 2.2, y: -1.8)
         default:
             illustration.frame(width: 28, height: 28).scaleEffect(SettingsMetrics.sidebarIcon / 28)
         }
@@ -105,7 +115,7 @@ struct SettingsSidebarArtwork: View {
         case .card: return (0xFF7B4A, 0xE64518, false)
         case .companion: return (0xFFFFFF, 0xECECF0, true)
         case .clock: return (0x86C9E2, 0x3E7FA6, false)
-        case .hydration: return (0x70E3FF, 0x2385C8, false)
+        case .health: return (0xFFFFFF, 0xF2F2F6, true)
         }
     }
 }

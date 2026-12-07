@@ -68,26 +68,30 @@ final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate { func layout
         baselineOffset.pointee = PaperStyle.baseline(font, lineHeight: height)
         return true } }
 final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebookLines = false { didSet { if oldValue != showsNotebookLines { needsDisplay = true } } }
-    var notebookLineColor = NSColor.labelColor.withAlphaComponent(0.25)
+    var notebookLineColor = NSColor.labelColor.withAlphaComponent(0.25) { didSet { if oldValue != notebookLineColor { needsDisplay = true } } }
     override func drawBackground(in rect: NSRect) { super.drawBackground(in: rect)
         guard showsNotebookLines, let manager = layoutManager, let container = textContainer else { return }
-        manager.ensureLayout(for: container)
         let origin = textContainerOrigin
         let lines = NSBezierPath()
         lines.lineWidth = 0.75
         var bottom = origin.y
-        let range = NSRange(location: 0, length: manager.numberOfGlyphs)
-        manager.enumerateLineFragments(forGlyphRange: range) { fragment, _, _, _, _ in
-            let y = origin.y + fragment.maxY - 1
-            if fragment.height < 10 { return }
-            lines.move(to: NSPoint(x: origin.x, y: y))
-            lines.line(to: NSPoint(x: self.bounds.width - origin.x, y: y))
-            bottom = max(bottom, origin.y + fragment.maxY) }
+        let containerRect = rect.offsetBy(dx: -origin.x, dy: -origin.y)
+        let visibleGlyphs = manager.glyphRange(forBoundingRectWithoutAdditionalLayout: containerRect, in: container)
+        if visibleGlyphs.length > 0 {
+            manager.enumerateLineFragments(forGlyphRange: visibleGlyphs) { fragment, _, _, _, _ in
+                let y = origin.y + fragment.maxY - 1
+                if fragment.height < 10 { return }
+                lines.move(to: NSPoint(x: origin.x, y: y))
+                lines.line(to: NSPoint(x: self.bounds.width - origin.x, y: y))
+                bottom = max(bottom, origin.y + fragment.maxY) }
+        }
         if manager.extraLineFragmentTextContainer === container { let extra = manager.extraLineFragmentRect
             let height = max(bodyFixedLineHeight, extra.height)
             let y = origin.y + extra.minY + height - 1
-            lines.move(to: NSPoint(x: origin.x, y: y))
-            lines.line(to: NSPoint(x: bounds.width - origin.x, y: y))
+            if y >= rect.minY - 2 && y <= rect.maxY + 2 {
+                lines.move(to: NSPoint(x: origin.x, y: y))
+                lines.line(to: NSPoint(x: bounds.width - origin.x, y: y))
+            }
             bottom = max(bottom, y + 1) }
         var y = bottom + bodyFixedLineHeight - 1
         while y < rect.maxY { if y >= rect.minY { lines.move(to: NSPoint(x: origin.x, y: y)); lines.line(to: NSPoint(x: bounds.width - origin.x, y: y)) }
@@ -149,7 +153,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         caret.origin.y = rect.midY - caret.height / 2
         super.drawInsertionPoint(in: caret, color: color, turnedOn: flag) }
     private func caretFont() -> NSFont { guard let storage = textStorage, storage.length > 0 else { return PaperStyle.body }
-        let ns = storage.string as NSString
+        let ns: NSString = storage.mutableString
         let start = ns.paragraphRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0)).location
         guard start < ns.length, ns.character(at: start) != 10, let font = storage.attribute(.font, at: start, effectiveRange: nil) as? NSFont, font.pointSize > PaperStyle.hidden.pointSize
         else { return PaperStyle.body }
@@ -166,7 +170,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
         if hadDivider || selectionTouchesDivider() { needsDisplay = true } }
     private func selectionTouchesDivider() -> Bool { guard let storage = textStorage, storage.length > 0 else { return false }
-        let ns = storage.string as NSString
+        let ns: NSString = storage.mutableString
         let loc = min(selectedRange().location, ns.length)
         let line = ns.lineRange(for: NSRange(location: loc, length: 0))
         let content = Self.contentRange(of: line, in: ns)
@@ -176,7 +180,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         let containerRect = dirtyRect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y)
         let glyphs = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: containerRect, in: textContainer)
         guard glyphs.length > 0 else { return }
-        let ns = storage.string as NSString
+        let ns: NSString = storage.mutableString
         let chars = ns.paragraphRange(for: layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
         if NSMaxRange(chars) > styledUpperBound { ensureStyled(through: min(ns.length, NSMaxRange(chars) + 2_000)) }
         let caret = selectedRange()
@@ -270,7 +274,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
             cursor = next }
         return inside }
     func style(_ storage: NSTextStorage, lines range: NSRange, colorsOnly: Bool = false) { guard storage.length > 0 else { return }
-        let ns = storage.string as NSString
+        let ns: NSString = storage.mutableString
         let start = min(range.location, ns.length)
         let target = ns.paragraphRange(for: NSRange(location: start, length: min(range.length, ns.length - start)))
         guard target.length > 0 else { return }
@@ -368,7 +372,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         let path = trimmed[close.upperBound..<trimmed.index(before: trimmed.endIndex)].trimmingCharacters(in: .whitespaces)
         return path.isEmpty ? nil : path }
     func textStorage(_ textStorage: NSTextStorage, willProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) { guard editedMask.contains(.editedCharacters) else { return }
-        let ns = textStorage.string as NSString
+        let ns: NSString = textStorage.mutableString
         var range = editedRange
         let line = ns.lineRange(for: NSRange(location: min(editedRange.location, ns.length), length: min(editedRange.length, max(0, ns.length - min(editedRange.location, ns.length)))))
         if fenceCount > 0 || ns.range(of: "```", options: .literal, range: line).location != NSNotFound { let fences = Self.countFences(ns)
@@ -408,7 +412,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         defaultParagraphStyle = PaperStyle.bodyParagraph
         typingAttributes = [.font: PaperStyle.body, .foregroundColor: ink, .paragraphStyle: PaperStyle.bodyParagraph]
         if let storage = textStorage, storage.length > 0 {
-            let ns = storage.string as NSString
+            let ns: NSString = storage.mutableString
             fenceCount = ns.length <= Self.eagerStyleLimit ? Self.countFences(ns) : (ns.range(of: "```", options: .literal).location == NSNotFound ? 0 : Self.countFences(ns))
             storage.beginEditing()
             if storage.length > Self.eagerStyleLimit {
@@ -440,7 +444,8 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
     override func insertNewline(_ sender: Any?) { if slashMenu.isVisible, let command = slashMenu.currentCommand { applySlashCommand(command)
             return }
         guard !hasMarkedText(), selectedRange().length == 0 else { super.insertNewline(sender); return }
-        let ns = string as NSString, cursor = selectedRange().location
+        guard let ns: NSString = textStorage?.mutableString else { super.insertNewline(sender); return }
+        let cursor = selectedRange().location
         let line = ns.lineRange(for: NSRange(location: cursor, length: 0))
         let contentRange = Self.contentRange(of: line, in: ns)
         let lineText = ns.substring(with: contentRange)
@@ -474,13 +479,13 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
     override func insertTab(_ sender: Any?) { if slashMenu.isVisible, let command = slashMenu.currentCommand { applySlashCommand(command)
             return }
         guard isEditable, !hasMarkedText() else { super.insertTab(sender); return }
-        let ns = string as NSString
+        guard let ns: NSString = textStorage?.mutableString else { slashMenu.dismiss(); return }
         let line = ns.lineRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0))
         if !Self.insideCode(before: line.location, in: ns), let edit = MarkdownEditing.indentList(in: string, selection: selectedRange(), outdent: false) { applyEdit(edit)
             return }
         super.insertTab(sender) }
     override func insertBacktab(_ sender: Any?) { guard isEditable, !hasMarkedText() else { super.insertBacktab(sender); return }
-        let ns = string as NSString
+        guard let ns: NSString = textStorage?.mutableString else { slashMenu.dismiss(); return }
         let line = ns.lineRange(for: NSRange(location: min(selectedRange().location, ns.length), length: 0))
         if !Self.insideCode(before: line.location, in: ns), let edit = MarkdownEditing.indentList(in: string, selection: selectedRange(), outdent: true) { applyEdit(edit)
             return }
@@ -587,7 +592,7 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
     func updateSlashMenu() { guard isEditable, !hasMarkedText(), selectedRange().length == 0, let window else { slashMenu.dismiss()
             return }
         let cursor = selectedRange().location
-        let ns = string as NSString
+        guard let ns: NSString = textStorage?.mutableString else { slashMenu.dismiss(); return }
         let line = ns.lineRange(for: NSRange(location: min(cursor, ns.length), length: 0))
         guard !Self.insideCode(before: line.location, in: ns), let match = MarkdownEditing.slashQuery(in: string, cursor: cursor) else { slashMenu.dismiss()
             return }
@@ -644,23 +649,37 @@ struct PaperEditor: NSViewRepresentable {
         context.coordinator.editor = editor
         editor.showsNotebookLines = notebookLines
         editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
-        editor.setAccessibilityLabel(L("笔记正文"))
-        editor.needsDisplay = true
-        editor.maximumLength = maximumLength.map { max($0, text.count) }
+        let label = L("笔记正文")
+        if editor.accessibilityLabel() != label { editor.setAccessibilityLabel(label) }
         editor.acceptsLocalImages = acceptsLocalImages
         editor.onImageDragging = { [weak coordinator = context.coordinator] active in
             coordinator?.parent.onImageDragging(active) }
-        if !editor.hasMarkedText(), (editor.string as NSString).length != (text as NSString).length || editor.string != text { editor.string = text
+        let syncedFromEditor = context.coordinator.lastSyncedText == text
+        if let maximumLength {
+            let nextMax = syncedFromEditor ? max(maximumLength, editor.maximumLength ?? 0) : max(maximumLength, text.count)
+            if editor.maximumLength != nextMax { editor.maximumLength = nextMax }
+        } else if editor.maximumLength != nil {
+            editor.maximumLength = nil
+        }
+        if !editor.hasMarkedText(), !syncedFromEditor,
+           (editor.textStorage?.length ?? 0) != text.utf16.count || editor.string != text {
+            editor.string = text
+            context.coordinator.lastSyncedText = text
             editor.undoManager?.removeAllActions()
             editor.applyBodyTypography(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags)
-        } else { editor.applyColors(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags) }
+        } else {
+            editor.applyColors(ink: inkColor, highlightsFlomoTags: highlightsFlomoTags)
+        }
         if editor.isEditable != editable { editor.isEditable = editable } }
     class Coordinator: NSObject, NSTextViewDelegate { var parent: PaperEditor
         weak var editor: PaperTextView?
+        var lastSyncedText: String?
         init(_ parent: PaperEditor) { self.parent = parent }
         func textDidChange(_ notification: Notification) { guard let view = notification.object as? NSTextView else { return }
             guard !view.hasMarkedText() else { return }
-            parent.text = view.string }
+            let next = view.string
+            lastSyncedText = next
+            parent.text = next }
         func pasteImage(_ data: Data, type: UTType) { guard let editor else { return }
             guard parent.acceptsLocalImages else { parent.onImageError(L("仅 Notion 与 Obsidian 支持插入图片，请先切换保存目标。"))
                 return }

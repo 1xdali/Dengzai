@@ -22,8 +22,14 @@ final class GlintController { let model: ClockModel
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.tick(at: Date()); self?.scheduleNextTick() } }
     func tick(at date: Date) { model.date = date
-        model.updateElapsed(at: date); let callActive = MicMonitor.isInputActive()
-        if model.callActive != callActive { model.callActive = callActive }
+        model.updateElapsed(at: date)
+        let soundEligible = !model.muted && soundAllowed()
+        if soundEligible {
+            let callActive = MicMonitor.isInputActive()
+            if model.callActive != callActive { model.callActive = callActive }
+        } else if model.callActive {
+            model.callActive = false
+        }
         let silent = model.soundSuppressed || !soundAllowed()
         if silent { silence() }
         if model.consumePostureReminder(at: date) { postureReminder()

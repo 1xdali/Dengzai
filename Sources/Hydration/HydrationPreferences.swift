@@ -61,6 +61,15 @@ final class HydrationPreferences: ObservableObject {
         defaults.set(now, forKey: "hydrationLastDrinkAt")
     }
 
+    func resetReminderDefaults() {
+        reminderEnabled = false
+        reminderIntervalMinutes = 60
+        reminderStart = 9 * 60
+        reminderEnd = 21 * 60
+        skipLunch = true
+        reminderPausedUntil = nil
+    }
+
     private static func dayKey(for date: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)

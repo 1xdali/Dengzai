@@ -95,7 +95,14 @@ enum CardNoteError: LocalizedError {
 
 @MainActor
 final class CardNoteStore: ObservableObject {
-    static let shared = CardNoteStore(directory: DengzaiData.current.directory(.cardNotes))
+    private static var _shared: CardNoteStore?
+    static var isSharedInitialized: Bool { _shared != nil }
+    static var shared: CardNoteStore {
+        if let existing = _shared { return existing }
+        let store = CardNoteStore(directory: DengzaiData.current.directory(.cardNotes))
+        _shared = store
+        return store
+    }
     static let maxImagesPerCard = 3
 
     @Published private(set) var cards: [CardNoteRecord] = []

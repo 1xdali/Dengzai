@@ -124,8 +124,8 @@ brew uninstall --cask dengzai
   </tr>
 </table>
 
-### 喝水提醒（Hydration）
-克制的定时顶部轻提醒，支持自定义间隔（30–120 分钟）、生效时段、午休免打扰与今日临时暂停，不强迫记录水量。
+### 健康与屏幕光环（Health & Edge Light）
+将**喝水、看远处、站起来、深呼吸**融进统一的全天四轨节律仪表盘：触发时以纯 GPU 硬件合成的全屏边缘流光（100% 鼠标穿透、全屏观影自动跳过）配合统一胶囊轻提示与专属 60fps 矢量微动效温柔提醒，支持 6 色光学预设自定义、生效时段、午休免打扰与一键恢复默认。
 
 更多交互细节、快捷键与配置方式见 [使用说明](docs/usage.md)。
 
@@ -162,7 +162,8 @@ Sources/
   CardToaster/  吐卡机、5 种藏品卡、语义分页导出与高亮词库
   Creation/     短笔记编辑器、纸纹主题与多目标保存
   NotionForm/   Notion 表格速记浮窗
-  Hydration/    轻量喝水提醒
+  Health/       屏幕边缘光环、统一胶囊轻提示范式与健康节律设置
+  Hydration/    轻量喝水提醒与水滴动效
   Settings/     独立设置窗口与开源许可
   Shared/       DengzaiData、CredentialVault、多语言与基础工具
 Resources/      图标、字体、多语言目录与随包素材

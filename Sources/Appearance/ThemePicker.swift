@@ -29,12 +29,19 @@ struct ThemeOrbButton: View {
     @StateObject private var model = ThemeOrbModel()
     private var orbColors: [Color] { theme.palette.stops }
     private var orbAccent: Color { theme.palette.accent }
+    @MainActor private static var measuredHeights: [ThemePresetGroup: CGFloat] = [:]
     var body: some View { Button { if !model.open { model.group = .containing(theme.presetID)
                 let screen = NSApp.keyWindow?.screen ?? NSApp.mainWindow?.screen ?? NSScreen.main
                 model.availableHeight = max(240, (screen?.visibleFrame.height ?? 800) - 96)
-                let measurement = NSHostingView(rootView: ThemePickerContent(theme: theme, model: model))
-                measurement.layoutSubtreeIfNeeded()
-                model.contentHeight = ceil(measurement.fittingSize.height) }
+                if let cached = Self.measuredHeights[model.group] {
+                    model.contentHeight = cached
+                } else {
+                    let measurement = NSHostingView(rootView: ThemePickerContent(theme: theme, model: model))
+                    measurement.layoutSubtreeIfNeeded()
+                    let height = ceil(measurement.fittingSize.height)
+                    Self.measuredHeights[model.group] = height
+                    model.contentHeight = height
+                } }
             model.open.toggle()
         } label: { ZStack { Circle().fill(AngularGradient(colors: orbColors + [orbColors.first ?? orbAccent], center: .center))
                 Circle().fill(RadialGradient(colors: [Color.white.opacity(0.55), Color.white.opacity(0.05), .clear], center: .topLeading, startRadius: 0, endRadius: 10))
