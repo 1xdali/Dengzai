@@ -150,7 +150,7 @@ zsh test.sh                    # Run architecture guardrails & unit tests
 zsh tools/package.sh           # Build local DMG (dist/灯仔.dmg)
 ```
 
-- Documentation (Chinese): [Usage](docs/usage.md) · [Architecture](docs/architecture.md) · [Release & Verification](docs/release.md)
+- Documentation (Chinese): [Usage](docs/usage.md)
 - Branch note: Keep the `system` branch intact (historical multi-plugin milestone).
 
 ---

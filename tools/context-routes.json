@@ -1,9 +1,0 @@
-[
-  {"id":"notion", "paths":["Sources/Integrations/Notes/Notion*.swift", "Sources/Creation/Store.swift", "Sources/Creation/MediaFiles.swift"], "document":"docs/reference/integrations.md", "section":"## Notion 目标库与保存"},
-  {"id":"market", "paths":["Sources/Integrations/Market/*.swift"], "document":"docs/reference/integrations.md", "section":"## 合约行情"},
-  {"id":"music", "paths":["Sources/Integrations/Music/*.swift"], "document":"docs/reference/integrations.md", "section":"## Apple Music"},
-  {"id":"window", "paths":["Sources/Windows/*.swift", "Sources/Companion/*.swift"], "document":"docs/architecture.md", "section":"## Notch、音乐与输入命中"},
-  {"id":"clock", "paths":["Sources/Clock/*.swift", "Sources/Settings/Clock*.swift"], "document":"docs/architecture.md", "section":"## 时钟主题与宿主"},
-  {"id":"card-toaster", "paths":["Sources/CardToaster/*.swift"], "document":"docs/architecture.md", "section":"## 吐卡机"},
-  {"id":"release", "paths":["build.sh", "tools/make-dmg.sh", "tools/package.sh", "tools/package-ci-dmg.sh", "tools/package-update.sh", "tools/restart-preview.sh", "tools/verify-preview.sh"], "document":"docs/release.md", "section":null}
-]

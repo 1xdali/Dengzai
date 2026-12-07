@@ -168,10 +168,10 @@ Sources/
 Resources/      图标、字体、多语言目录与随包素材
 Tests/          逻辑、状态机、持久化与窗口回归测试
 Casks/          Homebrew Cask 定义（dengzai.rb）
-docs/           使用说明、架构文档与发布验收指南
+docs/           使用说明与展示素材
 ```
 
-- 详细文档：[文档导航](docs/README.md) · [系统架构](docs/architecture.md) · [构建与验收](docs/release.md)
+- 使用文档：[使用说明](docs/usage.md)
 - 分支说明：`system` 分支保留此前完整多插件体系的阶段性里程碑，请勿删除。
 
 ---
