@@ -766,7 +766,7 @@ enum SpecimenCardRenderer {
         let cardWidthPt: CGFloat = targetCanvasPt.map { $0.width - marginPt * 2 } ?? 390
 
         func renderCard(_ content: CardPageContent, pageIndex: Int = 1, pageCount: Int = 1, renderScale: CGFloat? = nil) -> CGImage? {
-            let renderer = ImageRenderer(content: SpecimenCardView(
+            let view = SpecimenCardView(
                 serialText: card.formattedSerial,
                 dateText: card.formattedDate,
                 timeText: card.formattedTime,
@@ -780,9 +780,30 @@ enum SpecimenCardRenderer {
                 pageIndex: pageIndex,
                 pageCount: pageCount,
                 maxPhotoHeightOverride: content.maxPhotoHeight
-            ))
-            renderer.scale = renderScale ?? scale
-            return renderer.cgImage
+            )
+            let preferred = renderScale ?? scale
+            if renderScale != nil {
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = preferred
+                return renderer.cgImage
+            }
+            let maxPixelHeight = 15_800
+            for s in [preferred, 2.0, 1.5, 1.0] {
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = s
+                if let cg = renderer.cgImage, cg.height <= maxPixelHeight {
+                    return cg
+                }
+            }
+            let probe = ImageRenderer(content: view)
+            probe.scale = 1.0
+            if let base = probe.cgImage, base.height > maxPixelHeight {
+                let fittedScale = max(0.25, (CGFloat(maxPixelHeight) / CGFloat(base.height)) * 0.98)
+                let fitted = ImageRenderer(content: view)
+                fitted.scale = fittedScale
+                return fitted.cgImage
+            }
+            return nil
         }
 
         // Fast 1x probe for pagination measurement (~9x fewer pixels than 3x)

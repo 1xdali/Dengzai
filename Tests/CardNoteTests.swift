@@ -390,6 +390,33 @@ final class CardNoteTests: XCTestCase {
             XCTAssertTrue(corner.redComponent < 0.02 && corner.greenComponent < 0.02 && corner.blueComponent < 0.02)
         }
 
+        // Ultra-tall long-image export (>16,384px at 3x) should scale down under 16,000px so PNG encoding succeeds
+        let ultraLongText = (1...220).map { "Line \($0): Discipline comes from destruction. Keep going when most would quit and turn pain into power." }.joined(separator: "\n\n")
+        let ultraFetched = FetchedTweetCard(
+            tweetID: "1865432109876543999",
+            sourceURL: "https://x.com/naval/status/1865432109876543999",
+            authorName: "Naval",
+            authorHandle: "naval",
+            avatarImage: nil,
+            verifiedType: "blue",
+            publishedAt: Date(timeIntervalSince1970: 1733700000),
+            text: ultraLongText,
+            replies: 78,
+            retweets: 207,
+            likes: 953,
+            views: 299000,
+            bookmarks: 742,
+            mediaImages: [sampleImg],
+            quoted: nil
+        )
+        let ultraRecord = try await reloaded.createTweetCard(from: ultraFetched, theme: .light)
+        var longOptions = CardExportOptions()
+        longOptions.aspectRatio = .auto
+        let longExport = try await reloaded.ensureExportFiles(for: ultraRecord, options: longOptions)
+        XCTAssertEqual(longExport.count, 1)
+        let longRep = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: longExport[0])))
+        XCTAssertTrue(longRep.pixelsHigh > 0 && longRep.pixelsHigh <= 16_000)
+
         // Delete removes all tweet assets (media + avatar + quoted avatar)
         let assetNames = reloadedCard.allAssetFilenames
         XCTAssertTrue(assetNames.count >= 3)

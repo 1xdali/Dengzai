@@ -592,9 +592,30 @@ enum TweetCardRenderer {
                 pageCount: pageCount,
                 maxMediaHeightOverride: spec.maxMediaHeight
             )
-            let renderer = ImageRenderer(content: content)
-            renderer.scale = renderScale ?? scale
-            return renderer.cgImage
+            let preferred = renderScale ?? scale
+            if renderScale != nil {
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = preferred
+                return renderer.cgImage
+            }
+            let maxPixelHeight = 15_800
+            for s in [preferred, 2.0, 1.5, 1.0] {
+                let renderer = ImageRenderer(content: content)
+                renderer.scale = s
+                if let cg = renderer.cgImage, cg.height <= maxPixelHeight {
+                    return cg
+                }
+            }
+            // Extreme ultra-long fallback: compute exact scale with safety margin under 16,384px PNG limit
+            let probe = ImageRenderer(content: content)
+            probe.scale = 1.0
+            if let base = probe.cgImage, base.height > maxPixelHeight {
+                let fittedScale = max(0.25, (CGFloat(maxPixelHeight) / CGFloat(base.height)) * 0.98)
+                let fitted = ImageRenderer(content: content)
+                fitted.scale = fittedScale
+                return fitted.cgImage
+            }
+            return nil
         }
 
         // Fast 1x layout probe (~9x fewer pixels than 3x) used solely for pagination math

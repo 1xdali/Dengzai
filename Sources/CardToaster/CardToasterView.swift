@@ -132,9 +132,33 @@ struct CardToasterView: View {
             guard !Task.isCancelled, stage == .idle, store.cards.contains(where: { $0.id == next.id }) else { return }
             preview = CardPreview(id: next.id, images: images, tweetAssets: tweetAssets)
         }
-        .alert(L("卡片"), isPresented: Binding(get: { store.statusMessage != nil }, set: { if !$0 { store.statusMessage = nil } })) {
-            Button(L("确定")) { store.statusMessage = nil }
-        } message: { Text(store.statusMessage ?? "") }
+        .overlay(alignment: .bottom) {
+            if let status = store.statusMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(SpecimenPalette.vermilion)
+                    Text(status)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(SpecimenPalette.ink)
+                        .lineLimit(2)
+                    Button { store.statusMessage = nil } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(SpecimenPalette.muted)
+                            .frame(width: 18, height: 18)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(SpecimenPalette.paper, in: Capsule(style: .continuous))
+                .overlay(Capsule(style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.14), lineWidth: 0.75))
+                .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+                .padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .onChange(of: store.cards) { cards in
             if case .popped(let id) = stage, !cards.contains(where: { $0.id == id }) {
                 withAnimation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.82)) {
@@ -789,8 +813,8 @@ struct CardToasterView: View {
             async let decoded: [NSImage] = cachedImages != nil ? cachedImages! : await store.previewImages(for: card)
             async let decodedTweetAssets: TweetCardAssetBundle = cachedTweet != nil ? cachedTweet! : await store.tweetAssets(for: card)
             if !reduceMotion, stage != .idle && cardVisible {
-                withAnimation(.easeIn(duration: 0.065)) { cardVisible = false }
-                try? await Task.sleep(nanoseconds: 68_000_000)
+                withAnimation(.easeIn(duration: 0.085)) { cardVisible = false }
+                try? await Task.sleep(nanoseconds: 90_000_000)
             }
             let prepared = await decoded
             let preparedTweetAssets = await decodedTweetAssets
@@ -810,7 +834,7 @@ struct CardToasterView: View {
                 try? await Task.sleep(nanoseconds: 16_000_000)
                 guard !Task.isCancelled, activeCard?.id == card.id else { return }
                 NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) { cardVisible = true; dockVisible = true }
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) { cardVisible = true; dockVisible = true }
             }
             store.prefetchNextCard(excluding: card.id)
         }
@@ -825,9 +849,9 @@ struct CardToasterView: View {
         CardToasterSound.shared.playCardInsert()
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         if reduceMotion { cardVisible = false; dockVisible = false; stage = .idle; return }
-        withAnimation(.easeIn(duration: 0.13)) { cardVisible = false; dockVisible = false }
+        withAnimation(.easeInOut(duration: 0.17)) { cardVisible = false; dockVisible = false }
         popTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 135_000_000)
+            try? await Task.sleep(nanoseconds: 175_000_000)
             guard !Task.isCancelled else { return }
             stage = .idle
         }
@@ -1762,6 +1786,7 @@ private struct PoppedCardStageView: View {
 
     var body: some View {
         let viewportHeight = isLongLazyTweet ? maxHeight : min(paperHeight ?? maxHeight, maxHeight)
+        let hiddenOffsetY = viewportHeight + 18
         let scrollContent = ScrollView(.vertical, showsIndicators: false) {
             cardContent
         }
@@ -1780,8 +1805,12 @@ private struct PoppedCardStageView: View {
                     .clipShape(shape)
                     .overlay(shape.strokeBorder(colors.cardBorder, lineWidth: 0.9))
                     .background {
+                        // Bake shadow into a single Metal texture so sliding animation does zero per-frame blur
                         shape.fill(colors.background)
                             .shadow(color: .black.opacity(0.13), radius: 10, y: 5)
+                            .padding(24)
+                            .drawingGroup()
+                            .padding(-24)
                             .allowsHitTesting(false)
                     }
             } else {
@@ -1791,6 +1820,9 @@ private struct PoppedCardStageView: View {
                     .background {
                         silhouette.fill(card.style.backdropFill, style: FillStyle(eoFill: true))
                             .shadow(color: .black.opacity(0.10), radius: 10, y: 5)
+                            .padding(24)
+                            .drawingGroup()
+                            .padding(-24)
                             .allowsHitTesting(false)
                     }
             }
@@ -1798,11 +1830,10 @@ private struct PoppedCardStageView: View {
         .onPreferenceChange(CardContentHeightKey.self) { height in
             if height > 0 { paperHeight = height }
         }
-        .rotationEffect(.degrees(hoveringCard ? 0 : -0.8), anchor: .bottom)
-        .scaleEffect(hoveringCard ? 1.01 : 1)
-        .offset(x: -21, y: cardVisible ? 3 : maxHeight + 24)
+        .scaleEffect(hoveringCard ? 1.008 : 1, anchor: .bottom)
+        .offset(x: -21, y: cardVisible ? 3 : hiddenOffsetY)
         .allowsHitTesting(cardVisible)
-        .onHover { h in withAnimation(reduceMotion ? nil : .spring(response: 0.20, dampingFraction: 0.85)) { hoveringCard = h } }
+        .onHover { h in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { hoveringCard = h } }
     }
 }
 
@@ -1813,7 +1844,10 @@ private struct SideDockBackdrop: View, Equatable {
             .fill(LinearGradient(stops: [.init(color: Color(hex: 0xEEEEEC), location: 0), .init(color: Color(hex: 0xD8DAD4), location: 0.55), .init(color: Color(hex: 0xC2C5BD), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay(Image(nsImage: ClockMetalGrain.image).resizable().opacity(0.12).clipShape(shape))
             .overlay(shape.inset(by: 0.5).strokeBorder(LinearGradient(colors: [.white.opacity(0.88), Color(hex: 0x7A7D75).opacity(0.45)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
+            .shadow(color: .black.opacity(0.11), radius: 10, y: 5)
+            .padding(24)
             .drawingGroup()
+            .padding(-24)
     }
 }
 
@@ -1909,8 +1943,6 @@ private struct SideHardwareDockView: View {
         }
         .padding(.vertical, 12).padding(.horizontal, 7.5)
         .background { SideDockBackdrop().equatable() }
-        .shadow(color: .black.opacity(0.10), radius: 2, y: 1.5)
-        .shadow(color: .black.opacity(0.08), radius: 14, y: 7)
         .onChange(of: card.id) { _ in
             copiedFeedback = false
             confirmDeleteID = nil
