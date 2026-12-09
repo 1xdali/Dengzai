@@ -65,22 +65,19 @@ struct CardSettingsView: View {
             detail: "控制拷贝、AirDrop 与导出高清 PNG 的画幅比例、超长切图和水印",
             palette: palette
         ) {
-            SettingsRow(title: "画幅比例", detail: "选择固定比例便于发小红书或朋友圈") {
-                Picker("", selection: $exportPrefs.aspectRatio) {
-                    ForEach(CardExportAspectRatio.allCases) { ratio in
-                        Text(ratio.label).tag(ratio)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
+            SettingsRow(title: "画幅比例", detail: "选择长图或固定比例（固定比例超长自动分页）") {
+                SettingsSegmentedControl(
+                    options: CardExportAspectRatio.allCases,
+                    selection: $exportPrefs.aspectRatio,
+                    title: \.label
+                )
             }
 
-            if exportPrefs.aspectRatio != .auto {
-                SettingsToggleRow(
-                    title: "超长自动切成多张",
-                    detail: "内容超出画幅高度时自动避开文字行切分成多张图；关闭则导出单张长图",
-                    value: $exportPrefs.splitLongCard
+            SettingsRow(title: "分享按钮", detail: "选择点击吐卡机分享键时弹出系统分享，还是直接一键 AirDrop 到手机") {
+                SettingsSegmentedControl(
+                    options: CardShareBehavior.allCases,
+                    selection: $exportPrefs.shareBehavior,
+                    title: \.label
                 )
             }
 

@@ -5,7 +5,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum CardStyle: String, Codable, CaseIterable, Equatable, Identifiable {
-    case specimen, receipt, telemetry, film, boardingPass
+    case specimen, receipt, telemetry, film, boardingPass, eink
     var id: String { rawValue }
 
     var shortTitle: String {
@@ -15,6 +15,7 @@ enum CardStyle: String, Codable, CaseIterable, Equatable, Identifiable {
         case .telemetry: return L("终端")
         case .film: return L("胶片")
         case .boardingPass: return L("票根")
+        case .eink: return L("墨水")
         }
     }
 
@@ -25,6 +26,7 @@ enum CardStyle: String, Codable, CaseIterable, Equatable, Identifiable {
         case .telemetry: return "TELEMETRY"
         case .film: return "FRAME"
         case .boardingPass: return "PASS"
+        case .eink: return "E-INK"
         }
     }
 
@@ -43,13 +45,17 @@ struct CardNoteRecord: Identifiable, Codable, Equatable {
     let imageFilenames: [String]
     let exportFilename: String
     let style: CardStyle
+    let tweet: TweetCardPayload?
 
-    init(id: UUID, serialNumber: Int, createdAt: Date, text: String, imageFilenames: [String], exportFilename: String, style: CardStyle = .specimen) {
+    var isTweetCard: Bool { tweet != nil }
+
+    init(id: UUID, serialNumber: Int, createdAt: Date, text: String, imageFilenames: [String], exportFilename: String, style: CardStyle = .specimen, tweet: TweetCardPayload? = nil) {
         self.id = id; self.serialNumber = serialNumber; self.createdAt = createdAt
         self.text = text; self.imageFilenames = imageFilenames; self.exportFilename = exportFilename; self.style = style
+        self.tweet = tweet
     }
 
-    private enum CodingKeys: String, CodingKey { case id, serialNumber, createdAt, text, imageFilenames, exportFilename, style }
+    private enum CodingKeys: String, CodingKey { case id, serialNumber, createdAt, text, imageFilenames, exportFilename, style, tweet }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -60,6 +66,15 @@ struct CardNoteRecord: Identifiable, Codable, Equatable {
         imageFilenames = try c.decode([String].self, forKey: .imageFilenames)
         exportFilename = try c.decode(String.self, forKey: .exportFilename)
         style = try c.decodeIfPresent(CardStyle.self, forKey: .style) ?? .specimen
+        tweet = try c.decodeIfPresent(TweetCardPayload.self, forKey: .tweet)
+    }
+
+    var allAssetFilenames: [String] {
+        var list = imageFilenames
+        if let avatar = tweet?.avatarFilename { list.append(avatar) }
+        if let qAvatar = tweet?.quoted?.avatarFilename { list.append(qAvatar) }
+        if let qMedia = tweet?.quoted?.mediaFilenames { list.append(contentsOf: qMedia) }
+        return list
     }
 
     var formattedSerial: String { String(format: "NO.%03d", serialNumber) }
@@ -78,7 +93,7 @@ private enum CardNoteFormatting {
 private struct CardNoteIndex: Codable { var version: Int = 1; var nextSerialNumber: Int; var cards: [CardNoteRecord] }
 
 enum CardNoteError: LocalizedError {
-    case emptyContent, tooManyImages, invalidImageData, unreadableAttachments, renderFailed, storeCorrupted, busy, exportFolderExists
+    case emptyContent, tooManyImages, invalidImageData, unreadableAttachments, renderFailed, storeCorrupted, busy, exportFolderExists, readOnlyTweetCard
     var errorDescription: String? {
         switch self {
         case .emptyContent: return L("请至少添加一张图片或写点文字")
@@ -89,6 +104,7 @@ enum CardNoteError: LocalizedError {
         case .busy: return L("卡片正在保存")
         case .storeCorrupted: return L("卡包索引损坏，已保留原文件，暂不覆盖")
         case .exportFolderExists: return L("所选位置已有同名导出文件夹。请选择其他位置，或重命名现有文件夹后再导出。")
+        case .readOnlyTweetCard: return L("推文卡片为只读，不支持编辑")
         }
     }
 }
@@ -116,6 +132,7 @@ final class CardNoteStore: ObservableObject {
 
     private(set) var nextSerialNumber = 1
     private var pendingSave: Task<Void, Error>?
+    private var backgroundPersistTask: Task<Void, Never>?
     private var prefetchTask: Task<Void, Never>?
     private var exportCache: [UUID: (key: String, urls: [URL])] = [:]
     private let previews = NSCache<NSURL, CGImage>()
@@ -196,11 +213,12 @@ final class CardNoteStore: ObservableObject {
 
     func prefetchNextCard(excluding currentID: UUID?) {
         prefetchTask?.cancel()
-        guard let next = peekNextRandomCard(excluding: currentID), !next.imageFilenames.isEmpty,
-              previewImagesIfCached(for: next) == nil else { prefetchTask = nil; return }
-        let urls = next.imageFilenames.map(originalURL)
+        guard let next = peekNextRandomCard(excluding: currentID) else { prefetchTask = nil; return }
+        let assetNames = next.allAssetFilenames
+        guard !assetNames.isEmpty else { prefetchTask = nil; return }
+        let urls = assetNames.map(originalURL)
         let missing = urls.enumerated().compactMap { previews.object(forKey: $1 as NSURL) == nil ? ($0, $1) : nil }
-        guard !missing.isEmpty else { return }
+        guard !missing.isEmpty else { prefetchTask = nil; return }
         prefetchTask = Task { @MainActor [weak self] in
             let decoded = await Self.decodeBatch(missing, maxPixel: 660, priority: .utility)
             guard !Task.isCancelled, let self else { return }
@@ -224,6 +242,24 @@ final class CardNoteStore: ObservableObject {
         }
     }
 
+    private nonisolated static func writeJPEGs(_ items: [(NSImage, URL)], originalsDirectory: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: originalsDirectory, withIntermediateDirectories: true)
+        do {
+            for (image, url) in items {
+                guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                      let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
+                    throw CardNoteError.invalidImageData
+                }
+                CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+                guard CGImageDestinationFinalize(dest) else { throw CardNoteError.invalidImageData }
+            }
+        } catch {
+            items.forEach { try? fm.removeItem(at: $0.1) }
+            throw error
+        }
+    }
+
     @discardableResult
     func createCard(text: String, images: [NSImage], style: CardStyle = .specimen, createdAt: Date = Date()) async throws -> CardNoteRecord {
         guard !loadFailed else { throw CardNoteError.storeCorrupted }
@@ -237,26 +273,14 @@ final class CardNoteStore: ObservableObject {
         let record = CardNoteRecord(id: id, serialNumber: serial, createdAt: createdAt, text: trimmed, imageFilenames: filenames,
                                     exportFilename: Self.makeExportFilename(style: style, serialNumber: serial, id: id),
                                     style: style)
-        let urls = filenames.map(originalURL), records = [record] + cards
+        let items = Array(zip(images, filenames.map(originalURL)))
+        let records = [record] + cards
         let index = CardNoteIndex(nextSerialNumber: serial + 1, cards: records)
         let indexURL = self.indexURL, originals = originalsDirectory
         let write = Task.detached(priority: .userInitiated) {
-            let fm = FileManager.default
-            try fm.createDirectory(at: originals, withIntermediateDirectories: true)
-            do {
-                for (image, url) in zip(images, urls) {
-                    guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                          let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
-                        throw CardNoteError.invalidImageData
-                    }
-                    CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
-                    guard CGImageDestinationFinalize(dest) else { throw CardNoteError.invalidImageData }
-                }
-                try Self.persist(index, to: indexURL)
-            } catch {
-                urls.forEach { try? fm.removeItem(at: $0) }
-                throw error
-            }
+            try Self.writeJPEGs(items, originalsDirectory: originals)
+            do { try Self.persist(index, to: indexURL) }
+            catch { items.forEach { try? FileManager.default.removeItem(at: $0.1) }; throw error }
         }
         pendingSave = write
         defer { pendingSave = nil }
@@ -277,43 +301,28 @@ final class CardNoteStore: ObservableObject {
         guard images.count <= Self.maxImagesPerCard else { throw CardNoteError.tooManyImages }
 
         let existing = cards[index]
+        guard !existing.isTweetCard else { throw CardNoteError.readOnlyTweetCard }
         let revTag = String(UUID().uuidString.prefix(6)).lowercased()
         let filenames = images.indices.map { "\(id.uuidString.lowercased())-\(revTag)-\($0 + 1).jpg" }
         let updated = CardNoteRecord(
-            id: existing.id,
-            serialNumber: existing.serialNumber,
-            createdAt: existing.createdAt,
-            text: trimmed,
-            imageFilenames: filenames,
+            id: existing.id, serialNumber: existing.serialNumber, createdAt: existing.createdAt,
+            text: trimmed, imageFilenames: filenames,
             exportFilename: Self.makeExportFilename(style: style, serialNumber: existing.serialNumber, id: id),
             style: style
         )
         var nextCards = cards
         nextCards[index] = updated
-        let urls = filenames.map(originalURL)
+        let items = Array(zip(images, filenames.map(originalURL)))
         let oldURLs = existing.imageFilenames.map(originalURL)
         let oldExportFilename = existing.exportFilename
         let exportsDir = exportsDirectory
         let nextIndex = CardNoteIndex(nextSerialNumber: nextSerialNumber, cards: nextCards)
         let indexURL = self.indexURL, originals = originalsDirectory
         let write = Task.detached(priority: .userInitiated) {
-            let fm = FileManager.default
-            try fm.createDirectory(at: originals, withIntermediateDirectories: true)
-            do {
-                for (image, url) in zip(images, urls) {
-                    guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                          let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else {
-                        throw CardNoteError.invalidImageData
-                    }
-                    CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
-                    guard CGImageDestinationFinalize(dest) else { throw CardNoteError.invalidImageData }
-                }
-                try Self.persist(nextIndex, to: indexURL)
-            } catch {
-                urls.forEach { try? fm.removeItem(at: $0) }
-                throw error
-            }
-            oldURLs.forEach { try? fm.removeItem(at: $0) }
+            try Self.writeJPEGs(items, originalsDirectory: originals)
+            do { try Self.persist(nextIndex, to: indexURL) }
+            catch { items.forEach { try? FileManager.default.removeItem(at: $0.1) }; throw error }
+            oldURLs.forEach { try? FileManager.default.removeItem(at: $0) }
             Self.removeExportFiles(in: exportsDir, exportFilename: oldExportFilename)
         }
         pendingSave = write
@@ -335,7 +344,184 @@ final class CardNoteStore: ObservableObject {
         }.value
     }
 
-    func finishPendingSave() async { _ = await pendingSave?.result }
+    @discardableResult
+    func createTweetCard(from fetched: FetchedTweetCard, theme: TweetCardTheme = TweetCardTheme.lastSelected, createdAt: Date = Date()) async throws -> CardNoteRecord {
+        guard !loadFailed else { throw CardNoteError.storeCorrupted }
+        guard pendingSave == nil else { throw CardNoteError.busy }
+        let trimmed = fetched.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty || !fetched.mediaImages.isEmpty || fetched.quoted != nil else { throw CardNoteError.emptyContent }
+
+        let id = UUID()
+        let prefix = id.uuidString.lowercased()
+        let serial = nextSerialNumber
+        let mediaImages = Array(fetched.mediaImages.prefix(4))
+        let mediaFilenames = mediaImages.indices.map { "\(prefix)-m\($0 + 1).jpg" }
+        let avatarFilename = fetched.avatarImage != nil ? "\(prefix)-avatar.jpg" : nil
+        let qAvatarFilename = fetched.quoted?.avatarImage != nil ? "\(prefix)-qavatar.jpg" : nil
+        let qMediaImages = Array((fetched.quoted?.mediaImages ?? []).prefix(2))
+        let qMediaFilenames = qMediaImages.indices.map { "\(prefix)-qm\($0 + 1).jpg" }
+
+        let quotedPayload: TweetQuotedPayload? = fetched.quoted.map { q in
+            TweetQuotedPayload(
+                authorName: q.authorName,
+                authorHandle: q.authorHandle,
+                avatarFilename: qAvatarFilename,
+                verifiedType: q.verifiedType,
+                text: q.text,
+                mediaFilenames: qMediaFilenames
+            )
+        }
+        let payload = TweetCardPayload(
+            tweetID: fetched.tweetID,
+            sourceURL: fetched.sourceURL,
+            authorName: fetched.authorName,
+            authorHandle: fetched.authorHandle,
+            avatarFilename: avatarFilename,
+            verifiedType: fetched.verifiedType,
+            publishedAt: fetched.publishedAt,
+            text: trimmed,
+            replies: fetched.replies,
+            retweets: fetched.retweets,
+            likes: fetched.likes,
+            views: fetched.views,
+            bookmarks: fetched.bookmarks,
+            theme: theme,
+            quoted: quotedPayload
+        )
+        let exportFilename = String(format: "tweet-%03d-%@.png", serial, String(id.uuidString.prefix(8)).lowercased())
+        let record = CardNoteRecord(
+            id: id,
+            serialNumber: serial,
+            createdAt: createdAt,
+            text: trimmed,
+            imageFilenames: mediaFilenames,
+            exportFilename: exportFilename,
+            style: .specimen,
+            tweet: payload
+        )
+
+        var filesToWrite: [(NSImage, URL)] = []
+        for (img, name) in zip(mediaImages, mediaFilenames) { filesToWrite.append((img, originalURL(for: name))) }
+        if let avatar = fetched.avatarImage, let name = avatarFilename { filesToWrite.append((avatar, originalURL(for: name))) }
+        if let qAvatar = fetched.quoted?.avatarImage, let name = qAvatarFilename { filesToWrite.append((qAvatar, originalURL(for: name))) }
+        for (img, name) in zip(qMediaImages, qMediaFilenames) { filesToWrite.append((img, originalURL(for: name))) }
+
+        let records = [record] + cards
+        let index = CardNoteIndex(nextSerialNumber: serial + 1, cards: records)
+        let indexURL = self.indexURL, originals = originalsDirectory
+        let write = Task.detached(priority: .userInitiated) {
+            try Self.writeJPEGs(filesToWrite, originalsDirectory: originals)
+            do { try Self.persist(index, to: indexURL) }
+            catch { filesToWrite.forEach { try? FileManager.default.removeItem(at: $0.1) }; throw error }
+        }
+        pendingSave = write
+        defer { pendingSave = nil }
+        try await write.value
+        nextSerialNumber = serial + 1
+        unseenBag.append(id)
+        cards = records
+        return record
+    }
+
+    @discardableResult
+    func toggleTweetTheme(_ id: UUID) -> TweetCardTheme? {
+        guard !loadFailed, pendingSave == nil,
+              let index = cards.firstIndex(where: { $0.id == id }),
+              let tweet = cards[index].tweet else { return nil }
+        let cur = cards[index]
+        let nextTheme = tweet.theme.toggled
+        var nextCards = cards
+        nextCards[index] = CardNoteRecord(
+            id: cur.id,
+            serialNumber: cur.serialNumber,
+            createdAt: cur.createdAt,
+            text: cur.text,
+            imageFilenames: cur.imageFilenames,
+            exportFilename: cur.exportFilename,
+            style: cur.style,
+            tweet: tweet.withTheme(nextTheme)
+        )
+        let nextIndex = CardNoteIndex(nextSerialNumber: nextSerialNumber, cards: nextCards)
+        let targetIndexURL = indexURL
+        let exportsDir = exportsDirectory
+        let oldExportFilename = cur.exportFilename
+        cards = nextCards
+        exportCache.removeValue(forKey: id)
+        let previous = backgroundPersistTask
+        backgroundPersistTask = Task.detached(priority: .utility) {
+            await previous?.value
+            try? Self.persist(nextIndex, to: targetIndexURL)
+            Self.removeExportFiles(in: exportsDir, exportFilename: oldExportFilename)
+        }
+        return nextTheme
+    }
+
+    func tweetAssetsIfCached(for card: CardNoteRecord) -> TweetCardAssetBundle? {
+        guard let tweet = card.tweet else { return .empty }
+        func cachedImage(_ name: String?) -> (found: Bool, image: NSImage?) {
+            guard let name else { return (true, nil) }
+            guard let cg = previews.object(forKey: originalURL(for: name) as NSURL) else { return (false, nil) }
+            return (true, NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)))
+        }
+        let av = cachedImage(tweet.avatarFilename); guard av.found else { return nil }
+        var media: [NSImage] = []
+        for name in card.imageFilenames {
+            let m = cachedImage(name); guard m.found, let img = m.image else { return nil }
+            media.append(img)
+        }
+        let qAv = cachedImage(tweet.quoted?.avatarFilename); guard qAv.found else { return nil }
+        var qMedia: [NSImage] = []
+        for name in (tweet.quoted?.mediaFilenames ?? []) {
+            let m = cachedImage(name); guard m.found, let img = m.image else { return nil }
+            qMedia.append(img)
+        }
+        return TweetCardAssetBundle(avatar: av.image, media: media, quotedAvatar: qAv.image, quotedMedia: qMedia)
+    }
+
+    func tweetAssets(for card: CardNoteRecord, maxPixel: Int = 660) async -> TweetCardAssetBundle {
+        guard let tweet = card.tweet else { return .empty }
+        let usePreviewCache = maxPixel <= 960
+        if usePreviewCache, let cached = tweetAssetsIfCached(for: card) { return cached }
+        var requests: [(Int, URL)] = []
+        var byIdx: [Int: NSImage] = [:]
+        var idx = 0
+        func enqueue(_ name: String?) -> Int? {
+            guard let name else { return nil }
+            let i = idx; idx += 1
+            let url = originalURL(for: name)
+            if usePreviewCache, let cg = previews.object(forKey: url as NSURL) {
+                byIdx[i] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+            } else {
+                requests.append((i, url))
+            }
+            return i
+        }
+        let avatarIdx = enqueue(tweet.avatarFilename)
+        let mediaIndices = card.imageFilenames.compactMap { enqueue($0) }
+        let qAvatarIdx = enqueue(tweet.quoted?.avatarFilename)
+        let qMediaIndices = (tweet.quoted?.mediaFilenames ?? []).compactMap { enqueue($0) }
+        if !requests.isEmpty {
+            let decoded = await Self.decodeBatch(requests, maxPixel: maxPixel, priority: .userInitiated)
+            let urlByIdx = Dictionary(uniqueKeysWithValues: requests)
+            for (i, cg) in decoded {
+                byIdx[i] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                if usePreviewCache, let url = urlByIdx[i] {
+                    previews.setObject(cg, forKey: url as NSURL, cost: cg.bytesPerRow * cg.height)
+                }
+            }
+        }
+        return TweetCardAssetBundle(
+            avatar: avatarIdx.flatMap { byIdx[$0] },
+            media: mediaIndices.compactMap { byIdx[$0] },
+            quotedAvatar: qAvatarIdx.flatMap { byIdx[$0] },
+            quotedMedia: qMediaIndices.compactMap { byIdx[$0] }
+        )
+    }
+
+    func finishPendingSave() async {
+        _ = await pendingSave?.result
+        await backgroundPersistTask?.value
+    }
 
     private func refillUnseenBagIfNeeded(excluding currentID: UUID?) {
         let valid = Set(cards.map(\.id))
@@ -391,7 +577,7 @@ final class CardNoteStore: ObservableObject {
         cards = remaining
         unseenBag.removeAll { $0 == id }
         exportCache.removeValue(forKey: id)
-        for name in removed.imageFilenames {
+        for name in removed.allAssetFilenames {
             let url = originalURL(for: name)
             previews.removeObject(forKey: url as NSURL)
             try? FileManager.default.removeItem(at: url)
@@ -477,15 +663,23 @@ final class CardNoteStore: ObservableObject {
         guard cards.contains(card) else { throw CancellationError() }
         let resolvedOptions = options ?? CardExportPreferences.shared.currentOptions
         let lexRev = SpecimenLexiconStore.shared.revision
-        let cacheKey = "\(card.style.rawValue)|\(card.exportFilename)|\(card.text)|\(card.imageFilenames.joined(separator: ","))|\(lexRev)|\(resolvedOptions.cacheSignature)"
+        let tweetSig = card.tweet.map { "\($0.tweetID)-\($0.theme.rawValue)" } ?? "note"
+        let cacheKey = "\(card.style.rawValue)|\(tweetSig)|\(card.exportFilename)|\(card.text)|\(card.imageFilenames.joined(separator: ","))|\(lexRev)|\(resolvedOptions.cacheSignature)"
         if let cached = exportCache[card.id], cached.key == cacheKey,
            !cached.urls.isEmpty, cached.urls.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) {
             return cached.urls
         }
-        let pairs = await Self.decodeBatch(Array(card.imageFilenames.map(originalURL).enumerated()), maxPixel: 1320, priority: .userInitiated)
-        try Task.checkCancellation()
-        let images = pairs.sorted { $0.0 < $1.0 }.map { NSImage(cgImage: $0.1, size: NSSize(width: $0.1.width, height: $0.1.height)) }
-        let bitmaps = SpecimenCardRenderer.renderPages(card: card, images: images, options: resolvedOptions)
+        let bitmaps: [CGImage]
+        if let tweet = card.tweet {
+            let assets = await tweetAssets(for: card, maxPixel: 1440)
+            try Task.checkCancellation()
+            bitmaps = TweetCardRenderer.renderPages(payload: tweet, assets: assets, options: resolvedOptions)
+        } else {
+            let pairs = await Self.decodeBatch(Array(card.imageFilenames.map(originalURL).enumerated()), maxPixel: 1320, priority: .userInitiated)
+            try Task.checkCancellation()
+            let images = pairs.sorted { $0.0 < $1.0 }.map { NSImage(cgImage: $0.1, size: NSSize(width: $0.1.width, height: $0.1.height)) }
+            bitmaps = SpecimenCardRenderer.renderPages(card: card, images: images, options: resolvedOptions)
+        }
         guard !bitmaps.isEmpty else { throw CardNoteError.renderFailed }
         let encoded = try await Task.detached(priority: .userInitiated) {
             try bitmaps.map { try SpecimenCardRenderer.encodePNG($0) }

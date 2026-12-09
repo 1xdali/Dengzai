@@ -30,14 +30,15 @@ struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(d
         switch command {
         case .status:
             body = """
-            var result={running:spotify.running(),playing:false,title:'',artist:''};
+            var result={running:false,playing:false,title:'',artist:''};
+            try{result.running=Boolean(spotify.running());}catch(error){}
             if(result.running){
-                result.playing=String(spotify.playerState()).toLowerCase()==='playing';
+                try{result.playing=String(spotify.playerState()).toLowerCase()==='playing';}catch(error){}
                 try{var track=spotify.currentTrack;result.title=track.name()||'';result.artist=track.artist()||'';}catch(error){}
             }
             JSON.stringify(result);
             """
-        case .artwork: body = "spotify.running() ? String(spotify.currentTrack.artworkUrl() || '') : '';"
+        case .artwork: body = "var u='';try{if(spotify.running())u=String(spotify.currentTrack.artworkUrl()||'');}catch(error){}u;"
         case .playPause: body = "if(spotify.running())spotify.playpause();'{}';"
         case .pause: body = "if(spotify.running())spotify.pause();'{}';"
         case .previous: body = "if(spotify.running())spotify.previousTrack();'{}';"

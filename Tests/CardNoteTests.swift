@@ -211,6 +211,9 @@ final class CardNoteTests: XCTestCase {
                 XCTAssertTrue((rep.colorAt(x: 0, y: 0)?.alphaComponent ?? 1) < 0.05)
                 let notchY = max(0, rep.pixelsHigh - Int((64.5 * 3.0).rounded()))
                 XCTAssertTrue((rep.colorAt(x: 2, y: notchY)?.alphaComponent ?? 1) < 0.05)
+            case .eink:
+                // 墨水屏为完整微暖电子纸矩形底
+                XCTAssertTrue((rep.colorAt(x: 4, y: 4)?.alphaComponent ?? 0) > 0.95)
             }
             created.append(record)
         }
@@ -251,5 +254,148 @@ final class CardNoteTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         let legacy = try decoder.decode(CardNoteRecord.self, from: Data(legacyJSON.utf8))
         XCTAssertEqual(legacy.style, .specimen)
+        XCTAssertFalse(legacy.isTweetCard)
+    }
+
+    @MainActor
+    func testTweetCardParsingStoreReadOnlyAndExport() async throws {
+        // 1. URL parsing
+        XCTAssertEqual(TweetURLParser.extractTweetID(from: "https://x.com/paulg/status/1865432109876543210?s=20"), "1865432109876543210")
+        XCTAssertEqual(TweetURLParser.extractTweetID(from: "https://twitter.com/karpathy/status/123456789012345"), "123456789012345")
+        XCTAssertEqual(TweetURLParser.extractTweetID(from: "Check this out https://fxtwitter.com/user/status/9876543210"), "9876543210")
+        XCTAssertTrue(TweetURLParser.extractTweetID(from: "https://example.com/status/1234567890") == nil)
+        XCTAssertTrue(TweetURLParser.extractTweetID(from: "not a tweet url") == nil)
+
+        // 2. FxTwitter JSON parsing (including quote tweet & media & counts)
+        let fxJSON = """
+        {
+          "code": 200,
+          "tweet": {
+            "id": "1865432109876543210",
+            "url": "https://x.com/naval/status/1865432109876543210",
+            "text": "Seek wealth, not money or status. &amp; read deeply. https://t.co/abc123",
+            "created_timestamp": 1733700000,
+            "replies": 412,
+            "retweets": 3210,
+            "likes": 24800,
+            "views": 1820000,
+            "bookmarks": 5600,
+            "author": {
+              "name": "Naval",
+              "screen_name": "naval",
+              "avatar_url": "https://pbs.twimg.com/profile_images/1/a_normal.jpg",
+              "verification": { "verified": true, "type": "blue" }
+            },
+            "media": {
+              "photos": [
+                { "url": "https://pbs.twimg.com/media/photo1.jpg" }
+              ]
+            },
+            "quote": {
+              "text": "Reading is faster than listening.",
+              "author": {
+                "name": "Paul Graham",
+                "screen_name": "paulg",
+                "avatar_url": "https://pbs.twimg.com/profile_images/2/b_normal.jpg",
+                "verified": true
+              }
+            }
+          }
+        }
+        """
+        let parsed = try TweetCardFetcher.parseFxTwitterJSON(Data(fxJSON.utf8), fallbackID: "0")
+        XCTAssertEqual(parsed.authorName, "Naval")
+        XCTAssertEqual(parsed.authorHandle, "naval")
+        XCTAssertEqual(parsed.avatarURL, "https://pbs.twimg.com/profile_images/1/a_400x400.jpg")
+        XCTAssertEqual(parsed.verifiedType, "blue")
+        XCTAssertEqual(parsed.likes, 24800)
+        XCTAssertEqual(parsed.views, 1820000)
+        XCTAssertEqual(parsed.mediaURLs, ["https://pbs.twimg.com/media/photo1.jpg"])
+        XCTAssertEqual(parsed.quoted?.authorHandle, "paulg")
+        let cleaned = TweetCardFetcher.cleanTweetText(parsed.text, hasMedia: true, hasQuote: true)
+        XCTAssertEqual(cleaned, "Seek wealth, not money or status. & read deeply.")
+
+        // 3. Share behavior preference persistence
+        let domain = "dengzai.card.share.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let prefs = CardExportPreferences(defaults: defaults)
+        XCTAssertEqual(prefs.shareBehavior, .systemShare)
+        prefs.shareBehavior = .airDrop
+        XCTAssertEqual(CardExportPreferences(defaults: defaults).shareBehavior, .airDrop)
+
+        // 4. Store creation, read-only enforcement, light/dark toggle, export & cleanup
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("dengzai-tweet-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = CardNoteStore(directory: root)
+        let sampleImg = makeSampleImage(color: NSColor(calibratedRed: 0.12, green: 0.52, blue: 0.92, alpha: 1))
+        let longBody = (1...12).map { "第 \($0) 段：写得非常好的推文段落，用于验证 X 原生卡片的手机长文智能分页、纯白纯黑主题以及只读防编辑机制。" }.joined(separator: "\n")
+        let fetched = FetchedTweetCard(
+            tweetID: "1865432109876543210",
+            sourceURL: "https://x.com/naval/status/1865432109876543210",
+            authorName: "Naval",
+            authorHandle: "naval",
+            avatarImage: sampleImg,
+            verifiedType: "blue",
+            publishedAt: Date(timeIntervalSince1970: 1733700000),
+            text: longBody,
+            replies: 412,
+            retweets: 3210,
+            likes: 24800,
+            views: 1820000,
+            bookmarks: 5600,
+            mediaImages: [sampleImg],
+            quoted: FetchedTweetQuoted(
+                authorName: "Paul Graham",
+                authorHandle: "paulg",
+                avatarImage: sampleImg,
+                verifiedType: "blue",
+                text: "Good writing is clear thinking made visible.",
+                mediaImages: []
+            )
+        )
+        let record = try await store.createTweetCard(from: fetched, theme: .light)
+        XCTAssertTrue(record.isTweetCard)
+        XCTAssertEqual(record.tweet?.theme, .light)
+
+        // Editing a tweet card must be rejected
+        var rejectedEdit = false
+        do {
+            _ = try await store.updateCard(id: record.id, text: "tampered", images: [], style: .specimen)
+        } catch CardNoteError.readOnlyTweetCard {
+            rejectedEdit = true
+        }
+        XCTAssertTrue(rejectedEdit)
+
+        // Theme toggle light -> dark persists across reload, and legacy unknown theme falls back to light
+        let toggled = try XCTUnwrap(store.toggleTweetTheme(record.id))
+        XCTAssertEqual(toggled, TweetCardTheme.dark)
+        await store.finishPendingSave()
+        let reloaded = CardNoteStore(directory: root)
+        let reloadedCard = try XCTUnwrap(reloaded.cards.first { $0.id == record.id })
+        XCTAssertEqual(reloadedCard.tweet?.theme, .dark)
+        let fallbackTheme = try JSONDecoder().decode(TweetCardTheme.self, from: Data(#""tweetbot""#.utf8))
+        XCTAssertEqual(fallbackTheme, .light)
+
+        // Multi-page 9:16 export renders valid PNGs
+        var exportOptions = CardExportOptions()
+        exportOptions.aspectRatio = .story9x16
+        exportOptions.splitLongCard = true
+        let exportedURLs = try await reloaded.ensureExportFiles(for: reloadedCard, options: exportOptions)
+        XCTAssertTrue(exportedURLs.count >= 2)
+        for url in exportedURLs {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+            let rep = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: url)))
+            let corner = try XCTUnwrap(rep.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB))
+            XCTAssertTrue(corner.redComponent < 0.02 && corner.greenComponent < 0.02 && corner.blueComponent < 0.02)
+        }
+
+        // Delete removes all tweet assets (media + avatar + quoted avatar)
+        let assetNames = reloadedCard.allAssetFilenames
+        XCTAssertTrue(assetNames.count >= 3)
+        reloaded.deleteCard(reloadedCard.id)
+        for name in assetNames {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: reloaded.originalURL(for: name).path))
+        }
     }
 }

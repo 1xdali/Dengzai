@@ -18,6 +18,21 @@ enum CardExportAspectRatio: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
+    var shortHardwareLabel: String {
+        switch self {
+        case .auto: return L("长图")
+        case .portrait3x4: return "3:4"
+        case .story9x16: return "9:16"
+        case .square1x1: return "1:1"
+        }
+    }
+
+    var next: CardExportAspectRatio {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self) else { return .auto }
+        return all[(idx + 1) % all.count]
+    }
+
     /// Logical canvas size in points (rendered at 3x). Nil for `.auto`.
     var canvasPointSize: CGSize? {
         switch self {
@@ -25,6 +40,20 @@ enum CardExportAspectRatio: String, CaseIterable, Identifiable, Equatable {
         case .portrait3x4: return CGSize(width: 414, height: 552)   // 1242 × 1656 px
         case .story9x16: return CGSize(width: 390, height: 694)     // 1170 × 2082 px
         case .square1x1: return CGSize(width: 400, height: 400)     // 1200 × 1200 px
+        }
+    }
+}
+
+enum CardShareBehavior: String, CaseIterable, Identifiable, Equatable {
+    case systemShare
+    case airDrop
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .systemShare: return L("系统分享")
+        case .airDrop: return L("一键 AirDrop")
         }
     }
 }
@@ -57,6 +86,7 @@ final class CardExportPreferences: ObservableObject {
     private let showSerialKey = "Dengzai.CardToaster.ExportShowSerial.v1"
     private let showWatermarkKey = "Dengzai.CardToaster.ExportShowWatermark.v1"
     private let watermarkTextKey = "Dengzai.CardToaster.ExportWatermarkText.v1"
+    private let shareBehaviorKey = "Dengzai.CardToaster.ShareBehavior.v1"
 
     @Published var aspectRatio: CardExportAspectRatio {
         didSet {
@@ -93,6 +123,12 @@ final class CardExportPreferences: ObservableObject {
             revision &+= 1
         }
     }
+    @Published var shareBehavior: CardShareBehavior {
+        didSet {
+            guard shareBehavior != oldValue else { return }
+            defaults.set(shareBehavior.rawValue, forKey: shareBehaviorKey)
+        }
+    }
     @Published private(set) var revision: Int = 0
 
     var currentOptions: CardExportOptions {
@@ -112,5 +148,6 @@ final class CardExportPreferences: ObservableObject {
         showSerial = defaults.object(forKey: showSerialKey) as? Bool ?? true
         showWatermark = defaults.object(forKey: showWatermarkKey) as? Bool ?? true
         watermarkText = defaults.string(forKey: watermarkTextKey) ?? ""
+        shareBehavior = defaults.string(forKey: shareBehaviorKey).flatMap(CardShareBehavior.init(rawValue:)) ?? .systemShare
     }
 }

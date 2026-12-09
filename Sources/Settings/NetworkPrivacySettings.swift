@@ -10,7 +10,10 @@ struct NetworkPrivacySettingsView: View { let market: MarketStore?
                         note(.obsidian, title: "Obsidian", detail: L("写入本地 Markdown")) }
                     SettingsSection(title: "媒体控制", divided: false, palette: palette) {
                         PrivacyServiceRow(title: "Apple Music", detail: L("AppleScript / JXA · 本机控制")) { Image(nsImage: Self.musicIcon).resizable().scaledToFit() }
-                        PrivacyServiceRow(title: "Spotify", detail: L("JXA · 封面来自 i.scdn.co")) { SpotifyMark().frame(width: 20, height: 20) } } }
+                        PrivacyServiceRow(title: "Spotify", detail: L("JXA · 封面来自 i.scdn.co")) { SpotifyMark().frame(width: 20, height: 20) }
+                        PrivacyServiceRow(title: L("推文卡片"), detail: L("HTTPS GET · api.fxtwitter.com / twimg.com")) {
+                            XBrandMark().fill(SettingsMetrics.ink, style: FillStyle(eoFill: true)).frame(width: 15, height: 15)
+                        } } }
                 Label(L("联网服务可看到连接的 IP 地址。"), systemImage: "info.circle").font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted).padding(.horizontal, SettingsMetrics.cardInset) } } }
     private static let musicIcon = NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app")
     private func note(_ service: NoteService, title: String, detail: String) -> some View { PrivacyServiceRow(title: title, detail: detail) { NoteServiceIcon(service: service, size: 24) } } }

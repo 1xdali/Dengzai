@@ -161,6 +161,8 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     private var artworkRetryAfter: TimeInterval?
     private var statusGeneration = UUID()
     private var playbackObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
+    private var consecutivePollFailures = 0
     init(executor: any MusicExecuting = SystemMusicExecutor(), openMusic: @escaping () -> Void = { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Music.app")) },
          defaults: UserDefaults? = nil, spotifyExecutor: any MusicExecuting = SpotifyMusicExecutor(), mygoExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .mygoMusic),
          openPlayer: @escaping (MusicProvider, Bool) async -> Bool = { await $0.open(activate: $1) }, requestAccessibilityAccess: @escaping @MainActor () -> Bool = { AccessibilityMusicExecutor.requestAccess() },
@@ -169,7 +171,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         self.installedURL = installedURL; let applications = Self.installedApplications(using: installedURL); installedApplications = applications
         let preferred = defaults?.string(forKey: "musicProvider").flatMap(MusicProvider.init(rawValue:)) ?? .appleMusic
         provider = applications[preferred] == nil ? Self.fallbackProvider(in: applications) : preferred }
-    deinit { polling?.cancel(); artworkTask?.cancel(); if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) } }
+    deinit { polling?.cancel(); artworkTask?.cancel(); if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) }; if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) } }
     private static func installedApplications(using lookup: @MainActor (MusicProvider) -> URL?) -> [MusicProvider: URL] { MusicProvider.allCases.reduce(into: [:]) { $0[$1] = lookup($1) } }
     private static func fallbackProvider(in applications: [MusicProvider: URL]) -> MusicProvider { MusicProvider.allCases.first { applications[$0] != nil } ?? .appleMusic }
     func refreshInstalledApplications() { let applications = Self.installedApplications(using: installedURL)
@@ -186,11 +188,24 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         defaults?.set(next.rawValue, forKey: "musicProvider")
         guard next != provider else { return }; resetConnection(); message = nil
         provider = next }
-    private func observePlayback() { guard playbackObserver == nil, let notificationName = provider.playbackNotification else { return }
-        playbackObserver = DistributedNotificationCenter.default().addObserver(forName: notificationName, object: nil, queue: .main) { [weak self] notification in
-            MainActor.assumeIsolated { guard let self, self.connected, notification.name == self.provider.playbackNotification, let info = notification.userInfo else { return }
-                self.receivePlaybackInfo(info) } } }
+    private func observePlayback() {
+        if playbackObserver == nil, let notificationName = provider.playbackNotification {
+            playbackObserver = DistributedNotificationCenter.default().addObserver(forName: notificationName, object: nil, queue: .main) { [weak self] notification in
+                MainActor.assumeIsolated { guard let self, self.connected, notification.name == self.provider.playbackNotification, let info = notification.userInfo else { return }
+                    self.receivePlaybackInfo(info) } }
+        }
+        if wakeObserver == nil {
+            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    guard let self, self.connected, self.visible, !self.busy, !self.shuttingDown else { return }
+                    await self.refresh(fromPolling: true)
+                }
+            }
+        }
+    }
     func receivePlaybackInfo(_ info: [AnyHashable: Any]) { guard connected else { return }
+        consecutivePollFailures = 0
         statusGeneration = UUID()
         let next = MusicSnapshot(running: true, playing: (info["Player State"] as? String).map { $0.lowercased() == "playing" } ?? snapshot.playing,
             title: info["Name"] as? String ?? snapshot.title, artist: info["Artist"] as? String ?? snapshot.artist, shuffle: snapshot.shuffle, repeatMode: snapshot.repeatMode)
@@ -220,11 +235,27 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                 guard !shuttingDown else { return }
                 schedulePolling()
             } catch { if !shuttingDown { fail(error) } } } }
+    private static func isAuthorizationError(_ error: Error) -> Bool {
+        let text = error.localizedDescription
+        return text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized")
+    }
     private func readConnectionStatus() async throws -> MusicSnapshot { let statusExecutor = executor
-        let attempts = provider.playbackNotification == nil ? 6 : 1
-        for attempt in 1...attempts { do { return try JSONDecoder().decode(MusicSnapshot.self, from: await statusExecutor.execute(.status)) }
-            catch MusicAccessibilityError.controlsUnavailable where attempt < attempts { try await Task.sleep(nanoseconds: 300_000_000) } }
-        throw MusicAccessibilityError.controlsUnavailable }
+        let attempts = provider.playbackNotification == nil ? 6 : 10
+        let delayNanos: UInt64 = provider.playbackNotification == nil ? 300_000_000 : 350_000_000
+        var lastError: Error?
+        for attempt in 1...attempts {
+            do {
+                let snapshot = try JSONDecoder().decode(MusicSnapshot.self, from: await statusExecutor.execute(.status))
+                if snapshot.running || attempt == attempts { return snapshot }
+                lastError = MusicAccessibilityError.controlsUnavailable
+            } catch {
+                if Self.isAuthorizationError(error) || (error as? MusicAccessibilityError) == .permission { throw error }
+                lastError = error
+                if attempt == attempts { throw error }
+            }
+            if attempt < attempts { try await Task.sleep(nanoseconds: delayNanos) }
+        }
+        throw lastError ?? MusicAccessibilityError.controlsUnavailable }
     func refreshPlaylists() { guard provider.supportsPlaylists else { return }
         guard connected, !busy else { if !connected { connect() }; return }
         perform(.playlists) }
@@ -253,7 +284,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                     if snapshot != updated { snapshot = updated }
                     message = nil
                 } else { message = nil
-                    if !shuttingDown { await refresh() }
+                    if !shuttingDown { await refresh(fromPolling: true) }
                     if provider == .mygoMusic, (command == .previous || command == .next), myGoTrackBeforeSkip != nil {
                         myGoTrackBeforeSkip = nil
                         refreshArtwork()
@@ -277,12 +308,21 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                 if self.myGoRefreshPending { self.refreshMyGoSession() } }
             guard self.statusGeneration == generation, self.visible else { return }
             await self.refresh() } }
-    private func refresh() async { let generation = statusGeneration
+    private func refresh(fromPolling: Bool = false) async { let generation = statusGeneration
         do { let next = try JSONDecoder().decode(MusicSnapshot.self, from: await executor.execute(.status))
             guard generation == statusGeneration, !shuttingDown else { return }
+            consecutivePollFailures = 0
             if !provider.supportsPlaylists && !next.running { resetConnection(); return }
             applyStatus(next)
-        } catch { if generation == statusGeneration && !shuttingDown { fail(error) } } }
+        } catch {
+            guard generation == statusGeneration, !shuttingDown else { return }
+            if fromPolling && !Self.isAuthorizationError(error) {
+                consecutivePollFailures += 1
+                if consecutivePollFailures < 3 { return }
+            }
+            fail(error)
+        } }
+    func pollStatusOnceForTesting() async { await refresh(fromPolling: true) }
     private func applyStatus(_ next: MusicSnapshot) { confirmedShuffle = next.shuffle; confirmedRepeat = next.repeatMode
         var resolved = next
         activeOption?.applyOption(to: &resolved)
@@ -340,7 +380,8 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         polling?.cancel(); polling = nil
         myGoSessionWatcher = nil; myGoRefreshPending = false; myGoRefreshInFlight = false; myGoTrackBeforeSkip = nil; clearArtwork()
         if let playbackObserver { DistributedNotificationCenter.default().removeObserver(playbackObserver) }
-        playbackObserver = nil; pendingOptions.removeAll(); activeOption = nil; confirmedShuffle = nil; confirmedRepeat = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        playbackObserver = nil; wakeObserver = nil; consecutivePollFailures = 0; pendingOptions.removeAll(); activeOption = nil; confirmedShuffle = nil; confirmedRepeat = nil
         connected = false; snapshot = MusicSnapshot(); playlists = [] }
     private func schedulePolling() { polling?.cancel(); polling = nil
         guard visible, connected, !shuttingDown else { myGoSessionWatcher = nil; myGoRefreshPending = false
@@ -351,7 +392,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         polling = Task { [weak self] in
             while !Task.isCancelled { do { try await Task.sleep(nanoseconds: intervalSeconds * 1_000_000_000) } catch { return }
                 guard let self, !Task.isCancelled else { return }
-                if self.provider == .mygoMusic { self.refreshMyGoSession() } else if !self.busy { await self.refresh() } } } } }
+                if self.provider == .mygoMusic { self.refreshMyGoSession() } else if !self.busy { await self.refresh(fromPolling: true) } } } } }
 enum MusicArtwork {
     static func decodeCGImage(_ data: Data) -> CGImage? {
         guard !data.isEmpty, data.count <= 16 * 1024 * 1024,

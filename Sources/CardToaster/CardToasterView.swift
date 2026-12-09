@@ -5,9 +5,16 @@ import UniformTypeIdentifiers
 enum CardToasterStage: Equatable { case idle, popped(UUID), compose, archive }
 
 struct CardToasterView: View {
+    private enum ComposerMode: String, CaseIterable, Identifiable {
+        case note, tweet
+        var id: String { rawValue }
+        var label: String { self == .note ? L("手写卡片") : L("推文卡片") }
+    }
+
     private struct CardPreview {
         let id: UUID
         let images: [NSImage]
+        let tweetAssets: TweetCardAssetBundle
     }
 
     @ObservedObject var store: CardNoteStore
@@ -23,11 +30,16 @@ struct CardToasterView: View {
     @State private var preview: CardPreview?
 
     @State private var draftStyle: CardStyle = CardStyle.lastSelected
+    @State private var composerMode: ComposerMode = .note
+    @State private var tweetURLInput = ""
+    @State private var tweetTheme: TweetCardTheme = TweetCardTheme.lastSelected
+    @State private var fetchedTweet: FetchedTweetCard?
+    @State private var tweetFetching = false
+    @State private var tweetFetchTask: Task<Void, Never>?
     @State private var draftText = ""
     @State private var draftImages: [CardDraftPhoto] = []
     @State private var editAttachmentsUnavailable = false
     @State private var editingCardID: UUID?
-    @State private var archiveQuery = ""
     @State private var draftImportTask: Task<Void, Never>?
     @State private var isDropTargeted = false
     @State private var composerError: String?
@@ -41,6 +53,7 @@ struct CardToasterView: View {
     @State private var windowVisible = false
     @State private var popTask: Task<Void, Never>?
 
+    @ObservedObject private var exportPrefs = CardExportPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let shellWidth: CGFloat = 316
@@ -95,23 +108,29 @@ struct CardToasterView: View {
         .onAppear { windowVisible = true; installKeyMonitor() }
         .onDisappear {
             windowVisible = false
-            popTask?.cancel(); leverTask?.cancel(); cancelDraftImport()
+            popTask?.cancel(); leverTask?.cancel(); cancelDraftImport(); cancelTweetFetch()
             leverOffset = 0; finishInsertionIfNeeded()
             CardToasterSound.shared.suspend(); removeKeyMonitor()
         }
         .task {
             if let card = activeCard {
                 let images = await store.previewImages(for: card)
+                let tweetAssets = card.isTweetCard ? await store.tweetAssets(for: card) : .empty
                 guard !Task.isCancelled, activeCard?.id == card.id else { return }
-                preview = CardPreview(id: card.id, images: images)
+                preview = CardPreview(id: card.id, images: images, tweetAssets: tweetAssets)
                 store.prefetchNextCard(excluding: card.id)
             }
         }
         .task(id: stage) {
             guard stage == .idle, let next = store.peekNextRandomCard(excluding: nil), next.id != preview?.id else { return }
             let images = await store.previewImages(for: next)
+            let tweetAssets = next.isTweetCard ? await store.tweetAssets(for: next) : .empty
+            if let tweet = next.tweet {
+                let colors = TweetCardPalette.colors(for: tweet.theme)
+                _ = TweetTextFormatter.attributedText(tweet.text, fontSize: 11.5, primary: colors.primaryText, link: colors.linkBlue, isDark: colors.isDark)
+            }
             guard !Task.isCancelled, stage == .idle, store.cards.contains(where: { $0.id == next.id }) else { return }
-            preview = CardPreview(id: next.id, images: images)
+            preview = CardPreview(id: next.id, images: images, tweetAssets: tweetAssets)
         }
         .alert(L("卡片"), isPresented: Binding(get: { store.statusMessage != nil }, set: { if !$0 { store.statusMessage = nil } })) {
             Button(L("确定")) { store.statusMessage = nil }
@@ -140,6 +159,7 @@ struct CardToasterView: View {
                         .disabled(stage == .idle || savingAnimation)
                     microKey("gearshape", tint: Color(hex: 0x3D3B37), label: L("设置"), action: onOpenSettings)
                     Spacer(minLength: 0)
+                    AspectRatioMicroKey()
                     Circle()
                         .fill(store.cards.isEmpty ? Color(hex: 0xC6C3BB) : SpecimenPalette.vermilion)
                         .frame(width: 5, height: 5)
@@ -196,7 +216,9 @@ struct CardToasterView: View {
             if let card = popped ?? store.cards.first(where: { $0.id == preview?.id }) {
                 let paperVisible = popped != nil && cardVisible
                 // Keep the staged card in the same render tree. The slot clips it at its resting offset.
-                PoppedCardStageView(card: card, images: preview?.id == card.id ? preview?.images ?? [] : [],
+                PoppedCardStageView(card: card,
+                                    images: preview?.id == card.id ? preview?.images ?? [] : [],
+                                    tweetAssets: preview?.id == card.id ? preview?.tweetAssets ?? .empty : .empty,
                                     cardWidth: poppedCardWidth, maxHeight: maxCardViewportHeight,
                                     cardVisible: paperVisible, reduceMotion: reduceMotion)
                     .accessibilityHidden(!paperVisible)
@@ -213,10 +235,17 @@ struct CardToasterView: View {
                     .opacity(insertingCard || cardVisible ? 1 : 0)
             }
             if stage == .archive {
-                archiveOverviewCardView
-                    .fixedSize(horizontal: false, vertical: true)
-                    .offset(x: -21, y: cardVisible ? -18 : 420)
-                    .opacity(cardVisible ? 1 : 0)
+                CardArchiveCardView(
+                    cards: store.cards,
+                    cardWidth: composeCardWidth,
+                    maxViewportHeight: maxCardViewportHeight,
+                    onClose: closeArchive,
+                    onPop: { popSpecificCard($0) },
+                    onEdit: { openEditor(for: $0) }
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                .offset(x: -21, y: cardVisible ? -18 : 420)
+                .opacity(cardVisible ? 1 : 0)
             }
         }
     }
@@ -231,249 +260,347 @@ struct CardToasterView: View {
         let badgeAction = editingCard == nil ? "NEW" : "EDIT"
         let silhouette = CardSilhouetteShape(style: draftStyle, isExport: false)
         return VStack(spacing: 8) {
-            composerStylePicker
-                .frame(width: composeCardWidth)
-                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-                .shadow(color: .black.opacity(0.09), radius: 10, y: 4)
+            if editingCard == nil {
+                composerModePicker
+                    .frame(width: composeCardWidth)
+                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(0.09), radius: 10, y: 4)
+            }
 
-            composerPhysicalBody(serialLabel: serialLabel, badgeAction: badgeAction)
-                .frame(width: composeCardWidth)
-                .clipShape(silhouette, style: FillStyle(eoFill: true))
-                .overlay {
-                    if isDropTargeted {
-                        silhouette.stroke(SpecimenPalette.vermilion, lineWidth: 1.8)
-                    } else if draftStyle == .telemetry {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.05), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9)
-                    } else if draftStyle == .film {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.7)
-                    } else {
-                        silhouette.stroke(SpecimenPalette.ink.opacity(0.11), lineWidth: 0.9)
+            if composerMode == .tweet && editingCard == nil {
+                tweetComposerCardView
+            } else {
+                composerStylePicker
+                    .frame(width: composeCardWidth)
+                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(0.09), radius: 10, y: 4)
+
+                composerPhysicalBody(serialLabel: serialLabel, badgeAction: badgeAction)
+                    .frame(width: composeCardWidth)
+                    .clipShape(silhouette, style: FillStyle(eoFill: true))
+                    .overlay {
+                        if isDropTargeted {
+                            silhouette.stroke(SpecimenPalette.vermilion, lineWidth: 1.8)
+                        } else if draftStyle == .telemetry {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.05), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9)
+                        } else if draftStyle == .film {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.7)
+                        } else {
+                            silhouette.stroke(SpecimenPalette.ink.opacity(0.11), lineWidth: 0.9)
+                        }
                     }
+                    .background {
+                        silhouette.fill(draftStyle.backdropFill, style: FillStyle(eoFill: true))
+                            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+                            .shadow(color: .black.opacity(0.10), radius: 16, y: 8)
+                    }
+                    .preferredColorScheme(composerIsDark ? .dark : .light)
+                    .onDrop(of: [.fileURL, .image], isTargeted: $isDropTargeted) { handleDroppedProviders($0) }
+            }
+        }
+    }
+
+    private var composerModePicker: some View {
+        HStack(spacing: 3) {
+            ForEach(ComposerMode.allCases) { mode in
+                let selected = (composerMode == mode)
+                Button {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84)) {
+                        composerMode = mode
+                        composerError = nil
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if mode == .tweet {
+                            XBrandMark()
+                                .fill(selected ? .white : SpecimenPalette.ink.opacity(0.75), style: FillStyle(eoFill: true))
+                                .frame(width: 9.5, height: 9.5)
+                        } else {
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        Text(mode.label).font(.system(size: 10.5, weight: selected ? .semibold : .medium))
+                    }
+                    .foregroundStyle(selected ? .white : SpecimenPalette.ink.opacity(0.74))
+                    .frame(maxWidth: .infinity).padding(.vertical, 5.5)
+                    .background(selected ? SpecimenPalette.ink : .clear,
+                                in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(savingAnimation)
+            }
+        }
+        .padding(3.5)
+        .background(SpecimenPalette.paper.opacity(0.96), in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9.5, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.12), lineWidth: 0.75))
+    }
+
+    private var tweetComposerCardView: some View {
+        let colors = TweetCardPalette.colors(for: tweetTheme)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return VStack(spacing: 8) {
+            HStack(spacing: 3) {
+                ForEach(TweetCardTheme.allCases) { theme in
+                    let selected = (tweetTheme == theme)
+                    Button {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84)) {
+                            tweetTheme = theme
+                            TweetCardTheme.lastSelected = theme
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(theme == .light ? Color.white : Color.black)
+                                .frame(width: 8, height: 8)
+                                .overlay(Circle().strokeBorder(selected ? .white.opacity(0.55) : .black.opacity(0.28), lineWidth: 0.6))
+                            Text(theme.label).font(.system(size: 10, weight: selected ? .semibold : .medium)).lineLimit(1)
+                        }
+                        .foregroundStyle(selected ? .white : SpecimenPalette.ink.opacity(0.72))
+                        .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        .background(selected ? SpecimenPalette.ink : .clear,
+                                    in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(savingAnimation)
                 }
-                .background {
-                    silhouette.fill(draftStyle.backdropFill, style: FillStyle(eoFill: true))
-                        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-                        .shadow(color: .black.opacity(0.10), radius: 16, y: 8)
+            }
+            .padding(3.5)
+            .background(SpecimenPalette.paper.opacity(0.96), in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9.5, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.12), lineWidth: 0.75))
+            .frame(width: composeCardWidth)
+            .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    XBrandMark()
+                        .fill(colors.primaryText.opacity(0.85), style: FillStyle(eoFill: true))
+                        .frame(width: 11, height: 11)
+                    TextField(L("粘贴 X / Twitter 推文链接"), text: $tweetURLInput,
+                              prompt: Text(L("粘贴 x.com 推文链接…")).foregroundColor(colors.secondaryText.opacity(0.78)))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(colors.primaryText)
+                        .disabled(tweetFetching || savingAnimation)
+                        .onSubmit { fetchTweetFromInput() }
+
+                    if !tweetURLInput.isEmpty && !tweetFetching {
+                        Button {
+                            tweetURLInput = ""
+                            fetchedTweet = nil
+                            composerError = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.secondaryText.opacity(0.65))
+                        }.buttonStyle(.plain)
+                    }
+
+                    Button {
+                        fetchTweetFromInput()
+                    } label: {
+                        if tweetFetching {
+                            ProgressView().controlSize(.mini).frame(width: 14, height: 14)
+                        } else {
+                            Text(L("识别"))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(colors.isDark ? Color.black : Color.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
+                                .background(colors.primaryText, in: Capsule())
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(tweetFetching || savingAnimation || tweetURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .preferredColorScheme(composerIsDark ? .dark : .light)
-                .onDrop(of: [.fileURL, .image], isTargeted: $isDropTargeted) { handleDroppedProviders($0) }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(colors.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.045),
+                            in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8.5, style: .continuous).strokeBorder(colors.cardBorder, lineWidth: 0.7))
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+
+                if let fetched = fetchedTweet {
+                    let previewPayload = TweetCardPayload(
+                        tweetID: fetched.tweetID,
+                        sourceURL: fetched.sourceURL,
+                        authorName: fetched.authorName,
+                        authorHandle: fetched.authorHandle,
+                        avatarFilename: nil,
+                        verifiedType: fetched.verifiedType,
+                        publishedAt: fetched.publishedAt,
+                        text: fetched.text,
+                        replies: fetched.replies,
+                        retweets: fetched.retweets,
+                        likes: fetched.likes,
+                        views: fetched.views,
+                        bookmarks: fetched.bookmarks,
+                        theme: tweetTheme,
+                        quoted: fetched.quoted.map {
+                            TweetQuotedPayload(
+                                authorName: $0.authorName,
+                                authorHandle: $0.authorHandle,
+                                avatarFilename: nil,
+                                verifiedType: $0.verifiedType,
+                                text: $0.text,
+                                mediaFilenames: []
+                            )
+                        }
+                    )
+                    let previewAssets = TweetCardAssetBundle(
+                        avatar: fetched.avatarImage,
+                        media: fetched.mediaImages,
+                        quotedAvatar: fetched.quoted?.avatarImage,
+                        quotedMedia: fetched.quoted?.mediaImages ?? []
+                    )
+
+                    Rectangle().fill(colors.divider).frame(height: 0.75)
+
+                    ScrollView(.vertical, showsIndicators: false) {
+                        TweetCardView(
+                            payload: previewPayload,
+                            assets: previewAssets,
+                            width: composeCardWidth,
+                            isExport: false
+                        )
+                    }
+                    .frame(maxHeight: min(290, max(160, maxCardViewportHeight - 190)))
+                } else {
+                    VStack(spacing: 7) {
+                        if tweetFetching {
+                            ProgressView().controlSize(.small)
+                            Text(L("正在获取推文内容与配图…"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(colors.secondaryText)
+                        } else {
+                            XBrandMark()
+                                .fill(colors.secondaryText.opacity(0.45), style: FillStyle(eoFill: true))
+                                .frame(width: 20, height: 20)
+                            Text(L("粘贴推文链接后自动生成只读 X 卡片"))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(colors.secondaryText)
+                            Text(L("支持长推文、配图与引用推文 · 不可编辑"))
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(colors.secondaryText.opacity(0.75))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 146)
+                    .padding(.horizontal, 12)
+                }
+
+                if let composerError {
+                    Text(composerError)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(colors.isDark ? Color(hex: 0xF87171) : Color(hex: 0xB91C1C))
+                        .padding(.horizontal, 14)
+                }
+
+                Rectangle().fill(colors.divider).frame(height: 0.75)
+
+                HStack(spacing: 8) {
+                    Button(action: closeComposer) {
+                        Text(L("取消"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(colors.secondaryText)
+                            .padding(.horizontal, 10).padding(.vertical, 6).contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(savingAnimation)
+
+                    Spacer(minLength: 0)
+
+                    let canSaveTweet = fetchedTweet != nil && !tweetFetching && !savingAnimation
+                    Button(action: saveFetchedTweetCard) {
+                        Text(L("保存卡片"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(canSaveTweet ? (colors.isDark ? Color.black : Color.white) : colors.secondaryText.opacity(0.65))
+                            .padding(.horizontal, 13).padding(.vertical, 6)
+                            .background(canSaveTweet ? colors.primaryText : colors.divider,
+                                        in: Capsule())
+                    }.buttonStyle(.plain).disabled(!canSaveTweet)
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
+            }
+            .frame(width: composeCardWidth)
+            .background(colors.background)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(colors.cardBorder, lineWidth: 0.9))
+            .background {
+                shape.fill(colors.background)
+                    .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(0.14), radius: 16, y: 8)
+            }
+            .preferredColorScheme(colors.isDark ? .dark : .light)
         }
     }
 
     @ViewBuilder
     private func composerPhysicalBody(serialLabel: String, badgeAction: String) -> some View {
-        switch draftStyle {
-        case .specimen:
-            composerSpecimenBody(serialLabel: serialLabel, badgeAction: badgeAction)
-        case .receipt:
-            composerReceiptBody(serialLabel: serialLabel, badgeAction: badgeAction)
-        case .telemetry:
-            composerTelemetryBody(serialLabel: serialLabel, badgeAction: badgeAction)
-        case .film:
-            composerFilmBody(serialLabel: serialLabel, badgeAction: badgeAction)
-        case .boardingPass:
-            composerBoardingPassBody(serialLabel: serialLabel, badgeAction: badgeAction)
+        let isDark = draftStyle == .telemetry
+        let isEInk = draftStyle == .eink
+        let isFilm = draftStyle == .film
+        let railW: CGFloat = isFilm ? 21 : 0
+        let accent = draftStyle.composerAccent
+        let saveTextColor: Color = switch draftStyle {
+        case .telemetry: SpecimenPalette.telemetryBase
+        case .film: SpecimenPalette.filmBase
+        case .eink: SpecimenPalette.einkPaper
+        default: .white
         }
-    }
+        let ruleColor: Color = isDark ? SpecimenPalette.telemetryHairline : (isEInk ? SpecimenPalette.einkRule : SpecimenPalette.hairline)
+        let metaColor: Color = isDark ? SpecimenPalette.telemetryMuted : (isEInk ? SpecimenPalette.einkMuted : SpecimenPalette.muted)
 
-    private func composerSpecimenBody(serialLabel: String, badgeAction: String) -> some View {
         ZStack {
-            SpecimenPalette.paper
-            SpecimenPixelGridBackdrop(cell: 14).allowsHitTesting(false)
-            SpecimenCornerMarks(inset: 7.5, size: 5.5).allowsHitTesting(false)
-            VStack {
-                HStack {
+            draftStyle.backdropFill
+            if draftStyle == .specimen {
+                SpecimenPixelGridBackdrop(cell: 14).allowsHitTesting(false)
+                SpecimenCornerMarks(inset: 7.5, size: 5.5).allowsHitTesting(false)
+            } else if isDark {
+                TelemetryRulerMarks(inset: 5.5).allowsHitTesting(false)
+            } else if isEInk {
+                EInkPaperGrainBackdrop().allowsHitTesting(false)
+            } else if isFilm {
+                HStack(spacing: 0) {
+                    FilmSprocketRail(isExport: false, leadingSide: true).frame(width: railW)
                     Spacer(minLength: 0)
-                    Text("SPECIMEN")
-                        .font(.system(size: 6.5, weight: .semibold, design: .monospaced))
-                        .tracking(1.6).foregroundStyle(SpecimenPalette.ink.opacity(0.28))
-                        .rotationEffect(.degrees(90)).fixedSize()
-                        .frame(width: 10, height: 52)
-                        .padding(.top, 22).padding(.trailing, 2)
-                }
-                Spacer(minLength: 0)
-            }.allowsHitTesting(false)
-
-            VStack(alignment: .leading, spacing: 10) {
-                composerPhotoBlock
-                HStack(spacing: 8) {
-                    Text("\(badgeAction) SPECIMEN // \(serialLabel)")
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced)).tracking(0.7)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(SpecimenPalette.vermilion, in: RoundedRectangle(cornerRadius: 2.5, style: .continuous))
-                    Spacer(minLength: 0)
-                    composerImageCountMeta(color: SpecimenPalette.muted)
-                }
-                composerTextEditor(dark: false)
-                composerErrorBanner(dark: false)
-                Rectangle().fill(SpecimenPalette.hairline).frame(height: 0.75)
-                composerActionFooter(dark: false, accent: SpecimenPalette.vermilion, saveTextColor: .white)
+                    FilmSprocketRail(isExport: false, leadingSide: false).frame(width: railW)
+                }.allowsHitTesting(false)
             }
-            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 14)
-        }
-    }
 
-    private func composerReceiptBody(serialLabel: String, badgeAction: String) -> some View {
-        ZStack {
-            SpecimenPalette.receiptPaper
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: isFilm ? 8 : 10) {
                 composerPhotoBlock
-                    .padding(4)
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(SpecimenPalette.receiptRule, style: StrokeStyle(lineWidth: 0.9, dash: [4, 3])))
-
-                VStack(spacing: 2) {
-                    composerDashedRule
-                    composerDashedRule
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(badgeAction) RECEIPT // \(serialLabel)")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced)).tracking(0.8)
-                        .foregroundStyle(SpecimenPalette.receiptInk)
-                    Spacer(minLength: 0)
-                    composerImageCountMeta(color: SpecimenPalette.muted)
-                }
-
-                composerDashedRule
-                composerTextEditor(dark: false)
-                composerErrorBanner(dark: false)
-                composerDashedRule
-                composerActionFooter(dark: false, accent: SpecimenPalette.receiptInk, saveTextColor: .white)
-                ReceiptBarcodeView(seed: "\(serialLabel)-PREVIEW").frame(height: 16).opacity(0.85)
-            }
-            .padding(.horizontal, 15).padding(.top, 15).padding(.bottom, 14)
-        }
-    }
-
-    private func composerTelemetryBody(serialLabel: String, badgeAction: String) -> some View {
-        ZStack {
-            LinearGradient(colors: [Color(hex: 0x1A1C1F), SpecimenPalette.telemetryBase, Color(hex: 0x101113)], startPoint: .top, endPoint: .bottom)
-            TelemetryRulerMarks(inset: 5.5).allowsHitTesting(false)
-
-            VStack(alignment: .leading, spacing: 10) {
-                composerPhotoBlock
-                    .padding(4)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(SpecimenPalette.telemetryWell))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.7))
-
-                HStack(spacing: 8) {
-                    Text("\(badgeAction) TELEMETRY // \(serialLabel)")
-                        .font(.system(size: 8.2, weight: .bold, design: .monospaced)).tracking(0.7)
-                        .foregroundStyle(SpecimenPalette.telemetryAmber)
-                        .padding(.horizontal, 7.5).padding(.vertical, 3)
-                        .background(SpecimenPalette.telemetryAmberBg, in: Capsule(style: .continuous))
-                        .overlay(Capsule(style: .continuous).strokeBorder(SpecimenPalette.telemetryAmber.opacity(0.42), lineWidth: 0.7))
-                    Spacer(minLength: 0)
-                    HStack(spacing: 5) {
-                        composerImageCountMeta(color: SpecimenPalette.telemetryMuted)
-                        Circle().fill(SpecimenPalette.telemetryAmber).frame(width: 4.5, height: 4.5)
-                            .shadow(color: SpecimenPalette.telemetryAmber.opacity(0.85), radius: 2.5)
-                    }
-                }
-
-                composerTextEditor(dark: true)
-                composerErrorBanner(dark: true)
-                Rectangle().fill(SpecimenPalette.telemetryHairline).frame(height: 0.75)
-                composerActionFooter(dark: true, accent: SpecimenPalette.telemetryAmber, saveTextColor: SpecimenPalette.telemetryBase)
-            }
-            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 14)
-        }
-    }
-
-    private func composerFilmBody(serialLabel: String, badgeAction: String) -> some View {
-        let railW: CGFloat = 21
-        return ZStack {
-            SpecimenPalette.filmBase
-            HStack(spacing: 0) {
-                FilmSprocketRail(isExport: false, leadingSide: true).frame(width: railW)
-                Spacer(minLength: 0)
-                FilmSprocketRail(isExport: false, leadingSide: false).frame(width: railW)
-            }.allowsHitTesting(false)
-
-            VStack(alignment: .leading, spacing: 8) {
-                composerPhotoBlock
-                    .padding(4)
-                    .background(SpecimenPalette.filmCream, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .saturation(isEInk ? 0 : 1)
+                    .contrast(isEInk ? 1.12 : 1)
+                    .padding(isFilm || isDark ? 4 : 0)
+                    .background(isFilm ? SpecimenPalette.filmCream : (isDark ? SpecimenPalette.telemetryWell : .clear),
+                                in: RoundedRectangle(cornerRadius: 5.5, style: .continuous))
 
                 HStack(spacing: 6) {
-                    Text("\(badgeAction) FRAME // \(serialLabel)")
-                        .font(.system(size: 8.2, weight: .bold, design: .monospaced)).tracking(0.7)
-                        .foregroundStyle(SpecimenPalette.filmBase)
+                    Text("\(badgeAction) \(draftStyle.badgePrefix) // \(serialLabel)")
+                        .font(.system(size: 8.5, weight: .bold, design: isEInk ? .serif : .monospaced))
+                        .tracking(0.7)
+                        .foregroundStyle(isFilm ? SpecimenPalette.filmBase : (isDark ? SpecimenPalette.telemetryAmber : (isEInk ? SpecimenPalette.einkInk : .white)))
+                        .padding(.horizontal, isEInk ? 0 : 7)
+                        .padding(.vertical, isEInk ? 0 : 3)
+                        .background(isEInk ? Color.clear : (isDark ? SpecimenPalette.telemetryAmberBg : accent),
+                                    in: RoundedRectangle(cornerRadius: 3, style: .continuous))
                     Spacer(minLength: 0)
-                    composerImageCountMeta(color: SpecimenPalette.filmBase.opacity(0.82))
+                    composerImageCountMeta(color: metaColor)
                 }
-                .padding(.horizontal, 7.5).padding(.vertical, 3.5)
-                .background(SpecimenPalette.filmGold, in: RoundedRectangle(cornerRadius: 3.5, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    composerTextEditor(dark: false)
-                    composerErrorBanner(dark: false)
-                    Rectangle().fill(SpecimenPalette.hairline).frame(height: 0.75)
-                    composerActionFooter(dark: false, accent: SpecimenPalette.filmGold, saveTextColor: SpecimenPalette.filmBase)
+                    composerTextEditor(dark: isDark, serif: isEInk)
+                    composerErrorBanner(dark: isDark)
+                    Rectangle().fill(ruleColor).frame(height: 0.75)
+                    composerActionFooter(dark: isDark, accent: accent, saveTextColor: saveTextColor)
                 }
-                .padding(.horizontal, 9).padding(.vertical, 9)
-                .background(SpecimenPalette.filmCream, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .padding(isFilm ? 9 : 0)
+                .background(isFilm ? SpecimenPalette.filmCream : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             }
-            .padding(.horizontal, railW + 4).padding(.vertical, 12)
+            .padding(.horizontal, isFilm ? railW + 4 : 16)
+            .padding(.vertical, isFilm ? 12 : 15)
         }
-    }
-
-    private func composerBoardingPassBody(serialLabel: String, badgeAction: String) -> some View {
-        ZStack {
-            SpecimenPalette.passPaper
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 9) {
-                    composerPhotoBlock
-
-                    VStack(spacing: 0) {
-                        Rectangle().fill(SpecimenPalette.passBorder).frame(height: 0.85)
-                        HStack(spacing: 0) {
-                            Text("PASS // \(serialLabel)")
-                                .font(.system(size: 9.2, weight: .bold, design: .monospaced)).tracking(0.6)
-                                .foregroundStyle(SpecimenPalette.ink)
-                                .padding(.vertical, 5)
-                            Spacer(minLength: 4)
-                            Rectangle().fill(SpecimenPalette.passBorder).frame(width: 0.75, height: 20)
-                            Text("\(draftImages.count)/\(CardNoteStore.maxImagesPerCard) IMG")
-                                .font(.system(size: 7.8, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(SpecimenPalette.ink.opacity(0.75)).padding(.horizontal, 6)
-                            Rectangle().fill(SpecimenPalette.passBorder).frame(width: 0.75, height: 20)
-                            Text(badgeAction)
-                                .font(.system(size: 7.8, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(SpecimenPalette.muted).padding(.leading, 6)
-                        }
-                        Rectangle().fill(SpecimenPalette.passBorder).frame(height: 0.85)
-                    }
-
-                    composerTextEditor(dark: false)
-                    composerErrorBanner(dark: false)
-                }
-                .padding(.horizontal, 15).padding(.top, 15).padding(.bottom, 12)
-
-                composerDashedRule.padding(.horizontal, 10)
-
-                composerActionFooter(dark: false, accent: SpecimenPalette.vermilion, saveTextColor: .white)
-                    .padding(.horizontal, 15)
-                    .frame(height: 46)
-            }
-        }
-    }
-
-    private var composerDashedRule: some View {
-        Rectangle()
-            .fill(.clear)
-            .frame(height: 1)
-            .overlay(
-                GeometryReader { geo in
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: 0.5))
-                        p.addLine(to: CGPoint(x: geo.size.width, y: 0.5))
-                    }
-                    .stroke(SpecimenPalette.receiptRule, style: StrokeStyle(lineWidth: 0.9, dash: [3.5, 2.5]))
-                }
-            )
     }
 
     private var composerPhotoBlock: some View {
@@ -490,14 +617,14 @@ struct CardToasterView: View {
             .foregroundStyle(color)
     }
 
-    private func composerTextEditor(dark: Bool) -> some View {
+    private func composerTextEditor(dark: Bool, serif: Bool = false) -> some View {
         TextField(L("卡片正文"), text: $draftText,
-                  prompt: Text(L("写下此刻的想法… 情绪词与交易词会自动高亮"))
-                    .foregroundColor((dark ? SpecimenPalette.telemetryMuted : SpecimenPalette.muted).opacity(0.78)),
+                  prompt: Text(serif ? L("在墨水屏上写下这一刻…") : L("写下此刻的想法… 情绪词与交易词会自动高亮"))
+                    .foregroundColor((dark ? SpecimenPalette.telemetryMuted : (serif ? SpecimenPalette.einkMuted : SpecimenPalette.muted)).opacity(0.78)),
                   axis: .vertical)
             .textFieldStyle(.plain).lineLimit(6...9).disabled(savingAnimation)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(dark ? .white.opacity(0.92) : SpecimenPalette.ink)
+            .font(.system(size: 13, weight: serif ? .regular : .medium, design: serif ? .serif : .default))
+            .foregroundStyle(dark ? .white.opacity(0.92) : (serif ? SpecimenPalette.einkBody : SpecimenPalette.ink))
             .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
     }
 
@@ -529,152 +656,8 @@ struct CardToasterView: View {
         }
     }
 
-    // MARK: - 卡包总览
-
-    private var filteredArchiveCards: [CardNoteRecord] {
-        let q = archiveQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return store.cards }
-        return store.cards.filter { card in
-            card.text.localizedCaseInsensitiveContains(q)
-                || card.formattedSerial.localizedCaseInsensitiveContains(q)
-                || card.formattedDate.localizedCaseInsensitiveContains(q)
-                || card.style.shortTitle.localizedCaseInsensitiveContains(q)
-        }
-    }
-
-    private var archiveOverviewCardView: some View {
-        let cards = filteredArchiveCards
-        let maxListHeight = min(max(200, maxCardViewportHeight - 144), 348)
-        let estimatedListHeight = min(CGFloat(cards.count) * 68 + 8, maxListHeight)
-        return ZStack {
-            SpecimenPalette.paper
-            SpecimenPixelGridBackdrop(cell: 14).opacity(0.75).allowsHitTesting(false)
-            SpecimenCornerMarks(inset: 8, size: 5.5).allowsHitTesting(false)
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
-                    Circle().fill(SpecimenPalette.vermilion).frame(width: 5, height: 5)
-                    Text("ARCHIVE")
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .tracking(1.2)
-                        .foregroundStyle(SpecimenPalette.ink)
-                    Text("/")
-                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(SpecimenPalette.ink.opacity(0.28))
-                    if archiveQuery.isEmpty {
-                        Text(String(format: "%02d", store.cards.count))
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(SpecimenPalette.muted)
-                    } else {
-                        Text(String(format: "%02d", cards.count))
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(SpecimenPalette.vermilion)
-                        Text(String(format: "OF %02d", store.cards.count))
-                            .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(SpecimenPalette.muted)
-                    }
-                    Spacer(minLength: 0)
-                    Button(action: closeArchive) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(SpecimenPalette.ink.opacity(0.55))
-                            .frame(width: 20, height: 20)
-                            .background(SpecimenPalette.ink.opacity(0.055), in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L("关闭总览"))
-                }
-                .padding(.bottom, 10)
-
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(SpecimenPalette.muted.opacity(0.85))
-                    TextField(L("搜索卡包"), text: $archiveQuery,
-                              prompt: Text(L("搜索正文、编号或日期…")).foregroundColor(SpecimenPalette.muted.opacity(0.72)))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SpecimenPalette.ink)
-                    if !archiveQuery.isEmpty {
-                        Button { archiveQuery = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(SpecimenPalette.muted.opacity(0.65))
-                        }.buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 9).padding(.vertical, 6.5)
-                .background(Color.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.10), lineWidth: 0.75))
-                .padding(.bottom, 10)
-
-                Rectangle().fill(SpecimenPalette.hairline).frame(height: 0.75)
-
-                if cards.isEmpty {
-                    VStack(spacing: 7) {
-                        Image(systemName: store.cards.isEmpty ? "tray" : "magnifyingglass")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(SpecimenPalette.muted.opacity(0.55))
-                        Text(store.cards.isEmpty ? L("还没有小卡，点右下角 + 写一张吧") : L("没有找到匹配的小卡"))
-                            .font(.system(size: 11))
-                            .foregroundStyle(SpecimenPalette.muted)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 128)
-                } else {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(spacing: 2) {
-                            ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                                ArchiveCardRowView(
-                                    card: card,
-                                    showDivider: index < cards.count - 1,
-                                    onPop: { popSpecificCard(card) },
-                                    onEdit: { openEditor(for: card) }
-                                )
-                            }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                    .frame(height: estimatedListHeight)
-                }
-
-                Rectangle().fill(SpecimenPalette.hairline).frame(height: 0.75).padding(.bottom, 8)
-
-                HStack(alignment: .center) {
-                    Text(L("点击弹出 · 悬停编辑"))
-                        .font(.system(size: 8.5, weight: .medium))
-                        .foregroundStyle(SpecimenPalette.muted.opacity(0.85))
-                    Spacer(minLength: 0)
-                    HStack(spacing: 4) {
-                        Circle().fill(SpecimenPalette.vermilion).frame(width: 4, height: 4)
-                        Text("Delight")
-                            .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                            .tracking(0.8)
-                            .foregroundStyle(SpecimenPalette.ink.opacity(0.68))
-                    }
-                }
-            }
-            .padding(.horizontal, 15)
-            .padding(.top, 14)
-            .padding(.bottom, 12)
-        }
-        .frame(width: composeCardWidth)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.11), lineWidth: 0.8))
-        .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SpecimenPalette.paper)
-                .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-                .shadow(color: .black.opacity(0.10), radius: 16, y: 8)
-        }
-        .preferredColorScheme(.light)
-    }
-
     private var composerStylePicker: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 2) {
             ForEach(CardStyle.allCases) { style in
                 let selected = (draftStyle == style)
                 Button {
@@ -683,10 +666,10 @@ struct CardToasterView: View {
                         draftStyle = style; CardStyle.lastSelected = style
                     }
                 } label: {
-                    HStack(spacing: 3.5) {
-                        Circle().fill(style.swatchColor).frame(width: 5.5, height: 5.5)
-                            .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: 0.4))
-                        Text(style.shortTitle).font(.system(size: 9.5, weight: selected ? .semibold : .medium)).lineLimit(1)
+                    HStack(spacing: 2.5) {
+                        Circle().fill(style.swatchColor).frame(width: 4.8, height: 4.8)
+                            .overlay(Circle().strokeBorder(.black.opacity(0.20), lineWidth: 0.4))
+                        Text(style.shortTitle).font(.system(size: 9, weight: selected ? .semibold : .medium)).lineLimit(1)
                     }
                     .foregroundStyle(selected ? .white : SpecimenPalette.ink.opacity(0.72))
                     .frame(maxWidth: .infinity).padding(.vertical, 5.5)
@@ -696,7 +679,7 @@ struct CardToasterView: View {
                 }.buttonStyle(.plain).disabled(savingAnimation)
             }
         }
-        .padding(3.5)
+        .padding(3)
         .background(SpecimenPalette.paper.opacity(0.96), in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9.5, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.12), lineWidth: 0.75))
     }
@@ -778,16 +761,12 @@ struct CardToasterView: View {
         if reduceMotion { triggerPopAnimation(); return }
         CardToasterSound.shared.playRatchetNotch(step: 1)
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
-        withAnimation(.timingCurve(0.25, 0.85, 0.35, 1.0, duration: 0.13)) { leverOffset = 46 }
+        withAnimation(.timingCurve(0.22, 0.88, 0.32, 1.0, duration: 0.06)) { leverOffset = 42 }
         leverTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 75_000_000)
-            guard !Task.isCancelled else { return }
-            CardToasterSound.shared.playLatchClick()
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-            try? await Task.sleep(nanoseconds: 70_000_000)
+            try? await Task.sleep(nanoseconds: 55_000_000)
             guard !Task.isCancelled else { return }
             CardToasterSound.shared.playSpringPop()
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.50)) { leverOffset = 0 }
+            withAnimation(.spring(response: 0.20, dampingFraction: 0.62)) { leverOffset = 0 }
             triggerPopAnimation(playSound: false)
         }
     }
@@ -803,29 +782,36 @@ struct CardToasterView: View {
         popTask?.cancel(); cancelDraftImport()
         if playSound { CardToasterSound.shared.playSpringPop() }
         let mounted = preview?.id == card.id ? preview : nil
-        let cached = mounted?.images ?? store.previewImagesIfCached(for: card)
+        let cachedImages = mounted?.images ?? store.previewImagesIfCached(for: card)
+        let cachedTweet = mounted?.tweetAssets ?? (card.isTweetCard ? store.tweetAssetsIfCached(for: card) : .empty)
         popTask = Task { @MainActor in
             let departingID = activeCard?.id
-            async let decoded: [NSImage] = cached != nil ? cached! : await store.previewImages(for: card)
+            async let decoded: [NSImage] = cachedImages != nil ? cachedImages! : await store.previewImages(for: card)
+            async let decodedTweetAssets: TweetCardAssetBundle = cachedTweet != nil ? cachedTweet! : await store.tweetAssets(for: card)
             if !reduceMotion, stage != .idle && cardVisible {
-                withAnimation(.easeIn(duration: 0.11)) { cardVisible = false }
-                try? await Task.sleep(nanoseconds: 115_000_000)
+                withAnimation(.easeIn(duration: 0.065)) { cardVisible = false }
+                try? await Task.sleep(nanoseconds: 68_000_000)
             }
             let prepared = await decoded
+            let preparedTweetAssets = await decodedTweetAssets
             guard !Task.isCancelled else { return }
             guard store.cards.contains(where: { $0.id == card.id }) else {
-                if let departingID, departingID == activeCard?.id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { cardVisible = true } }
+                if let departingID, departingID == activeCard?.id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { cardVisible = true } }
                 return
             }
-            if mounted == nil { preview = CardPreview(id: card.id, images: prepared) }
-            stage = .popped(card.id)
-            if !reduceMotion && mounted == nil {
+            if mounted == nil { preview = CardPreview(id: card.id, images: prepared, tweetAssets: preparedTweetAssets) }
+            if reduceMotion {
+                stage = .popped(card.id)
+                cardVisible = true; dockVisible = true
+            } else {
                 cardVisible = false
+                stage = .popped(card.id)
+                await Task.yield()
                 try? await Task.sleep(nanoseconds: 16_000_000)
                 guard !Task.isCancelled, activeCard?.id == card.id else { return }
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.80)) { cardVisible = true; dockVisible = true }
             }
-            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-            withAnimation(reduceMotion ? nil : .timingCurve(0.20, 0.75, 0.25, 1, duration: 0.34)) { cardVisible = true; dockVisible = true }
             store.prefetchNextCard(excluding: card.id)
         }
     }
@@ -839,9 +825,9 @@ struct CardToasterView: View {
         CardToasterSound.shared.playCardInsert()
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         if reduceMotion { cardVisible = false; dockVisible = false; stage = .idle; return }
-        withAnimation(.easeIn(duration: 0.20)) { cardVisible = false; dockVisible = false }
+        withAnimation(.easeIn(duration: 0.13)) { cardVisible = false; dockVisible = false }
         popTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 210_000_000)
+            try? await Task.sleep(nanoseconds: 135_000_000)
             guard !Task.isCancelled else { return }
             stage = .idle
         }
@@ -858,20 +844,16 @@ struct CardToasterView: View {
         insertingCard = false; dockVisible = false; stage = .archive
         if reduceMotion { cardVisible = true; return }
         cardVisible = false
-        popTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 16_000_000)
-            guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) { cardVisible = true }
-        }
+        withAnimation(.spring(response: 0.23, dampingFraction: 0.82)) { cardVisible = true }
     }
 
     private func closeArchive() {
         guard !savingAnimation else { return }
         popTask?.cancel()
         if reduceMotion { cardVisible = false; stage = .idle; return }
-        withAnimation(.easeIn(duration: 0.18)) { cardVisible = false }
+        withAnimation(.easeIn(duration: 0.12)) { cardVisible = false }
         popTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 190_000_000)
+            try? await Task.sleep(nanoseconds: 125_000_000)
             guard !Task.isCancelled else { return }
             if stage == .archive { stage = .idle }
         }
@@ -884,23 +866,33 @@ struct CardToasterView: View {
     }
 
     private func openComposer() {
-        popTask?.cancel(); cancelDraftImport(); editingCardID = nil; composerError = nil
+        popTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); editingCardID = nil; composerError = nil
         editAttachmentsUnavailable = false
         draftText = ""; draftImages = []; draftStyle = CardStyle.lastSelected
+        fetchedTweet = nil; tweetTheme = TweetCardTheme.lastSelected
+        if let clip = NSPasteboard.general.string(forType: .string),
+           TweetURLParser.extractTweetID(from: clip) != nil {
+            composerMode = .tweet
+            tweetURLInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            composerMode = .note
+            tweetURLInput = ""
+        }
         insertingCard = false; insertPhaseOffset = -18; dockVisible = false; stage = .compose
-        if reduceMotion { cardVisible = true; return }
-        cardVisible = false
-        popTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 16_000_000)
-            guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) { cardVisible = true }
+        if reduceMotion { cardVisible = true } else {
+            cardVisible = false
+            withAnimation(.spring(response: 0.23, dampingFraction: 0.82)) { cardVisible = true }
+        }
+        if composerMode == .tweet && !tweetURLInput.isEmpty {
+            fetchTweetFromInput()
         }
     }
 
     private func openEditor(for card: CardNoteRecord) {
-        guard !savingAnimation else { return }
+        guard !savingAnimation, !card.isTweetCard else { return }
         leverTask?.cancel(); leverOffset = 0
-        popTask?.cancel(); cancelDraftImport(); composerError = nil
+        popTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); composerError = nil
+        composerMode = .note
         editingCardID = card.id
         editAttachmentsUnavailable = !card.imageFilenames.isEmpty
         draftStyle = card.style
@@ -909,11 +901,7 @@ struct CardToasterView: View {
         insertingCard = false; insertPhaseOffset = -18; dockVisible = false; stage = .compose
         if reduceMotion { cardVisible = true } else {
             cardVisible = false
-            popTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 16_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) { cardVisible = true }
-            }
+            withAnimation(.spring(response: 0.23, dampingFraction: 0.82)) { cardVisible = true }
         }
         guard !card.imageFilenames.isEmpty else { return }
         draftImportTask = Task { @MainActor in
@@ -933,13 +921,67 @@ struct CardToasterView: View {
 
     private func closeComposer() {
         guard !savingAnimation else { return }
-        popTask?.cancel(); cancelDraftImport(); editingCardID = nil; composerError = nil; insertingCard = false
+        popTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); editingCardID = nil; composerError = nil; insertingCard = false
+        fetchedTweet = nil; tweetURLInput = ""
         if reduceMotion { cardVisible = false; stage = .idle; return }
-        withAnimation(.easeIn(duration: 0.18)) { cardVisible = false }
+        withAnimation(.easeIn(duration: 0.12)) { cardVisible = false }
         popTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 190_000_000)
+            try? await Task.sleep(nanoseconds: 125_000_000)
             guard !Task.isCancelled else { return }
             if stage == .compose { stage = .idle }
+        }
+    }
+
+    private func cancelTweetFetch() {
+        tweetFetchTask?.cancel()
+        tweetFetchTask = nil
+        tweetFetching = false
+    }
+
+    private func fetchTweetFromInput() {
+        let raw = tweetURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return }
+        cancelTweetFetch()
+        composerError = nil
+        fetchedTweet = nil
+        tweetFetching = true
+        tweetFetchTask = Task { @MainActor in
+            do {
+                let result = try await TweetCardFetcher.fetch(from: raw)
+                guard !Task.isCancelled, stage == .compose else { return }
+                fetchedTweet = result
+                tweetFetching = false
+                tweetFetchTask = nil
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            } catch is CancellationError {
+                tweetFetching = false
+                tweetFetchTask = nil
+            } catch {
+                guard !Task.isCancelled, stage == .compose else { return }
+                tweetFetching = false
+                tweetFetchTask = nil
+                composerError = error.localizedDescription
+            }
+        }
+    }
+
+    private func saveFetchedTweetCard() {
+        guard !savingAnimation, !tweetFetching, let fetched = fetchedTweet else { return }
+        composerError = nil
+        savingAnimation = true
+        let theme = tweetTheme
+        Task { @MainActor in
+            do {
+                let created = try await store.createTweetCard(from: fetched, theme: theme)
+                fetchedTweet = nil
+                tweetURLInput = ""
+                savingAnimation = false
+                preview = nil
+                popSpecificCard(created, playSound: true)
+            } catch {
+                savingAnimation = false
+                composerError = error.localizedDescription
+            }
         }
     }
 
@@ -1057,7 +1099,7 @@ struct CardToasterView: View {
     }
 
     private func pasteImageFromClipboardIfPresent() -> Bool {
-        guard stage == .compose, !savingAnimation, draftImportTask == nil, !editAttachmentsUnavailable,
+        guard stage == .compose, composerMode == .note, !savingAnimation, draftImportTask == nil, !editAttachmentsUnavailable,
               draftImages.count < CardNoteStore.maxImagesPerCard else { return false }
         let pb = NSPasteboard.general
         let urls = (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
@@ -1095,6 +1137,7 @@ private extension CardStyle {
         case .telemetry: return SpecimenPalette.telemetryBase
         case .film: return SpecimenPalette.filmCream
         case .boardingPass: return SpecimenPalette.passPaper
+        case .eink: return SpecimenPalette.einkPaper
         }
     }
     var backdropFill: Color { self == .film ? SpecimenPalette.filmBase : composerSurface }
@@ -1104,6 +1147,7 @@ private extension CardStyle {
         case .receipt: return SpecimenPalette.receiptInk
         case .telemetry: return SpecimenPalette.telemetryAmber
         case .film: return SpecimenPalette.filmGold
+        case .eink: return SpecimenPalette.einkInk
         }
     }
     var swatchColor: Color {
@@ -1113,6 +1157,7 @@ private extension CardStyle {
         case .telemetry: return Color(hex: 0x1E2024)
         case .film: return SpecimenPalette.filmGold
         case .boardingPass: return Color(hex: 0x3B82F6)
+        case .eink: return Color(hex: 0xC9C7BE)
         }
     }
     var archiveSpineColor: Color {
@@ -1122,6 +1167,7 @@ private extension CardStyle {
         case .telemetry: return Color(hex: 0x22252A)
         case .film: return Color(hex: 0xC88A28)
         case .boardingPass: return Color(hex: 0x3A6296)
+        case .eink: return Color(hex: 0x5A5C56)
         }
     }
     var archiveTagTint: Color {
@@ -1131,7 +1177,113 @@ private extension CardStyle {
         case .telemetry: return Color(hex: 0x25282E)
         case .film: return Color(hex: 0xA86E14)
         case .boardingPass: return Color(hex: 0x2F568B)
+        case .eink: return Color(hex: 0x3F413C)
         }
+    }
+}
+
+private struct CardArchiveCardView: View {
+    let cards: [CardNoteRecord]
+    let cardWidth: CGFloat
+    let maxViewportHeight: CGFloat
+    let onClose: () -> Void
+    let onPop: (CardNoteRecord) -> Void
+    let onEdit: (CardNoteRecord) -> Void
+
+    @State private var query = ""
+
+    private var filtered: [CardNoteRecord] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return cards }
+        return cards.filter { card in
+            card.text.localizedCaseInsensitiveContains(q)
+                || card.formattedSerial.localizedCaseInsensitiveContains(q)
+                || card.formattedDate.localizedCaseInsensitiveContains(q)
+                || card.style.shortTitle.localizedCaseInsensitiveContains(q)
+                || (card.tweet?.authorName.localizedCaseInsensitiveContains(q) ?? false)
+                || (card.tweet?.authorHandle.localizedCaseInsensitiveContains(q) ?? false)
+        }
+    }
+
+    var body: some View {
+        let items = filtered
+        let maxListHeight = min(max(200, maxViewportHeight - 144), 348)
+        let estimatedListHeight = min(CGFloat(items.count) * 68 + 8, maxListHeight)
+        ZStack {
+            SpecimenPalette.paper
+            SpecimenPixelGridBackdrop(cell: 14).opacity(0.75).allowsHitTesting(false)
+            SpecimenCornerMarks(inset: 8, size: 5.5).allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Circle().fill(SpecimenPalette.vermilion).frame(width: 5, height: 5)
+                    Text("ARCHIVE").font(.system(size: 9.5, weight: .bold, design: .monospaced)).tracking(1.2).foregroundStyle(SpecimenPalette.ink)
+                    Text("/").font(.system(size: 9.5, weight: .medium, design: .monospaced)).foregroundStyle(SpecimenPalette.ink.opacity(0.28))
+                    if query.isEmpty {
+                        Text(String(format: "%02d", cards.count)).font(.system(size: 9.5, weight: .semibold, design: .monospaced)).monospacedDigit().foregroundStyle(SpecimenPalette.muted)
+                    } else {
+                        Text(String(format: "%02d", items.count)).font(.system(size: 9.5, weight: .bold, design: .monospaced)).monospacedDigit().foregroundStyle(SpecimenPalette.vermilion)
+                        Text(String(format: "OF %02d", cards.count)).font(.system(size: 8.5, weight: .medium, design: .monospaced)).monospacedDigit().foregroundStyle(SpecimenPalette.muted)
+                    }
+                    Spacer(minLength: 0)
+                    Button(action: onClose) {
+                        Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).foregroundStyle(SpecimenPalette.ink.opacity(0.55))
+                            .frame(width: 20, height: 20).background(SpecimenPalette.ink.opacity(0.055), in: Circle()).contentShape(Circle())
+                    }.buttonStyle(.plain).accessibilityLabel(L("关闭总览"))
+                }.padding(.bottom, 10)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium)).foregroundStyle(SpecimenPalette.muted.opacity(0.85))
+                    TextField(L("搜索卡包"), text: $query, prompt: Text(L("搜索正文、编号或日期…")).foregroundColor(SpecimenPalette.muted.opacity(0.72)))
+                        .textFieldStyle(.plain).font(.system(size: 11.5)).foregroundStyle(SpecimenPalette.ink)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(SpecimenPalette.muted.opacity(0.65))
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 9).padding(.vertical, 6.5)
+                .background(Color.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.10), lineWidth: 0.75))
+                .padding(.bottom, 10)
+
+                Rectangle().fill(SpecimenPalette.hairline).frame(height: 0.75)
+
+                if items.isEmpty {
+                    VStack(spacing: 7) {
+                        Image(systemName: cards.isEmpty ? "tray" : "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(SpecimenPalette.muted.opacity(0.55))
+                        Text(cards.isEmpty ? L("还没有小卡，点右下角 + 写一张吧") : L("没有找到匹配的小卡")).font(.system(size: 11)).foregroundStyle(SpecimenPalette.muted)
+                    }.frame(maxWidth: .infinity).frame(height: 128)
+                } else {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVStack(spacing: 2) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { index, card in
+                                ArchiveCardRowView(card: card, showDivider: index < items.count - 1, onPop: { onPop(card) }, onEdit: { onEdit(card) })
+                            }
+                        }.padding(.vertical, 4)
+                    }.frame(height: estimatedListHeight)
+                }
+
+                Rectangle().fill(SpecimenPalette.hairline).frame(height: 0.75).padding(.bottom, 8)
+                HStack(alignment: .center) {
+                    Text(L("点击弹出 · 悬停编辑")).font(.system(size: 8.5, weight: .medium)).foregroundStyle(SpecimenPalette.muted.opacity(0.85))
+                    Spacer(minLength: 0)
+                    HStack(spacing: 4) {
+                        Circle().fill(SpecimenPalette.vermilion).frame(width: 4, height: 4)
+                        Text("Delight").font(.system(size: 8.5, weight: .semibold, design: .monospaced)).tracking(0.8).foregroundStyle(SpecimenPalette.ink.opacity(0.68))
+                    }
+                }
+            }
+            .padding(.horizontal, 15).padding(.top, 14).padding(.bottom, 12)
+        }
+        .frame(width: cardWidth)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.11), lineWidth: 0.8))
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(SpecimenPalette.paper)
+                .shadow(color: .black.opacity(0.10), radius: 12, y: 6)
+        }
+        .preferredColorScheme(.light)
     }
 }
 
@@ -1150,7 +1302,7 @@ private struct ArchiveCardRowView: View {
                 Button(action: onPop) {
                     HStack(alignment: .top, spacing: 8) {
                         RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(card.style.archiveSpineColor.opacity(hovering ? 0.95 : 0.72))
+                            .fill((card.isTweetCard ? Color(hex: 0x0F1419) : card.style.archiveSpineColor).opacity(hovering ? 0.95 : 0.72))
                             .frame(width: 2.5)
                             .padding(.vertical, 2)
 
@@ -1159,11 +1311,27 @@ private struct ArchiveCardRowView: View {
                                 Text(card.formattedSerial)
                                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                     .foregroundStyle(SpecimenPalette.ink)
-                                Text(card.style.shortTitle)
-                                    .font(.system(size: 8.5, weight: .semibold))
-                                    .foregroundStyle(card.style.archiveTagTint)
+                                if let tweet = card.tweet {
+                                    HStack(spacing: 3) {
+                                        XBrandMark()
+                                            .fill(SpecimenPalette.ink, style: FillStyle(eoFill: true))
+                                            .frame(width: 7.5, height: 7.5)
+                                        if !tweet.authorHandle.isEmpty {
+                                            Text("@\(tweet.authorHandle)")
+                                                .font(.system(size: 8.5, weight: .semibold))
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    .foregroundStyle(SpecimenPalette.ink)
                                     .padding(.horizontal, 4.5).padding(.vertical, 1)
-                                    .background(card.style.archiveTagTint.opacity(0.10), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                                    .background(SpecimenPalette.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                                } else {
+                                    Text(card.style.shortTitle)
+                                        .font(.system(size: 8.5, weight: .semibold))
+                                        .foregroundStyle(card.style.archiveTagTint)
+                                        .padding(.horizontal, 4.5).padding(.vertical, 1)
+                                        .background(card.style.archiveTagTint.opacity(0.10), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                                }
                                 Spacer(minLength: 4)
                                 if !card.imageFilenames.isEmpty {
                                     HStack(spacing: 2) {
@@ -1191,7 +1359,7 @@ private struct ArchiveCardRowView: View {
                 }
                 .buttonStyle(.plain)
 
-                if hovering {
+                if hovering && !card.isTweetCard {
                     Button(action: onEdit) {
                         Image(systemName: "pencil")
                             .font(.system(size: 10, weight: .semibold))
@@ -1225,7 +1393,9 @@ private struct ArchiveCardRowView: View {
             }
             .contextMenu {
                 Button(L("弹出这张小卡"), action: onPop)
-                Button(L("编辑这张小卡"), action: onEdit)
+                if !card.isTweetCard {
+                    Button(L("编辑这张小卡"), action: onEdit)
+                }
             }
 
             if showDivider {
@@ -1247,6 +1417,7 @@ private struct CardToasterLever: View {
     let onClick: () -> Void
     let onPull: () -> Void
 
+    @ObservedObject private var exportPrefs = CardExportPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var leverOffset: CGFloat = 0
     @State private var tracking = false
@@ -1301,7 +1472,7 @@ private struct CardToasterLever: View {
                 .frame(width: 27, height: 16)
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .black.opacity(0.32)], startPoint: .top, endPoint: .bottom), lineWidth: 0.7))
                 .scaleEffect(dragging ? 0.97 : 1)
-                .shadow(color: .black.opacity(dragging ? 0.34 : 0.26), radius: dragging ? 2 : 3, y: dragging ? 1.2 : 2)
+                .shadow(color: .black.opacity(0.28), radius: 2.5, y: 1.5)
             }.offset(x: 6, y: 8 + displayedOffset)
         }
         .frame(width: 50, height: 92, alignment: .topLeading)
@@ -1349,20 +1520,21 @@ private struct TactileKeyStyle: ButtonStyle {
         let pressed = configuration.isPressed && isEnabled
         let rim: CGFloat = compact ? -1.2 : -1.6
         let wallY: CGFloat = pressed ? (compact ? 0.2 : 0.3) : (compact ? 1.1 : 1.4)
+        let shape = Capsule(style: .continuous)
         configuration.label
             .opacity(isEnabled ? 1 : 0.55)
             .background {
                 ZStack {
-                    Circle().fill(Color(hex: 0x8F8C84).opacity(compact ? 0.45 : 0.55)).padding(rim)
-                        .overlay(Circle().strokeBorder(LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.84)], startPoint: .top, endPoint: .bottom), lineWidth: 0.65).padding(rim))
-                    Circle().fill(Color(hex: 0xC6C2B8)).offset(y: wallY)
+                    shape.fill(Color(hex: 0x8F8C84).opacity(compact ? 0.45 : 0.55)).padding(rim)
+                        .overlay(shape.strokeBorder(LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.84)], startPoint: .top, endPoint: .bottom), lineWidth: 0.65).padding(rim))
+                    shape.fill(Color(hex: 0xC6C2B8)).offset(y: wallY)
                         .shadow(color: .black.opacity(pressed ? 0.07 : 0.20), radius: pressed ? 0.4 : 1.3, y: pressed ? 0.25 : 0.95)
-                    Circle().fill(LinearGradient(colors: [Color(hex: 0xFCFBF8), Color(hex: 0xE7E3DA)], startPoint: .top, endPoint: .bottom))
-                        .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.92), Color(hex: 0xB8B4AA).opacity(0.68)], startPoint: .top, endPoint: .bottom), lineWidth: 0.68))
+                    shape.fill(LinearGradient(colors: [Color(hex: 0xFCFBF8), Color(hex: 0xE7E3DA)], startPoint: .top, endPoint: .bottom))
+                        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.92), Color(hex: 0xB8B4AA).opacity(0.68)], startPoint: .top, endPoint: .bottom), lineWidth: 0.68))
                 }
             }
             .offset(y: pressed ? (compact ? 0.9 : 1.1) : 0)
-            .contentShape(Circle())
+            .contentShape(shape)
     }
 }
 
@@ -1381,13 +1553,14 @@ private struct BraunVentGrid: View {
 }
 
 private struct HardwareDockShareKey: View {
+    let icon: String
     let help: String
     let share: (NSView) -> Void
     @State private var anchorView: NSView?
 
     var body: some View {
         Button { if let anchorView { share(anchorView) } } label: {
-            Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(hex: 0x3F3E3A)).frame(width: 28, height: 28)
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(hex: 0x3F3E3A)).frame(width: 28, height: 28)
         }
         .buttonStyle(TactileKeyStyle(compact: false))
         .background(AnchorViewResolver(anchor: $anchorView))
@@ -1490,6 +1663,36 @@ private struct SoundToggleMicroKey: View {
     }
 }
 
+private struct AspectRatioMicroKey: View {
+    @ObservedObject private var exportPrefs = CardExportPreferences.shared
+
+    var body: some View {
+        Button {
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            CardToasterSound.shared.playRatchetNotch(step: 1)
+            exportPrefs.aspectRatio = exportPrefs.aspectRatio.next
+            if exportPrefs.aspectRatio != .auto {
+                exportPrefs.splitLongCard = true
+            }
+        } label: {
+            HStack(spacing: 3.5) {
+                Image(systemName: "aspectratio")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(exportPrefs.aspectRatio == .auto ? Color(hex: 0x6E6B64) : SpecimenPalette.vermilion)
+                Text(exportPrefs.aspectRatio.shortHardwareLabel)
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(Color(hex: 0x3D3B37))
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+        }
+        .buttonStyle(TactileKeyStyle(compact: true))
+        .help(LF("导出画幅：%@（点击切换）", exportPrefs.aspectRatio.label))
+        .accessibilityLabel(LF("导出画幅：%@", exportPrefs.aspectRatio.label))
+    }
+}
+
 private struct RecessedLEDCounterView: View, Equatable {
     let count: Int
     let ledPulse: Bool
@@ -1522,6 +1725,7 @@ private struct CardContentHeightKey: PreferenceKey {
 private struct PoppedCardStageView: View {
     let card: CardNoteRecord
     let images: [NSImage]
+    let tweetAssets: TweetCardAssetBundle
     let cardWidth: CGFloat
     let maxHeight: CGFloat
     let cardVisible: Bool
@@ -1531,31 +1735,65 @@ private struct PoppedCardStageView: View {
     @State private var hoveringCard = false
     @State private var paperHeight: CGFloat?
 
+    private var isLongLazyTweet: Bool {
+        (card.tweet?.text.count ?? 0) > 260
+    }
+
+    @ViewBuilder
     private var cardContent: some View {
-        SpecimenCardView(serialText: card.formattedSerial, dateText: card.formattedDate, timeText: card.formattedTime,
-                         text: card.text, images: images, style: card.style, width: cardWidth, isExport: false, lexiconRevision: lexicon.revision)
-            .equatable().fixedSize(horizontal: false, vertical: true)
-            .background { GeometryReader { Color.clear.preference(key: CardContentHeightKey.self, value: $0.size.height) } }
+        if let tweet = card.tweet {
+            if isLongLazyTweet {
+                // Avoid GeometryReader height measurement on long lazy tweets so LazyVStack
+                // only lays out the visible paragraphs on screen instead of all 5000+ chars.
+                TweetCardView(payload: tweet, assets: tweetAssets, width: cardWidth, isExport: false)
+                    .equatable()
+            } else {
+                TweetCardView(payload: tweet, assets: tweetAssets, width: cardWidth, isExport: false)
+                    .equatable().fixedSize(horizontal: false, vertical: true)
+                    .background { GeometryReader { Color.clear.preference(key: CardContentHeightKey.self, value: $0.size.height) } }
+            }
+        } else {
+            SpecimenCardView(serialText: card.formattedSerial, dateText: card.formattedDate, timeText: card.formattedTime,
+                             text: card.text, images: images, style: card.style, width: cardWidth, isExport: false, lexiconRevision: lexicon.revision)
+                .equatable().fixedSize(horizontal: false, vertical: true)
+                .background { GeometryReader { Color.clear.preference(key: CardContentHeightKey.self, value: $0.size.height) } }
+        }
     }
 
     var body: some View {
-        let silhouette = CardSilhouetteShape(style: card.style, isExport: false)
-        let viewportHeight = min(paperHeight ?? maxHeight, maxHeight)
-        ScrollView(.vertical, showsIndicators: false) {
+        let viewportHeight = isLongLazyTweet ? maxHeight : min(paperHeight ?? maxHeight, maxHeight)
+        let scrollContent = ScrollView(.vertical, showsIndicators: false) {
             cardContent
         }
         .id(card.id)
-        .scrollDisabled((paperHeight ?? maxHeight) <= maxHeight)
+        .scrollDisabled(!isLongLazyTweet && (paperHeight ?? maxHeight) <= maxHeight)
         .frame(width: cardWidth, height: viewportHeight)
         .overlay(alignment: .bottom) {
             LinearGradient(colors: [.clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom).frame(height: 12).allowsHitTesting(false)
         }
-        .clipShape(silhouette, style: FillStyle(eoFill: true))
-        .background {
-            silhouette.fill(card.style.backdropFill, style: FillStyle(eoFill: true))
-                .shadow(color: .black.opacity(hoveringCard ? 0.08 : 0.06), radius: 2, y: 1)
-                .shadow(color: .black.opacity(hoveringCard ? 0.11 : 0.08), radius: 15, y: 8)
-                .allowsHitTesting(false)
+
+        Group {
+            if let tweet = card.tweet {
+                let colors = TweetCardPalette.colors(for: tweet.theme)
+                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+                scrollContent
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(colors.cardBorder, lineWidth: 0.9))
+                    .background {
+                        shape.fill(colors.background)
+                            .shadow(color: .black.opacity(0.13), radius: 10, y: 5)
+                            .allowsHitTesting(false)
+                    }
+            } else {
+                let silhouette = CardSilhouetteShape(style: card.style, isExport: false)
+                scrollContent
+                    .clipShape(silhouette, style: FillStyle(eoFill: true))
+                    .background {
+                        silhouette.fill(card.style.backdropFill, style: FillStyle(eoFill: true))
+                            .shadow(color: .black.opacity(0.10), radius: 10, y: 5)
+                            .allowsHitTesting(false)
+                    }
+            }
         }
         .onPreferenceChange(CardContentHeightKey.self) { height in
             if height > 0 { paperHeight = height }
@@ -1564,7 +1802,7 @@ private struct PoppedCardStageView: View {
         .scaleEffect(hoveringCard ? 1.01 : 1)
         .offset(x: -21, y: cardVisible ? 3 : maxHeight + 24)
         .allowsHitTesting(cardVisible)
-        .onHover { h in withAnimation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.8)) { hoveringCard = h } }
+        .onHover { h in withAnimation(reduceMotion ? nil : .spring(response: 0.20, dampingFraction: 0.85)) { hoveringCard = h } }
     }
 }
 
@@ -1584,6 +1822,7 @@ private struct SideHardwareDockView: View {
     let store: CardNoteStore
     var onEdit: () -> Void = {}
 
+    @ObservedObject private var exportPrefs = CardExportPreferences.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copiedFeedback = false
     @State private var exportBusy = false
@@ -1606,11 +1845,17 @@ private struct SideHardwareDockView: View {
                 }
             }.disabled(exportBusy)
 
-            HardwareDockShareKey(help: L("AirDrop 或系统分享到手机")) { anchor in
+            HardwareDockShareKey(
+                icon: exportPrefs.shareBehavior == .airDrop ? "paperplane.fill" : "square.and.arrow.up",
+                help: exportPrefs.shareBehavior == .airDrop ? L("一键 AirDrop 到手机") : L("AirDrop 或系统分享到手机")
+            ) { anchor in
                 let target = store.cards.first { $0.id == card.id } ?? card
+                let behavior = exportPrefs.shareBehavior
                 performExport {
                     let urls = try await store.ensureExportFiles(for: target)
-                    DispatchQueue.main.async { CardShareCoordinator.shared.present(urls: urls, relativeTo: anchor) }
+                    DispatchQueue.main.async {
+                        CardShareCoordinator.shared.present(urls: urls, relativeTo: anchor, behavior: behavior)
+                    }
                 }
             }.disabled(exportBusy)
 
@@ -1625,16 +1870,27 @@ private struct SideHardwareDockView: View {
 
             Capsule().fill(.black.opacity(0.14)).frame(width: 18, height: 1).overlay(Capsule().fill(.white.opacity(0.65)).offset(y: 0.8))
 
-            dockKey("pencil", tint: Color(hex: 0x3F3E3A), help: L("编辑这张小卡")) {
-                onEdit()
-            }.accessibilityLabel(L("编辑这张小卡")).disabled(exportBusy)
+            if !card.isTweetCard {
+                dockKey("pencil", tint: Color(hex: 0x3F3E3A), help: L("编辑这张小卡")) {
+                    onEdit()
+                }.accessibilityLabel(L("编辑这张小卡")).disabled(exportBusy)
+            }
 
-            dockKey("shuffle", tint: SpecimenPalette.vermilion, help: L("随机切换当前卡片主题")) {
+            dockKey(card.isTweetCard ? (card.tweet?.theme == .dark ? "sun.max.fill" : "moon.fill") : "shuffle",
+                    tint: card.isTweetCard ? Color(hex: 0x1D9BF0) : SpecimenPalette.vermilion,
+                    help: card.isTweetCard ? L("切换纯白 / 纯黑主题") : L("随机切换当前卡片主题")) {
                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                 CardToasterSound.shared.playRatchetNotch(step: 2)
                 copiedFeedback = false
                 cancelExport()
-                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)) { _ = store.randomizeCardStyle(card.id) }
+                if card.isTweetCard {
+                    // Instant switch avoids per-frame CoreText AttributedString color interpolation on long tweets
+                    _ = store.toggleTweetTheme(card.id)
+                } else {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.85)) {
+                        _ = store.randomizeCardStyle(card.id)
+                    }
+                }
             }
 
             dockKey("trash", tint: Color(hex: 0xB91C1C), help: L("删除这张小卡")) { confirmDeleteID = card.id }
@@ -1705,11 +1961,19 @@ private final class CardShareCoordinator: NSObject, @preconcurrency NSSharingSer
     private weak var hostWindow: NSWindow?
     private var savedLevel: NSWindow.Level?
 
-    func present(urls: [URL], relativeTo anchor: NSView) {
+    func present(urls: [URL], relativeTo anchor: NSView, behavior: CardShareBehavior = .systemShare) {
         guard !urls.isEmpty, let window = anchor.window, window.isVisible else { return }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         hostWindow = window
+        if behavior == .airDrop,
+           let airDrop = NSSharingService(named: .sendViaAirDrop),
+           airDrop.canPerform(withItems: urls) {
+            airDrop.delegate = self
+            activeService = airDrop
+            airDrop.perform(withItems: urls)
+            return
+        }
         let picker = NSSharingServicePicker(items: urls)
         picker.delegate = self
         activePicker = picker
@@ -1721,7 +1985,11 @@ private final class CardShareCoordinator: NSObject, @preconcurrency NSSharingSer
         if let service { activeService = service } else if activeService == nil { restoreLevel() }
     }
     func sharingServicePicker(_ picker: NSSharingServicePicker, delegateFor service: NSSharingService) -> NSSharingServiceDelegate? { self }
-    func sharingService(_ service: NSSharingService, sourceWindowForShareItems items: [Any], sharingContentScope: UnsafeMutablePointer<NSSharingService.SharingContentScope>) -> NSWindow? { hostWindow }
+    func sharingService(_ service: NSSharingService, sourceWindowForShareItems items: [Any], sharingContentScope: UnsafeMutablePointer<NSSharingService.SharingContentScope>) -> NSWindow? {
+        // CardToasterWindow is a transparent borderless window; returning nil prevents macOS
+        // from attaching a sheet dim overlay across the entire transparent window bounds.
+        nil
+    }
     func sharingService(_ service: NSSharingService, willShareItems items: [Any]) {
         guard let w = hostWindow else { return }
         if savedLevel == nil && w.level == .floating { savedLevel = w.level }

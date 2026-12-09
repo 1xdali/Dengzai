@@ -207,6 +207,34 @@ final class NotchTests: XCTestCase {
         XCTAssertTrue(SpotifyMusicExecutor.script(for: .playlists) == nil)
         XCTAssertTrue(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co/image/cover")!))
         XCTAssertFalse(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co.example.com/cover")!))
+
+        // Cold-start retry & transient polling resilience for Spotify
+        let flakySpotify = FakeSpotifyExecutor()
+        await flakySpotify.configure(coldStartNotRunning: 1, coldStartTransientErrors: 1)
+        let resilientMusic = AppleMusicStore(executor: apple, openMusic: {}, defaults: nil,
+                                             spotifyExecutor: flakySpotify, openPlayer: { _, _ in true },
+                                             installedURL: installedURL)
+        resilientMusic.selectProvider(.spotify)
+        resilientMusic.connect()
+        for _ in 0..<250 {
+            if !resilientMusic.busy { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(resilientMusic.connected)
+        XCTAssertEqual(resilientMusic.snapshot.title, "Spotify song")
+
+        await flakySpotify.queueStatusError(NSError(domain: "MusicAutomation", code: 1, userInfo: [NSLocalizedDescriptionKey: "temporary timeout"]))
+        await resilientMusic.pollStatusOnceForTesting()
+        XCTAssertTrue(resilientMusic.connected)
+        await flakySpotify.queueStatusError(NSError(domain: "MusicAutomation", code: 1, userInfo: [NSLocalizedDescriptionKey: "temporary timeout"]))
+        await resilientMusic.pollStatusOnceForTesting()
+        XCTAssertTrue(resilientMusic.connected)
+        await resilientMusic.pollStatusOnceForTesting()
+        XCTAssertTrue(resilientMusic.connected)
+        await flakySpotify.queueStatusError(NSError(domain: "MusicAutomation", code: -1743, userInfo: [NSLocalizedDescriptionKey: "1743 not authorized"]))
+        await resilientMusic.pollStatusOnceForTesting()
+        XCTAssertFalse(resilientMusic.connected)
+        XCTAssertTrue(resilientMusic.message?.contains("自动化") == true)
     }
 }
 
@@ -214,11 +242,28 @@ private actor FakeSpotifyExecutor: MusicExecuting {
     private var commands: [MusicCommand] = []
     private var playing = true
     private var running = true
+    private var coldStartNotRunning = 0
+    private var coldStartTransientErrors = 0
+    private var queuedStatusErrors: [Error] = []
     func history() -> [MusicCommand] { commands }
     func quit() { running = false; playing = false }
+    func configure(coldStartNotRunning: Int, coldStartTransientErrors: Int) {
+        self.coldStartNotRunning = coldStartNotRunning
+        self.coldStartTransientErrors = coldStartTransientErrors
+    }
+    func queueStatusError(_ error: Error) { queuedStatusErrors.append(error) }
     func execute(_ command: MusicCommand) async throws -> Data {
         commands.append(command)
         if command == .status {
+            if !queuedStatusErrors.isEmpty { throw queuedStatusErrors.removeFirst() }
+            if coldStartTransientErrors > 0 {
+                coldStartTransientErrors -= 1
+                throw NSError(domain: "MusicAutomation", code: -600, userInfo: [NSLocalizedDescriptionKey: "Application isn't running"])
+            }
+            if coldStartNotRunning > 0 {
+                coldStartNotRunning -= 1
+                return try JSONEncoder().encode(MusicSnapshot(running: false, playing: false, title: "", artist: ""))
+            }
             return try JSONEncoder().encode(MusicSnapshot(running: running, playing: playing, title: "Spotify song", artist: "Spotify artist"))
         }
         if command == .playPause { playing.toggle() }
