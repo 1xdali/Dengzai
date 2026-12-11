@@ -24,11 +24,11 @@ python3 tools/generate-appcast.py "$stage/$zip_name" "$stage/appcast.xml" "$sign
     "$DENGZAI_UPDATE_ASSET_BASE" "$DENGZAI_VERSION" "$DENGZAI_BUILD_NUMBER"
 print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - "$stage/appcast.xml"
 print -r -- "$DENGZAI_SPARKLE_PRIVATE_KEY" | "$sdk/bin/sign_update" --ed-key-file - --verify "$stage/appcast.xml"
-mkdir "$stage/image"
-ditto "$app" "$stage/image/灯仔.app"
-ln -s /Applications "$stage/image/Applications"
-hdiutil create -srcfolder "$stage/image" -volname 灯仔 -format UDZO -imagekey zlib-level=9 "$stage/$dmg_name"
-hdiutil verify "$stage/$dmg_name"
+DENGZAI_DMG_OUTPUT_DIR="$stage" \
+DENGZAI_DMG_NAME="$dmg_name" \
+DENGZAI_DMG_VOLNAME="灯仔" \
+DENGZAI_DMG_SKIP_SHA256=1 \
+  zsh tools/make-dmg.sh "$app"
 assets=("$zip_name" "$dmg_name" appcast.xml)
 (cd "$stage" && shasum -a 256 "${assets[@]}" > SHA256SUMS.txt)
 dmg_sha=$(shasum -a 256 "$stage/$dmg_name" | awk '{print $1}')

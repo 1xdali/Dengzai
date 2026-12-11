@@ -11,25 +11,29 @@ if [[ $# -ne 1 ]]; then
 fi
 APP="$1"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-VOL="灯仔 ${VERSION}"
-DMG_NAME="灯仔.dmg"
+VOL="${DENGZAI_DMG_VOLNAME:-灯仔 ${VERSION}}"
+DMG_NAME="${DENGZAI_DMG_NAME:-灯仔.dmg}"
 OUT_DIR="${DENGZAI_DMG_OUTPUT_DIR:-$ROOT/dist}"
 FINAL_DMG="$OUT_DIR/$DMG_NAME"
-BG_SRC="$ROOT/Resources/dmg/background-source.jpg"
+BG_PNG_SRC="$ROOT/Resources/dmg/background.png"
+BG_JPG_SRC="$ROOT/Resources/dmg/background-source.jpg"
 
 # Content size in Finder points; background is 2× pixels @ 144 DPI.
 WIN_W=640
 WIN_H=360
 TITLEBAR_H=28
 ICON_SIZE=128
-# Must match circle centers composited into Resources/dmg/background-source.jpg
+# Must match circle centers composited into Resources/dmg/background.png
 ICON_APP_X=190
 ICON_APP_Y=172
 ICON_APPS_X=440
 ICON_APPS_Y=172
 
 [[ -d "$APP" ]] || { echo "missing app: $APP" >&2; exit 1; }
-[[ -f "$BG_SRC" ]] || { echo "missing background: $BG_SRC" >&2; exit 1; }
+if [[ ! -f "$BG_PNG_SRC" && ! -f "$BG_JPG_SRC" ]]; then
+  echo "missing background: $BG_PNG_SRC (or $BG_JPG_SRC)" >&2
+  exit 1
+fi
 
 mkdir -p "$OUT_DIR" "$ROOT/.build"
 STAGE=$(mktemp -d "$ROOT/.build/dmg-stage.XXXXXX")
@@ -44,8 +48,12 @@ cleanup() {
   rm -rf "$STAGE"
 }
 trap cleanup EXIT
-sips -s format png -z $((WIN_H * 2)) $((WIN_W * 2)) "$BG_SRC" --out "$BG_PNG" >/dev/null
-sips -s dpiWidth 144 -s dpiHeight 144 "$BG_PNG" >/dev/null
+if [[ -f "$BG_PNG_SRC" ]]; then
+  cp "$BG_PNG_SRC" "$BG_PNG"
+else
+  sips -s format png -z $((WIN_H * 2)) $((WIN_W * 2)) "$BG_JPG_SRC" --out "$BG_PNG" >/dev/null
+  sips -s dpiWidth 144 -s dpiHeight 144 "$BG_PNG" >/dev/null
+fi
 
 IMAGE="$STAGE/image"
 mkdir -p "$IMAGE/.background"
@@ -69,14 +77,12 @@ done
 
 mkdir -p "$MOUNT_POINT/.background"
 ditto "$BG_PNG" "$MOUNT_POINT/.background/background.png"
-if command -v SetFile >/dev/null 2>&1; then
-  SetFile -a V "$MOUNT_POINT/.background" || true
-fi
 
 RIGHT=$((200 + WIN_W))
 BOTTOM=$((120 + WIN_H + TITLEBAR_H))
+BG_POSIX="$MOUNT_POINT/.background/background.png"
 
-osascript <<APPLESCRIPT
+if ! osascript <<APPLESCRIPT
 tell application "Finder"
   activate
   tell disk "$VOL"
@@ -89,7 +95,7 @@ tell application "Finder"
     set opts to icon view options of container window
     set arrangement of opts to not arranged
     set icon size of opts to $ICON_SIZE
-    set background picture of opts to file ".background:background.png"
+    set background picture of opts to (POSIX file "$BG_POSIX" as alias)
     set position of item "灯仔.app" to {$ICON_APP_X, $ICON_APP_Y}
     set position of item "Applications" to {$ICON_APPS_X, $ICON_APPS_Y}
     close
@@ -99,7 +105,7 @@ tell application "Finder"
     set opts to icon view options of container window
     set arrangement of opts to not arranged
     set icon size of opts to $ICON_SIZE
-    set background picture of opts to file ".background:background.png"
+    set background picture of opts to (POSIX file "$BG_POSIX" as alias)
     set position of item "灯仔.app" to {$ICON_APP_X, $ICON_APP_Y}
     set position of item "Applications" to {$ICON_APPS_X, $ICON_APPS_Y}
     update without registering applications
@@ -108,6 +114,18 @@ tell application "Finder"
   end tell
 end tell
 APPLESCRIPT
+then
+  if [[ "${CI:-}" == "true" ]]; then
+    echo "warning: Finder AppleScript failed in CI environment; continuing without custom .DS_Store layout" >&2
+  else
+    echo "error: Finder AppleScript failed while styling DMG" >&2
+    exit 1
+  fi
+fi
+
+if command -v SetFile >/dev/null 2>&1; then
+  SetFile -a V "$MOUNT_POINT/.background" || true
+fi
 
 sync
 sleep 1.5
@@ -129,8 +147,10 @@ if [[ -n "${IDENTITY:-}" ]]; then
   codesign --force --sign "$IDENTITY" "$candidate" 2>/dev/null || true
 fi
 
-(cd "$STAGE" && shasum -a 256 "$DMG_NAME" > "$DMG_NAME.sha256")
+if [[ "${DENGZAI_DMG_SKIP_SHA256:-0}" != "1" ]]; then
+  (cd "$STAGE" && shasum -a 256 "$DMG_NAME" > "$DMG_NAME.sha256")
+  mv -f "$STAGE/$DMG_NAME.sha256" "$FINAL_DMG.sha256"
+fi
 mv -f "$candidate" "$FINAL_DMG"
-mv -f "$STAGE/$DMG_NAME.sha256" "$FINAL_DMG.sha256"
 echo "$FINAL_DMG"
 ls -lh "$FINAL_DMG"

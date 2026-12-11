@@ -1,6 +1,29 @@
 import AppKit
 import SwiftUI
 
+enum CardToasterAction: Equatable {
+    case open
+    case compose(text: String?, style: CardStyle?)
+    case tweet(url: String)
+    case draw
+    case archive
+}
+
+@MainActor
+final class CardToasterActionBus: ObservableObject {
+    static let shared = CardToasterActionBus()
+    @Published var pending: CardToasterAction?
+
+    func enqueue(_ action: CardToasterAction) {
+        pending = action
+    }
+
+    func consume() -> CardToasterAction? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
 @MainActor
 final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowControlling {
     static let shared = CardToasterWindow()
@@ -12,6 +35,13 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
 
     var isKey: Bool { panel?.isKeyWindow == true }
     var isVisible: Bool { panel?.isVisible == true }
+
+    func perform(_ action: CardToasterAction) {
+        show()
+        if action != .open {
+            CardToasterActionBus.shared.enqueue(action)
+        }
+    }
 
     func show() {
         if panel == nil {

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="Resources/AppIcons/classic.png" width="112" height="112" alt="Delight App Icon" />
   <h1>Delight · 灯仔</h1>
-  <p><strong>A restrained, tactile desktop companion for macOS</strong><br/>Notch Companion · Skeuomorphic Desktop Clock · Braun-inspired Card Toaster · Short Notes &amp; Notion Quick Form · Hydration Nudge</p>
+  <p><strong>A restrained, tactile desktop companion for macOS</strong><br/>Notch Companion · Skeuomorphic Desktop Clock · Braun-inspired Card Toaster · Short Notes &amp; Notion Quick Form · AI Usage Tracking · Health Rhythm &amp; Edge Light</p>
 
   <p>
     <a href="README.md">简体中文</a> · <strong>English</strong>
@@ -64,10 +64,10 @@ Download the latest `Dengzai-<version>-arm64.dmg` from [GitHub Releases](https:/
 ## Features
 
 ### Notch Companion
-Fits MacBook notches and external displays with Classic, Braun Charcoal & Obsidian Glass styles, **fullscreen auto-hide**, Standard/Compact presets, drag-and-drop toolbar slots, Apple Music / Spotify / Podcasts / MyGo Music controls, and live Binance perpetual tickers.
+Fits MacBook notches and external displays with **Classic, Braun Charcoal & Obsidian Glass** styles, **fullscreen auto-hide**, Standard/Compact presets, drag-and-drop toolbar slots, Apple Music / Spotify / Podcasts / MyGo Music controls, live Binance perpetual tickers, and **AI subscription usage tracking**.
 
 ### Desktop Clock
-**9 tactile themes** (Metal, Terminal, Delight, Silicone, Pixel, Blueprint, Pure White, Pure Black, Trading) with a physical lever to shuffle themes, city weather mini-display, multi-ticker rotation, and hardware mute switch.
+**9 tactile themes** (Metal, Terminal, Delight, Silicone, Pixel, Blueprint, Pure White, Pure Black, Trading) with a physical lever to shuffle themes, city weather mini-display, multi-ticker & **AI usage** marquee rotation, and hardware mute switch.
 
 <table>
   <tr>
@@ -88,7 +88,7 @@ Fits MacBook notches and external displays with Classic, Braun Charcoal & Obsidi
 </table>
 
 ### Card Toaster
-Braun-inspired card toaster with a tactile spring lever and **5 collectible card styles** (Specimen, Receipt, Telemetry, 35mm Film, Boarding Pass), WYSIWYG composer & editor, searchable archive overview, and semantic multi-page HD PNG export (`Auto` / `3:4` / `9:16` / `1:1`) with custom watermark & serial toggles.
+Braun-inspired card toaster with a tactile spring lever and **6 collectible card styles** (Specimen, Receipt, Telemetry, 35mm Film, Boarding Pass, and **Kindle E-Ink**), WYSIWYG composer & editor, **X / Twitter tweet card maker** (supporting long tweets, images & quoted tweets), searchable archive overview, semantic multi-page HD PNG export (`Auto` / `3:4` / `9:16` / `1:1`) with custom watermark & serial toggles, and **one-click AirDrop / system share**.
 
 <table>
   <tr>
@@ -124,8 +124,11 @@ Distraction-free Zen writer with Markdown, image paste, **12 custom skins**, and
   </tr>
 </table>
 
+### AI Subscription Usage Tracking
+Track remaining quota and reset windows for **Codex, Claude, Antigravity, and Grok** from **Settings → AI Usage**, surfaced natively in Notch Companion toolbar slots and the Desktop Clock top marquee.
+
 ### Health & Screen Edge Light
-Unifies **Hydration, Look Far, Stand Up, and Deep Breath** into a 4-track daily rhythm dashboard: GPU-composited click-through screen-edge glow (with automatic fullscreen skip), unified capsule toast banners with 60fps vector animations, 6 curated optical color presets, active hours, lunch quiet window, and one-click reset.
+Configures **Hydration, Look Far, Stand Up, and Deep Breath** through a **natural-language Health Rhythm Pact**—tap inline pills in a single readable sentence to set active hours, lunch quiet window, and each track's cadence. Triggers GPU-composited borderless screen-edge halo glow (100% click-through, automatic fullscreen skip) paired with unified capsule toast banners, 60fps vector micro-animations, 6 curated optical color presets, and one-click reset.
 
 ---
 
@@ -133,7 +136,7 @@ Unifies **Hydration, Look Far, Stand Up, and Deep Breath** into a 4-track daily 
 
 - **Zero telemetry, no accounts**: All local data lives under `~/Library/Application Support/Dengzai/` and can be revealed or trashed in one click from Settings.
 - **Local encrypted credential vault**: Notion tokens and flomo webhooks are encrypted on disk using `CryptoKit` **AES-256-GCM + HKDF-SHA256** bound to your Mac's hardware UUID (`0700` dir / `0600` atomic writes) — avoiding repeated Keychain password prompts across ad-hoc Homebrew upgrades.
-- **Explicit network controls**: Market (Binance) and weather (Open-Meteo) networking can be toggled independently in **Settings → Network & Privacy**.
+- **Explicit network controls**: Market (Binance) and weather (Open-Meteo) networking can be toggled independently in **Settings → Network & Privacy**; note saving and X tweet card fetching (`api.fxtwitter.com` / `twimg.com`) only connect on explicit user action.
 
 ---
 

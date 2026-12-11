@@ -99,10 +99,24 @@ echo "PASS: no tracked .build/ or dist/ artifacts"
 ruby -c Casks/dengzai.rb >/dev/null
 echo "PASS: Casks/dengzai.rb syntax lint"
 
-# 10. Localization .strings syntax integrity
+# 10. Localization .strings syntax integrity & en / zh-Hant key parity
 if [[ -d Resources/Localizations ]]; then
     for strings_file in Resources/Localizations/*.lproj/*.strings(N); do
         plutil -lint "$strings_file" >/dev/null
     done
-    echo "PASS: localization .strings syntax lint"
+    python3 - <<'PY'
+import json, subprocess, sys
+
+def load_strings(path):
+    return json.loads(subprocess.check_output(['plutil', '-convert', 'json', '-o', '-', path]))
+
+en = load_strings('Resources/Localizations/en.lproj/Localizable.strings')
+zh_hant = load_strings('Resources/Localizations/zh-Hant.lproj/Localizable.strings')
+only_en = sorted(set(en) - set(zh_hant))
+only_hant = sorted(set(zh_hant) - set(en))
+if only_en or only_hant:
+    print(f"ARCH FAIL: localization key mismatch (only in en: {len(only_en)}, only in zh-Hant: {len(only_hant)})", file=sys.stderr)
+    sys.exit(1)
+PY
+    echo "PASS: localization .strings syntax & en/zh-Hant key parity"
 fi

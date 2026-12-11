@@ -174,7 +174,7 @@ private struct TransitionAppleNotes: AppleNotesSaving {
             }
             wait()
             precondition(window.contentView === incoming && !app.modeTransitioning)
-            precondition(window.backgroundColor.alphaComponent > 0, "Retain the mouse-receiving window backing")
+            precondition(window.backgroundColor == .clear, "Desktop clock outer window backing must stay clear")
         }
         // A change during settling is coalesced and applied after this pass.
         model.showsFlightDisplay = false; app.applyMode(); wait(0.04)
@@ -274,8 +274,8 @@ private struct TransitionAppleNotes: AppleNotesSaving {
         }
         for showsLever in [false, true] {
             guard let toggle = nodes(settingsWindow).first(where: {
-                named("显示摇杆", in: $0) && ["AXCheckBox", "AXSwitch"].contains(attribute($0, "accessibilityRole") as? String ?? "")
-            }) else { fatalError("Missing 显示摇杆 switch in clock settings") }
+                named("显示换肤摇杆", in: $0) && ["AXCheckBox", "AXSwitch"].contains(attribute($0, "accessibilityRole") as? String ?? "")
+            }) else { fatalError("Missing 显示换肤摇杆 switch in clock settings") }
             press(toggle)
             wait(0.08)
             precondition(model.showsThemeLever == showsLever && ClockModel(defaults: defaults).showsThemeLever == showsLever)
@@ -854,8 +854,8 @@ private struct TransitionAppleNotes: AppleNotesSaving {
             guard let rect = (attribute(targetButton(service.displayName),"accessibilityFrame") as? NSValue)?.rectValue else {
                 fatalError("Missing save target geometry for \(service.displayName)")
             }
-            precondition((30...46).contains(rect.width) && rect.minX > previous && window.frame.contains(rect),
-                         "Save target icons must be compact and ordered with Apple Notes first: \(service.displayName) \(rect)")
+            precondition((80...160).contains(rect.width) && rect.minX > previous && window.frame.contains(rect),
+                         "Save target cards must be evenly laid out and ordered with Apple Notes first: \(service.displayName) \(rect)")
             previous = rect.minX
         }
         select("Apple 备忘录")

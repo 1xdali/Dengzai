@@ -54,6 +54,7 @@ struct CardToasterView: View {
     @State private var popTask: Task<Void, Never>?
 
     @ObservedObject private var exportPrefs = CardExportPreferences.shared
+    @ObservedObject private var actionBus = CardToasterActionBus.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let shellWidth: CGFloat = 316
@@ -105,7 +106,14 @@ struct CardToasterView: View {
         .padding(.bottom, bottomShadowBleed)
         .frame(width: stageWidth, height: fixedStageHeight, alignment: .bottom)
         .background(Color.clear)
-        .onAppear { windowVisible = true; installKeyMonitor() }
+        .onAppear {
+            windowVisible = true
+            installKeyMonitor()
+            consumeExternalActionIfNeeded()
+        }
+        .onChange(of: actionBus.pending) { _ in
+            consumeExternalActionIfNeeded()
+        }
         .onDisappear {
             windowVisible = false
             popTask?.cancel(); leverTask?.cancel(); cancelDraftImport(); cancelTweetFetch()
@@ -889,12 +897,31 @@ struct CardToasterView: View {
         stage == .compose ? closeComposer() : openComposer()
     }
 
-    private func openComposer() {
+    private func consumeExternalActionIfNeeded() {
+        guard let action = actionBus.consume() else { return }
+        switch action {
+        case .open:
+            break
+        case .compose(let text, let style):
+            openComposer(prefillText: text, preferredStyle: style)
+        case .tweet(let url):
+            openTweetComposer(url: url)
+        case .draw:
+            animateLeverClickAndPop()
+        case .archive:
+            openArchive()
+        }
+    }
+
+    private func openComposer(prefillText: String? = nil, preferredStyle: CardStyle? = nil) {
         popTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); editingCardID = nil; composerError = nil
         editAttachmentsUnavailable = false
-        draftText = ""; draftImages = []; draftStyle = CardStyle.lastSelected
+        draftText = prefillText ?? ""; draftImages = []
+        draftStyle = preferredStyle ?? CardStyle.lastSelected
+        if let preferredStyle { CardStyle.lastSelected = preferredStyle }
         fetchedTweet = nil; tweetTheme = TweetCardTheme.lastSelected
-        if let clip = NSPasteboard.general.string(forType: .string),
+        if prefillText == nil,
+           let clip = NSPasteboard.general.string(forType: .string),
            TweetURLParser.extractTweetID(from: clip) != nil {
             composerMode = .tweet
             tweetURLInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -908,6 +935,23 @@ struct CardToasterView: View {
             withAnimation(.spring(response: 0.23, dampingFraction: 0.82)) { cardVisible = true }
         }
         if composerMode == .tweet && !tweetURLInput.isEmpty {
+            fetchTweetFromInput()
+        }
+    }
+
+    private func openTweetComposer(url: String) {
+        popTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); editingCardID = nil; composerError = nil
+        editAttachmentsUnavailable = false
+        draftText = ""; draftImages = []; draftStyle = CardStyle.lastSelected
+        fetchedTweet = nil; tweetTheme = TweetCardTheme.lastSelected
+        composerMode = .tweet
+        tweetURLInput = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        insertingCard = false; insertPhaseOffset = -18; dockVisible = false; stage = .compose
+        if reduceMotion { cardVisible = true } else {
+            cardVisible = false
+            withAnimation(.spring(response: 0.23, dampingFraction: 0.82)) { cardVisible = true }
+        }
+        if !tweetURLInput.isEmpty {
             fetchTweetFromInput()
         }
     }

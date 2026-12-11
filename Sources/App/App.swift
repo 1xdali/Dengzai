@@ -57,6 +57,8 @@ import Combine
     var modeUpdateScheduled = false
     var modeUpdateGeneration = 0
     private var compactResizeScheduled = false
+    private var launched = false
+    private var pendingURLs: [URL] = []
     let feedbackToast = FeedbackToastPresenter()
     var modeSubscriptions = Set<AnyCancellable>()
 
@@ -231,6 +233,13 @@ import Combine
             showOnboarding()
         } else {
             applyMode()
+        }
+
+        launched = true
+        if !pendingURLs.isEmpty {
+            let queued = pendingURLs
+            pendingURLs.removeAll()
+            for url in queued { handleIncomingURL(url) }
         }
     }
 
@@ -561,6 +570,80 @@ import Combine
     func applicationDidUnhide(_ notification: Notification) {
         if modes.mode == .clock { applyMode() }
         updateDataVisibility()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard launched else {
+            pendingURLs.append(contentsOf: urls)
+            return
+        }
+        for url in urls {
+            handleIncomingURL(url)
+        }
+    }
+
+    @discardableResult
+    func handleIncomingURL(_ url: URL) -> Bool {
+        guard let command = AppURLRouter.parse(url) else { return false }
+        executeURLCommand(command)
+        return true
+    }
+
+    func executeURLCommand(_ command: AppURLCommand) {
+        switch command {
+        case .note(let text, let title, let append):
+            showCreation(.note)
+            if let title { store.edit(\.title, title) }
+            if let text {
+                let existing = store.draft.body
+                if append && !existing.isEmpty {
+                    let separator = existing.hasSuffix("\n") ? "" : "\n"
+                    store.edit(\.body, existing + separator + text)
+                } else {
+                    store.edit(\.body, text)
+                }
+            }
+
+        case .notionForm:
+            showCreation(.table)
+
+        case .clock:
+            if let onboarding { onboarding.show(); return }
+            NotchPreferences.shared.enabled = false
+            modes.showClock(store)
+            applyMode()
+            window.deminiaturize(nil)
+            window.orderFront(nil)
+
+        case .companion:
+            if let onboarding { onboarding.show(); return }
+            NotchPreferences.shared.enabled = true
+            modes.showClock(store)
+            applyMode()
+
+        case .settings(let page):
+            showPreferences(page)
+
+        case .card(let action):
+            if let onboarding { onboarding.show(); return }
+            CardToasterWindow.shared.perform(action)
+
+        case .healthDrink:
+            HydrationPreferences.shared.recordDrink()
+            HydrationReminderScheduler.shared.clearReminder()
+            HydrationReminderToastController.shared.hide()
+
+        case .healthPauseToday:
+            let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(86400)
+            HydrationPreferences.shared.reminderPausedUntil = Calendar.current.startOfDay(for: tomorrow)
+            EdgeLightScheduler.shared.stopActiveLight()
+
+        case .healthResume:
+            HydrationPreferences.shared.reminderPausedUntil = nil
+
+        case .healthPreview(let scene):
+            EdgeLightScheduler.shared.preview(scene)
+        }
     }
 
     @objc func returnToClock() {

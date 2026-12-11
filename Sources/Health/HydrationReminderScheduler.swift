@@ -59,36 +59,7 @@ import AppKit
     }
 
     func reschedule() {
-        nextTimer?.invalidate()
-        nextTimer = nil
-        guard started else { return }
-        let prefs = HydrationPreferences.shared
-        let now = Date()
-        let isPaused = (prefs.reminderPausedUntil ?? now) > now
-        if !prefs.reminderEnabled || isPaused {
-            snoozeDate = nil
-            clearReminder()
-            HydrationReminderToastController.shared.hide()
-        }
-        guard prefs.reminderEnabled else { return }
-        guard let fireAt = snoozeDate.flatMap({ $0 > now ? $0 : nil })
-                ?? Self.plan(from: now, preferences: prefs, limit: 1).first else { return }
-        let interval = max(1, fireAt.timeIntervalSince(now))
-        nextTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] timer in
-            Task { @MainActor in
-                guard let self, self.nextTimer === timer else { return }
-                let prefs = HydrationPreferences.shared
-                let now = Date()
-                guard prefs.reminderEnabled, (prefs.reminderPausedUntil ?? now) <= now else {
-                    self.reschedule()
-                    return
-                }
-                self.snoozeDate = nil
-                self.reschedule(from: max(now, fireAt.addingTimeInterval(1)))
-                HydrationReminderToastController.shared.show()
-                EdgeLightScheduler.shared.triggerHydrationIfLinked()
-            }
-        }
+        reschedule(from: Date())
     }
 
     private func reschedule(from reference: Date) {

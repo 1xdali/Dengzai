@@ -59,6 +59,17 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>LSHasLocalizedDisplayName</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>灯仔需要控制 Apple Music 与 Apple 备忘录，以显示音乐信息及保存笔记。</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>CFBundleURLTypes</key>
+<array>
+<dict>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>CFBundleURLName</key><string>local.dali.dengzai.url</string>
+<key>CFBundleURLSchemes</key>
+<array>
+<string>dengzai</string>
+</array>
+</dict>
+</array>
 </dict></plist>
 PLIST
 INFO="$APP/Contents/Info.plist"

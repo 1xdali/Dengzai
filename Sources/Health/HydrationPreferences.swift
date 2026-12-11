@@ -1,6 +1,9 @@
 import Foundation
 import Combine
 
+/// Persistence store for the Hydration track within the unified Health module.
+/// Compatibility boundary: keep `defaultSuite` (`local.dali.dengzai.WaterDropPlanet`) and all
+/// existing UserDefaults keys unchanged so upgraded users retain their schedules and drink counts.
 final class HydrationPreferences: ObservableObject {
     static let shared = HydrationPreferences()
     private let defaults: UserDefaults
