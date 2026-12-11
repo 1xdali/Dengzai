@@ -1,5 +1,5 @@
 cask "dengzai" do
-  version "1.18.1"
+  version "1.19.0"
   sha256 :no_check
 
   url "https://github.com/1xdali/Dengzai/releases/download/v#{version}/Dengzai-#{version}-arm64.dmg"

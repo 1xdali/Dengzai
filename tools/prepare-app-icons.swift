@@ -40,6 +40,99 @@ func opaqueCenterlineBounds(of cg: CGImage) -> CGRect {
     }
 }
 
+func fillTransparentEdges(of cg: CGImage) -> CGImage {
+    let w = cg.width, h = cg.height
+    let count = w * h
+    var pixels = [UInt8](repeating: 0, count: count * 4)
+    let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    let filledOK: CGImage? = pixels.withUnsafeMutableBytes { raw in
+        guard let ctx = CGContext(
+            data: raw.baseAddress, width: w, height: h,
+            bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        var filled = [Bool](repeating: false, count: count)
+        var queued = [Bool](repeating: false, count: count)
+        var frontier: [Int] = []
+        frontier.reserveCapacity(4096)
+
+        for i in 0..<count {
+            let off = i * 4
+            let a = Int(raw[off + 3])
+            if a >= 245 {
+                if a < 255 {
+                    raw[off] = UInt8(min(255, Int(raw[off]) * 255 / a))
+                    raw[off + 1] = UInt8(min(255, Int(raw[off + 1]) * 255 / a))
+                    raw[off + 2] = UInt8(min(255, Int(raw[off + 2]) * 255 / a))
+                    raw[off + 3] = 255
+                }
+                filled[i] = true
+            }
+        }
+
+        let dirs = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]
+        for y in 0..<h {
+            for x in 0..<w {
+                let idx = y * w + x
+                guard !filled[idx] else { continue }
+                for (dx, dy) in dirs {
+                    let nx = x + dx, ny = y + dy
+                    if nx >= 0, nx < w, ny >= 0, ny < h, filled[ny * w + nx] {
+                        frontier.append(idx)
+                        queued[idx] = true
+                        break
+                    }
+                }
+            }
+        }
+
+        while !frontier.isEmpty {
+            var nextFrontier: [Int] = []
+            var updates: [(Int, UInt8, UInt8, UInt8)] = []
+            updates.reserveCapacity(frontier.count)
+
+            for idx in frontier {
+                let x = idx % w, y = idx / w
+                var sr = 0, sg = 0, sb = 0, n = 0
+                for (dx, dy) in dirs {
+                    let nx = x + dx, ny = y + dy
+                    guard nx >= 0, nx < w, ny >= 0, ny < h else { continue }
+                    let nIdx = ny * w + nx
+                    if filled[nIdx] {
+                        let off = nIdx * 4
+                        sr += Int(raw[off])
+                        sg += Int(raw[off + 1])
+                        sb += Int(raw[off + 2])
+                        n += 1
+                    } else if !queued[nIdx] {
+                        queued[nIdx] = true
+                        nextFrontier.append(nIdx)
+                    }
+                }
+                if n > 0 {
+                    updates.append((idx, UInt8(sr / n), UInt8(sg / n), UInt8(sb / n)))
+                }
+            }
+
+            for (idx, r, g, b) in updates {
+                let off = idx * 4
+                raw[off] = r
+                raw[off + 1] = g
+                raw[off + 2] = b
+                raw[off + 3] = 255
+                filled[idx] = true
+            }
+            frontier = nextFrontier
+        }
+
+        return ctx.makeImage()
+    }
+    return filledOK ?? cg
+}
+
 func continuousSquirclePath(in rect: CGRect, radius: CGFloat) -> CGPath {
     // SwiftUI's RoundedRectangle(style: .continuous) produces Apple's exact superellipse curvature.
     RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -90,8 +183,8 @@ func renderIcon(source cg: CGImage, crop: CGRect, size: Int, pixelated: Bool, pr
     ctx.fillPath()
     ctx.restoreGState()
 
-    // 2. Draw cropped source artwork clipped cleanly to the continuous squircle.
-    let cropped = cg.cropping(to: crop) ?? cg
+    // 2. Draw cropped source artwork (with any rounded-corner transparency extended seamlessly) clipped cleanly to the continuous squircle.
+    let cropped = fillTransparentEdges(of: cg.cropping(to: crop) ?? cg)
     ctx.saveGState()
     ctx.addPath(squircle)
     ctx.clip()

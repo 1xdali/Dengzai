@@ -120,4 +120,81 @@ struct EdgeLightTests {
         XCTAssertEqual(hydro.todayDrinkCount, 1)
         scheduler.stop()
     }
+
+    func testRhythmSentenceLogic() {
+        let hydroSuite = "health-sentence-hydro-" + UUID().uuidString
+        let lightSuite = "health-sentence-light-" + UUID().uuidString
+        let hydroDefaults = UserDefaults(suiteName: hydroSuite)!
+        let lightDefaults = UserDefaults(suiteName: lightSuite)!
+        defer {
+            hydroDefaults.removePersistentDomain(forName: hydroSuite)
+            lightDefaults.removePersistentDomain(forName: lightSuite)
+        }
+
+        let hydro = HydrationPreferences(defaults: hydroDefaults)
+        let light = EdgeLightPreferences(defaults: lightDefaults)
+
+        // Default state: hydration off & edge light off -> pact inactive
+        XCTAssertFalse(HealthRhythmSentenceLogic.isPactActive(hydration: hydro, light: light))
+        XCTAssertEqual(HealthRhythmSentenceLogic.hourLabel(hydro.reminderStart), "09:00")
+        XCTAssertEqual(HealthRhythmSentenceLogic.hourLabel(hydro.reminderEnd), "21:00")
+
+        // Start hour >= end hour pushes end hour forward by 1 hour
+        HealthRhythmSentenceLogic.applyStartHour(21, to: hydro)
+        XCTAssertEqual(hydro.reminderStart, 21 * 60)
+        XCTAssertEqual(hydro.reminderEnd, 22 * 60)
+
+        // End hour cannot go at or below start hour
+        HealthRhythmSentenceLogic.applyEndHour(18, to: hydro)
+        XCTAssertEqual(hydro.reminderEnd, 22 * 60)
+
+        // Selecting a hydration interval enables hydration and clears pause
+        hydro.reminderPausedUntil = Date().addingTimeInterval(3600)
+        HealthRhythmSentenceLogic.applyHydrationInterval(45, to: hydro)
+        XCTAssertTrue(hydro.reminderEnabled)
+        XCTAssertEqual(hydro.reminderIntervalMinutes, 45)
+        XCTAssertEqual(hydro.reminderPausedUntil, nil)
+        XCTAssertTrue(HealthRhythmSentenceLogic.isPactActive(hydration: hydro, light: light))
+
+        // Turning off hydration via nil
+        HealthRhythmSentenceLogic.applyHydrationInterval(nil, to: hydro)
+        XCTAssertFalse(hydro.reminderEnabled)
+        XCTAssertFalse(HealthRhythmSentenceLogic.isPactActive(hydration: hydro, light: light))
+
+        // Selecting look-far interval turns on lookFarEnabled and master edge light
+        HealthRhythmSentenceLogic.applyLookFarInterval(30, to: light)
+        XCTAssertTrue(light.enabled)
+        XCTAssertTrue(light.lookFarEnabled)
+        XCTAssertEqual(light.lookFarIntervalMinutes, 30)
+        XCTAssertTrue(HealthRhythmSentenceLogic.isPactActive(hydration: hydro, light: light))
+
+        // Selecting stand-up interval updates interval; nil disables it
+        HealthRhythmSentenceLogic.applyStandUpInterval(60, to: light)
+        XCTAssertTrue(light.standUpEnabled)
+        XCTAssertEqual(light.standUpIntervalMinutes, 60)
+        HealthRhythmSentenceLogic.applyStandUpInterval(nil, to: light)
+        XCTAssertFalse(light.standUpEnabled)
+
+        // Selecting deep-breath interval enables it and master light; nil disables it
+        light.enabled = false
+        HealthRhythmSentenceLogic.applyDeepBreathInterval(90, to: light)
+        XCTAssertTrue(light.enabled)
+        XCTAssertTrue(light.deepBreathEnabled)
+        XCTAssertEqual(light.deepBreathIntervalMinutes, 90)
+        HealthRhythmSentenceLogic.applyDeepBreathInterval(nil, to: light)
+        XCTAssertFalse(light.deepBreathEnabled)
+
+        // One-click pact activation restores hydration, light, and habits if all habits were off
+        light.lookFarEnabled = false
+        light.deepBreathEnabled = false
+        light.enabled = false
+        hydro.reminderPausedUntil = Date().addingTimeInterval(3600)
+        HealthRhythmSentenceLogic.activateRecommendedPact(hydration: hydro, light: light)
+        XCTAssertTrue(hydro.reminderEnabled)
+        XCTAssertEqual(hydro.reminderPausedUntil, nil)
+        XCTAssertTrue(light.enabled)
+        XCTAssertTrue(light.lookFarEnabled)
+        XCTAssertTrue(light.standUpEnabled)
+        XCTAssertTrue(HealthRhythmSentenceLogic.isPactActive(hydration: hydro, light: light))
+    }
 }

@@ -6,20 +6,12 @@ struct HealthSettingsPage: View {
     @ObservedObject private var light = EdgeLightPreferences.shared
     @ObservedObject private var scheduler = EdgeLightScheduler.shared
     @ObservedObject private var languageStore = AppLanguageStore.shared
-
-    private let hydrationIntervals = [30, 45, 60, 90, 120]
-    private let hours = Array(6...23)
+    @State private var colorPickerScene: EdgeLightScene?
 
     private var isHydrationPausedToday: Bool {
         guard let until = hydration.reminderPausedUntil else { return false }
         return until > Date()
     }
-
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f
-    }()
 
     private func slots(for scene: EdgeLightScene) -> [Int] {
         let interval: Int
@@ -69,124 +61,32 @@ struct HealthSettingsPage: View {
     var body: some View {
         let _ = languageStore.effective
         ScrollView {
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
+            VStack(alignment: .leading, spacing: 16) {
                 rhythmHeroCard
 
-                SettingsSection(
-                    title: "健康习惯",
-                    detail: "分别设定每项习惯的光环配色、提醒间隔与开关。",
-                    palette: palette
-                ) {
-                    habitRow(
-                        scene: .hydration,
-                        enabled: $hydration.reminderEnabled,
-                        interval: $hydration.reminderIntervalMinutes,
-                        options: hydrationIntervals,
-                        badgeSymbol: "drop.fill"
-                    )
-                    habitRow(
-                        scene: .lookFar,
-                        enabled: $light.lookFarEnabled,
-                        interval: $light.lookFarIntervalMinutes,
-                        options: EdgeLightPreferences.lookFarIntervals,
-                        badgeSymbol: "eye"
-                    )
-                    habitRow(
-                        scene: .standUp,
-                        enabled: $light.standUpEnabled,
-                        interval: $light.standUpIntervalMinutes,
-                        options: EdgeLightPreferences.standUpIntervals,
-                        badgeSymbol: "figure.stand"
-                    )
-                    habitRow(
-                        scene: .deepBreath,
-                        enabled: $light.deepBreathEnabled,
-                        interval: $light.deepBreathIntervalMinutes,
-                        options: EdgeLightPreferences.deepBreathIntervals,
-                        badgeSymbol: "wind"
-                    )
-                }
+                HealthRhythmSentenceCard(
+                    palette: palette,
+                    hydration: hydration,
+                    light: light
+                )
 
                 SettingsSection(
-                    title: "生效时段",
-                    detail: "控制喝水提醒与全天时间轴的活跃窗口。",
+                    title: "光环与显示",
                     palette: palette
                 ) {
-                    SettingsRow(title: "提醒时段") {
+                    SettingsRow(title: "光环配色") {
                         HStack(spacing: 6) {
-                            Picker("", selection: Binding(
-                                get: { hydration.reminderStart / 60 },
-                                set: { newHour in
-                                    let minutes = newHour * 60
-                                    hydration.reminderStart = minutes
-                                    if hydration.reminderEnd <= minutes {
-                                        hydration.reminderEnd = min(23 * 60, minutes + 60)
-                                    }
-                                }
-                            )) {
-                                ForEach(hours.dropLast(), id: \.self) { h in
-                                    Text(String(format: "%02d:00", h)).tag(h)
-                                }
+                            ForEach(EdgeLightScene.allCases) { scene in
+                                sceneColorChip(scene)
                             }
-                            .labelsHidden()
-                            .frame(width: 82)
-
-                            Text("—").foregroundStyle(.secondary)
-
-                            Picker("", selection: Binding(
-                                get: { hydration.reminderEnd / 60 },
-                                set: { newHour in
-                                    let minutes = newHour * 60
-                                    hydration.reminderEnd = max(hydration.reminderStart + 60, minutes)
-                                }
-                            )) {
-                                ForEach(hours.dropFirst(), id: \.self) { h in
-                                    Text(String(format: "%02d:00", h)).tag(h)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 82)
                         }
                     }
-
-                    SettingsToggleRow(
-                        title: "午休免打扰",
-                        detail: "12:00 – 13:30 暂停提醒",
-                        value: $hydration.skipLunch
-                    )
-
-                    SettingsRow(
-                        title: isHydrationPausedToday ? "今日已暂停" : "临时暂停",
-                        detail: isHydrationPausedToday ? "今天剩余时段不再弹出喝水提醒" : "今天不再弹出喝水提醒"
-                    ) {
-                        if isHydrationPausedToday {
-                            Button(L("恢复提醒")) { hydration.reminderPausedUntil = nil }
-                                .buttonStyle(SettingsActionStyle())
-                        } else {
-                            Button(L("今日暂停")) {
-                                hydration.reminderPausedUntil = Calendar.current.startOfDay(
-                                    for: Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-                                )
-                            }
-                            .buttonStyle(SettingsActionStyle())
-                            .disabled(!hydration.reminderEnabled)
-                        }
-                    }
-                }
-
-                SettingsSection(
-                    title: "屏幕光环与提醒",
-                    palette: palette
-                ) {
-                    SettingsToggleRow(
-                        title: "启用屏幕光环",
-                        detail: "开启后，已启用的喝水与护眼活动提醒将自动联动屏幕边缘流光",
-                        value: $light.enabled
-                    )
 
                     SettingsRow(title: "光晕强度", detail: "\(Int((light.intensity * 100).rounded()))%") {
                         Slider(value: $light.intensity, in: 0.25...1.0, step: 0.05)
                             .frame(width: 150)
+                            .disabled(!light.enabled)
+                            .opacity(light.enabled ? 1 : 0.45)
                             .onChange(of: light.intensity) { newValue in
                                 EdgeLightOverlayController.shared.updateIntensity(newValue)
                             }
@@ -194,26 +94,18 @@ struct HealthSettingsPage: View {
 
                     SettingsToggleRow(
                         title: "同步显示顶部轻提示",
-                        detail: "看远处、站起来与深呼吸触发时，在屏幕顶部同步弹出动态轻提示",
+                        detail: "看远处、站起来与深呼吸触发时在顶部同步弹出胶囊提示",
                         value: $light.showsToast
                     )
 
                     SettingsToggleRow(
                         title: "全屏时自动跳过",
-                        detail: "全屏看视频或演示时不打扰画面（手动试用仍可见）",
+                        detail: "全屏观影或演示时不打扰（手动试光仍可见）",
                         value: $light.hideInFullscreen
                     )
-
-                    SettingsRow(
-                        title: "恢复默认设置",
-                        detail: "将喝水、护眼活动、光环颜色与强度重置为推荐配置"
-                    ) {
-                        Button(L("恢复默认")) {
-                            resetAllHealthDefaults()
-                        }
-                        .buttonStyle(SettingsActionStyle())
-                    }
                 }
+
+                footerUtilityBar
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
             .padding(.top, 8)
@@ -224,6 +116,136 @@ struct HealthSettingsPage: View {
         .tint(palette.accent)
         .toggleStyle(.switch)
         .controlSize(.regular)
+    }
+
+    // MARK: - Scene Color Chip + 6-Color Popover
+
+    private func sceneColorChip(_ scene: EdgeLightScene) -> some View {
+        let preset = light.color(for: scene)
+        let swatchColor = Color(hex: preset.primaryHex)
+        let isOpen = colorPickerScene == scene
+
+        return Button {
+            colorPickerScene = isOpen ? nil : scene
+        } label: {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(hex: preset.highlightHex), swatchColor],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 10, height: 10)
+                    .shadow(color: swatchColor.opacity(0.45), radius: 2)
+                Text(scene.title)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(SettingsMetrics.ink)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background(
+                (palette.isDark ? Color.white.opacity(isOpen ? 0.14 : 0.08) : Color.black.opacity(isOpen ? 0.09 : 0.045)),
+                in: Capsule(style: .continuous)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(isOpen ? swatchColor.opacity(0.6) : Color.clear, lineWidth: 0.9)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .popover(
+            isPresented: Binding(
+                get: { colorPickerScene == scene },
+                set: { open in colorPickerScene = open ? scene : (colorPickerScene == scene ? nil : colorPickerScene) }
+            ),
+            arrowEdge: .bottom
+        ) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(scene.title)
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer(minLength: 8)
+                    Text(preset.title)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 7) {
+                    ForEach(EdgeLightColorPreset.allCases) { swatch in
+                        let selected = preset == swatch
+                        let c = Color(hex: swatch.primaryHex)
+                        Button {
+                            light.setColor(swatch, for: scene)
+                            EdgeLightOverlayController.shared.updateColor(swatch, for: scene)
+                            EdgeLightToastController.shared.updateColor(swatch, for: scene)
+                            colorPickerScene = nil
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color(hex: swatch.highlightHex), c],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 18, height: 18)
+                                if selected {
+                                    Circle()
+                                        .strokeBorder(Color.white, lineWidth: 1.6)
+                                        .frame(width: 18, height: 18)
+                                    Circle()
+                                        .strokeBorder(c.opacity(0.9), lineWidth: 1.2)
+                                        .frame(width: 22, height: 22)
+                                }
+                            }
+                            .frame(width: 22, height: 22)
+                            .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(swatch.title)
+                    }
+                }
+            }
+            .padding(11)
+        }
+        .help(L("选择光环颜色"))
+    }
+
+    // MARK: - Quiet Footer Utility Bar
+
+    private var footerUtilityBar: some View {
+        HStack(spacing: 10) {
+            if isHydrationPausedToday {
+                Button(L("恢复今日喝水提醒")) {
+                    hydration.reminderPausedUntil = nil
+                }
+                .buttonStyle(SettingsActionStyle())
+            } else {
+                Button(L("今日暂停喝水")) {
+                    hydration.reminderPausedUntil = Calendar.current.startOfDay(
+                        for: Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+                    )
+                }
+                .buttonStyle(SettingsActionStyle())
+                .disabled(!hydration.reminderEnabled)
+            }
+
+            Spacer(minLength: 8)
+
+            Button(L("恢复默认")) {
+                resetAllHealthDefaults()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(palette.muted)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .padding(.horizontal, 4)
     }
 
     // MARK: - Unified 4-Track Daily Health Rhythm Hero Card
@@ -463,105 +485,6 @@ struct HealthSettingsPage: View {
         let maxM: CGFloat = 23 * 60
         let clamped = max(minM, min(maxM, CGFloat(minute)))
         return ((clamped - minM) / (maxM - minM)) * width
-    }
-
-    // MARK: - Compact Single-Row Habit Configuration
-
-    private func habitRow(
-        scene: EdgeLightScene,
-        enabled: Binding<Bool>,
-        interval: Binding<Int>,
-        options: [Int],
-        badgeSymbol: String
-    ) -> some View {
-        let preset = light.color(for: scene)
-        let accent = Color(hex: preset.primaryHex)
-        let active = scene == .hydration ? enabled.wrappedValue : (light.enabled && enabled.wrappedValue)
-
-        return HStack(alignment: .center, spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(accent.opacity(active ? 0.16 : 0.08))
-                    .frame(width: 26, height: 26)
-                Image(systemName: badgeSymbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(active ? accent : SettingsMetrics.muted)
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(scene.title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(SettingsMetrics.ink)
-                Text(compactSubtitle(for: scene))
-                    .font(.system(size: 11))
-                    .foregroundStyle(SettingsMetrics.muted)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 6)
-
-            // Compact 6-color preset swatches
-            HStack(spacing: 4) {
-                ForEach(EdgeLightColorPreset.allCases) { swatch in
-                    let selected = preset == swatch
-                    let swatchColor = Color(hex: swatch.primaryHex)
-                    Button {
-                        light.setColor(swatch, for: scene)
-                        EdgeLightOverlayController.shared.updateColor(swatch, for: scene)
-                        EdgeLightToastController.shared.updateColor(swatch, for: scene)
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(hex: swatch.highlightHex), swatchColor],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                .frame(width: 12.5, height: 12.5)
-                            if selected {
-                                Circle()
-                                    .strokeBorder(Color.white, lineWidth: 1.4)
-                                    .frame(width: 12.5, height: 12.5)
-                                Circle()
-                                    .strokeBorder(swatchColor.opacity(0.88), lineWidth: 1.0)
-                                    .frame(width: 16, height: 16)
-                            }
-                        }
-                        .frame(width: 16, height: 16)
-                        .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(swatch.title)
-                    .accessibilityLabel(swatch.title)
-                }
-            }
-            .opacity(enabled.wrappedValue ? 1 : 0.45)
-
-            Picker("", selection: interval) {
-                ForEach(options, id: \.self) { minutes in
-                    Text(LF("每 %d 分钟", minutes)).tag(minutes)
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .fixedSize()
-            .disabled(!enabled.wrappedValue)
-
-            Toggle("", isOn: enabled)
-                .labelsHidden()
-        }
-        .padding(.vertical, 1)
-    }
-
-    private func compactSubtitle(for scene: EdgeLightScene) -> String {
-        switch scene {
-        case .hydration: return L("按间隔轻提醒补水")
-        case .lookFar: return L("眺望远处 20 秒护眼")
-        case .standUp: return L("起身伸展唤醒循环")
-        case .deepBreath: return L("4-3-5 节拍深呼吸")
-        }
     }
 
     private func previewHydration() {
