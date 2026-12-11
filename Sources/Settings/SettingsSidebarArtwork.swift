@@ -25,6 +25,8 @@ struct SettingsSidebarArtwork: View {
         switch page {
         case .general, .about:
             symbol("gearshape.fill", size: 13.5, fill: gradient(0x9A9AA1, 0x6B6B72))
+        case .shortcuts:
+            symbol("command", size: 11.8, weight: .bold).flatShadow()
         case .networkPrivacy:
             symbol("hand.raised.fill", size: 12).flatShadow()
         case .companion:
@@ -112,6 +114,7 @@ struct SettingsSidebarArtwork: View {
     private var surface: (top: UInt, bottom: UInt, light: Bool) {
         switch page {
         case .general, .about: return (0xFFFFFF, 0xE9E9EE, true)
+        case .shortcuts: return (0x7C6BFF, 0x5B46E8, false)
         case .networkPrivacy: return (0x5E95FF, 0x2F5BEA, false)
         case .creation: return (0xFFBC63, 0xF47A2C, false)
         case .card: return (0xFF7B4A, 0xE64518, false)

@@ -134,7 +134,8 @@ enum AppURLRouter {
         guard let key = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else { return nil }
         switch key {
         case "general": return .general
-        case "network", "privacy", "network-privacy", "networkprivacy": return .networkPrivacy
+        case "shortcuts", "shortcut", "automation", "url": return .shortcuts
+        case "network", "privacy", "data", "network-privacy", "networkprivacy": return .networkPrivacy
         case "creation", "note", "notes": return .creation
         case "card", "cards", "toaster": return .card
         case "companion", "notch", "bar": return .companion

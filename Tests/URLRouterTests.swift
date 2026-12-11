@@ -32,6 +32,8 @@ final class URLRouterTests: XCTestCase {
 
         // Settings pages
         XCTAssertEqual(parse("dengzai://settings"), .settings(.general))
+        XCTAssertEqual(parse("dengzai://settings/shortcuts"), .settings(.shortcuts))
+        XCTAssertEqual(parse("dengzai://settings?page=automation"), .settings(.shortcuts))
         XCTAssertEqual(parse("dengzai://settings/health"), .settings(.health))
         XCTAssertEqual(parse("dengzai://settings?page=ai-usage"), .settings(.aiUsage))
         XCTAssertEqual(parse("dengzai://settings?page=network"), .settings(.networkPrivacy))

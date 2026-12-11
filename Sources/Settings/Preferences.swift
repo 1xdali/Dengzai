@@ -221,7 +221,8 @@ private final class PreferencesWindow: NSWindow {
 
 enum PreferencesPage: String, CaseIterable {
     case general = "通用"
-    case networkPrivacy = "网络与隐私"
+    case shortcuts = "快捷与自动化"
+    case networkPrivacy = "隐私与数据"
     case creation = "创作"
     case card = "卡片"
     case companion = "陪伴"
@@ -234,10 +235,11 @@ enum PreferencesPage: String, CaseIterable {
     var localizedDetail: String { L(detail) }
     var detail: String {
         switch self {
-        case .general: return "语言、登录启动、Dock 与菜单栏、应用图标、本机数据与快捷键"
-        case .networkPrivacy: return "联网控制、合约行情、天气与外部服务"
+        case .general: return "语言、登录启动、Dock 与菜单栏、应用图标"
+        case .shortcuts: return "全局快捷键、应用内快捷键与 URL Scheme / Raycast 协议"
+        case .networkPrivacy: return "联网控制、外部服务与本机数据管理"
         case .creation: return "短笔记、Notion 表格速记、保存位置与书写体验"
-        case .card: return "吐卡机情绪词、交易词语义高亮词库"
+        case .card: return "实时打样、导出画幅、水印与语义高亮词库"
         case .companion: return "顶部栏的音乐、行情与时间"
         case .clock: return "桌面时钟的主题、天气小屏、行情与时间制式"
         case .aiUsage: return "Codex、Claude、Antigravity 与 Grok 账号登录及本地用量"
@@ -300,6 +302,7 @@ private struct PreferencesView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 1) {
                     sidebar(.general)
+                    sidebar(.shortcuts)
                     sidebar(.networkPrivacy)
                     sidebarGap
                     sidebar(.creation)
@@ -380,7 +383,8 @@ private struct PreferencesView: View {
         Group {
             switch navigation.page {
             case .general: general
-            case .networkPrivacy: page(spacing: 18) { NetworkPrivacySettingsView(market: market, palette: palette) }
+            case .shortcuts: ShortcutsAutomationSettingsView(palette: palette)
+            case .networkPrivacy: page(spacing: 18) { NetworkPrivacySettingsView(market: market, palette: palette, clearLocalData: clearLocalData) }
             case .creation: CreationSettingsView(palette: palette, store: store, openNotionForm: openNotionForm)
             case .card: CardSettingsView(palette: palette)
             case .companion: companionPage
@@ -448,19 +452,7 @@ private struct PreferencesView: View {
     private var versionLabel: String { (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).map { LF("版本 %@", $0) } ?? L("开发预览") }
 
     private var general: some View {
-        page(spacing: 14) {
-            AppBehaviorSettingsCard()
-            SettingsCard { AppIconGallery() }
-            SettingsCard {
-                SettingsRow(title: "本机数据") {
-                    HStack(spacing: 8) {
-                        Button(L("在 Finder 中查看")) { NSWorkspace.shared.open(DengzaiData.current.root) }.buttonStyle(SettingsActionStyle())
-                        Button(L("清空数据"), action: clearLocalData).buttonStyle(SettingsActionStyle(role: .destructive))
-                    }
-                }
-            }
-            GeneralShortcutsSection(palette: palette)
-        }
+        GeneralSettingsView(palette: palette)
     }
 
     private var about: some View { page { AboutSettingsView(icon: appIcon, version: versionLabel) } }
@@ -469,37 +461,6 @@ private struct PreferencesView: View {
         page {
             NotchDisplaySettingsCard(palette: palette, model: model, market: market)
         }
-    }
-}
-
-private struct AppBehaviorSettingsCard: View {
-    @ObservedObject private var startup = LaunchAtLoginStore.shared
-    @ObservedObject private var presence = AppPresenceStore.shared
-    @ObservedObject private var language = AppLanguageStore.shared
-
-    var body: some View {
-        SettingsCard {
-            SettingsRow(title: "语言") {
-                Picker(L("语言"), selection: $language.selection) {
-                    ForEach(AppLanguage.allCases) { item in Text(item.menuTitle).tag(item) }
-                }.labelsHidden().pickerStyle(.menu).fixedSize()
-            }
-            SettingsRow(title: "图标显示位置") {
-                Picker(L("图标显示位置"), selection: $presence.mode) {
-                    ForEach(AppPresence.allCases) { mode in Text(L(mode.title)).tag(mode) }
-                }.labelsHidden().pickerStyle(.menu).fixedSize()
-            }
-            SettingsToggleRow(title: "登录时启动", value: Binding(get: { startup.state.requested }, set: { value in Task { await startup.setEnabled(value) } }))
-                .disabled(startup.busy)
-            if let message = startup.message { Text(L(message)).font(SettingsMetrics.caption).foregroundStyle(.red) }
-            if startup.state == .requiresApproval {
-                SettingsRow(title: "等待系统允许", detail: "请在系统设置的「登录项」中允许灯仔") {
-                    Button(L("打开系统设置")) { startup.openSettings() }.buttonStyle(SettingsActionStyle())
-                }
-            }
-        }
-        .onAppear { startup.refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in startup.refresh() }
     }
 }
 

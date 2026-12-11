@@ -25,17 +25,55 @@ struct GeneralShortcutsSection: View {
                 AppShortcutControl(palette: palette, store: .cardToaster, title: "卡片（吐卡机）", detail: "全局 · 唤出或收起吐卡机浮窗")
             }
             SettingsSection(title: "应用内快捷键", detail: "仅在对应窗口处于前台时生效", palette: palette) {
-                ForEach(InAppShortcutItem.all) { item in
-                    SettingsRow(title: item.title, detail: item.scope) {
-                        Text(item.keys)
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(palette.ink.opacity(0.82))
-                            .padding(.horizontal, 8)
-                            .frame(minHeight: 24)
-                            .background(Color.white, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(palette.ink.opacity(0.12), lineWidth: 0.5))
+                LazyVGrid(
+                    columns: [
+                        GridItem(.flexible(), spacing: 8),
+                        GridItem(.flexible(), spacing: 8)
+                    ],
+                    spacing: 8
+                ) {
+                    ForEach(InAppShortcutItem.all) { item in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L(item.title))
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(SettingsMetrics.ink)
+                                    .lineLimit(1)
+                                Text(L(item.scope))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(SettingsMetrics.muted)
+                                    .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Text(item.keys)
+                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(SettingsMetrics.ink.opacity(0.85))
+                                .padding(.horizontal, 8)
+                                .frame(minHeight: 24)
+                                .background(
+                                    LinearGradient(
+                                        colors: [Color.white, Color(hex: 0xF3F3F4)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(Color.black.opacity(0.14), lineWidth: 0.7)
+                                )
+                                .shadow(color: Color.black.opacity(0.08), radius: 0, x: 0, y: 1.5)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.6)
+                        )
                     }
                 }
+                .padding(.vertical, 4)
             }
         }
     }

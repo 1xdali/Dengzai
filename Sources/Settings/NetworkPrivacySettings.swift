@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 struct NetworkPrivacySettingsView: View { let market: MarketStore?
     let palette: ThemePalette
+    let clearLocalData: () -> Void
+    @State private var storageText: String = "…"
     var body: some View { VStack(alignment: .leading, spacing: 16) { SettingsSection(title: "联网控制", palette: palette) { if let market { MarketNetworkControls(market: market) }
                 WeatherNetworkControls(store: .shared) }
             VStack(alignment: .leading, spacing: 7) { HStack(alignment: .top, spacing: 12) { SettingsSection(title: "笔记写入", divided: false, palette: palette) { note(.notion, title: "Notion", detail: L("HTTPS POST · 笔记与链接"))
@@ -14,7 +16,64 @@ struct NetworkPrivacySettingsView: View { let market: MarketStore?
                         PrivacyServiceRow(title: L("推文卡片"), detail: L("HTTPS GET · api.fxtwitter.com / twimg.com")) {
                             XBrandMark().fill(SettingsMetrics.ink, style: FillStyle(eoFill: true)).frame(width: 15, height: 15)
                         } } }
-                Label(L("联网服务可看到连接的 IP 地址。"), systemImage: "info.circle").font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted).padding(.horizontal, SettingsMetrics.cardInset) } } }
+                Label(L("联网服务可看到连接的 IP 地址。"), systemImage: "info.circle").font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted).padding(.horizontal, SettingsMetrics.cardInset) }
+            localDataVaultSection }
+        .onAppear { refreshStorageSize() } }
+    private var localDataVaultSection: some View {
+        let rootPath = DengzaiData.current.root.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+        return SettingsSection(
+            title: "本机数据",
+            detail: "100% 本地优先，零遥测；所有草稿、卡片与偏好仅保存在这台 Mac",
+            palette: palette
+        ) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color(hex: 0x16A34A))
+                            .frame(width: 6.5, height: 6.5)
+                        Text(LF("本机存档占用 %@", storageText))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(SettingsMetrics.ink)
+                    }
+                    Text(rootPath)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(SettingsMetrics.muted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 10)
+                HStack(spacing: 8) {
+                    Button(L("在 Finder 中查看")) {
+                        NSWorkspace.shared.open(DengzaiData.current.root)
+                    }
+                    .buttonStyle(SettingsActionStyle())
+                    Button(L("清空数据"), action: clearLocalData)
+                        .buttonStyle(SettingsActionStyle(role: .destructive))
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+    private func refreshStorageSize() {
+        let root = DengzaiData.current.root
+        Task.detached(priority: .utility) {
+            let bytes = Self.directorySize(at: root)
+            let formatted = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            await MainActor.run { storageText = formatted }
+        }
+    }
+    nonisolated private static func directorySize(at url: URL) -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { return 0 }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true, let size = values.fileSize else { continue }
+            total += Int64(size)
+        }
+        return total
+    }
     private static let musicIcon = NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app")
     private func note(_ service: NoteService, title: String, detail: String) -> some View { PrivacyServiceRow(title: title, detail: detail) { NoteServiceIcon(service: service, size: 24) } } }
 private struct PrivacyServiceRow<Icon: View>: View { let title: String
