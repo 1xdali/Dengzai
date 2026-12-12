@@ -56,7 +56,7 @@ struct CompanionToolbarEditor: View {
                     CompactBarWidthSlider(width: preferences.compactWidth, muted: palette.muted)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.55))
+                        .background(SettingsMetrics.raised.opacity(0.55))
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -172,7 +172,7 @@ struct CompanionToolbarEditor: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(
                 LinearGradient(
-                    colors: [Color(hex: 0xE7E9EE), Color(hex: 0xF4F5F7)],
+                    colors: [SettingsMetrics.adaptive(0xDCE8EF, 0x172A36), SettingsMetrics.page],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -293,7 +293,7 @@ struct CompanionToolbarEditor: View {
             } else {
                 emptyLabel(zone, color: palette.muted)
                     .frame(width: width, height: Self.emptyTrayHeight)
-                    .background(insertion?.zone == zone ? palette.muted.opacity(0.12) : Color.white.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                    .background(insertion?.zone == zone ? palette.muted.opacity(0.12) : SettingsMetrics.raised.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
                     .overlay {
                         RoundedRectangle(cornerRadius: 8)
                             .strokeBorder(palette.muted.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -367,7 +367,7 @@ struct CompanionToolbarEditor: View {
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
         .background(
-            Color.white.opacity(isPlaced ? 0.42 : 0.92),
+            SettingsMetrics.raised.opacity(isPlaced ? 0.42 : 0.92),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
         .overlay(
@@ -450,7 +450,7 @@ struct CompanionToolbarEditor: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            Color.white.opacity(current ? 1 : 0.72),
+            SettingsMetrics.raised.opacity(current ? 1 : 0.72),
             in: RoundedRectangle(cornerRadius: 11, style: .continuous)
         )
         .overlay(

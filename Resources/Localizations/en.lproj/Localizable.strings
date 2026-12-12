@@ -136,6 +136,8 @@
 "今日暂无本地配额窗口记录，可点右上角浏览器登录或启动本地客户端" = "No local quota window recorded today — sign in via browser or start the local client";
 "今日节律已完成" = "All caught up for today";
 "从哪个界面开始？" = "Where would you like to start?";
+"上一个界面" = "Previous view";
+"下一个界面" = "Next view";
 "从顶部陪伴切换为桌面时钟" = "Switch from top companion to desktop clock";
 "代码块" = "Code Block";
 "位于%@" = "In %@";
@@ -237,6 +239,9 @@
 "创作主题" = "Writing Theme";
 "创作伙伴的头像轮廓与眼睛" = "Writing buddy silhouette & eyes";
 "创作设置" = "Writing Settings";
+"点亮夜灯" = "Turn on the night light";
+"切换到白昼" = "Switch to daylight";
+"一盏留在桌面上的小灯。" = "A little light for your desktop.";
 "创建" = "Create";
 "创建内部集成，允许读取和插入内容" = "Create an internal integration with read & insert permissions";
 "创建时间" = "Created";
@@ -728,6 +733,15 @@
 "權限" = "Permissions";
 "欢迎使用灯仔" = "Welcome to Delight";
 "欢迎来到灯仔" = "Welcome to Delight";
+"在屏幕顶部看时间、切歌、查行情" = "Time, music and markets in a top bar";
+"在桌面放一台能换表盘的小钟" = "A desktop clock with interchangeable faces";
+"随手记下想法，存进常用的笔记应用" = "Capture ideas in your favorite notes app";
+"想记点什么？点顶部的铅笔就能写。" = "Click the pencil at the top to jot down an idea.";
+"拉一下时钟左侧的摇杆，随机换个表盘。" = "Pull the lever on the left for a random clock face.";
+"写到一半也能离开，草稿会自动保存在本机。" = "Step away anytime. Drafts save automatically on this Mac.";
+"启动设置" = "Startup settings";
+"以后可以在「设置 → 通用」里更改。" = "Change these later in Settings → General.";
+"下班后，走那条能看见日落的路。" = "Take the long way home tonight to catch the sunset.";
 "歇口气，喝一口水" = "Take a brief pause and drink some water";
 "止盈" = "Take Profit";
 "正在上传图片…" = "Uploading image…";

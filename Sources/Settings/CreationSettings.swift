@@ -104,7 +104,7 @@ struct CreationSettingsView: View {
                                     .foregroundStyle(palette.ink)
                                     .padding(.horizontal, 9)
                                     .frame(width: SettingsMetrics.accessoryWidth, height: 28)
-                                    .background(Color.white, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 7, style: .continuous)
                                             .strokeBorder(palette.ink.opacity(0.14), lineWidth: 0.8)
@@ -247,7 +247,7 @@ struct CreationSettingsView: View {
                     .padding(.horizontal, 6)
                     .frame(maxWidth: .infinity)
                     .background(
-                        Color.white.opacity(selected ? 1 : 0.62),
+                        SettingsMetrics.raised.opacity(selected ? 1 : 0.62),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
                     .overlay(
@@ -560,7 +560,7 @@ struct CreationSettingsView: View {
                     .placeholder("ntn_…", shown: form.token.isEmpty, color: palette.muted)
                     .padding(.horizontal, SettingsMetrics.cardInset)
                     .frame(height: 30)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.ink.opacity(0.16), lineWidth: 0.8))
                     .onSubmit { Task { await loadTargets() } }
                 Button { Task { await loadTargets() } } label: {
@@ -669,8 +669,8 @@ struct CreationSettingsView: View {
                     }
                 }
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(palette.accent)
-                .tint(palette.accent)
+                .foregroundStyle(SettingsMetrics.link)
+                .tint(SettingsMetrics.link)
             }
         }
     }

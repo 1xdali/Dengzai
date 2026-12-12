@@ -394,3 +394,20 @@ enum ThemePresets { static let lamp = ThemePreset(id: "lamp", name: "灯仔", co
         return (value * s).rounded() / s }
     static func hueBucket(_ hue: Double) -> Int { Int((wrap(hue) * 24).rounded()) % 24 } }
 extension Notification.Name { static let themeDidChange = Notification.Name("Dengzai.ThemeDidChange") }
+
+enum ThemeResourceImage {
+    static func load(folder: String, name: String) -> NSImage? {
+        if let bundleURL = Bundle.main.resourceURL?.appendingPathComponent("Themes/\(folder)/\(name).png"),
+           FileManager.default.fileExists(atPath: bundleURL.path),
+           let image = NSImage(contentsOf: bundleURL) {
+            return image
+        }
+        let cwdURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Resources/Themes/\(folder)/\(name).png")
+        if FileManager.default.fileExists(atPath: cwdURL.path),
+           let image = NSImage(contentsOf: cwdURL) {
+            return image
+        }
+        return nil
+    }
+}

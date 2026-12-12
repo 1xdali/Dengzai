@@ -107,10 +107,10 @@ struct AIUsageSettingsPage: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(Color(hex: 0xE6E7EB), lineWidth: 0.7)
+                    .strokeBorder(SettingsMetrics.divider, lineWidth: 0.7)
             )
         }
         .padding(.bottom, 2)
@@ -253,17 +253,17 @@ struct AIUsageSettingsPage: View {
                 }
             }
             .padding(12)
-            .background(Color(hex: 0xF8F8FA), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(Color.black.opacity(0.05), lineWidth: 0.6)
             )
         }
         .padding(14)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(Color(hex: 0xE6E7EB), lineWidth: 0.7)
+                .strokeBorder(SettingsMetrics.divider, lineWidth: 0.7)
         )
         .shadow(color: .black.opacity(0.025), radius: 4, y: 1.5)
     }
@@ -385,7 +385,7 @@ struct AIUsageSettingsPage: View {
             }
         }
         .padding(11)
-        .background(Color(hex: 0xF3F6FF), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color(hex: 0x3B82F6).opacity(0.22), lineWidth: 0.7)

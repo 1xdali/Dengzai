@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ApplicationServices
 
-/// Checks the real 3-step onboarding window with isolated preferences.
+/// Checks the real onboarding window with isolated preferences.
 @main struct OnboardingPreviewProbe {
     @MainActor static func main() throws {
         let app = NSApplication.shared
@@ -44,7 +44,7 @@ import ApplicationServices
             // Click ten points inside the full button, well outside its text.
             // Send mouse events to AppKit so the view must actually hit-test the point.
             let x = primary ? window.frame.width - 42 : 42
-            let point = NSPoint(x: x, y: 48)
+            let point = NSPoint(x: x, y: 50)
             for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
                 let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -52,6 +52,21 @@ import ApplicationServices
                 window.sendEvent(event)
             }
             settle(window)
+        }
+        func slidePreview(in window: NSWindow) throws {
+            let start = NSPoint(x: window.frame.midX, y: window.frame.midY)
+            for index in 0...8 {
+                let type: NSEvent.EventType = index == 0 ? .leftMouseDown : index == 8 ? .leftMouseUp : .leftMouseDragged
+                let location = NSPoint(x: window.frame.width / 2 + CGFloat(index * 36), y: 330)
+                let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: index, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)!
+                window.sendEvent(event)
+                RunLoop.main.run(until: Date().addingTimeInterval(0.016))
+                if index == 6 { try capture(window, "drag") }
+            }
+            settle(window)
+            precondition(window.frame.midX == start.x && window.frame.midY == start.y)
         }
         func capture(_ window: NSWindow, _ name: String) throws {
             guard let frame = window.contentView?.superview,
@@ -62,7 +77,6 @@ import ApplicationServices
             print(url.path)
         }
 
-        // Verify all 3 modes across all 3 steps and capture screenshots of every step.
         for (index, name) in ["陪伴", "时钟", "创作"].enumerated() {
             defaults.removeObject(forKey: OnboardingController.completionKey)
             var choice: Int?
@@ -74,26 +88,29 @@ import ApplicationServices
             guard let window = app.windows.first(where: { $0.title == "欢迎使用灯仔" && $0.isVisible }) else { fatalError("no window") }
             settle(window)
             precondition(!defaults.bool(forKey: OnboardingController.completionKey))
-            if index == 1 { try capture(window, "step1-welcome") }
-
-            // Step 1 -> Step 2
+            switch index {
+            case 0: try slidePreview(in: window)
+            case 1:
+                press("创作", in: window)
+                press("上一个界面", in: window)
+            default: press("下一个界面", in: window)
+            }
+            precondition(elements(window).contains { label($0) == name })
+            try capture(window, "mode-\(index)")
             clickNavigationEdge(in: window, primary: true)
             precondition(choice == nil && completionCount == 0)
-            press(name, in: window)
-            if index == 1 { try capture(window, "step2-choose-mode") }
-
-            // Step 2 -> Step 3
-            clickNavigationEdge(in: window, primary: true)
+            try capture(window, "settings-\(index)")
+            clickNavigationEdge(in: window, primary: false)
             precondition(choice == nil && completionCount == 0)
-            if index == 1 { try capture(window, "step3-ready") }
-
-            // Step 3 -> Finish
+            press(L("继续"), in: window)
             clickNavigationEdge(in: window, primary: true)
             precondition(choice == index && completionCount == 1 && !window.isVisible)
             precondition(defaults.bool(forKey: OnboardingController.completionKey))
         }
 
-        // Verify skip on step 1 and close window preserve current mode and mark complete.
+        let language = AppLanguageStore.shared
+        let previousLanguage = language.selection
+        defer { language.set(previousLanguage) }
         for closeWindow in [false, true] {
             defaults.removeObject(forKey: OnboardingController.completionKey)
             var completionCount = 0
@@ -104,6 +121,16 @@ import ApplicationServices
             guard let window = app.windows.first(where: { $0.title == "欢迎使用灯仔" && $0.isVisible }) else { fatalError("no window") }
             settle(window)
             if closeWindow {
+                window.appearance = NSAppearance(named: .darkAqua)
+                language.set(.english)
+                settle(window)
+                press("Companion", in: window)
+                try capture(window, "english-dark")
+                press(L("继续"), in: window)
+                try capture(window, "english-settings")
+                language.set(.traditionalChinese)
+                settle(window)
+                try capture(window, "traditional-settings")
                 window.performClose(nil)
             } else {
                 clickNavigationEdge(in: window, primary: false)
@@ -111,6 +138,6 @@ import ApplicationServices
             precondition(completionCount == 1 && !window.isVisible)
             precondition(defaults.bool(forKey: OnboardingController.completionKey))
         }
-        print("PASS: 3-step flow, all three modes, full button hit areas, skip and close preserve the current mode and mark onboarding complete")
+        print("PASS: two steps, preview drag, arrows, all modes, back, navigation hit areas, skip and close")
     }
 }

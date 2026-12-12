@@ -128,7 +128,7 @@ private struct PrivacySourceDisclosure<Icon: View, Accessory: View, Sources: Vie
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).help(LF("查看%@", sourceLabel)).accessibilityLabel(sourceLabel).accessibilityValue(expanded ? L("已展开") : L("已折叠"))
                 accessory() }
-            if expanded { VStack(alignment: .leading, spacing: 4, content: sources).frame(maxWidth: .infinity, alignment: .leading).padding(8).background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 7)).padding(.leading, 34) } }
+            if expanded { VStack(alignment: .leading, spacing: 4, content: sources).frame(maxWidth: .infinity, alignment: .leading).padding(8).background(SettingsMetrics.raised.opacity(0.65), in: RoundedRectangle(cornerRadius: 7)).padding(.leading, 34) } }
     } }
 private struct PrivacySourceLine: View { let title: String
     let hosts: [String]

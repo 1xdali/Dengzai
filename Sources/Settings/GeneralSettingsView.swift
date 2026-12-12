@@ -31,19 +31,7 @@ struct GeneralSettingsView: View {
     private var desktopPresenceHeroCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 8) {
-                Circle()
-                    .fill(Color(hex: 0xBA6847))
-                    .frame(width: 7, height: 7)
-                Text("DESKTOP PRESENCE")
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .tracking(1.1)
-                    .foregroundStyle(SettingsMetrics.ink)
-                Text("·")
-                    .foregroundStyle(SettingsMetrics.muted.opacity(0.6))
-                Text(L("决定灯仔如何驻留在你的 macOS 桌面"))
-                    .font(SettingsMetrics.caption)
-                    .foregroundStyle(SettingsMetrics.muted)
-                    .lineLimit(1)
+                Text(L("显示位置")).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
                 Spacer(minLength: 8)
                 loginLaunchChip
             }
@@ -96,7 +84,7 @@ struct GeneralSettingsView: View {
                                 .padding(.horizontal, 10)
                                 .frame(height: 26)
                                 .background(
-                                    selected ? Color.white : Color.black.opacity(0.045),
+                                    selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
                                     in: Capsule()
                                 )
                                 .overlay(
@@ -141,7 +129,7 @@ struct GeneralSettingsView: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 25)
-            .background(on ? Color.white : Color.black.opacity(0.055), in: Capsule())
+            .background(on ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.055), in: Capsule())
             .overlay(
                 Capsule()
                     .strokeBorder(on ? Color.black.opacity(0.12) : Color.black.opacity(0.06), lineWidth: 0.7)
@@ -194,7 +182,7 @@ struct GeneralSettingsView: View {
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                selected ? Color.white : Color.black.opacity(0.035),
+                selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.035),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous)
             )
             .overlay(
@@ -211,16 +199,9 @@ struct GeneralSettingsView: View {
 
     private func miniMacDesktopPreview(showsMenuBar: Bool, showsDock: Bool, selected: Bool) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: selected
-                            ? [Color(hex: 0xEAE6DF), Color(hex: 0xDCD7CE)]
-                            : [Color(hex: 0xECECEB), Color(hex: 0xE2E2E0)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            DaylightBackdrop(dark: palette.isDark)
+                .saturation(selected ? 1 : 0.28)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 
             VStack(spacing: 0) {
                 HStack(spacing: 3) {

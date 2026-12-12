@@ -151,7 +151,7 @@ struct MarketContractPicker: View { let store: MarketStore
                     }.padding(4)
                 }.background(alignment: .top) { if !isLoading { Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5).padding(.horizontal, 12) } }
             }.background(.white, in: RoundedRectangle(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(SettingsMetrics.divider))
-        }.padding(14).frame(width: 318, height: 337).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink).background(SettingsMetrics.page).preferredColorScheme(.light)
+        }.padding(14).frame(width: 318, height: 337).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink).background(SettingsMetrics.page)
             .onAppear { focused = true }.onReceive(store.$networkAllowed.removeDuplicates()) { networkAllowed = $0 }.task(id: "\(attempt)-\(networkAllowed)") { await load() } }
     private var header: some View { HStack(spacing: 9) { BinanceMark().fill(Color(hex: 0x9E6C03)).frame(width: 17, height: 17).frame(width: 34, height: 34)
                 .background(Color(hex: 0xFFF1D3), in: RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)

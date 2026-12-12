@@ -16,13 +16,10 @@ enum TigaColors { static let crimson = Color(hex: 0xD62E42)
     static let cyan = Color(hex: 0x35CFFF)
     static let silver = Color(hex: 0xD7DFEE)
     static let ink = Color(hex: 0x181E33) }
-enum TigaArtwork { static let peek: NSImage? = load("tiga-peek")
-    static let full: NSImage? = load("tiga-full")
-    private static func load(_ name: String) -> NSImage? { if let bundleURL = Bundle.main.resourceURL?.appendingPathComponent("Themes/Tiga/\(name).png"), FileManager.default.fileExists(atPath: bundleURL.path),
-           let image = NSImage(contentsOf: bundleURL) { return image }
-        let cwdURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Themes/Tiga/\(name).png")
-        if FileManager.default.fileExists(atPath: cwdURL.path), let image = NSImage(contentsOf: cwdURL) { return image }
-        return nil } }
+enum TigaArtwork {
+    static let peek: NSImage? = ThemeResourceImage.load(folder: "Tiga", name: "tiga-peek")
+    static let full: NSImage? = ThemeResourceImage.load(folder: "Tiga", name: "tiga-full")
+}
 struct TigaBackdrop: View { let palette: ThemePalette
     var body: some View { ZStack { LinearGradient(stops: palette.isDark
                     ? [.init(color: Color(hex: 0x0B0F1B), location: 0.0), .init(color: Color(hex: 0x19213A), location: 0.34), .init(color: Color(hex: 0x222C4A), location: 0.50),

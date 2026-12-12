@@ -150,19 +150,13 @@ struct BatmanEmblem: View { let dark: Bool
     private func contour(_ points: [(CGFloat, CGFloat)], closed: Bool = true) -> Path { Path { path in
             path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
             if closed { path.closeSubpath() } } } }
-enum HeroThemeArtwork { static let ironMan: NSImage? = load(folder: "IronMan", name: "iron-man-hero")
-    static let batman: NSImage? = load(folder: "Batman", name: "batman-hero")
-    private static func load(folder: String, name: String) -> NSImage? { if let bundleURL = Bundle.main.resourceURL?.appendingPathComponent("Themes/\(folder)/\(name).png"), FileManager.default.fileExists(atPath: bundleURL.path),
-           let image = NSImage(contentsOf: bundleURL) { return image }
-        let cwdURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Themes/\(folder)/\(name).png")
-        if FileManager.default.fileExists(atPath: cwdURL.path), let image = NSImage(contentsOf: cwdURL) { return image }
-        return nil } }
-enum WukongArtwork { static let hero: NSImage? = load("wukong-hero")
-    private static func load(_ name: String) -> NSImage? { if let bundleURL = Bundle.main.resourceURL?.appendingPathComponent("Themes/Wukong/\(name).png"), FileManager.default.fileExists(atPath: bundleURL.path),
-           let image = NSImage(contentsOf: bundleURL) { return image }
-        let cwdURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Themes/Wukong/\(name).png")
-        if FileManager.default.fileExists(atPath: cwdURL.path), let image = NSImage(contentsOf: cwdURL) { return image }
-        return nil } }
+enum HeroThemeArtwork {
+    static let ironMan: NSImage? = ThemeResourceImage.load(folder: "IronMan", name: "iron-man-hero")
+    static let batman: NSImage? = ThemeResourceImage.load(folder: "Batman", name: "batman-hero")
+}
+enum WukongArtwork {
+    static let hero: NSImage? = ThemeResourceImage.load(folder: "Wukong", name: "wukong-hero")
+}
 struct HeroEmblem: View { var body: some View { Canvas { context, size in
             let scale = min(size.width, size.height) / 72
             var drawing = context

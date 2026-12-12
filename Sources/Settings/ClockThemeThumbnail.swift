@@ -33,7 +33,7 @@ struct ClockThemeCatalog: View {
                     }
                     .padding(8)
                     .background(
-                        Color.white.opacity(selected ? 1 : 0.72),
+                        SettingsMetrics.raised.opacity(selected ? 1 : 0.72),
                         in: tileShape
                     )
                     .overlay(

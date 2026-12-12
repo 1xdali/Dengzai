@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Shared capsule toast paradigm for all Health reminders (Hydration, Look Far, Stand Up, Deep Breath).
@@ -208,5 +209,136 @@ struct HealthToastPressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
             .brightness(configuration.isPressed ? -0.05 : 0)
             .animation(.spring(response: 0.2, dampingFraction: 0.78), value: configuration.isPressed)
+    }
+}
+
+/// Shared floating NSPanel host for Health reminder toasts (EdgeLight & Hydration).
+@MainActor
+final class HealthToastPanelHost {
+    let size: NSSize
+    let level: NSWindow.Level
+    let followMouseScreen: Bool
+
+    private var panel: NSPanel?
+    private var dismissTimer: Timer?
+    var isHovered = false
+    private(set) var isVisible = false
+    private var presentationGeneration = UUID()
+
+    init(
+        size: NSSize,
+        level: NSWindow.Level,
+        followMouseScreen: Bool
+    ) {
+        self.size = size
+        self.level = level
+        self.followMouseScreen = followMouseScreen
+    }
+
+    func present<Content: View>(rootView: Content, autoDismissAfter duration: TimeInterval) {
+        dismissTimer?.invalidate()
+        dismissTimer = nil
+        isHovered = false
+        presentationGeneration = UUID()
+
+        let panel = self.panel ?? makePanel()
+        let host = NSHostingView(rootView: rootView)
+        host.frame = NSRect(origin: .zero, size: size)
+        host.wantsLayer = true
+        host.layer?.backgroundColor = NSColor.clear.cgColor
+        panel.contentView = host
+
+        let targetFrame = computeTargetFrame()
+        let startFrame = NSRect(x: targetFrame.origin.x, y: targetFrame.origin.y + 16, width: targetFrame.width, height: targetFrame.height)
+        panel.setFrame(startFrame, display: false)
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        isVisible = true
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.34
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+            panel.animator().setFrame(targetFrame, display: true)
+            panel.animator().alphaValue = 1
+        }
+        scheduleAutoDismiss(after: duration)
+    }
+
+    func hide(beforeFade: (() -> Void)? = nil) {
+        dismissTimer?.invalidate()
+        dismissTimer = nil
+        guard let panel, isVisible else { return }
+        isVisible = false
+        isHovered = false
+        beforeFade?()
+        let token = presentationGeneration
+        let endFrame = NSRect(x: panel.frame.origin.x, y: panel.frame.origin.y + 12, width: panel.frame.width, height: panel.frame.height)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.22
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 1, 1)
+            panel.animator().setFrame(endFrame, display: true)
+            panel.animator().alphaValue = 0
+        }, completionHandler: {
+            Task { @MainActor in
+                if !self.isVisible && self.presentationGeneration == token {
+                    panel.orderOut(nil)
+                    panel.contentView = nil
+                }
+            }
+        })
+    }
+
+    func scheduleAutoDismiss(after seconds: TimeInterval, completion: (@MainActor () -> Void)? = nil) {
+        dismissTimer?.invalidate()
+        dismissTimer = nil
+        guard isVisible else { return }
+        dismissTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] timer in
+            Task { @MainActor in
+                guard let self, self.isVisible, self.dismissTimer === timer, !self.isHovered || seconds <= 1.3 else { return }
+                self.hide()
+                completion?()
+            }
+        }
+    }
+
+    private func computeTargetFrame() -> NSRect {
+        let screen: NSScreen? = if followMouseScreen {
+            NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }) ?? NSScreen.main ?? NSScreen.screens.first
+        } else {
+            NSScreen.main ?? NSScreen.screens.first
+        }
+        let full = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let visible = screen?.visibleFrame ?? full
+        let w = size.width
+        let h = size.height
+        if let notch = NSApp.windows.first(where: { win in
+            win !== panel && win.isVisible && win.frame.height >= 24 && win.frame.height <= 96
+                && win.frame.width >= 180 && win.frame.width <= 720
+                && abs(win.frame.midX - full.midX) < 120 && win.frame.maxY >= full.maxY - 8
+        }) {
+            let x = (notch.frame.midX - w / 2).rounded()
+            let y = (notch.frame.minY - h - 10).rounded()
+            return NSRect(x: max(visible.minX + 12, min(visible.maxX - w - 12, x)), y: y, width: w, height: h)
+        }
+        return NSRect(x: (full.midX - w / 2).rounded(), y: (visible.maxY - h - 12).rounded(), width: w, height: h)
+    }
+
+    private func makePanel() -> NSPanel {
+        let p = NSPanel(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.level = level
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        p.isMovable = false
+        p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
+        panel = p
+        return p
     }
 }

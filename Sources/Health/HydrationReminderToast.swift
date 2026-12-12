@@ -3,21 +3,13 @@ import SwiftUI
 
 @MainActor final class HydrationReminderToastController: NSObject {
     static let shared = HydrationReminderToastController()
-    static let toastSize = NSSize(width: 376, height: 66)
+    static let toastSize = HealthReminderToastShell<EmptyView, EmptyView, EmptyView>.defaultSize
 
-    private var panel: NSPanel?
-    private var dismissTimer: Timer?
-    private var isHovered = false
-    private(set) var isVisible = false
-    private var presentationGeneration = UUID()
+    private let host = HealthToastPanelHost(size: toastSize, level: .statusBar, followMouseScreen: false)
+    var isVisible: Bool { host.isVisible }
 
     func show() {
-        dismissTimer?.invalidate()
-        dismissTimer = nil
-        isHovered = false
-        presentationGeneration = UUID()
         HydrationReminderScheduler.shared.triggerReminder()
-        let panel = self.panel ?? makePanel()
         let nextTimeText = Self.nextScheduledTimeText()
         let root = HydrationReminderToastView(
             nextTimeText: nextTimeText,
@@ -27,7 +19,7 @@ import SwiftUI
                 let preferences = HydrationPreferences.shared
                 preferences.recordDrink()
                 HydrationReminderScheduler.shared.clearReminder()
-                self.scheduleAutoDismiss(after: 1.15)
+                self.host.scheduleAutoDismiss(after: 1.15)
                 return preferences.todayDrinkCount
             },
             onSnooze: { [weak self] in
@@ -42,66 +34,19 @@ import SwiftUI
             },
             onHoverChange: { [weak self] hovering in
                 guard let self, self.isVisible else { return }
-                self.isHovered = hovering
-                if !hovering { self.scheduleAutoDismiss(after: 10) }
+                self.host.isHovered = hovering
+                if !hovering { self.host.scheduleAutoDismiss(after: 10) }
             }
         )
-        let host = NSHostingView(rootView: root)
-        host.frame = NSRect(origin: .zero, size: Self.toastSize)
-        host.wantsLayer = true
-        host.layer?.backgroundColor = NSColor.clear.cgColor
-        panel.contentView = host
-
-        let targetFrame = computeTargetFrame()
-        let startFrame = NSRect(
-            x: targetFrame.origin.x,
-            y: targetFrame.origin.y + 16,
-            width: targetFrame.width,
-            height: targetFrame.height
-        )
-        panel.setFrame(startFrame, display: false)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        isVisible = true
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.34
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            panel.animator().setFrame(targetFrame, display: true)
-            panel.animator().alphaValue = 1
-        }
-        scheduleAutoDismiss(after: 20)
+        host.present(rootView: root, autoDismissAfter: 20)
     }
 
     func hide() {
-        dismissTimer?.invalidate()
-        dismissTimer = nil
-        guard let panel, isVisible else { return }
-        isVisible = false
-        isHovered = false
-        let token = presentationGeneration
-        if !HydrationPreferences.shared.reminderEnabled {
-            HydrationReminderScheduler.shared.clearReminder()
-        }
-        let endFrame = NSRect(
-            x: panel.frame.origin.x,
-            y: panel.frame.origin.y + 12,
-            width: panel.frame.width,
-            height: panel.frame.height
-        )
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.22
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 1, 1)
-            panel.animator().setFrame(endFrame, display: true)
-            panel.animator().alphaValue = 0
-        }, completionHandler: {
-            Task { @MainActor in
-                if !self.isVisible && self.presentationGeneration == token {
-                    panel.orderOut(nil)
-                    panel.contentView = nil
-                }
+        host.hide {
+            if !HydrationPreferences.shared.reminderEnabled {
+                HydrationReminderScheduler.shared.clearReminder()
             }
-        })
+        }
     }
 
     private static let timeFormatter: DateFormatter = {
@@ -117,56 +62,6 @@ import SwiftUI
             return ""
         }
         return timeFormatter.string(from: next)
-    }
-
-    private func scheduleAutoDismiss(after seconds: TimeInterval) {
-        dismissTimer?.invalidate()
-        dismissTimer = nil
-        guard isVisible else { return }
-        dismissTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] timer in
-            Task { @MainActor in
-                guard let self, self.isVisible, self.dismissTimer === timer, !self.isHovered || seconds <= 1.3 else { return }
-                self.hide()
-            }
-        }
-    }
-
-    private func computeTargetFrame() -> NSRect {
-        let screen = NSScreen.main ?? NSScreen.screens.first
-        let full = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let visible = screen?.visibleFrame ?? full
-        let w = Self.toastSize.width
-        let h = Self.toastSize.height
-        if let notch = NSApp.windows.first(where: { win in
-            win !== panel && win.isVisible && win.frame.height >= 24 && win.frame.height <= 96
-                && win.frame.width >= 180 && win.frame.width <= 720
-                && abs(win.frame.midX - full.midX) < 120 && win.frame.maxY >= full.maxY - 8
-        }) {
-            let x = (notch.frame.midX - w / 2).rounded()
-            let y = (notch.frame.minY - h - 10).rounded()
-            return NSRect(x: max(visible.minX + 12, min(visible.maxX - w - 12, x)), y: y, width: w, height: h)
-        }
-        let x = (full.midX - w / 2).rounded()
-        let y = (visible.maxY - h - 12).rounded()
-        return NSRect(x: x, y: y, width: w, height: h)
-    }
-
-    private func makePanel() -> NSPanel {
-        let p = NSPanel(
-            contentRect: NSRect(origin: .zero, size: Self.toastSize),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = true
-        p.level = .statusBar
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        p.hidesOnDeactivate = false
-        p.isReleasedWhenClosed = false
-        panel = p
-        return p
     }
 }
 

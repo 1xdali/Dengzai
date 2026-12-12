@@ -22,7 +22,7 @@ struct SettingsSegmentedControl<Option: Hashable & Identifiable>: View {
                         .background {
                             if selected {
                                 Capsule(style: .continuous)
-                                    .fill(Color.white)
+                                    .fill(SettingsMetrics.raised)
                                     .shadow(color: .black.opacity(0.09), radius: 2.5, y: 1)
                                     .matchedGeometryEffect(id: "settingsSegPill", in: pillNamespace)
                             }

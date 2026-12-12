@@ -186,14 +186,17 @@ struct CompanionItemView: View {
                     }.buttonStyle(.plain).accessibilityLabel(waiting ? waitingLabel : LF("在 %@ 中打开当前音乐", music.provider.name))
                 } else {
                     Button { music.connect() } label: {
-                        Label(music.busy ? L("连接中") : LF("连接 %@", music.provider.name), systemImage: "music.note").lineLimit(1).minimumScaleFactor(0.85)
-                    }.buttonStyle(.plain).font(.system(size: 10)).disabled(music.busy).help(music.message ?? LF("连接 %@", music.provider.name))
+                        HStack(spacing: 4) {
+                            Image(systemName: music.busy ? "hourglass" : "headphones").accessibilityHidden(true)
+                            Text(music.busy ? L("连接中") : LF("连接 %@", music.provider.name)).lineLimit(1).minimumScaleFactor(0.82)
+                        }.frame(maxWidth: .infinity, minHeight: 18).contentShape(Rectangle())
+                    }.buttonStyle(CompanionPressStyle()).font(.system(size: 11, weight: .medium)).disabled(music.busy).help(music.message ?? LF("连接 %@", music.provider.name))
                 }
             }.companionMusicSlot(context)
         case .musicControls:
             if !bar && !music.connected {
                 Button(music.busy ? L("连接中") : LF("连接 %@", music.provider.name)) { music.connect() }
-                    .buttonStyle(.plain).font(.system(size: 11)).disabled(music.busy).help(music.message ?? LF("连接 %@", music.provider.name))
+                    .buttonStyle(CompanionPressStyle()).font(.system(size: 11)).disabled(music.busy).help(music.message ?? LF("连接 %@", music.provider.name))
             } else if preferences.appearanceStyle == .braunCharcoal {
                 HStack(spacing: 3) {
                     BraunMusicKeyGroup {
@@ -245,7 +248,7 @@ struct CompanionItemView: View {
                 if let systemIcon { Image(systemName: systemIcon).font(.system(size: 13)) }
                 else { PhosphorIcon(name, size: 15).background(PhosphorInk(name, size: 15)) }
             }.frame(width: bar ? 22 : 24, height: bar ? 24 : 26).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(title)
+        }.buttonStyle(CompanionPressStyle()).accessibilityLabel(title).help(title)
     }
 
     private func braunMusicTool(_ name: String, _ title: String, systemIcon: String? = nil, accent: Bool = false, action: @escaping () -> Void) -> some View {
@@ -267,7 +270,24 @@ struct CompanionItemView: View {
     private func iconButton(muted: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             CompanionToolbarIcon(item: item, context: context, asset: preferences.marketAsset, muted: muted).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(item.title)
+        }.buttonStyle(CompanionPressStyle()).accessibilityLabel(item.title).help(item.detail)
+    }
+}
+
+private struct CompanionPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(.white.opacity(configuration.isPressed ? 0.21 : hovered && enabled ? 0.12 : 0)))
+            .opacity(enabled ? 1 : 0.55)
+            .onHover { hovered = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: configuration.isPressed)
     }
 }
 
@@ -325,7 +345,9 @@ struct NotchMarketView: View {
     var body: some View {
         Button { Task { notice = await open() } } label: {
             CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price, artwork: store.artworks[preferences.marketAsset], style: preferences.appearanceStyle)
-        }.buttonStyle(.plain)
+        }.buttonStyle(CompanionPressStyle())
+            .help(CompanionItem.market.detail)
+            .accessibilityValue(store.quotes[preferences.marketAsset].map { MarketFormat.price($0.price, asset: preferences.marketAsset) } ?? "—")
             .accessibilityLabel(LF("%@ 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView", preferences.marketAsset.name))
             .alert(L("无法打开 TradingView"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
                 Button(L("好")) { notice = nil }
@@ -457,7 +479,9 @@ struct MusicArtworkView: View {
         Group {
             if let image { Image(nsImage: image).resizable().scaledToFill() }
             else { Image(systemName: "music.note").font(.system(size: 11)).foregroundStyle(.gray).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white.opacity(0.08)) }
-        }.frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 3)).accessibilityLabel(L("音乐封面"))
+        }.frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+            .accessibilityLabel(L("音乐封面"))
     }
 }
 

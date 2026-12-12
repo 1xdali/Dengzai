@@ -159,7 +159,11 @@ struct NotebookView: View {
             } else if let skin = palette.heroSkin { HeroBackdrop(skin: skin, palette: palette, texture: .init(material: theme.material, amount: theme.grain, hue: theme.textureHueBucket, dark: palette.isDark))
             } else if !palette.isFlat { LinearGradient(colors: palette.stops.map { $0.opacity(0.38) } + [.clear], startPoint: .topLeading, endPoint: .bottomTrailing)
                 PaperGrainView(key: .init(material: theme.material, amount: theme.grain, hue: theme.textureHueBucket, dark: palette.isDark
-                )).equatable() }
+                )).equatable()
+                FilmGrain().opacity((palette.isDark ? 0.035 : 0.055) * theme.grain)
+                LinearGradient(colors: [.white.opacity(palette.isDark ? 0.025 : 0.18), .clear, .black.opacity(0.045)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing).allowsHitTesting(false)
+            }
             VStack(alignment: .leading, spacing: 0) { HStack(spacing: 2) { HStack(spacing: 6) {
                         CreationSubmodeButton(submode: modes.creationSubmode, ink: palette.ink) {
                             withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
@@ -212,6 +216,14 @@ struct NotebookView: View {
                         .clipped()
                 }
                 unifiedContentBody
+                    .overlay(alignment: .bottomTrailing) {
+                        if justSaved && !reduceMotion && store.draft.body.isEmpty {
+                            Image(systemName: "doc.badge.checkmark").font(.system(size: 22))
+                                .foregroundStyle(palette.accent).padding(.trailing, 40).padding(.bottom, 8)
+                                .transition(.asymmetric(insertion: .offset(y: -22).combined(with: .opacity), removal: .scale(scale: 0.5).combined(with: .opacity)))
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
                 if showSubBar {
                     NotionFormStatusBanner(store: formStore, palette: palette, showResolution: $showSubmissionResolution)
                         .padding(.horizontal, contentSideInset)
@@ -488,7 +500,7 @@ struct NotebookView: View {
                             }
                         }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, isTableMode ? 16 : contentSideInset)
                         .padding(.vertical, noteSectionGap)
                     }
                 }
@@ -624,8 +636,7 @@ struct NotebookView: View {
                     }
                 }
                 .buttonStyle(PressedButton(heroSkin: palette.heroSkin, accent: palette.accent, onAccent: palette.onAccent, enabled: enabled))
-                .shadow(color: justSaved ? palette.accent.opacity(0.45) : .clear, radius: justSaved ? 9 : 0, y: 0)
-                .scaleEffect(justSaved ? 1.03 : 1)
+                .scaleEffect(justSaved && !reduceMotion ? 1.02 : 1)
                 .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: justSaved)
                 .accessibilityLabel(isTableMode ? LF("保存到 %@", formStore.schema?.name ?? "Notion") : (store.draft.awaitingConfirmation ? L("确认保存结果") : LF("保存到 %@", store.destinationName)))
                 .disabled(!enabled)

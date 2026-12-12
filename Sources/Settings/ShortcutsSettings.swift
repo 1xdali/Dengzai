@@ -52,7 +52,7 @@ struct GeneralShortcutsSection: View {
                                 .frame(minHeight: 24)
                                 .background(
                                     LinearGradient(
-                                        colors: [Color.white, Color(hex: 0xF3F3F4)],
+                                        colors: [SettingsMetrics.raised, SettingsMetrics.card],
                                         startPoint: .top,
                                         endPoint: .bottom
                                     ),
@@ -66,7 +66,7 @@ struct GeneralShortcutsSection: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(SettingsMetrics.raised.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.6)

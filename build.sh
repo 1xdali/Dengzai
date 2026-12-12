@@ -33,11 +33,20 @@ PY
     SWIFT_FLAGS+=(-F "$SPARKLE_SDK" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
 fi
 APP_SOURCES=(Sources/**/*.swift)
-swiftc -O -whole-module-optimization -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang -Xlinker -dead_strip "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o ".build/release/$EXECUTABLE"
-# Strip release-only symbols before packaging/signing. Runtime metadata is retained.
-xcrun strip -S -x ".build/release/$EXECUTABLE" 2> .build/release/strip.log
+BUILD_MODE="${DENGZAI_BUILD_MODE:-release}"
+if [[ "$BUILD_MODE" == "fast" ]]; then
+    BIN_PATH=".build/fast/$EXECUTABLE"
+    python3 tools/incremental-swiftc.py .build/fast "$BIN_PATH" \
+        -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang "${SWIFT_FLAGS[@]}" \
+        -- "${APP_SOURCES[@]}"
+else
+    BIN_PATH=".build/release/$EXECUTABLE"
+    swiftc -O -whole-module-optimization -parse-as-library -target arm64-apple-macos13.0 -module-cache-path .build/clang -Xlinker -dead_strip "${SWIFT_FLAGS[@]}" "${APP_SOURCES[@]}" -o "$BIN_PATH"
+    # Strip release-only symbols before packaging/signing. Runtime metadata is retained.
+    xcrun strip -S -x "$BIN_PATH" 2> .build/release/strip.log
+fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp ".build/release/$EXECUTABLE" "$APP/Contents/MacOS/$EXECUTABLE"
+cp "$BIN_PATH" "$APP/Contents/MacOS/$EXECUTABLE"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

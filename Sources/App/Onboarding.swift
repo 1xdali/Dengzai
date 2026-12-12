@@ -1,263 +1,499 @@
 import AppKit
 import SwiftUI
-@MainActor final class OnboardingController: NSObject, NSWindowDelegate { static let completionKey = "Dengzai.Onboarding.Completed.v1"
+
+@MainActor final class OnboardingController: NSObject, NSWindowDelegate {
+    static let completionKey = "Dengzai.Onboarding.Completed.v1"
     private var window: NSWindow?
     private let finish: () -> Void
     private let initialPresentation: Int
     private let defaults: UserDefaults
     private let choose: (Int) -> Void
     private var languageObserver: NSObjectProtocol?
-    init(initialPresentation: Int, defaults: UserDefaults = .standard, choose: @escaping (Int) -> Void, finish: @escaping () -> Void) { self.initialPresentation = initialPresentation
+
+    init(initialPresentation: Int, defaults: UserDefaults = .standard, choose: @escaping (Int) -> Void, finish: @escaping () -> Void) {
+        self.initialPresentation = initialPresentation
         self.defaults = defaults
         self.choose = choose
-        self.finish = finish }
-    deinit { if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) } }
-    func show() { if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
-        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 840, height: 552), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        self.finish = finish
+    }
+
+    deinit {
+        if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
+    }
+
+    func show() {
+        if let window {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 568),
+                             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         panel.title = L("欢迎使用灯仔")
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.titlebarSeparatorStyle = .none
-        panel.toolbar = nil
         panel.isReleasedWhenClosed = false
-        panel.isMovableByWindowBackground = true
-        panel.backgroundColor = NSColor(calibratedRed: 0.969, green: 0.969, blue: 0.976, alpha: 1)
-        panel.appearance = NSAppearance(named: .aqua)
         panel.contentView = NSHostingView(rootView: OnboardingView(initialPresentation: initialPresentation) { [weak self] choice in
-            guard let self else { return }
+            guard let self, let window = self.window else { return }
             if let choice { self.choose(choice) }
-            self.complete()})
+            window.close()
+        })
         panel.delegate = self
         panel.center()
         window = panel
         languageObserver = NotificationCenter.default.addObserver(forName: .appLanguageDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.window?.title = L("欢迎使用灯仔") } }
+            MainActor.assumeIsolated { self?.window?.title = L("欢迎使用灯仔") }
+        }
         panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true) }
-    private func complete() { defaults.set(true, forKey: Self.completionKey)
-        cleanupLanguageObserver()
-        window?.delegate = nil
-        window?.close()
-        window = nil
-        finish() }
-    func windowShouldClose(_ sender: NSWindow) -> Bool { defaults.set(true, forKey: Self.completionKey)
-        cleanupLanguageObserver()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        defaults.set(true, forKey: Self.completionKey)
+        if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
+        languageObserver = nil
         window?.delegate = nil
         window = nil
         finish()
-        return true }
-    private func cleanupLanguageObserver() { if let languageObserver { NotificationCenter.default.removeObserver(languageObserver)
-            self.languageObserver = nil } } }
-private enum OnboardingStep: Int, CaseIterable {
-    case welcome = 0
-    case chooseMode = 1
-    case ready = 2 }
+    }
+}
+
+private enum StartingMode: Int, CaseIterable {
+    case companion, clock, write
+
+    var name: String {
+        switch self {
+        case .companion: return L("陪伴")
+        case .clock: return L("时钟")
+        case .write: return L("创作")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .companion: return L("在屏幕顶部看时间、切歌、查行情")
+        case .clock: return L("在桌面放一台能换表盘的小钟")
+        case .write: return L("随手记下想法，存进常用的笔记应用")
+        }
+    }
+
+    var tip: String {
+        switch self {
+        case .companion: return L("想记点什么？点顶部的铅笔就能写。")
+        case .clock: return L("拉一下时钟左侧的摇杆，随机换个表盘。")
+        case .write: return L("写到一半也能离开，草稿会自动保存在本机。")
+        }
+    }
+}
+
 private struct OnboardingView: View {
-    @ObservedObject private var languageStore = AppLanguageStore.shared
+    @ObservedObject private var language = AppLanguageStore.shared
     @ObservedObject private var login = LaunchAtLoginStore.shared
     @ObservedObject private var presence = AppPresenceStore.shared
-    @State private var step: OnboardingStep = .welcome
-    @State private var presentation: Int
-    @State private var hoveredMode: Int?
-    @State private var hoveredSecondary = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @State private var configuring = false
+    @State private var mode: StartingMode
+    @State private var hovered: StartingMode?
+    @State private var drag: CGFloat = 0
     let done: (Int?) -> Void
-    init(initialPresentation: Int, done: @escaping (Int?) -> Void) { _presentation = State(initialValue: initialPresentation)
-        self.done = done }
-    private let canvas = Color(hex: 0xF7F7F9)
-    private let ink = Color(hex: 0x1D1D1F)
-    private let muted = Color(hex: 0x6E6E73)
-    private let cardSurface = Color.white
-    private let lampLight = ThemePresets.all.first { $0.id == "lamp" }!.palette(dark: false)
-    var body: some View { let _ = languageStore.effective
-        ZStack(alignment: .topTrailing) { backgroundLayer
-            VStack(spacing: 0) { Group { switch step {
-                    case .welcome: welcomeStep
-                    case .chooseMode: chooseModeStep
-                    case .ready: readyStep }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).animation(.spring(response: 0.34, dampingFraction: 0.88), value: step)
-                bottomBar }
-            languageMenu.padding(.top, 14).padding(.trailing, 18)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(ink).ignoresSafeArea().preferredColorScheme(.light) }
-    private var backgroundLayer: some View { ZStack { canvas
-            RadialGradient(colors: [Color(hex: 0xF6C177).opacity(0.14), Color(hex: 0xE7ECFA).opacity(0.16), .clear], center: UnitPoint(x: 0.5, y: 0.08), startRadius: 12, endRadius: 430).allowsHitTesting(false)
-        }.ignoresSafeArea() }
-    private var languageMenu: some View { Menu { ForEach(AppLanguage.allCases) { option in
-                Button { languageStore.set(option)
-                } label: { if languageStore.selection == option { Label(option.menuTitle, systemImage: "checkmark")
-                    } else { Text(option.menuTitle) } } }
-        } label: { HStack(spacing: 5) { Image(systemName: "globe").font(.system(size: 11, weight: .medium))
-                Text(shortLanguageLabel).font(.system(size: 11.5, weight: .medium))
-            }.foregroundStyle(muted).padding(.horizontal, 10).frame(height: 26)
-        }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L("切换语言")) }
-    private var shortLanguageLabel: String { switch languageStore.effective {
-        case .simplifiedChinese, .system: return "简体中文"
-        case .traditionalChinese: return "繁體中文"
-        case .english: return "English" } }
-    private var welcomeStep: some View { VStack(spacing: 0) { Spacer(minLength: 42)
-            logo.frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous)).shadow(color: Color.black.opacity(0.10), radius: 14, y: 6)
-                .shadow(color: Color(hex: 0xE6A23C).opacity(0.18), radius: 22, y: 4).padding(.bottom, 18)
-            Text(L("欢迎来到灯仔")).font(.system(size: 30, weight: .semibold)).tracking(-0.7).foregroundStyle(ink)
-            Text(L("一个轻巧的桌面伙伴，陪你记想法、看时间、听音乐。")).font(.system(size: 14)).foregroundStyle(muted).padding(.top, 9)
-            HStack(spacing: 14) { pillarCard(title: L("顶部陪伴"), detail: L("贴合屏幕顶部，随时看时间、听歌和盯行情")
-                ) { NotchModeIcon(size: 20).foregroundStyle(ink) }
-                pillarCard(title: L("桌面时钟"), detail: L("多款质感表盘，拨动摇杆随时换肤")
-                ) { FloatingClockIcon(size: 18).foregroundStyle(ink) }
-                pillarCard(title: L("随手创作"), detail: L("打开即写，一键收好到你的常用笔记")
-                ) { PhosphorIcon("pencil-simple", size: 17).foregroundStyle(ink) }
-            }.padding(.horizontal, 44).padding(.top, 36)
-            Spacer(minLength: 24) } }
-    private func pillarCard<Icon: View>(title: String, detail: String, @ViewBuilder icon: () -> Icon) -> some View { VStack(alignment: .leading, spacing: 10) { ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: 0xF2F2F5)).frame(width: 38, height: 38)
-                icon() }
-            Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(ink)
-            Text(detail).font(.system(size: 12)).lineSpacing(2.5).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true).frame(minHeight: 34, alignment: .topLeading)
-        }.padding(18).frame(maxWidth: .infinity, alignment: .topLeading).background(cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.black.opacity(0.06), lineWidth: 1)).shadow(color: Color.black.opacity(0.03), radius: 6, y: 2) }
-    private var chooseModeStep: some View { VStack(spacing: 0) { Spacer(minLength: 36)
-            Text(L("从哪个界面开始？")).font(.system(size: 26, weight: .semibold)).tracking(-0.6).foregroundStyle(ink)
-            Text(L("随时可以在界面里一键切换，不用担心选错。")).font(.system(size: 13.5)).foregroundStyle(muted).padding(.top, 7)
-            HStack(spacing: 14) { modeCard(value: 0, name: L("陪伴"), detail: L("常驻屏幕顶部，顺手看时间、切歌和盯行情。")
-                ) { NotchModeIcon(size: 15)
-                } preview: { miniDesktop { companionPreview } }
-                modeCard(value: 1, name: L("时钟"), detail: L("留在桌面的小钟，可随意拖动，也能换主题。")
-                ) { FloatingClockIcon(size: 14)
-                } preview: { miniDesktop { clockPreview } }
-                modeCard(value: 2, name: L("创作"), detail: L("随时记下一段想法，直达你的常用笔记工具。")
-                ) { PhosphorIcon("pencil-simple", size: 14)
-                } preview: { miniDesktop { creationPreview } }
-            }.padding(.horizontal, 40).padding(.top, 28)
-            Spacer(minLength: 20) } }
-    private var readyStep: some View { VStack(spacing: 0) { Spacer(minLength: 38)
-            Text(L("准备就绪")).font(.system(size: 26, weight: .semibold)).tracking(-0.6).foregroundStyle(ink)
-            Text(L("按你的习惯调两项小设置，马上就能开始。")).font(.system(size: 13.5)).foregroundStyle(muted).padding(.top, 7)
-            VStack(spacing: 0) { readyRow(title: L("初始形态"), detail: selectedModeDetail
-                ) { Picker(L("初始形态"), selection: $presentation) { Text(L("陪伴")).tag(0)
-                        Text(L("时钟")).tag(1)
-                        Text(L("创作")).tag(2)
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 178) }
-                Divider().opacity(0.55)
-                readyRow(title: L("登录时启动"), detail: L("登录 macOS 时自动打开灯仔")
-                ) { Toggle("", isOn: Binding(get: { login.state.requested }, set: { enabled in Task { await login.setEnabled(enabled) } }
-                    )).labelsHidden().toggleStyle(.switch).disabled(login.busy) }
-                Divider().opacity(0.55)
-                readyRow(title: L("显示位置"), detail: L("控制灯仔出现在 Dock 或菜单栏")
-                ) { Picker(L("显示位置"), selection: $presence.mode) { ForEach(AppPresence.allCases) { item in
-                            Text(item.title).tag(item) }
-                    }.labelsHidden().pickerStyle(.menu).fixedSize() }
-            }.padding(.horizontal, 20).padding(.vertical, 6).frame(width: 540).background(cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.black.opacity(0.06), lineWidth: 1)).shadow(color: Color.black.opacity(0.035), radius: 10, y: 4).padding(.top, 28)
-            Text(L("更多小玩法（专注飞行、答案之书、水滴星球等），之后可随时在「设置 → 插件」按需开启。")).font(.system(size: 12)).foregroundStyle(muted.opacity(0.85)).multilineTextAlignment(.center).frame(maxWidth: 520).padding(.top, 18)
-            Spacer(minLength: 20) } }
-    private func readyRow<Accessory: View>(title: String, detail: String, @ViewBuilder accessory: () -> Accessory) -> some View { HStack(spacing: 16) { VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 14, weight: .medium)).foregroundStyle(ink)
-                Text(detail).font(.system(size: 12)).foregroundStyle(muted) }
-            Spacer(minLength: 16)
-            accessory()
-        }.padding(.vertical, 14) }
-    private var selectedModeDetail: String { switch presentation {
-        case 0: return L("常驻屏幕顶部，顺手看时间、切歌和盯行情。")
-        case 1: return L("留在桌面的小钟，可随意拖动，也能换主题。")
-        default: return L("随时记下一段想法，直达你的常用笔记工具。") } }
-    private var bottomBar: some View { ZStack { HStack(spacing: 7) { ForEach(OnboardingStep.allCases, id: \.rawValue) { item in
-                    Capsule().fill(item == step ? ink : Color.black.opacity(0.15)).frame(width: item == step ? 18 : 6, height: 6).animation(.spring(response: 0.28, dampingFraction: 0.85), value: step) }
-            }.accessibilityHidden(true)
-            HStack { if step == .welcome { Button { done(nil) } label: { Text(L("跳过")).font(.system(size: 13.5, weight: .medium)).foregroundStyle(hoveredSecondary ? ink : muted).frame(width: 92, height: 42)
-                            .background(Color.black.opacity(hoveredSecondary ? 0.055 : 0), in: Capsule()).contentShape(Capsule())
-                    }.buttonStyle(.plain).onHover { hoveredSecondary = $0 }
-                } else { Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { step = OnboardingStep(rawValue: step.rawValue - 1) ?? .welcome }
-                    } label: { Text(L("上一步")).font(.system(size: 13.5, weight: .medium)).foregroundStyle(hoveredSecondary ? ink : muted).frame(width: 92, height: 42)
-                            .background(Color.black.opacity(hoveredSecondary ? 0.055 : 0), in: Capsule()).contentShape(Capsule())
-                    }.buttonStyle(.plain).onHover { hoveredSecondary = $0 } }
+
+    private static let logo = Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
+        .flatMap { NSImage(contentsOf: $0) } ?? NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+    private var dark: Bool { scheme == .dark }
+    private var ink: Color { Color(hex: dark ? 0xF5F1E8 : 0x1C302A) }
+    private var paper: Color { Color(hex: dark ? 0x242321 : 0xF5F3ED) }
+    private var movement: Animation? { reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.88) }
+    private var keyWidth: CGFloat { language.effective == .english ? 140 : 108 }
+
+    init(initialPresentation: Int, done: @escaping (Int?) -> Void) {
+        _mode = State(initialValue: StartingMode(rawValue: initialPresentation) ?? .clock)
+        self.done = done
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Text(configuring ? L("启动设置") : L("从哪个界面开始？"))
+                .font(language.effective == .english ? .system(size: 32, design: .serif) : .custom("Songti SC", size: 32))
+                .id(configuring).transition(.opacity)
+                .frame(height: 48).accessibilityAddTraits(.isHeader)
+            OnboardingObject(position: position)
+                .scaleEffect(configuring ? 0.56 : 1)
+                .frame(maxWidth: .infinity).frame(height: configuring ? 144 : 252)
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.07), .init(color: .black, location: 0.17),
+                                           .init(color: .black, location: 0.83), .init(color: .clear, location: 0.93)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+                .accessibilityHidden(true)
+                .overlay {
+                    if !configuring {
+                        PreviewDragSurface { distance in
+                            drag = min(OnboardingObject.stride, max(-OnboardingObject.stride, distance))
+                        } finish: { distance in
+                            let direction = distance < 0 ? 1 : -1
+                            select(abs(distance) > 64 ? StartingMode(rawValue: mode.rawValue + direction) : nil)
+                        }.frame(width: 528, height: 208).accessibilityHidden(true)
+                        HStack {
+                            arrow(-1)
+                            Spacer()
+                            arrow(1)
+                        }.padding(.horizontal, 52)
+                    }
+                }
+            if configuring {
+                Text(mode.tip).font(.system(size: 14)).foregroundStyle(ink.opacity(0.75))
+                settings.id(language.effective).padding(.top, 16)
+            } else {
+                modeSwitch
+                Text(mode.detail).font(.system(size: 15)).foregroundStyle(ink.opacity(0.75))
+                    .id(mode).transition(.opacity)
+                    .padding(.top, 16)
+            }
+            Spacer(minLength: 0)
+            navigation
+        }
+        .foregroundStyle(ink)
+        .background { DaylightBackdrop(dark: dark) }.ignoresSafeArea()
+    }
+
+    private var position: CGFloat {
+        let current = CGFloat(mode.rawValue)
+        guard !reduceMotion else { return current }
+        let proposed = current - drag / OnboardingObject.stride
+        let bounded = min(CGFloat(StartingMode.allCases.count - 1), max(0, proposed))
+        let excess = proposed - bounded
+        return bounded + excess / (3 + 9 * abs(excess))
+    }
+
+    private func select(_ next: StartingMode?) {
+        withAnimation(movement) {
+            drag = 0
+            if let next { mode = next }
+        }
+    }
+
+    private func arrow(_ direction: Int) -> some View {
+        let destination = StartingMode(rawValue: mode.rawValue + direction)
+        return Button { select(destination) } label: {
+            Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
+                .font(.system(size: 16, weight: .medium)).frame(width: 44, height: 44).contentShape(Circle())
+        }.buttonStyle(PreviewArrowStyle()).keyboardShortcut(direction < 0 ? .leftArrow : .rightArrow, modifiers: [])
+            .accessibilityLabel(direction < 0 ? L("上一个界面") : L("下一个界面"))
+            .accessibilityValue(destination?.name ?? "").accessibilityHidden(destination == nil)
+            .disabled(destination == nil).opacity(destination == nil ? 0 : 1)
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Image(nsImage: Self.logo).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
+            Text(L("灯仔")).font(.system(size: 15, weight: .medium))
+        }.frame(maxWidth: .infinity).frame(height: 64)
+            .overlay(alignment: .trailing) {
+                Menu {
+                    Picker(L("切换语言"), selection: $language.selection) {
+                        ForEach(AppLanguage.allCases) { Text($0.menuTitle).tag($0) }
+                    }.pickerStyle(.inline)
+                } label: {
+                    Label(language.effective.menuTitle, systemImage: "globe")
+                }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel(L("切换语言"))
+                    .foregroundStyle(ink.opacity(0.7)).padding(.trailing, 24)
+            }
+    }
+
+    private var modeSwitch: some View {
+        let track = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return HStack(spacing: 0) {
+            ForEach(StartingMode.allCases, id: \.self) { option in
+                let selected = option == mode
+                Button { select(option) } label: {
+                    HStack(spacing: 8) {
+                        Group {
+                            switch option {
+                            case .companion: NotchModeIcon(size: 18)
+                            case .clock: FloatingClockIcon(size: 16)
+                            case .write: PhosphorIcon("pencil-simple", size: 16)
+                            }
+                        }.frame(width: 20).accessibilityHidden(true)
+                        Text(option.name).font(.system(size: 14, weight: .medium))
+                    }.foregroundStyle(ink.opacity(hovered == option ? 1 : 1 - 0.34 * min(1, abs(position - CGFloat(option.rawValue)))))
+                        .frame(width: keyWidth, height: 40).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(option.name).accessibilityHint(option.detail)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .onHover { inside in
+                        if inside { hovered = option } else if hovered == option { hovered = nil }
+                    }
+            }
+        }.background(alignment: .leading) {
+            let key = RoundedRectangle(cornerRadius: 12, style: .continuous)
+            key.fill(LinearGradient(colors: dark ? [Color(hex: 0x565451), Color(hex: 0x41403E)] : [.white, Color(hex: 0xF4F2EC)],
+                                    startPoint: .top, endPoint: .bottom))
+                .overlay(key.strokeBorder(.white.opacity(dark ? 0.16 : 0.8), lineWidth: 0.75))
+                .overlay(alignment: .bottom) {
+                    Capsule().fill(Color(hex: 0xE8642F)).frame(width: 14, height: 3).padding(.bottom, 3)
+                }
+                .shadow(color: .black.opacity(0.22), radius: 0.75, y: 1)
+                .shadow(color: .black.opacity(0.12), radius: 3, y: 2)
+                .frame(width: keyWidth).offset(x: keyWidth * min(2, max(0, position)))
+        }.padding(4)
+            .background(track.fill(.black.opacity(dark ? 0.26 : 0.065).shadow(.inner(color: .black.opacity(0.13), radius: 2, y: 1))))
+            .overlay(track.strokeBorder(.black.opacity(0.06), lineWidth: 0.75))
+    }
+
+    private var settings: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label(L("登录时启动"), systemImage: "power").labelStyle(SettingLabelStyle())
                 Spacer()
-                Button { if let next = OnboardingStep(rawValue: step.rawValue + 1) { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { step = next }
-                    } else { done(presentation) }
-                } label: { HStack(spacing: 6) { Text(primaryButtonTitle).font(.system(size: 14, weight: .semibold))
-                        Image(systemName: "arrow.right").font(.system(size: 12, weight: .semibold))
-                    }.foregroundStyle(.white).padding(.horizontal, 22).frame(minWidth: 124).frame(height: 42).background(ink, in: Capsule()).shadow(color: Color.black.opacity(0.14), radius: 10, y: 4).contentShape(Capsule())
-                }.buttonStyle(OnboardingPrimaryButtonStyle()).keyboardShortcut(.defaultAction) }
-        }.padding(.horizontal, 32).padding(.bottom, 26) }
-    private var primaryButtonTitle: String { switch step {
-        case .welcome: return L("继续")
-        case .chooseMode: return L("下一步")
-        case .ready: return L("开启灯仔") } }
-    private static let appLogo: NSImage = { if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"), let image = NSImage(contentsOf: url) { return image }
-        return NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-    }()
-    private var logo: some View { Image(nsImage: Self.appLogo).resizable().interpolation(.high).scaledToFit().accessibilityLabel(L("灯仔 Logo")) }
-    private func miniDesktop<Content: View>(@ViewBuilder content: () -> Content) -> some View { ZStack(alignment: .top) {
-            LinearGradient(colors: [Color(hex: 0xECEEF6), Color(hex: 0xE2E7F4), Color(hex: 0xEFEAE4)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [Color(hex: 0xF8D5A8).opacity(0.32), .clear], center: UnitPoint(x: 0.18, y: 0.88), startRadius: 4, endRadius: 110)
-            RadialGradient(colors: [Color(hex: 0x9BB5EA).opacity(0.24), .clear], center: UnitPoint(x: 0.88, y: 0.14), startRadius: 4, endRadius: 100)
-            HStack(spacing: 4) { Circle().fill(Color.black.opacity(0.20)).frame(width: 4, height: 4)
-                Capsule().fill(Color.black.opacity(0.14)).frame(width: 14, height: 3)
+                Toggle(L("登录时启动"), isOn: Binding(get: { login.state.requested }, set: { enabled in
+                    Task { await login.setEnabled(enabled) }
+                })).labelsHidden().toggleStyle(.switch).disabled(login.busy)
+            }.frame(height: 52)
+            Divider()
+            HStack {
+                Label(L("显示位置"), systemImage: "macwindow").labelStyle(SettingLabelStyle())
                 Spacer()
-                Capsule().fill(Color.black.opacity(0.12)).frame(width: 10, height: 3)
-                Capsule().fill(Color.black.opacity(0.18)).frame(width: 16, height: 3)
-            }.padding(.horizontal, 8).frame(height: 15).background(.white.opacity(0.55))
-            content()
-        }.frame(maxWidth: .infinity).frame(height: 142).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.black.opacity(0.06), lineWidth: 0.75)) }
-    private var companionPreview: some View { VStack(spacing: 0) { HStack(spacing: 0) { HStack(spacing: 4) { NotchPixelAssetIcon(asset: .btc, size: 11)
-                    PixelClockText(text: "96,420", pixel: 0.95).foregroundStyle(.white.opacity(0.9))
-                }.padding(.leading, 12)
-                Spacer(minLength: 10)
-                HStack(spacing: 6) { PixelClockText(text: "09:41", pixel: 1.0).foregroundStyle(Color(hex: 0xF7DFC4))
-                    PhosphorIcon("pencil-simple", size: 9).foregroundStyle(.white.opacity(0.72))
-                    PhosphorIcon("gear", size: 9).foregroundStyle(.white.opacity(0.72))
-                }.padding(.trailing, 12)
-            }.frame(width: 184, height: 24).companionSilhouette(style: .braunCharcoal).shadow(color: Color.black.opacity(0.24), radius: 8, y: 4)
+                Picker(L("显示位置"), selection: $presence.mode) {
+                    ForEach(AppPresence.allCases) { Text($0.title).tag($0) }
+                }.labelsHidden().fixedSize()
+            }.frame(height: 52)
+            Group {
+                if let message = login.message {
+                    Text(message)
+                } else if login.state == .requiresApproval {
+                    Button(L("系统尚未启用，请在登录项中检查。")) { login.openSettings() }.buttonStyle(.link)
+                } else {
+                    Text(L("以后可以在「设置 → 通用」里更改。"))
+                }
+            }.font(.callout).foregroundStyle(ink.opacity(0.68)).padding(.top, 8)
+        }.frame(width: 376).font(.system(size: 14))
+    }
+
+    private var navigation: some View {
+        HStack {
+            Button {
+                if configuring { withAnimation(movement) { configuring = false } } else { done(nil) }
+            } label: {
+                Text(configuring ? L("上一步") : L("跳过")).frame(minWidth: 64, minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(NavigationPressStyle()).foregroundStyle(ink.opacity(0.7))
             Spacer()
-        }.allowsHitTesting(false).accessibilityHidden(true) }
-    private var clockPreview: some View { VStack { Spacer(minLength: 18)
-            ClockThemeThumbnail(theme: clockThemes[0]).padding(.horizontal, 18).shadow(color: Color.black.opacity(0.15), radius: 10, y: 5)
-            Spacer(minLength: 6)
-        }.allowsHitTesting(false).accessibilityHidden(true) }
-    private var creationPreview: some View { let p = lampLight
-        return VStack { Spacer(minLength: 20)
-            VStack(alignment: .leading, spacing: 0) { HStack(spacing: 4) { FloatingClockIcon(size: 9).foregroundStyle(p.ink.opacity(0.72))
-                    NotchModeIcon(size: 11).foregroundStyle(p.ink.opacity(0.72))
-                    Spacer()
-                    PhosphorIcon("push-pin", size: 8.5).foregroundStyle(p.ink.opacity(0.68))
-                    Circle().fill(LinearGradient(colors: [Color(hex: 0xF2C27B), Color(hex: 0xD98B6A)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 8, height: 8).overlay(Circle().strokeBorder(.white.opacity(0.6), lineWidth: 0.5))
-                    PhosphorIcon("gear", size: 8.5).foregroundStyle(p.ink.opacity(0.68))
-                }.padding(.bottom, 7)
-                Text(L("今天的一个想法")).font(.system(size: 10.5, weight: .semibold, design: .rounded)).foregroundStyle(p.ink).lineLimit(1).padding(.bottom, 5)
-                VStack(alignment: .leading, spacing: 4) { Capsule().fill(p.ink.opacity(0.22)).frame(width: 124, height: 2.5)
-                    Capsule().fill(p.ink.opacity(0.15)).frame(width: 92, height: 2.5) }
-                Spacer(minLength: 8)
-                HStack(spacing: 4) { NoteCompanion(palette: p, writing: false).frame(width: 13, height: 13)
-                    Text("42 / 1000").font(.system(size: 7.5)).monospacedDigit().foregroundStyle(p.muted)
-                    Spacer()
-                    HStack(spacing: 2.5) { Text(L("收好")).font(.system(size: 7.5, weight: .semibold))
-                        PhosphorIcon("arrow-up-right", size: 7)
-                    }.foregroundStyle(p.onAccent).padding(.horizontal, 7).frame(height: 17).background(p.accent, in: RoundedRectangle(cornerRadius: 4.5, style: .continuous)) }
-            }.padding(.horizontal, 11).padding(.vertical, 9).frame(width: 170, height: 106).background { ZStack { p.paper
-                    LinearGradient(colors: p.stops.map { $0.opacity(0.38) } + [.clear], startPoint: .topLeading, endPoint: .bottomTrailing) }
-            }.clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.10), lineWidth: 0.75)).shadow(color: Color.black.opacity(0.13), radius: 10, y: 5)
-            Spacer(minLength: 8)
-        }.allowsHitTesting(false).accessibilityHidden(true) }
-    private func modeCard<Icon: View, Preview: View>(value: Int, name: String, detail: String, @ViewBuilder icon: () -> Icon, @ViewBuilder preview: () -> Preview
-    ) -> some View { let isSelected = presentation == value
-        let isHovered = hoveredMode == value
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        return Button { withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) { presentation = value }
-        } label: { VStack(alignment: .leading, spacing: 12) { preview()
-                VStack(alignment: .leading, spacing: 6) { HStack(spacing: 6) { icon().foregroundStyle(isSelected ? ink : muted).accessibilityHidden(true)
-                        Text(name).font(.system(size: 15.5, weight: .semibold)).foregroundStyle(ink)
-                        Spacer()
-                        ZStack { Circle().fill(isSelected ? ink : Color.clear).frame(width: 18, height: 18)
-                            Circle().strokeBorder(isSelected ? ink : Color.black.opacity(0.16), lineWidth: 1.25).frame(width: 18, height: 18)
-                            if isSelected { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white) }
-                        }.accessibilityHidden(true) }
-                    Text(detail).font(.system(size: 12)).lineSpacing(2).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true).frame(minHeight: 34, alignment: .topLeading)
-                }.padding(.horizontal, 2)
-            }.padding(14).frame(maxWidth: .infinity).background(cardSurface, in: shape).overlay(shape.strokeBorder(isSelected ? ink : Color.black.opacity(isHovered ? 0.14 : 0.06),
-                    lineWidth: isSelected ? 1.5 : 1)).shadow(color: Color.black.opacity(isSelected ? 0.09 : (isHovered ? 0.055 : 0.03)),
-                radius: isSelected ? 14 : (isHovered ? 10 : 5), y: isSelected ? 6 : (isHovered ? 4 : 2)).scaleEffect(isSelected ? 1.006 : (isHovered ? 1.003 : 1.0)).contentShape(shape)
-        }.buttonStyle(.plain).onHover { hovering in
-            withAnimation(.easeOut(duration: 0.16)) { hoveredMode = hovering ? value : (hoveredMode == value ? nil : hoveredMode) }
-        }.accessibilityAddTraits(isSelected ? .isSelected : []) } }
-private struct OnboardingPrimaryButtonStyle: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.84 : 1).scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed) } }
+            Button {
+                if configuring { done(mode.rawValue) } else { withAnimation(movement) { configuring = true } }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(configuring ? L("开启灯仔") : L("继续")).font(.system(size: 14, weight: .medium))
+                    Image(systemName: "arrow.right").accessibilityHidden(true)
+                }.padding(.horizontal, 24).frame(minWidth: 120, minHeight: 44)
+                    .foregroundStyle(paper).background(ink, in: Capsule()).contentShape(Capsule())
+            }.buttonStyle(NavigationPressStyle()).keyboardShortcut(.defaultAction)
+        }.padding(.horizontal, 32).padding(.bottom, 28)
+    }
+}
+
+struct FilmGrain: View {
+    @Environment(\.displayScale) private var displayScale
+
+    private static let grain: CGImage? = {
+        let side = 512
+        var seed: UInt64 = 0xDB4319
+        var samples = [UInt8](repeating: 0, count: side * side)
+        for index in samples.indices {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            samples[index] = UInt8(seed >> 56)
+        }
+        guard let provider = CGDataProvider(data: Data(samples) as CFData) else { return nil }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
+                       space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2) ?? CGColorSpaceCreateDeviceGray(),
+                       bitmapInfo: [], provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }()
+
+    var body: some View {
+        if let grain = Self.grain {
+            Rectangle().fill(ImagePaint(image: Image(decorative: grain, scale: displayScale).interpolation(.none)))
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}
+
+struct DaylightBackdrop: View {
+    let dark: Bool
+    var body: some View {
+        ZStack {
+            LinearGradient(stops: [
+                .init(color: Color(hex: dark ? 0x172A36 : 0xB9D9F2), location: 0),
+                .init(color: Color(hex: dark ? 0x222B30 : 0xDAEBF3), location: 0.38),
+                .init(color: Color(hex: dark ? 0x201F1E : 0xFFFCF3), location: 0.76)
+            ], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [Color(hex: dark ? 0x594736 : 0xFFF7D6), .clear],
+                           center: UnitPoint(x: 0.9, y: 0.04), startRadius: 16, endRadius: 364)
+                .opacity(dark ? 0.54 : 0.96)
+            FilmGrain().opacity(dark ? 0.075 : 0.12)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct SettingLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 10) {
+            configuration.icon.frame(width: 20).opacity(0.68)
+            configuration.title
+        }
+    }
+}
+
+private struct PreviewArrowStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(hovering ? 1 : 0.55)
+            .background(Circle().fill(.primary.opacity(configuration.isPressed ? 0.12 : hovering ? 0.07 : 0.035)).padding(4))
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+private struct NavigationPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.72 : hovering ? 0.86 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private struct PreviewDragSurface: NSViewRepresentable {
+    let update: (CGFloat) -> Void
+    let finish: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> Surface { Surface() }
+
+    func updateNSView(_ view: Surface, context: Context) {
+        view.handlers = self
+    }
+
+    final class Surface: NSView {
+        var handlers: PreviewDragSurface?
+        private var start: NSPoint = .zero
+        private var tracking = false
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: tracking ? .closedHand : .openHand)
+        }
+        override func mouseDown(with event: NSEvent) {
+            start = event.locationInWindow
+            tracking = true
+            window?.invalidateCursorRects(for: self)
+        }
+        override func mouseDragged(with event: NSEvent) {
+            guard tracking else { return }
+            handlers?.update(event.locationInWindow.x - start.x)
+        }
+        override func mouseUp(with event: NSEvent) {
+            guard tracking else { return }
+            tracking = false
+            window?.invalidateCursorRects(for: self)
+            let horizontal = event.locationInWindow.x - start.x
+            let vertical = event.locationInWindow.y - start.y
+            handlers?.finish(abs(horizontal) > abs(vertical) ? horizontal : 0)
+        }
+    }
+}
+
+private struct OnboardingObject: View, Animatable {
+    static let stride: CGFloat = 448
+    var position: CGFloat
+    var animatableData: CGFloat {
+        get { position }
+        set { position = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(StartingMode.allCases, id: \.self) { option in
+                let distance = CGFloat(option.rawValue) - position
+                let visibility = max(0, 1 - abs(distance))
+                Group {
+                    switch option {
+                    case .companion: display
+                    case .clock: ClockThemeThumbnail(theme: clockThemes[0]).frame(width: 396)
+                    case .write: note
+                    }
+                }.compositingGroup()
+                    .shadow(color: .black.opacity(option == .companion ? 0 : 0.2), radius: 1.5, y: 2)
+                    .shadow(color: .black.opacity(option == .companion ? 0 : 0.13), radius: 6, x: 2, y: 6)
+                    .shadow(color: .black.opacity(option == .companion ? 0 : 0.13), radius: 18, x: 10, y: 15)
+                    .scaleEffect(0.84 + visibility * 0.16)
+                    .offset(x: distance * Self.stride)
+                    .opacity(min(1, visibility * 1.75))
+            }
+        }.frame(width: 544, height: 216)
+    }
+
+    private var display: some View {
+        let bezel = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return ZStack(alignment: .top) {
+            LinearGradient(colors: [Color(hex: 0xFBD9A6), Color(hex: 0xE78353), Color(hex: 0x963D36)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay {
+                    ForEach(0..<5) { index in
+                        Ellipse().fill(LinearGradient(colors: [Color(hex: 0xFFCF8C), Color(hex: 0xBB5534), Color(hex: 0x631F33)],
+                                                      startPoint: .top, endPoint: .bottom))
+                            .frame(width: 660, height: 204).rotationEffect(.degrees(-18))
+                            .offset(x: CGFloat(index * 26), y: CGFloat(72 + index * 16))
+                    }
+                }
+            HStack(spacing: 8) {
+                Image(systemName: "apple.logo")
+                Spacer()
+                Image(systemName: "wifi")
+                Image(systemName: "battery.100")
+            }.font(.system(size: 11)).foregroundStyle(.black.opacity(0.8))
+                .padding(.horizontal, 16).frame(height: 28).background(.white.opacity(0.44))
+            HStack(spacing: 12) {
+                ForEach([CompanionItem.musicControls, .time, .write, .settings], id: \.self) { item in
+                    CompanionSampleItem(item: item, context: .bar, asset: .btc, provider: .appleMusic, style: .braunCharcoal)
+                }
+            }.foregroundStyle(.white).padding(.horizontal, 24).frame(height: 40).companionSilhouette(style: .braunCharcoal)
+                .scaleEffect(1.18, anchor: .top).shadow(color: .black.opacity(0.2), radius: 6, y: 4)
+        }.frame(width: 484, height: 184).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(8).background(Color(hex: 0x171717), in: bezel)
+            .overlay(bezel.strokeBorder(Color(hex: 0x777573), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.18), radius: 10, x: 4, y: 8)
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0.36), .init(color: .clear, location: 0.90)],
+                                 startPoint: .top, endPoint: .bottom))
+            .offset(y: 16)
+    }
+
+    private var note: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                FloatingClockIcon(size: 16)
+                NotchModeIcon(size: 18)
+                Spacer()
+                PhosphorIcon("push-pin", size: 15)
+                PhosphorIcon("gear", size: 15)
+            }.opacity(0.65)
+            Text(L("今天的一个想法")).font(.system(size: 19, weight: .medium))
+            Text(L("下班后，走那条能看见日落的路。"))
+                .font(.system(size: 15)).lineSpacing(4).frame(height: 48, alignment: .top)
+            HStack {
+                NoteCompanion(palette: ClockPaperMaterial.palette, writing: false).frame(width: 24, height: 24)
+                Spacer()
+                HStack(spacing: 4) {
+                    Text(L("收好"))
+                    Image(systemName: "arrow.up.right")
+                }.font(.callout.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 6)
+                    .foregroundStyle(.white).background(Color(hex: 0x463B31), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }.padding(20).frame(width: 336).foregroundStyle(Color(hex: 0x40372E))
+            .background { ClockPaperCabinet() }
+    }
+}

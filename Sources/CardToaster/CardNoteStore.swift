@@ -616,7 +616,11 @@ final class CardNoteStore: ObservableObject {
             panel.nameFieldStringValue = "Delight-\(card.formattedSerial)-\(card.formattedDate).png"
             panel.canCreateDirectories = true
             guard panel.runModal() == .OK, let dest = panel.url, sourceURL.standardizedFileURL != dest.standardizedFileURL else { return }
-            do { try Data(contentsOf: sourceURL).write(to: dest, options: .atomic) }
+            do {
+                let fm = FileManager.default
+                if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+                try fm.copyItem(at: sourceURL, to: dest)
+            }
             catch { statusMessage = error.localizedDescription }
             return
         }

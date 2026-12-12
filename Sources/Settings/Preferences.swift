@@ -61,8 +61,13 @@ import Combine
                 close: { [weak self] in self?.dismiss() }
             ))
             host.sizingOptions = []
+            host.preferredContentSize = Self.windowSize
+            host.view.frame = NSRect(origin: .zero, size: Self.windowSize)
+            host.view.autoresizingMask = [.width, .height]
             window.contentViewController = host
             Self.lockSize(of: window, at: frame)
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -90,15 +95,14 @@ import Combine
             contentRect: NSRect(origin: .zero, size: Self.windowSize),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         window.title = L("灯仔设置")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
         window.titlebarSeparatorStyle = .none
-        window.appearance = NSAppearance(named: .aqua)
-        window.backgroundColor = NSColor(calibratedWhite: 0.98, alpha: 1)
+        window.backgroundColor = NSColor(SettingsMetrics.page)
         window.isReleasedWhenClosed = false
         window.delegate = self
 
@@ -122,6 +126,7 @@ import Combine
         }
         Self.lockSize(of: window, at: window.frame)
         if let frameAutosaveName { window.setFrameAutosaveName(frameAutosaveName) }
+        AppIconStore.shared.preloadAllAsync()
         self.window = window
         return window
     }
@@ -129,6 +134,8 @@ import Combine
     private static func lockSize(of window: NSWindow, at frame: NSRect) {
         window.styleMask.remove(.resizable)
         window.collectionBehavior.insert(.fullScreenNone)
+        window.minSize = frame.size
+        window.maxSize = frame.size
         window.setFrame(frame, display: false)
         window.standardWindowButton(.zoomButton)?.isEnabled = false
     }
@@ -273,7 +280,10 @@ private struct PreferencesView: View {
     let openNotionForm: () -> Void
     let expandSidebar: () -> Void
     let close: () -> Void
-    private let palette = SettingsAppearance.palette
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var palette: ThemePalette { SettingsAppearance.palette(dark: scheme == .dark) }
+    @State private var hoveredPage: PreferencesPage?
     @ObservedObject private var appIcons = AppIconStore.shared
     @ObservedObject private var languageStore = AppLanguageStore.shared
     @State private var search = ""
@@ -288,9 +298,8 @@ private struct PreferencesView: View {
         }
         .font(SettingsMetrics.body)
         .foregroundStyle(SettingsMetrics.ink)
-        .tint(.blue)
+        .tint(SettingsMetrics.accent)
         .background(SettingsMetrics.page)
-        .preferredColorScheme(.light)
         .environment(\.appLanguage, languageStore.effective)
         .environment(\.locale, languageStore.locale)
         .onExitCommand(perform: close)
@@ -300,7 +309,7 @@ private struct PreferencesView: View {
         VStack(spacing: 0) {
             sidebarSearch.padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 9)
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 1) {
+                VStack(spacing: 3) {
                     sidebar(.general)
                     sidebar(.shortcuts)
                     sidebar(.networkPrivacy)
@@ -319,7 +328,7 @@ private struct PreferencesView: View {
             .accessibilityLabel(L("设置分类"))
 
             VStack(spacing: 5) {
-                Rectangle().fill(Color(hex: 0xEEEEEF)).frame(height: 0.5).padding(.horizontal, 6)
+                Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5).padding(.horizontal, 6)
                 sidebarButton(.about, title: L("关于灯仔"), subtitle: versionLabel) {
                     SettingsSidebarAppIcon(store: appIcons, icon: appIcons.selected)
                 }
@@ -333,9 +342,13 @@ private struct PreferencesView: View {
         }
         .frame(width: compact ? 62 : SettingsMetrics.sidebarWidth)
         .frame(maxHeight: .infinity)
-        .background(Color(hex: 0xFFFFFF), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color(hex: 0xEEEEEF), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.025), radius: 3, y: 1)
+        .background {
+            ZStack {
+                SettingsMetrics.card
+                DaylightBackdrop(dark: scheme == .dark).opacity(0.46)
+            }.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsMetrics.divider, lineWidth: 0.5))
         .padding(8)
     }
 
@@ -346,7 +359,7 @@ private struct PreferencesView: View {
                 focusSearchOnExpand = true
                 expandSidebar()
             } label: {
-                icon.frame(maxWidth: .infinity).frame(height: 28).background(Color(hex: 0xF1F2F3), in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+                icon.frame(maxWidth: .infinity).frame(height: 28).background(SettingsMetrics.raised.opacity(0.7), in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L("搜索设置"))
@@ -374,8 +387,9 @@ private struct PreferencesView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Color(hex: 0xF1F2F3), in: Capsule())
+            .frame(height: 30)
+            .background(SettingsMetrics.raised.opacity(0.72), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(searchFocused ? SettingsMetrics.accent : SettingsMetrics.divider))
         }
     }
 
@@ -425,13 +439,21 @@ private struct PreferencesView: View {
                     }
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
             .padding(.horizontal, compact ? 0 : 7)
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-            .background(selected ? SettingsMetrics.selection : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(selected ? SettingsMetrics.selection : SettingsMetrics.ink.opacity(hoveredPage == page ? 0.055 : 0))
+                    .shadow(color: .black.opacity(selected ? 0.09 : 0), radius: 2, y: 1)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { over in
+            if over { hoveredPage = page } else if hoveredPage == page { hoveredPage = nil }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hoveredPage == page)
         .help(compact ? title : "")
         .accessibilityLabel(title)
         .accessibilityValue(subtitle ?? "")
@@ -465,12 +487,12 @@ private struct PreferencesView: View {
 }
 
 private enum SettingsAppearance {
-    static var palette: ThemePalette {
-        var palette = ThemePalette.mono(.white)
+    static func palette(dark: Bool) -> ThemePalette {
+        var palette = ThemePalette.mono(dark ? .black : .white)
         palette.ink = SettingsMetrics.ink
         palette.muted = SettingsMetrics.muted
-        palette.accent = .blue
-        palette.nsAccent = .systemBlue
+        palette.accent = SettingsMetrics.accent
+        palette.nsAccent = NSColor(SettingsMetrics.accent)
         palette.onAccent = .white
         return palette
     }

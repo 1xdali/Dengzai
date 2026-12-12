@@ -461,8 +461,8 @@ import Combine
         }
     }
 
-    var auxiliaryWindows: [AuxiliaryWindowControlling] {
-        var list: [AuxiliaryWindowControlling] = [NotionFormWindow.shared, CardToasterWindow.shared]
+    var auxiliaryWindows: [any AuxiliaryWindowControlling] {
+        var list: [AuxiliaryWindowControlling] = [CardToasterWindow.shared]
         if let preferences { list.append(preferences) }
         return list
     }

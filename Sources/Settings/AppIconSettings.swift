@@ -47,18 +47,38 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
         let target = selected
         guard target != .classic else { return }
         if let cached = images[target] { NSApp.applicationIconImage = cached; return }
-        let url = Bundle.main.url(forResource: target.rawValue, withExtension: "png", subdirectory: "AppIcons")
-            ?? Bundle.main.url(forResource: "AppIcon", withExtension: "icns")
-        guard let url else { return }
+        preloadIconsAsync([target], applySelected: true)
+    }
+
+    func preloadAllAsync() {
+        let missing = DengzaiIcon.allCases.filter { images[$0] == nil }
+        guard !missing.isEmpty else { return }
+        preloadIconsAsync(missing, applySelected: false)
+    }
+
+    private func preloadIconsAsync(_ icons: [DengzaiIcon], applySelected: Bool) {
+        let entries: [(DengzaiIcon, URL)] = icons.compactMap { icon in
+            guard let url = Bundle.main.url(forResource: icon.rawValue, withExtension: "png", subdirectory: "AppIcons")
+                ?? Bundle.main.url(forResource: "AppIcon", withExtension: "icns") else { return nil }
+            return (icon, url)
+        }
+        guard !entries.isEmpty else { return }
         Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: url), let bitmap = NSBitmapImageRep(data: data) else { return }
-            bitmap.size = NSSize(width: 128, height: 128)
-            let image = NSImage(size: bitmap.size)
-            image.addRepresentation(bitmap)
+            var decoded: [(DengzaiIcon, NSImage)] = []
+            for (icon, url) in entries {
+                guard let data = try? Data(contentsOf: url), let bitmap = NSBitmapImageRep(data: data) else { continue }
+                bitmap.size = NSSize(width: 128, height: 128)
+                let image = NSImage(size: bitmap.size)
+                image.addRepresentation(bitmap)
+                decoded.append((icon, image))
+            }
+            let finalDecoded = decoded
             await MainActor.run {
                 let store = AppIconStore.shared
-                store.images[target] = image
-                if store.selected == target { NSApp.applicationIconImage = image }
+                for (icon, image) in finalDecoded {
+                    if store.images[icon] == nil { store.images[icon] = image }
+                    if applySelected && store.selected == icon { NSApp.applicationIconImage = image }
+                }
             }
         }
     } }
@@ -107,7 +127,7 @@ struct AppIconGallery:View {
     private func browse(to index:Int) { browsing=styles[AppIconStageLayout.clamped(index,count:styles.count)] }
     private func navigationButton(_ symbol:String,label:String,enabled:Bool,action:@escaping ()->Void)->some View { Button(action:action) {
             Image(systemName:symbol).font(.system(size:12,weight:.medium)).foregroundStyle(SettingsMetrics.ink.opacity(enabled ? 0.65 : 0.18)).frame(width:30,height:30)
-                .background(.white.opacity(enabled ? 0.8 : 0.3),in:Circle()).overlay(Circle().strokeBorder(.black.opacity(0.045),lineWidth:0.5))
+                .background(SettingsMetrics.raised.opacity(enabled ? 0.8 : 0.3),in:Circle()).overlay(Circle().strokeBorder(SettingsMetrics.divider,lineWidth:0.5))
         }.buttonStyle(.plain).disabled(!enabled).accessibilityLabel(label) } }
 struct AppIconStageLayout { static func clamped(_ index:Int,count:Int)->Int { min(max(0,index),max(0,count-1)) }
     static func scale(at distance:CGFloat)->CGFloat { max(0.6,1-min(abs(distance),2)*0.21) }

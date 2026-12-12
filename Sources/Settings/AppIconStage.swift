@@ -72,7 +72,12 @@ final class AppIconStageView:NSView { override var isFlipped:Bool { true }
             tile.shadowColor=NSColor.black.cgColor;tile.shadowOpacity=0.1;tile.shadowRadius=3;tile.shadowOffset=CGSize(width:0,height:2)
             tile.shadowPath=CGPath(roundedRect:CGRect(x:8,y:8,width:112,height:112),cornerWidth:24,cornerHeight:24,transform:nil)
             scene.addSublayer(tile);tiles.append(tile) } }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
     override func layout() { super.layout()
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         CATransaction.begin();CATransaction.setDisableActions(true)
         scene.frame=bounds;edgeMask.frame=scene.bounds
         shelf.sublayers?.forEach { $0.removeFromSuperlayer() }
@@ -80,13 +85,13 @@ final class AppIconStageView:NSView { override var isFlipped:Bool { true }
         shadow.fillColor=NSColor.black.withAlphaComponent(0.035).cgColor
         shelf.addSublayer(shadow)
         let surface=CAGradientLayer();surface.frame=CGRect(x:0,y:144,width:bounds.width,height:15)
-        surface.colors=[NSColor(white:0.92,alpha:1).cgColor,NSColor.white.cgColor]
+        surface.colors=[NSColor(white:dark ? 0.2 : 0.92,alpha:1).cgColor,NSColor(white:dark ? 0.34 : 1,alpha:1).cgColor]
         let mask=CAShapeLayer(),path=CGMutablePath()
         path.move(to:CGPoint(x:18,y:0));path.addLine(to:CGPoint(x:bounds.width-18,y:0))
         path.addLine(to:CGPoint(x:bounds.width-2,y:15));path.addLine(to:CGPoint(x:2,y:15));path.closeSubpath()
         mask.path=path;surface.mask=mask;shelf.addSublayer(surface)
         let rim=CALayer();rim.frame=CGRect(x:2,y:158,width:max(0,bounds.width-4),height:1)
-        rim.backgroundColor=NSColor.white.cgColor;shelf.addSublayer(rim)
+        rim.backgroundColor=NSColor.white.withAlphaComponent(dark ? 0.24 : 1).cgColor;shelf.addSublayer(rim)
         CATransaction.commit();render() }
     private func render() { CATransaction.begin();CATransaction.setDisableActions(true)
         for i in tiles.indices { let distance=CGFloat(i)-page,scale=AppIconStageLayout.scale(at:distance)

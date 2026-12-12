@@ -40,7 +40,7 @@ private struct WeatherCityPicker: View {
                 Link("Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
                 Link("GeoNames", destination: URL(string: "https://www.geonames.org/")!)
             }.font(SettingsMetrics.caption)
-        }.padding(18).frame(width: 395, height: 303).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink).background(SettingsMetrics.page).preferredColorScheme(.light)
+        }.padding(18).frame(width: 395, height: 303).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink).background(SettingsMetrics.page)
             .onAppear { focused = true }.onChange(of: name) { _ in search = nil; results = []; message = nil; busy = false }
             .onChange(of: store.networkAllowed) { if !$0 { dismiss() } }.task(id: search) { if let search { await load(search) } } }
     private func lookup() { guard store.networkAllowed, (2...80).contains(name.count) else { return }

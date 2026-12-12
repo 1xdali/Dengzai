@@ -6,23 +6,18 @@ final class EdgeLightToastController: NSObject {
     static let shared = EdgeLightToastController()
     static let toastSize = HealthReminderToastShell<EmptyView, EmptyView, EmptyView>.defaultSize
 
-    private var panel: NSPanel?
-    private var dismissTimer: Timer?
-    private var isHovered = false
-    private(set) var isVisible = false
-    private var presentationGeneration = UUID()
+    private let host = HealthToastPanelHost(
+        size: toastSize,
+        level: NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue),
+        followMouseScreen: true
+    )
+    var isVisible: Bool { host.isVisible }
     private var activeScene: EdgeLightScene?
     private var toastState = EdgeLightToastState()
 
     func show(scene: EdgeLightScene, color: EdgeLightColorPreset, duration: TimeInterval, onDismiss: @escaping @MainActor () -> Void) {
         guard scene != .hydration else { return }
-        dismissTimer?.invalidate()
-        dismissTimer = nil
-        isHovered = false
-        presentationGeneration = UUID()
         activeScene = scene
-
-        let panel = self.panel ?? makePanel()
         let startedAt = Date()
         toastState.scene = scene
         toastState.color = color
@@ -35,7 +30,7 @@ final class EdgeLightToastController: NSObject {
             onAcknowledge: { [weak self] in
                 guard let self, self.isVisible else { return }
                 EdgeLightOverlayController.shared.hide()
-                self.scheduleAutoDismiss(after: 1.05) {
+                self.host.scheduleAutoDismiss(after: 1.05) {
                     onDismiss()
                 }
             },
@@ -46,38 +41,14 @@ final class EdgeLightToastController: NSObject {
             },
             onHoverChange: { [weak self] hovering in
                 guard let self, self.isVisible else { return }
-                self.isHovered = hovering
+                self.host.isHovered = hovering
                 if !hovering {
                     let remaining = max(3, duration - Date().timeIntervalSince(startedAt))
-                    self.scheduleAutoDismiss(after: remaining)
+                    self.host.scheduleAutoDismiss(after: remaining)
                 }
             }
         )
-        let host = NSHostingView(rootView: root)
-        host.frame = NSRect(origin: .zero, size: Self.toastSize)
-        host.wantsLayer = true
-        host.layer?.backgroundColor = NSColor.clear.cgColor
-        panel.contentView = host
-
-        let targetFrame = computeTargetFrame()
-        let startFrame = NSRect(
-            x: targetFrame.origin.x,
-            y: targetFrame.origin.y + 16,
-            width: targetFrame.width,
-            height: targetFrame.height
-        )
-        panel.setFrame(startFrame, display: false)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        isVisible = true
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.34
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            panel.animator().setFrame(targetFrame, display: true)
-            panel.animator().alphaValue = 1
-        }
-        scheduleAutoDismiss(after: duration)
+        host.present(rootView: root, autoDismissAfter: duration)
     }
 
     func updateColor(_ color: EdgeLightColorPreset, for scene: EdgeLightScene) {
@@ -87,85 +58,8 @@ final class EdgeLightToastController: NSObject {
     }
 
     func hide() {
-        dismissTimer?.invalidate()
-        dismissTimer = nil
-        guard let panel, isVisible else { return }
-        isVisible = false
-        isHovered = false
         activeScene = nil
-        let token = presentationGeneration
-        let endFrame = NSRect(
-            x: panel.frame.origin.x,
-            y: panel.frame.origin.y + 12,
-            width: panel.frame.width,
-            height: panel.frame.height
-        )
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.22
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 1, 1)
-            panel.animator().setFrame(endFrame, display: true)
-            panel.animator().alphaValue = 0
-        }, completionHandler: {
-            Task { @MainActor in
-                if !self.isVisible && self.presentationGeneration == token {
-                    panel.orderOut(nil)
-                    panel.contentView = nil
-                }
-            }
-        })
-    }
-
-    private func scheduleAutoDismiss(after seconds: TimeInterval, completion: (@MainActor () -> Void)? = nil) {
-        dismissTimer?.invalidate()
-        dismissTimer = nil
-        guard isVisible else { return }
-        dismissTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] timer in
-            Task { @MainActor in
-                guard let self, self.isVisible, self.dismissTimer === timer, !self.isHovered || seconds <= 1.3 else { return }
-                self.hide()
-                completion?()
-            }
-        }
-    }
-
-    private func computeTargetFrame() -> NSRect {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main ?? NSScreen.screens.first
-        let full = screen?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let visible = screen?.visibleFrame ?? full
-        let w = Self.toastSize.width
-        let h = Self.toastSize.height
-        if let notch = NSApp.windows.first(where: { win in
-            win !== panel && win.isVisible && win.frame.height >= 24 && win.frame.height <= 96
-                && win.frame.width >= 180 && win.frame.width <= 720
-                && abs(win.frame.midX - full.midX) < 120 && win.frame.maxY >= full.maxY - 8
-        }) {
-            let x = (notch.frame.midX - w / 2).rounded()
-            let y = (notch.frame.minY - h - 10).rounded()
-            return NSRect(x: max(visible.minX + 12, min(visible.maxX - w - 12, x)), y: y, width: w, height: h)
-        }
-        let x = (full.midX - w / 2).rounded()
-        let y = (visible.maxY - h - 12).rounded()
-        return NSRect(x: x, y: y, width: w, height: h)
-    }
-
-    private func makePanel() -> NSPanel {
-        let p = NSPanel(
-            contentRect: NSRect(origin: .zero, size: Self.toastSize),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = true
-        p.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue)
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        p.isMovable = false
-        p.isReleasedWhenClosed = false
-        p.hidesOnDeactivate = false
-        panel = p
-        return p
+        host.hide()
     }
 }
 
@@ -335,9 +229,10 @@ private struct HealthToastAnimatedBadge: View {
     let primary: Color
     let secondary: Color
     let highlight: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion || scene == .hydration)) { context in
             let elapsed = max(0, context.date.timeIntervalSince(startedAt))
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)

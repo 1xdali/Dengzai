@@ -16,19 +16,14 @@ enum ShinchanColors { static let red = Color(hex: 0xE24034)
     static let coral = Color(hex: 0xFF8575)
     static let sky = Color(hex: 0x6EB8E6)
     static let ink = Color(hex: 0x2D1F1C) }
-enum ShinchanArtwork { static let shiroPeek: NSImage? = load("shinchan-shiro")
+enum ShinchanArtwork { static let shiroPeek: NSImage? = ThemeResourceImage.load(folder: "Shinchan", name: "shinchan-shiro")
     static let titleFontName = "ZCOOLKuaiLe-Regular"
     static let registerFont: Void = { let url = Bundle.main.url(forResource: titleFontName, withExtension: "ttf", subdirectory: "Fonts")
             ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Fonts/\(titleFontName).ttf")
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }()
     static func font(_ size: CGFloat) -> Font { _ = registerFont
-        return .custom(titleFontName, size: size) }
-    private static func load(_ name: String) -> NSImage? { if let bundleURL = Bundle.main.resourceURL?.appendingPathComponent("Themes/Shinchan/\(name).png"), FileManager.default.fileExists(atPath: bundleURL.path),
-           let image = NSImage(contentsOf: bundleURL) { return image }
-        let cwdURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Themes/Shinchan/\(name).png")
-        if FileManager.default.fileExists(atPath: cwdURL.path), let image = NSImage(contentsOf: cwdURL) { return image }
-        return nil } }
+        return .custom(titleFontName, size: size) } }
 struct ShinchanBackdrop: View { let palette: ThemePalette
     let hue: Int
     var body: some View { let dark = palette.isDark

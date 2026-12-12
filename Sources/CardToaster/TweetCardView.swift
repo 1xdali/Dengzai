@@ -576,8 +576,8 @@ enum TweetCardRenderer {
         let targetCanvasPt = options.aspectRatio.canvasPointSize
         let cardWidthPt: CGFloat = targetCanvasPt?.width ?? 390
 
-        func renderCard(_ spec: PageSpec, pageIndex: Int = 1, pageCount: Int = 1, fixedHeight: CGFloat? = nil, renderScale: CGFloat? = nil) -> CGImage? {
-            let content = TweetCardView(
+        func makeView(_ spec: PageSpec, pageIndex: Int = 1, pageCount: Int = 1, fixedHeight: CGFloat? = nil) -> TweetCardView {
+            TweetCardView(
                 payload: payload,
                 assets: assets,
                 textOverride: spec.text,
@@ -592,38 +592,15 @@ enum TweetCardRenderer {
                 pageCount: pageCount,
                 maxMediaHeightOverride: spec.maxMediaHeight
             )
-            let preferred = renderScale ?? scale
-            if renderScale != nil {
-                let renderer = ImageRenderer(content: content)
-                renderer.scale = preferred
-                return renderer.cgImage
-            }
-            let maxPixelHeight = 15_800
-            for s in [preferred, 2.0, 1.5, 1.0] {
-                let renderer = ImageRenderer(content: content)
-                renderer.scale = s
-                if let cg = renderer.cgImage, cg.height <= maxPixelHeight {
-                    return cg
-                }
-            }
-            // Extreme ultra-long fallback: compute exact scale with safety margin under 16,384px PNG limit
-            let probe = ImageRenderer(content: content)
-            probe.scale = 1.0
-            if let base = probe.cgImage, base.height > maxPixelHeight {
-                let fittedScale = max(0.25, (CGFloat(maxPixelHeight) / CGFloat(base.height)) * 0.98)
-                let fitted = ImageRenderer(content: content)
-                fitted.scale = fittedScale
-                return fitted.cgImage
-            }
-            return nil
         }
 
-        // Fast 1x layout probe (~9x fewer pixels than 3x) used solely for pagination math
+        func renderCard(_ spec: PageSpec, pageIndex: Int = 1, pageCount: Int = 1, fixedHeight: CGFloat? = nil) -> CGImage? {
+            CardRenderPipeline.renderSafely(makeView(spec, pageIndex: pageIndex, pageCount: pageCount, fixedHeight: fixedHeight), preferredScale: scale)
+        }
+
+        // Zero-rasterization layout measurement for pagination math
         func measureHeightPt(_ spec: PageSpec, pageCount: Int = 9) -> CGFloat {
-            guard let img = renderCard(spec, pageIndex: 1, pageCount: pageCount, fixedHeight: nil, renderScale: 1.0) else {
-                return .greatestFiniteMagnitude
-            }
-            return CGFloat(img.height)
+            CardRenderPipeline.measureHeightPt(makeView(spec, pageIndex: 1, pageCount: pageCount, fixedHeight: nil))
         }
 
         let fullSpec = PageSpec(
@@ -749,7 +726,7 @@ enum TweetCardRenderer {
 
         let total = specs.count
         return specs.enumerated().compactMap { idx, spec in
-            renderCard(spec, pageIndex: idx + 1, pageCount: total, fixedHeight: canvasPt.height, renderScale: scale)
+            renderCard(spec, pageIndex: idx + 1, pageCount: total, fixedHeight: canvasPt.height)
         }
     }
 }

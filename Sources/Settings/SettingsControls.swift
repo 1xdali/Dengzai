@@ -9,8 +9,8 @@ struct SettingsActionStyle:ButtonStyle { var role:SettingsActionRole = .normal
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration:Configuration)->some View { configuration.label.font(.system(size:13,weight:role == .prominent ? .semibold : .regular)).foregroundStyle(foreground.opacity(enabled ? 1 : 0.45))
             .padding(.horizontal,horizontalPadding).frame(minHeight:28).background(background.opacity(enabled ? 1 : 0.6),in:Capsule()).opacity(configuration.isPressed ? 0.72 : 1).contentShape(Capsule()) }
-    private var foreground:Color { switch role { case .normal:return SettingsMetrics.ink;case .prominent:return .white;case .destructive:return Color(hex:0xD70015) } }
-    private var background:Color { switch role { case .normal:return Color.black.opacity(0.07);case .prominent:return Color(hex:0x0A72F5);case .destructive:return Color(hex:0xFF3B30).opacity(0.14) } } }
+    private var foreground:Color { switch role { case .normal:return SettingsMetrics.ink;case .prominent:return .white;case .destructive:return .red } }
+    private var background:Color { switch role { case .normal:return SettingsMetrics.ink.opacity(0.08);case .prominent:return SettingsMetrics.accent;case .destructive:return Color.red.opacity(0.14) } } }
 enum SettingsMetrics { static let body=Font.system(size:14)
     static let caption=Font.system(size:12)
     static let sectionTitle=Font.system(size:15,weight:.semibold)
@@ -22,12 +22,20 @@ enum SettingsMetrics { static let body=Font.system(size:14)
     static let sectionGap:CGFloat=22
     static let sidebarIcon:CGFloat=20
     static let sidebarWidth:CGFloat=178
-    static let ink=Color(hex:0x1D1D1F)
-    static let muted=Color(hex:0x66676D)
-    static let page=Color(hex:0xFAFAFA)
-    static let card=Color(hex:0xF1F1F2)
-    static let divider=Color.black.opacity(0.075)
-    static let selection=Color(hex:0xEFF0F1)
+    static func adaptive(_ light: UInt, _ dark: UInt) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            NSColor(hex: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
+        })
+    }
+    static let ink = adaptive(0x20322D, 0xF3F2EC)
+    static let muted = adaptive(0x586561, 0xB9C1BE)
+    static let page = adaptive(0xF8F7F3, 0x1E2122)
+    static let card = adaptive(0xEFEFEA, 0x2B2F30)
+    static let raised = adaptive(0xFFFEFB, 0x414748)
+    static let divider = ink.opacity(0.1)
+    static let selection = adaptive(0xFFFEFB, 0x404A4B)
+    static let accent = adaptive(0x346958, 0x47836E)
+    static let link = adaptive(0x346958, 0x9CDDC5)
     static let accessoryWidth:CGFloat=220 }
 struct SettingsDividedStack<Content:View>:View { var divider:Color = SettingsMetrics.divider
     var showsDividers=true

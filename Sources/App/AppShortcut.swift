@@ -98,10 +98,10 @@ struct AppShortcutControl: View {
                 Button(store.recording ? L("请按组合键…") : store.shortcut?.label ?? L("未设置")) { begin() }
                     .buttonStyle(.plain)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(palette.accent)
+                    .foregroundStyle(SettingsMetrics.link)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 28)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 7))
+                    .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 7))
                     .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.ink.opacity(0.12), lineWidth: 0.5))
                 if store.shortcut != nil || store.recording {
                     Button { stop(); store.set(nil) } label: {

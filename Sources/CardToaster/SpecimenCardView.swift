@@ -765,8 +765,8 @@ enum SpecimenCardRenderer {
         let marginPt: CGFloat = targetCanvasPt == nil ? 0 : 18
         let cardWidthPt: CGFloat = targetCanvasPt.map { $0.width - marginPt * 2 } ?? 390
 
-        func renderCard(_ content: CardPageContent, pageIndex: Int = 1, pageCount: Int = 1, renderScale: CGFloat? = nil) -> CGImage? {
-            let view = SpecimenCardView(
+        func makeView(_ content: CardPageContent, pageIndex: Int = 1, pageCount: Int = 1) -> SpecimenCardView {
+            SpecimenCardView(
                 serialText: card.formattedSerial,
                 dateText: card.formattedDate,
                 timeText: card.formattedTime,
@@ -781,37 +781,15 @@ enum SpecimenCardRenderer {
                 pageCount: pageCount,
                 maxPhotoHeightOverride: content.maxPhotoHeight
             )
-            let preferred = renderScale ?? scale
-            if renderScale != nil {
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = preferred
-                return renderer.cgImage
-            }
-            let maxPixelHeight = 15_800
-            for s in [preferred, 2.0, 1.5, 1.0] {
-                let renderer = ImageRenderer(content: view)
-                renderer.scale = s
-                if let cg = renderer.cgImage, cg.height <= maxPixelHeight {
-                    return cg
-                }
-            }
-            let probe = ImageRenderer(content: view)
-            probe.scale = 1.0
-            if let base = probe.cgImage, base.height > maxPixelHeight {
-                let fittedScale = max(0.25, (CGFloat(maxPixelHeight) / CGFloat(base.height)) * 0.98)
-                let fitted = ImageRenderer(content: view)
-                fitted.scale = fittedScale
-                return fitted.cgImage
-            }
-            return nil
         }
 
-        // Fast 1x probe for pagination measurement (~9x fewer pixels than 3x)
+        func renderCard(_ content: CardPageContent, pageIndex: Int = 1, pageCount: Int = 1) -> CGImage? {
+            CardRenderPipeline.renderSafely(makeView(content, pageIndex: pageIndex, pageCount: pageCount), preferredScale: scale)
+        }
+
+        // Zero-rasterization layout measurement for pagination math
         func measureHeightPt(_ content: CardPageContent) -> CGFloat {
-            guard let img = renderCard(content, pageIndex: 1, pageCount: 9, renderScale: 1.0) else {
-                return .greatestFiniteMagnitude
-            }
-            return CGFloat(img.height)
+            CardRenderPipeline.measureHeightPt(makeView(content, pageIndex: 1, pageCount: 9))
         }
 
         guard let canvasPt = targetCanvasPt else {

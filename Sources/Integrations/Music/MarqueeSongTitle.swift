@@ -7,8 +7,9 @@ struct MarqueeSongTitle: View { let title: String
     @StateObject private var visibility = WindowVisibilityState()
     @State private var hovered = false
     @State private var beganAt = Date()
-    private var fullText: String { title + (artist.isEmpty ? "" : "（" + artist + "）") }
-    private var label: Text { Text(title).foregroundColor(.white.opacity(0.92)) + Text(artist.isEmpty ? "" : "（" + artist + "）").foregroundColor(.gray) }
+    private var byline: String { artist.isEmpty ? "" : " · " + artist }
+    private var fullText: String { title + byline }
+    private var label: Text { Text(title).foregroundColor(.white.opacity(0.96)) + Text(byline).foregroundColor(.white.opacity(0.68)) }
     var body: some View { GeometryReader { geometry in
             let width = (fullText as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium)]).width
             let distance = max(0, width - geometry.size.width)

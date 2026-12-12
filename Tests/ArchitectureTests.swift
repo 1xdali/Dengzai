@@ -23,7 +23,7 @@ final class ArchitectureTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let delegate = AppDelegate(clockModel: ClockModel(defaults: defaults), preferencesFrameName: nil)
-        let expectedWindows: [any AuxiliaryWindowControlling] = [NotionFormWindow.shared, CardToasterWindow.shared]
+        let expectedWindows: [any AuxiliaryWindowControlling] = [CardToasterWindow.shared]
         XCTAssertEqual(delegate.auxiliaryWindows.map(ObjectIdentifier.init), expectedWindows.map(ObjectIdentifier.init))
     }
 }

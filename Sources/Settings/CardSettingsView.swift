@@ -199,7 +199,7 @@ struct CardSettingsView: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
                     .background(
-                        (isDarkCardStyle ? Color.white.opacity(0.10) : Color.white),
+                        (isDarkCardStyle ? Color.white.opacity(0.10) : SettingsMetrics.raised),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                     )
                     .overlay(
@@ -260,7 +260,7 @@ struct CardSettingsView: View {
                         .padding(.horizontal, 8)
                         .frame(height: 30)
                         .background(
-                            selected ? Color.white : Color.black.opacity(0.045),
+                            selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous)
                         )
                         .overlay(
@@ -336,7 +336,7 @@ struct CardSettingsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
                         .background(
-                            selected ? Color.white : Color.black.opacity(0.045),
+                            selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous)
                         )
                         .overlay(
@@ -408,7 +408,7 @@ struct CardSettingsView: View {
                         .font(.system(size: 12.5))
                         .padding(.horizontal, 9)
                         .frame(height: 26)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .strokeBorder(Color.black.opacity(0.10), lineWidth: 0.75)
@@ -454,7 +454,7 @@ struct CardSettingsView: View {
             .frame(height: 30)
             .frame(maxWidth: .infinity)
             .background(
-                isOn.wrappedValue ? Color.white : Color.black.opacity(0.045),
+                isOn.wrappedValue ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
                 in: RoundedRectangle(cornerRadius: 9, style: .continuous)
             )
             .overlay(
@@ -502,7 +502,7 @@ struct CardSettingsView: View {
                         .font(.system(size: 13))
                         .padding(.horizontal, 10)
                         .frame(height: 29)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(Color.black.opacity(0.10), lineWidth: 0.75)
@@ -584,7 +584,7 @@ struct CardSettingsView: View {
             .padding(.horizontal, 10)
             .frame(height: 28)
             .background(
-                selected ? Color.white : Color.black.opacity(0.045),
+                selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
                 in: Capsule()
             )
             .overlay(

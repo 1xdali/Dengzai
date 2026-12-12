@@ -2,7 +2,7 @@
 # Build only; never package, commit or push.
 set -eu
 cd "${0:A:h:h}"
-zsh build.sh
+DENGZAI_BUILD_MODE="${DENGZAI_BUILD_MODE:-fast}" zsh build.sh
 APP="$PWD/dist/灯仔.app"
 osascript <<'APPLESCRIPT'
 if application id "local.dali.dengzai" is running then

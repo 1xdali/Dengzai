@@ -123,7 +123,7 @@ struct ShortcutsAutomationSettingsView: View {
                                 .padding(.horizontal, 10)
                                 .frame(height: 25)
                                 .background(
-                                    selected ? Color.white : Color.black.opacity(0.045),
+                                    selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
                                     in: Capsule()
                                 )
                                 .overlay(
@@ -139,10 +139,10 @@ struct ShortcutsAutomationSettingsView: View {
                     Spacer(minLength: 0)
                     Text("dengzai://")
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Color(hex: 0x5B46E8))
+                        .foregroundStyle(SettingsMetrics.link)
                         .padding(.horizontal, 8)
                         .frame(height: 22)
-                        .background(Color(hex: 0x5B46E8).opacity(0.09), in: Capsule())
+                        .background(SettingsMetrics.link.opacity(0.09), in: Capsule())
                 }
 
                 LazyVGrid(
@@ -184,10 +184,10 @@ struct ShortcutsAutomationSettingsView: View {
                             Text(L("试跑"))
                                 .font(.system(size: 10.5, weight: .medium))
                         }
-                        .foregroundStyle(Color(hex: 0x5B46E8))
+                        .foregroundStyle(SettingsMetrics.link)
                         .padding(.horizontal, 7)
                         .frame(height: 20)
-                        .background(Color(hex: 0x5B46E8).opacity(0.09), in: Capsule())
+                        .background(SettingsMetrics.link.opacity(0.09), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -213,7 +213,7 @@ struct ShortcutsAutomationSettingsView: View {
 
             Text(preset.url)
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color(hex: 0xBA6847))
+                .foregroundStyle(SettingsMetrics.adaptive(0xA55030, 0xF6AE89))
                 .lineLimit(1)
                 .truncationMode(.middle)
 
@@ -225,7 +225,7 @@ struct ShortcutsAutomationSettingsView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(
