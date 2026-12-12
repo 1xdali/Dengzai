@@ -87,6 +87,7 @@ struct ClockHydrationScreen: View {
     private func recordDrink() {
         guard !justDrank else { return }
         prefs.recordDrink()
+        HealthRhythmCoordinator.shared.recordDrink()
         HydrationReminderToastController.shared.hide()
         resetTask?.cancel()
         withAnimation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72)) {

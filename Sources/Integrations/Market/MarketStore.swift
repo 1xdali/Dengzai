@@ -34,6 +34,7 @@ enum MarketConnection: Equatable {
     private var limitedUntil: Date
     private var visible = false
     private var overrideEnabled = false
+    private(set) var awaySuspended = false
     private var task: Task<Void, Never>?
     private var freshnessTask: Task<Void, Never>?
     private var generation = UUID()
@@ -107,6 +108,9 @@ enum MarketConnection: Equatable {
     func setVisible(_ value: Bool, overrideEnabled: Bool = false) { guard visible != value || self.overrideEnabled != overrideEnabled else { return }
         self.overrideEnabled = overrideEnabled; visible = value
         restart() }
+    func setAwaySuspended(_ suspended: Bool) { guard awaySuspended != suspended else { return }
+        awaySuspended = suspended
+        restart() }
     func retry() { artworkAttempted.removeAll()
         syncArtwork()
         restart() }
@@ -128,7 +132,7 @@ enum MarketConnection: Equatable {
         return clockAssets.contains(asset) ? asset : clockAssets[0] }
     private func restart() { task?.cancel(); task = nil
         freshnessTask?.cancel(); freshnessTask = nil
-        generation = UUID(); streamGeneration = UUID(); guard networkAllowed && visible && (enabled || overrideEnabled) else { connection = .paused; return }; connection = limitedUntil > Date() ? .limited : .connecting
+        generation = UUID(); streamGeneration = UUID(); guard networkAllowed && visible && !awaySuspended && (enabled || overrideEnabled) else { connection = .paused; return }; connection = limitedUntil > Date() ? .limited : .connecting
         let token = generation, provider = provider, subscribed = visibleAssets
         task = Task { [weak self] in
             var attempt = 0

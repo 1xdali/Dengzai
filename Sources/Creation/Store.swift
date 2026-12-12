@@ -13,6 +13,37 @@ enum Secret {
         catch { throw NoteError(message: L("无法将密钥保存到本机加密存储。")) }
     }
 }
+enum NoteCardPlainText {
+    static func stripMarkdown(_ input: String) -> String {
+        var text = input.replacingOccurrences(of: "\r\n", with: "\n")
+        // Remove markdown image syntax ![alt](url)
+        text = text.replacingOccurrences(of: #"!\[[^\]]*\]\([^)]+\)"#, with: "", options: .regularExpression)
+        // Convert markdown links [label](url) -> label
+        text = text.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
+        // Remove fenced code block markers (```lang)
+        text = text.replacingOccurrences(of: #"(?m)^[ \t]*```[^\n]*\n?"#, with: "", options: .regularExpression)
+        // Remove ATX headings (# ## ###)
+        text = text.replacingOccurrences(of: #"(?m)^[ \t]*#{1,6}[ \t]+"#, with: "", options: .regularExpression)
+        // Remove blockquote prefixes (> )
+        text = text.replacingOccurrences(of: #"(?m)^[ \t]*>[ \t]?"#, with: "", options: .regularExpression)
+        // Remove task checkboxes (- [ ] / - [x])
+        text = text.replacingOccurrences(of: #"(?m)^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]+"#, with: "", options: .regularExpression)
+        // Remove unordered list markers (- / * / +)
+        text = text.replacingOccurrences(of: #"(?m)^[ \t]*[-*+][ \t]+"#, with: "", options: .regularExpression)
+        // Remove horizontal rules
+        text = text.replacingOccurrences(of: #"(?m)^[ \t]*([-*_]){3,}[ \t]*$"#, with: "", options: .regularExpression)
+        // Remove inline formatting markers (**bold**, __bold__, ~~strike~~, *italic*, `code`)
+        text = text.replacingOccurrences(of: #"\*\*(.+?)\*\*"#, with: "$1", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"__(.+?)__"#, with: "$1", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"~~(.+?)~~"#, with: "$1", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"`([^`]+)`"#, with: "$1", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)"#, with: "$1", options: .regularExpression)
+        // Collapse 3+ consecutive newlines to 2 and trim
+        text = text.replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 @MainActor final class NoteStore: ObservableObject {
     @Published var draft: Draft
     @Published var busy = false
@@ -27,10 +58,10 @@ enum Secret {
     @Published private(set) var titleDateFormat = Draft.titleDateFormat
     private(set) var currentTitleDatePrefix: String = ""
     private let targetDefaults: UserDefaults
-    var showsTitle: Bool { service != .flomo }
+    var showsTitle: Bool { service != .flomo && service != .cardToaster }
     var showsLink: Bool { service == .appleNotes || service == .obsidian || (service == .notion && target.linkProperty != nil) }
     var destinationName: String { L(service.displayName) }
-    var acceptsLocalImages: Bool { service == .notion || service == .obsidian }
+    var acceptsLocalImages: Bool { service == .notion || service == .obsidian || service == .cardToaster }
     var canChangeTarget: Bool { !busy && !draft.awaitingConfirmation && draft.savedURL == nil }
     func setTarget(_ value: NotionTarget) throws { guard canChangeTarget else { throw NoteError(message: L("请先确认当前笔记的保存结果，再更换目标库。")) }
         target = value; value.persist(defaults: targetDefaults) }
@@ -41,7 +72,8 @@ enum Secret {
         case .notion: connected = !readToken().isEmpty
         case .appleNotes: connected = true
         case .flomo: connected = FlomoClient.endpoint(readFlomoURL()) != nil
-        case .obsidian: connected = obsidianDirectory != nil }
+        case .obsidian: connected = obsidianDirectory != nil
+        case .cardToaster: connected = true }
         updateSaveStatusMessage() }
     func setObsidianDirectory(_ url: URL) throws { guard service == .obsidian, canChangeTarget else { throw NoteError(message: L("请先确认当前笔记的保存结果，再更换文件夹。")) }
         let directory = try ObsidianExport.directory(url, draftDirectory: disk.directory)
@@ -91,13 +123,17 @@ enum Secret {
     private let readFlomoURL: () -> String
     private let writeFlomoURL: (String) throws -> Void
     private let flomoClient: FlomoClient
+    private let saveCardToToaster: @MainActor (String, [NSImage], CardStyle) async throws -> Void
     var lastSavedURL: String?
     let saveDelay: TimeInterval
     private var pendingWrite: DispatchWorkItem?
     var locked: Bool { busy || draft.awaitingConfirmation || draft.savedURL != nil || loadFailed }
     init(directory: URL? = nil, targetDefaults: UserDefaults = .standard, saveDelay: TimeInterval = 0, readToken: @escaping () -> String = Secret.read, makeClient: @escaping (String) -> any NotionSaving = { NotionClient(token: $0) }, makeAppleNotesClient: @escaping () -> any AppleNotesSaving = { AppleNotesClient() },
          readFlomoURL: @escaping () -> String = { Secret.readCredential(service: CredentialVault.Key.flomo) },
-         writeFlomoURL: @escaping (String) throws -> Void = { try Secret.writeCredential($0, service: CredentialVault.Key.flomo) }, flomoClient: FlomoClient = FlomoClient()) { self.targetDefaults = targetDefaults
+         writeFlomoURL: @escaping (String) throws -> Void = { try Secret.writeCredential($0, service: CredentialVault.Key.flomo) }, flomoClient: FlomoClient = FlomoClient(),
+         saveCardToToaster: @escaping @MainActor (String, [NSImage], CardStyle) async throws -> Void = { text, images, style in
+             _ = try await CardNoteStore.shared.createCard(text: text, images: images, style: style)
+         }) { self.targetDefaults = targetDefaults
         self.target = NotionTarget.load(defaults: targetDefaults)
         self.service = NoteService.load(defaults: targetDefaults)
         self.appleNotesTarget = AppleNotesTarget.load(defaults: targetDefaults)
@@ -109,6 +145,7 @@ enum Secret {
         self.readFlomoURL = readFlomoURL
         self.writeFlomoURL = writeFlomoURL
         self.flomoClient = flomoClient
+        self.saveCardToToaster = saveCardToToaster
         disk = DraftDisk(directory: directory ?? DengzaiData.current.directory(.drafts))
         do { draft = try disk.load() } catch { draft = Draft(); loadFailed = true; message = L("无法读取本地草稿，为保护原文已暂停编辑。请打开草稿文件夹检查。"); isError = true }
         if let pending=draft.pendingService { service=pending }
@@ -119,7 +156,8 @@ enum Secret {
         case .notion: connected = UserDefaults.standard.bool(forKey: "NotionConfigured")
         case .appleNotes: connected = true
         case .flomo: connected = FlomoClient.endpoint(readFlomoURL()) != nil
-        case .obsidian: connected = obsidianDirectory != nil }
+        case .obsidian: connected = obsidianDirectory != nil
+        case .cardToaster: connected = true }
         if draft.savedURL != nil {
             finishSavedDraft()
         } else {
@@ -194,6 +232,8 @@ enum Secret {
         if service == .flomo { await saveToFlomo()
             return }
         if service == .obsidian { await saveToObsidian()
+            return }
+        if service == .cardToaster { await saveToCardToaster()
             return }
         let token = readToken()
         guard !token.isEmpty else { onMissingCredentials?(); return }
@@ -372,6 +412,35 @@ enum Secret {
         completeFlomoSave() }
     private func completeFlomoSave() { draft.savedURL = FlomoClient.home.absoluteString
         do { try disk.save(draft); finishSavedDraft() } catch { fail(NoteError(message: L("flomo 已保存，但本地草稿未能清空。请再次点击完成保存；不会重发。"))) } }
+    private func saveToCardToaster() async {
+        busy = true; isError = false
+        defer { busy = false }
+        do {
+            let blocks = NoteMarkup.parse(draft.body)
+            let imagePaths = NoteMarkup.localImagePaths(blocks)
+            if imagePaths.count > CardNoteStore.maxImagesPerCard {
+                throw NoteError(message: LF("吐卡机每张卡片最多支持 %d 张图片，原稿已保留。", CardNoteStore.maxImagesPerCard))
+            }
+            var images: [NSImage] = []
+            images.reserveCapacity(imagePaths.count)
+            for path in imagePaths {
+                let url = try MediaFiles.imageURL(path, directory: disk.directory)
+                guard let image = NSImage(contentsOf: url) else {
+                    throw NoteError(message: L("无法读取本地图片，原稿已保留。"))
+                }
+                images.append(image)
+            }
+            let plainText = NoteCardPlainText.stripMarkdown(draft.body)
+            guard !plainText.isEmpty || !images.isEmpty else {
+                throw NoteError(message: L("请先写点内容或添加图片再收好。"))
+            }
+            message = L("正在保存到吐卡机…")
+            try await saveCardToToaster(plainText, images, CardStyle.lastSelected)
+            finishSavedDraft(destinationName: L("吐卡机"))
+        } catch {
+            fail(error)
+        }
+    }
     func clearPendingAfterVerification() { guard !busy else { return }
         resetPendingDraft() }
     private func resetPendingDraft() { var next = draft

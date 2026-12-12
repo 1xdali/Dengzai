@@ -638,19 +638,43 @@ final class AIUsageStore: ObservableObject {
         }
     }
 
+    private var started = false
+    private(set) var awaySuspended = false
+
     func start() {
+        started = true
+        guard !awaySuspended, pollTask == nil else { return }
+        startPollingLoop()
+    }
+
+    func stop() {
+        started = false
+        stopPollingLoop()
+    }
+
+    func setAwaySuspended(_ suspended: Bool) {
+        guard awaySuspended != suspended else { return }
+        awaySuspended = suspended
+        if suspended {
+            stopPollingLoop()
+        } else if started {
+            startPollingLoop()
+        }
+    }
+
+    private func startPollingLoop() {
         guard pollTask == nil else { return }
         refresh()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
-                guard let self, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled, !self.awaySuspended else { return }
                 self.refresh()
             }
         }
     }
 
-    func stop() {
+    private func stopPollingLoop() {
         pollTask?.cancel()
         pollTask = nil
         remoteFetchTask?.cancel()

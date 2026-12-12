@@ -194,6 +194,11 @@ import Combine
         }.store(in: &modeSubscriptions)
 
         #if !UNIT_TEST
+        HealthRhythmCoordinator.shared.onAwaySleepChanged = { [weak self] sleeping in
+            self?.market?.setAwaySuspended(sleeping)
+            WeatherStore.shared.setAwaySuspended(sleeping)
+            AIUsageStore.shared.setAwaySuspended(sleeping)
+        }
         HydrationReminderScheduler.shared.start()
         EdgeLightScheduler.shared.start()
         AIUsageStore.shared.start()
@@ -497,6 +502,8 @@ import Combine
         case .obsidian:
             if let directory = store.obsidianDirectory { NSWorkspace.shared.open(directory) }
             else { showPreferences(.creation) }
+        case .cardToaster:
+            CardToasterWindow.shared.show()
         }
     }
 
@@ -630,16 +637,18 @@ import Combine
 
         case .healthDrink:
             HydrationPreferences.shared.recordDrink()
-            HydrationReminderScheduler.shared.clearReminder()
+            HealthRhythmCoordinator.shared.recordDrink()
             HydrationReminderToastController.shared.hide()
 
         case .healthPauseToday:
             let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(86400)
             HydrationPreferences.shared.reminderPausedUntil = Calendar.current.startOfDay(for: tomorrow)
+            HealthRhythmCoordinator.shared.stopActiveReminder()
             EdgeLightScheduler.shared.stopActiveLight()
 
         case .healthResume:
             HydrationPreferences.shared.reminderPausedUntil = nil
+            HealthRhythmCoordinator.shared.reschedule()
 
         case .healthPreview(let scene):
             EdgeLightScheduler.shared.preview(scene)

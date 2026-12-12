@@ -59,6 +59,10 @@ final class EdgeLightScheduler: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+        if self === EdgeLightScheduler.shared {
+            HealthRhythmCoordinator.shared.start()
+            return
+        }
         Publishers.MergeMany([
             preferences.$enabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$lookFarEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
@@ -85,10 +89,17 @@ final class EdgeLightScheduler: ObservableObject {
         subscriptions.removeAll()
         invalidateTimers()
         stopActiveLight()
+        if self === EdgeLightScheduler.shared {
+            HealthRhythmCoordinator.shared.stop()
+        }
     }
 
     func reschedule() {
         invalidateTimers()
+        if self === EdgeLightScheduler.shared {
+            HealthRhythmCoordinator.shared.reschedule()
+            return
+        }
         guard started, preferences.enabled else { return }
         if preferences.lookFarEnabled {
             schedule(.lookFar, intervalMinutes: preferences.lookFarIntervalMinutes)
@@ -99,6 +110,18 @@ final class EdgeLightScheduler: ObservableObject {
         if preferences.deepBreathEnabled {
             schedule(.deepBreath, intervalMinutes: preferences.deepBreathIntervalMinutes)
         }
+    }
+
+    func setActiveSceneFromCoordinator(_ scene: EdgeLightScene) {
+        activeClearTimer?.invalidate()
+        activeClearTimer = nil
+        activeScene = scene
+    }
+
+    func clearActiveSceneFromCoordinator() {
+        activeClearTimer?.invalidate()
+        activeClearTimer = nil
+        if activeScene != nil { activeScene = nil }
     }
 
     @discardableResult

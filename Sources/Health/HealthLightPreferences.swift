@@ -56,6 +56,50 @@ enum EdgeLightColorPreset: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum HealthReminderPace: String, CaseIterable, Identifiable, Sendable {
+    case gentle
+    case balanced
+    case proactive
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .gentle: return L("轻柔")
+        case .balanced: return L("均衡")
+        case .proactive: return L("积极")
+        }
+    }
+
+    var badgeText: String? {
+        self == .balanced ? L("推荐") : nil
+    }
+
+    var summary: String {
+        switch self {
+        case .gentle: return L("至少间隔 20 分钟 · 尽量合并 · 以柔光为主")
+        case .balanced: return L("至少间隔 10 分钟 · 适当合并 · 柔光与胶囊")
+        case .proactive: return L("至少间隔 5 分钟 · 尽量保留每项 · 完整提醒")
+        }
+    }
+
+    var cooldownSeconds: TimeInterval {
+        switch self {
+        case .gentle: return 20 * 60
+        case .balanced: return 10 * 60
+        case .proactive: return 5 * 60
+        }
+    }
+
+    var mergeWindowSeconds: TimeInterval {
+        switch self {
+        case .gentle: return 15 * 60
+        case .balanced: return 8 * 60
+        case .proactive: return 3 * 60
+        }
+    }
+}
+
 enum EdgeLightScene: String, CaseIterable, Identifiable, Sendable {
     case hydration
     case lookFar
@@ -166,6 +210,9 @@ final class EdgeLightPreferences: ObservableObject {
     @Published var showsToast: Bool {
         didSet { defaults.set(showsToast, forKey: "showsToast") }
     }
+    @Published var reminderPace: HealthReminderPace {
+        didSet { defaults.set(reminderPace.rawValue, forKey: "reminderPace") }
+    }
     @Published private(set) var sceneColors: [EdgeLightScene: EdgeLightColorPreset]
 
     func color(for scene: EdgeLightScene) -> EdgeLightColorPreset {
@@ -202,6 +249,12 @@ final class EdgeLightPreferences: ObservableObject {
         let savedBreath = defaults.integer(forKey: "deepBreathIntervalMinutes")
         deepBreathIntervalMinutes = savedBreath > 0 ? max(10, min(240, savedBreath)) : 45
         showsToast = defaults.object(forKey: "showsToast") as? Bool ?? true
+        if let rawPace = defaults.string(forKey: "reminderPace"),
+           let pace = HealthReminderPace(rawValue: rawPace) {
+            reminderPace = pace
+        } else {
+            reminderPace = .balanced
+        }
 
         var loadedColors: [EdgeLightScene: EdgeLightColorPreset] = [:]
         for scene in EdgeLightScene.allCases {
@@ -226,6 +279,7 @@ final class EdgeLightPreferences: ObservableObject {
         deepBreathEnabled = false
         deepBreathIntervalMinutes = 45
         showsToast = true
+        reminderPace = .balanced
         for scene in EdgeLightScene.allCases {
             setColor(scene.defaultColor, for: scene)
         }

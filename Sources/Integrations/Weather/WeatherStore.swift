@@ -42,6 +42,7 @@ struct OpenMeteoWeather: WeatherProviding { static let geocodingHost = "geocodin
     private let provider: any WeatherProviding
     private var nextRefresh = Date.distantPast
     private var activeRefresh: (city: WeatherCity, token: UUID)?
+    private(set) var awaySuspended = false
     @Published var networkAllowed: Bool { didSet { defaults.set(networkAllowed, forKey: "clockWeatherNetworkAllowed") } }
     @Published private(set) var city: WeatherCity?
     @Published private(set) var reading: WeatherReading?
@@ -57,7 +58,13 @@ struct OpenMeteoWeather: WeatherProviding { static let geocodingHost = "geocodin
         try Task.checkCancellation()
         guard networkAllowed else { throw CancellationError() }
         return cities }
-    func refreshWhileVisible(_ requestedCity: WeatherCity) async { while !Task.isCancelled && networkAllowed && city == requestedCity { let wait = nextRefresh.timeIntervalSinceNow
+    func setAwaySuspended(_ suspended: Bool) {
+        awaySuspended = suspended
+    }
+    func refreshWhileVisible(_ requestedCity: WeatherCity) async { while !Task.isCancelled && networkAllowed && city == requestedCity {
+            if awaySuspended { do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+                continue }
+            let wait = nextRefresh.timeIntervalSinceNow
             if wait > 0 || activeRefresh?.city == requestedCity { do { try await Task.sleep(nanoseconds: UInt64(max(1, min(900, wait)) * 1_000_000_000)) } catch { return }
                 continue }
             let token = UUID(); activeRefresh = (requestedCity, token)

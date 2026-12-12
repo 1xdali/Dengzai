@@ -37,7 +37,7 @@ struct CreationSettingsView: View {
     @StateObject private var form = ConnectionForm()
     @State private var obsidianError = ""
     private var showsKeyForm: Bool { !store.connected || form.editingKey }
-    private let serviceColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+    private let serviceColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -58,6 +58,7 @@ struct CreationSettingsView: View {
                         case .appleNotes: appleNotesSettings
                         case .flomo: flomoSettings
                         case .obsidian: obsidianSettings
+                        case .cardToaster: cardToasterSettings
                         }
                     }
                 }
@@ -326,6 +327,21 @@ struct CreationSettingsView: View {
     }
 
     // MARK: - Service-Specific Configuration Rows
+
+    @ViewBuilder
+    private var cardToasterSettings: some View {
+        row {
+            label(
+                L("吐卡机"),
+                detail: L("以纯文本和最多 3 张图片保存到本地吐卡机（自动去除 Markdown 格式，无需联网）")
+            )
+            Spacer(minLength: 12)
+            Button(L("打开吐卡机")) {
+                CardToasterWindow.shared.show()
+            }
+            .buttonStyle(SettingsActionStyle())
+        }
+    }
 
     @ViewBuilder
     private var obsidianSettings: some View {
@@ -816,7 +832,13 @@ struct CreationSettingsView: View {
 struct NoteServiceIcon: View {
     let service: NoteService
     let size: CGFloat
-    var body: some View { SettingsAppIconArtwork(image: Self.destinationIcons[service], size: size) }
+    var body: some View {
+        if service == .cardToaster {
+            CardToasterMiniIcon(size: size)
+        } else {
+            SettingsAppIconArtwork(image: Self.destinationIcons[service], size: size)
+        }
+    }
     private static let destinationIcons: [NoteService: NSImage] = {
         var icons: [NoteService: NSImage] = [.appleNotes: NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app")]
         for service in NoteService.allCases where service != .appleNotes {
@@ -827,4 +849,91 @@ struct NoteServiceIcon: View {
         }
         return icons
     }()
+}
+
+/// Miniature Braun-inspired CardToaster hardware icon (popped ivory card + charcoal chassis + orange pull lever).
+private struct CardToasterMiniIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height)
+            let ox = (sz.width - s) * 0.5
+            let oy = (sz.height - s) * 0.5
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
+            func rc(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+                CGRect(x: ox + x * s, y: oy + y * s, width: w * s, height: h * s)
+            }
+
+            // 1. Popped ivory Specimen card emerging from top slot
+            let cardRect = rc(0.20, 0.06, 0.52, 0.46)
+            let cardPath = Path(roundedRect: cardRect, cornerRadius: s * 0.09, style: .continuous)
+            ctx.fill(
+                cardPath,
+                with: .linearGradient(
+                    Gradient(colors: [Color(hex: 0xFFFDF8), Color(hex: 0xEFECE4)]),
+                    startPoint: pt(0.20, 0.06),
+                    endPoint: pt(0.20, 0.52)
+                )
+            )
+            ctx.stroke(cardPath, with: .color(Color.black.opacity(0.16)), lineWidth: max(0.7, s * 0.032))
+
+            // Specimen accent dot + crisp mini typography lines on the popped card
+            let dotRect = rc(0.28, 0.145, 0.095, 0.095)
+            ctx.fill(Path(ellipseIn: dotRect), with: .color(Color(hex: 0xF04A1A)))
+
+            let line1 = Path(roundedRect: rc(0.42, 0.165, 0.22, 0.055), cornerRadius: s * 0.025)
+            ctx.fill(line1, with: .color(Color(hex: 0x2A2B30).opacity(0.62)))
+            let line2 = Path(roundedRect: rc(0.28, 0.29, 0.34, 0.052), cornerRadius: s * 0.025)
+            ctx.fill(line2, with: .color(Color(hex: 0x2A2B30).opacity(0.32)))
+
+            // 2. Right-side metallic pull lever + Braun orange knob
+            let leverTrack = Path(roundedRect: rc(0.83, 0.52, 0.07, 0.24), cornerRadius: s * 0.03)
+            ctx.fill(leverTrack, with: .color(Color(hex: 0x8E929B)))
+            let knobRect = rc(0.80, 0.43, 0.16, 0.16)
+            ctx.fill(
+                Path(ellipseIn: knobRect),
+                with: .radialGradient(
+                    Gradient(colors: [Color(hex: 0xFF7B47), Color(hex: 0xE64316)]),
+                    center: pt(0.86, 0.48),
+                    startRadius: 0.5,
+                    endRadius: s * 0.10
+                )
+            )
+            ctx.stroke(Path(ellipseIn: knobRect), with: .color(Color.black.opacity(0.22)), lineWidth: max(0.5, s * 0.025))
+
+            // 3. Recessed dark slot lip
+            let slotPath = Path(roundedRect: rc(0.15, 0.38, 0.62, 0.09), cornerRadius: s * 0.04)
+            ctx.fill(slotPath, with: .color(Color(hex: 0x0B0C0F)))
+
+            // 4. Matte charcoal toaster chassis with top machined specular edge
+            let bodyRect = rc(0.08, 0.42, 0.76, 0.50)
+            let bodyPath = Path(roundedRect: bodyRect, cornerRadius: s * 0.14, style: .continuous)
+            ctx.fill(
+                bodyPath,
+                with: .linearGradient(
+                    Gradient(colors: [Color(hex: 0x35373E), Color(hex: 0x1E2025), Color(hex: 0x131418)]),
+                    startPoint: pt(0.08, 0.42),
+                    endPoint: pt(0.08, 0.92)
+                )
+            )
+            ctx.stroke(
+                bodyPath,
+                with: .linearGradient(
+                    Gradient(colors: [Color.white.opacity(0.28), Color.black.opacity(0.35)]),
+                    startPoint: pt(0.08, 0.42),
+                    endPoint: pt(0.08, 0.92)
+                ),
+                lineWidth: max(0.7, s * 0.032)
+            )
+
+            // 5. Front machined vent groove + warm LED indicator
+            let groove = Path(roundedRect: rc(0.22, 0.64, 0.34, 0.065), cornerRadius: s * 0.03)
+            ctx.fill(groove, with: .color(Color.white.opacity(0.12)))
+            let led = Path(ellipseIn: rc(0.64, 0.625, 0.095, 0.095))
+            ctx.fill(led, with: .color(Color(hex: 0xFF6B3D)))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: Color.black.opacity(0.16), radius: 2, y: 1)
+    }
 }

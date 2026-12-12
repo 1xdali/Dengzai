@@ -9,7 +9,8 @@ struct NetworkPrivacySettingsView: View { let market: MarketStore?
             VStack(alignment: .leading, spacing: 7) { HStack(alignment: .top, spacing: 12) { SettingsSection(title: "笔记写入", divided: false, palette: palette) { note(.notion, title: "Notion", detail: L("HTTPS POST · 笔记与链接"))
                         note(.flomo, title: "flomo", detail: L("HTTPS POST · 正文"))
                         note(.appleNotes, title: L("Apple 备忘录"), detail: L("AppleScript · 写入备忘录"))
-                        note(.obsidian, title: "Obsidian", detail: L("写入本地 Markdown")) }
+                        note(.obsidian, title: "Obsidian", detail: L("写入本地 Markdown"))
+                        note(.cardToaster, title: L("吐卡机"), detail: L("写入本地卡包 · 不联网")) }
                     SettingsSection(title: "媒体控制", divided: false, palette: palette) {
                         PrivacyServiceRow(title: "Apple Music", detail: L("AppleScript / JXA · 本机控制")) { Image(nsImage: Self.musicIcon).resizable().scaledToFit() }
                         PrivacyServiceRow(title: "Spotify", detail: L("JXA · 封面来自 i.scdn.co")) { SpotifyMark().frame(width: 20, height: 20) }

@@ -135,7 +135,6 @@ private struct CompanionAIUsageRow: View {
                 HStack(spacing: 6) {
                     AIProviderBadge(provider: current, size: 16, onLightSurface: true)
                     Text("\(current.name) (\(currentReadout))")
-                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(SettingsMetrics.ink)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 9, weight: .semibold))

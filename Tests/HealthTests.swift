@@ -197,4 +197,242 @@ struct EdgeLightTests {
         XCTAssertTrue(light.standUpEnabled)
         XCTAssertTrue(HealthRhythmSentenceLogic.isPactActive(hydration: hydro, light: light))
     }
+
+    func testAdaptiveRhythmEngineCoalescingCooldownAndBehavior() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        func makeDate(hour: Int, minute: Int, second: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: hour, minute: minute, second: second))!
+        }
+
+        let baseConfig = HealthRhythmConfig(
+            startMinute: 9 * 60,
+            endMinute: 21 * 60,
+            skipLunch: true,
+            pausedUntil: nil,
+            hydrationEnabled: true,
+            hydrationIntervalMinutes: 60,
+            edgeLightEnabled: true,
+            lookFarEnabled: true,
+            lookFarIntervalMinutes: 20,
+            standUpEnabled: true,
+            standUpIntervalMinutes: 60,
+            deepBreathEnabled: true,
+            deepBreathIntervalMinutes: 30,
+            hideInFullscreen: true,
+            showsToast: true,
+            pace: .balanced
+        )
+
+        // 1. Continuous typing defers lookFar at 09:20 until user pauses (>= 3s idle) at 09:23,
+        // and merges deepBreath (which is due at 09:30 -> within 8m merge window at 09:23!)
+        var engine = HealthRhythmEngine(calendar: calendar)
+        var t = makeDate(hour: 9, minute: 0)
+        engine.resetSession(at: t)
+
+        var firedEvents: [(Date, HealthReminderEvent)] = []
+        // Simulate 09:00 -> 09:22 actively typing (idle = 1s) every 30s
+        for _ in 0..<44 {
+            t = t.addingTimeInterval(30)
+            if let ev = engine.tick(
+                input: HealthRhythmInput(now: t, idleSeconds: 1.0, isFullscreen: false, isLockedOrAsleep: false, lastDrinkAt: nil),
+                config: baseConfig
+            ) {
+                firedEvents.append((t, ev))
+            }
+        }
+        // Still typing at 09:22 -> deferred!
+        XCTAssertTrue(firedEvents.isEmpty)
+
+        // At 09:23 user pauses typing (idle = 5s) -> fires lookFar + deepBreath merged!
+        t = makeDate(hour: 9, minute: 23)
+        let firstEvent = engine.tick(
+            input: HealthRhythmInput(now: t, idleSeconds: 5.0, isFullscreen: false, isLockedOrAsleep: false, lastDrinkAt: nil),
+            config: baseConfig
+        )
+        XCTAssertTrue(firstEvent != nil)
+        XCTAssertTrue(firstEvent!.scenes.contains(.lookFar))
+        XCTAssertTrue(firstEvent!.scenes.contains(.deepBreath))
+        XCTAssertTrue(firstEvent!.isMerged)
+        XCTAssertFalse(firstEvent!.includesHydration)
+
+        // 2. Active drink at 09:48 resets hydration so 10:00 does NOT trigger hydration!
+        let drinkAt = makeDate(hour: 9, minute: 48)
+        // Advance in 30s steps from 09:23 to 10:00 (user pauses occasionally)
+        var secondEvents: [(Date, HealthReminderEvent)] = []
+        while t < makeDate(hour: 10, minute: 0) {
+            t = t.addingTimeInterval(30)
+            let lastDrink = t >= drinkAt ? drinkAt : nil
+            if let ev = engine.tick(
+                input: HealthRhythmInput(now: t, idleSeconds: 4.0, isFullscreen: false, isLockedOrAsleep: false, lastDrinkAt: lastDrink),
+                config: baseConfig
+            ) {
+                secondEvents.append((t, ev))
+            }
+        }
+        // No hydration event should have fired between 09:23 and 10:00 because user drank at 09:48!
+        XCTAssertFalse(secondEvents.contains { $0.1.includesHydration })
+
+        // Global cooldown check: no two events closer than 10 minutes in balanced mode
+        var lastTime = makeDate(hour: 9, minute: 23)
+        for (eventTime, _) in secondEvents {
+            XCTAssertTrue(eventTime.timeIntervalSince(lastTime) >= baseConfig.pace.cooldownSeconds)
+            lastTime = eventTime
+        }
+
+        // 3. Away / lock / sleep resets continuous timers and grants a 2-minute return buffer with zero backfill
+        var awayEngine = HealthRhythmEngine(calendar: calendar)
+        var t2 = makeDate(hour: 9, minute: 0)
+        awayEngine.resetSession(at: t2)
+        // Work 19 minutes actively (just shy of lookFar 20m)
+        for _ in 0..<38 {
+            t2 = t2.addingTimeInterval(30)
+            _ = awayEngine.tick(
+                input: HealthRhythmInput(now: t2, idleSeconds: 1.0, isFullscreen: false, isLockedOrAsleep: false, lastDrinkAt: nil),
+                config: baseConfig
+            )
+        }
+        XCTAssertTrue(awayEngine.continuousEyeSeconds >= 19 * 60)
+
+        // Lock screen at 09:19, unlock at 09:30 (11 minutes away -> resets lookFar, standUp, deepBreath)
+        awayEngine.handleSleepOrLock(at: t2)
+        t2 = makeDate(hour: 9, minute: 30)
+        awayEngine.handleWakeOrUnlock(at: t2)
+        XCTAssertEqual(awayEngine.continuousEyeSeconds, 0)
+        XCTAssertEqual(awayEngine.seatedActiveSeconds, 0)
+        XCTAssertEqual(awayEngine.breathWorkSeconds, 0)
+        // Immediately after unlock -> return buffer blocks any reminder
+        let afterUnlock = awayEngine.tick(
+            input: HealthRhythmInput(now: t2.addingTimeInterval(30), idleSeconds: 5.0, isFullscreen: false, isLockedOrAsleep: false, lastDrinkAt: nil),
+            config: baseConfig
+        )
+        XCTAssertEqual(afterUnlock, nil)
+
+        // 4. Unified lunch break (12:00-13:30), outside hours, pausedToday, and fullscreen silence ALL 4 scenes
+        var quietEngine = HealthRhythmEngine(calendar: calendar)
+        let noon = makeDate(hour: 12, minute: 5)
+        quietEngine.resetSession(at: makeDate(hour: 11, minute: 0))
+        let lunchStatus = quietEngine.status(at: noon, idleSeconds: 5, isLockedOrAsleep: false, config: baseConfig)
+        XCTAssertEqual(lunchStatus, .lunchBreak)
+
+        let lateStatus = quietEngine.status(at: makeDate(hour: 22, minute: 0), idleSeconds: 5, isLockedOrAsleep: false, config: baseConfig)
+        XCTAssertEqual(lateStatus, .outsideWindow)
+
+        var pausedConfig = baseConfig
+        pausedConfig.pausedUntil = makeDate(hour: 23, minute: 59)
+        XCTAssertEqual(quietEngine.status(at: makeDate(hour: 10, minute: 0), idleSeconds: 5, isLockedOrAsleep: false, config: pausedConfig), .pausedToday)
+
+        // 5. Gentle pace uses edgeLightOnly for non-hydration, but edgeLightAndToast when hydration is included
+        var gentleConfig = baseConfig
+        gentleConfig.pace = .gentle
+        gentleConfig.hydrationEnabled = false
+        var gentleEngine = HealthRhythmEngine(calendar: calendar)
+        var t3 = makeDate(hour: 14, minute: 0)
+        gentleEngine.resetSession(at: t3)
+        var gentleEvent: HealthReminderEvent?
+        for _ in 0..<45 {
+            t3 = t3.addingTimeInterval(30)
+            if let ev = gentleEngine.tick(
+                input: HealthRhythmInput(now: t3, idleSeconds: 5.0, isFullscreen: false, isLockedOrAsleep: false, lastDrinkAt: nil),
+                config: gentleConfig
+            ) {
+                gentleEvent = ev
+                break
+            }
+        }
+        XCTAssertTrue(gentleEvent != nil)
+        XCTAssertEqual(gentleEvent?.presentation, .edgeLightOnly)
+
+        // 6. Consecutive ignores trigger gentle backoff (1.0x -> 1.25x -> 1.5x) and acknowledge resets it
+        XCTAssertEqual(gentleEngine.backoffMultiplier(for: .lookFar), 1.0)
+        gentleEngine.markIgnored(scenes: [.lookFar])
+        XCTAssertEqual(gentleEngine.backoffMultiplier(for: .lookFar), 1.0)
+        gentleEngine.markIgnored(scenes: [.lookFar])
+        XCTAssertEqual(gentleEngine.backoffMultiplier(for: .lookFar), 1.25)
+        gentleEngine.markIgnored(scenes: [.lookFar])
+        XCTAssertEqual(gentleEngine.backoffMultiplier(for: .lookFar), 1.5)
+        gentleEngine.acknowledge(scenes: [.lookFar], at: t3)
+        XCTAssertEqual(gentleEngine.backoffMultiplier(for: .lookFar), 1.0)
+
+        // 7. Pace preference persistence
+        let paceSuite = "health-pace-" + UUID().uuidString
+        let paceDefaults = UserDefaults(suiteName: paceSuite)!
+        defer { paceDefaults.removePersistentDomain(forName: paceSuite) }
+        let pacePrefs = EdgeLightPreferences(defaults: paceDefaults)
+        XCTAssertEqual(pacePrefs.reminderPace, .balanced)
+        pacePrefs.reminderPace = .gentle
+        let reloadedPace = EdgeLightPreferences(defaults: paceDefaults)
+        XCTAssertEqual(reloadedPace.reminderPace, .gentle)
+        reloadedPace.resetToDefaults()
+        XCTAssertEqual(reloadedPace.reminderPace, .balanced)
+    }
+
+    func testAwaySleepAndCardToasterSaveTarget() async throws {
+        // 1. MarketStore, WeatherStore & AIUsageStore away suspension
+        let marketSuite = "market-away-" + UUID().uuidString
+        let marketDefaults = UserDefaults(suiteName: marketSuite)!
+        defer { marketDefaults.removePersistentDomain(forName: marketSuite) }
+        let market = MarketStore(defaults: marketDefaults)
+        market.setVisible(true)
+        XCTAssertFalse(market.awaySuspended)
+        market.setAwaySuspended(true)
+        XCTAssertTrue(market.awaySuspended)
+        XCTAssertEqual(market.connection, .paused)
+        market.setAwaySuspended(false)
+        XCTAssertFalse(market.awaySuspended)
+        market.setVisible(false)
+
+        let weatherSuite = "weather-away-" + UUID().uuidString
+        let weatherDefaults = UserDefaults(suiteName: weatherSuite)!
+        defer { weatherDefaults.removePersistentDomain(forName: weatherSuite) }
+        let weather = WeatherStore(defaults: weatherDefaults)
+        weather.setAwaySuspended(true)
+        XCTAssertTrue(weather.awaySuspended)
+        weather.setAwaySuspended(false)
+        XCTAssertFalse(weather.awaySuspended)
+
+        // 2. Markdown stripping for CardToaster plain text
+        let md = """
+        # 今日灵感
+        - [x] **第一条** *斜体* `代码`
+        > 引用一句 [灯仔](https://example.com)
+        ![图](media/pic.png)
+
+        ```swift
+        let x = 1
+        ```
+        """
+        let plain = NoteCardPlainText.stripMarkdown(md)
+        XCTAssertEqual(plain, "今日灵感\n第一条 斜体 代码\n引用一句 灯仔\n\nlet x = 1")
+
+        // 3. NoteStore saving directly to CardToaster clears draft and delivers plain text
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("card-target-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let targetSuite = "note-card-target-" + UUID().uuidString
+        let targetDefaults = UserDefaults(suiteName: targetSuite)!
+        defer { targetDefaults.removePersistentDomain(forName: targetSuite) }
+
+        var capturedText = ""
+        var capturedImageCount = -1
+        let store = NoteStore(
+            directory: tmpDir,
+            targetDefaults: targetDefaults,
+            saveCardToToaster: { text, images, _ in
+                capturedText = text
+                capturedImageCount = images.count
+            }
+        )
+        try store.setService(.cardToaster)
+        XCTAssertTrue(store.connected)
+        XCTAssertFalse(store.showsTitle)
+        XCTAssertTrue(store.acceptsLocalImages)
+        store.edit(\.body, "## 标题\n**重点内容** 记下来")
+        await store.save()
+
+        XCTAssertEqual(capturedText, "标题\n重点内容 记下来")
+        XCTAssertEqual(capturedImageCount, 0)
+        XCTAssertEqual(store.draft.body, "")
+        XCTAssertFalse(store.isError)
+    }
 }

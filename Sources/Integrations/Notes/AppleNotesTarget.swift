@@ -19,12 +19,14 @@ enum NoteService: String, Codable, CaseIterable {
     case notion = "notion"
     case flomo
     case obsidian
+    case cardToaster
     static let preferenceKey = "Dengzai.NoteService"
     var displayName: String { switch self {
         case .notion: return "Notion"
         case .appleNotes: return L("Apple 备忘录")
         case .flomo: return "flomo"
-        case .obsidian: return "Obsidian" } }
+        case .obsidian: return "Obsidian"
+        case .cardToaster: return L("吐卡机") } }
     static func load(defaults: UserDefaults = .standard) -> NoteService { if let raw = defaults.string(forKey: preferenceKey), let service = NoteService(rawValue: raw) { return service }
         return .notion }
     func persist(defaults: UserDefaults = .standard) { defaults.set(rawValue, forKey: Self.preferenceKey) } }

@@ -21,25 +21,7 @@ import AppKit
     func start() {
         guard !started else { return }
         started = true
-        let prefs = HydrationPreferences.shared
-        Publishers.MergeMany([
-            prefs.$reminderEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            prefs.$reminderIntervalMinutes.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            prefs.$reminderStart.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            prefs.$reminderEnd.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            prefs.$skipLunch.dropFirst().map { _ in () }.eraseToAnyPublisher(),
-            prefs.$reminderPausedUntil.dropFirst().map { _ in () }.eraseToAnyPublisher()
-        ])
-        .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
-        .sink { [weak self] in self?.reschedule() }
-        .store(in: &subscriptions)
-
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.reschedule() }
-            .store(in: &subscriptions)
-
-        reschedule()
+        HealthRhythmCoordinator.shared.start()
     }
 
     func stop() {
@@ -50,48 +32,17 @@ import AppKit
         snoozeDate = nil
         clearReminder()
         HydrationReminderToastController.shared.hide()
+        HealthRhythmCoordinator.shared.stop()
     }
 
     func snooze(minutes: Int = 15) {
         clearReminder()
         snoozeDate = Date().addingTimeInterval(TimeInterval(max(1, minutes) * 60))
-        reschedule()
+        HealthRhythmCoordinator.shared.snoozeHydration(minutes: minutes)
     }
 
     func reschedule() {
-        reschedule(from: Date())
-    }
-
-    private func reschedule(from reference: Date) {
-        nextTimer?.invalidate()
-        nextTimer = nil
-        guard started else { return }
-        let prefs = HydrationPreferences.shared
-        let isPaused = (prefs.reminderPausedUntil ?? reference) > reference
-        if !prefs.reminderEnabled || isPaused {
-            snoozeDate = nil
-            clearReminder()
-            HydrationReminderToastController.shared.hide()
-        }
-        guard prefs.reminderEnabled else { return }
-        guard let fireAt = snoozeDate.flatMap({ $0 > reference ? $0 : nil })
-                ?? Self.plan(from: reference, preferences: prefs, limit: 1).first else { return }
-        let interval = max(1, fireAt.timeIntervalSince(Date()))
-        nextTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] timer in
-            Task { @MainActor in
-                guard let self, self.nextTimer === timer else { return }
-                let prefs = HydrationPreferences.shared
-                let now = Date()
-                guard prefs.reminderEnabled, (prefs.reminderPausedUntil ?? now) <= now else {
-                    self.reschedule()
-                    return
-                }
-                self.snoozeDate = nil
-                self.reschedule(from: max(now, fireAt.addingTimeInterval(1)))
-                HydrationReminderToastController.shared.show()
-                EdgeLightScheduler.shared.triggerHydrationIfLinked()
-            }
-        }
+        HealthRhythmCoordinator.shared.reschedule()
     }
 
     nonisolated static func plan(

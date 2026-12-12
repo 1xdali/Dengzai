@@ -103,7 +103,7 @@ struct HealthReminderToastShell<Orb: View, Subtitle: View, Actions: View>: View 
                 .allowsHitTesting(false)
             }
         }
-        .frame(width: Self.defaultSize.width, height: Self.defaultSize.height)
+            .frame(width: Self.defaultSize.width, height: Self.defaultSize.height)
         .clipShape(capsule)
         .overlay(
             capsule
@@ -120,6 +120,7 @@ struct HealthReminderToastShell<Orb: View, Subtitle: View, Actions: View>: View 
                     lineWidth: 0.9
                 )
         )
+        .shadow(color: Color.black.opacity(0.42), radius: 14, x: 0, y: 6)
         .preferredColorScheme(.dark)
         .onAppear {
             if !reduceMotion {
@@ -235,6 +236,17 @@ final class HealthToastPanelHost {
         self.followMouseScreen = followMouseScreen
     }
 
+    private static let horizontalInset: CGFloat = 20
+    private static let topInset: CGFloat = 20
+    private static let bottomInset: CGFloat = 24
+
+    private var panelSize: NSSize {
+        NSSize(
+            width: size.width + Self.horizontalInset * 2,
+            height: size.height + Self.topInset + Self.bottomInset
+        )
+    }
+
     func present<Content: View>(rootView: Content, autoDismissAfter duration: TimeInterval) {
         dismissTimer?.invalidate()
         dismissTimer = nil
@@ -242,24 +254,51 @@ final class HealthToastPanelHost {
         presentationGeneration = UUID()
 
         let panel = self.panel ?? makePanel()
-        let host = NSHostingView(rootView: rootView)
-        host.frame = NSRect(origin: .zero, size: size)
+        let paddedRoot = rootView
+            .padding(.horizontal, Self.horizontalInset)
+            .padding(.top, Self.topInset)
+            .padding(.bottom, Self.bottomInset)
+        let host = NSHostingView(rootView: paddedRoot)
+        host.frame = NSRect(origin: .zero, size: panelSize)
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.clear.cgColor
         panel.contentView = host
+        host.layoutSubtreeIfNeeded()
 
         let targetFrame = computeTargetFrame()
-        let startFrame = NSRect(x: targetFrame.origin.x, y: targetFrame.origin.y + 16, width: targetFrame.width, height: targetFrame.height)
-        panel.setFrame(startFrame, display: false)
-        panel.alphaValue = 0
+        panel.setFrame(targetFrame, display: false)
+        panel.alphaValue = 1
         panel.orderFrontRegardless()
         isVisible = true
 
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.34
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
-            panel.animator().setFrame(targetFrame, display: true)
-            panel.animator().alphaValue = 1
+        if let layer = host.layer {
+            layer.removeAllAnimations()
+            layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            layer.position = CGPoint(x: panelSize.width * 0.5, y: panelSize.height * 0.5)
+
+            let timing = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.fromValue = 14.0
+            slide.toValue = 0.0
+
+            let scale = CABasicAnimation(keyPath: "transform.scale")
+            scale.fromValue = 0.96
+            scale.toValue = 1.0
+
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.0
+            fade.toValue = 1.0
+
+            let group = CAAnimationGroup()
+            group.animations = [slide, scale, fade]
+            group.duration = 0.28
+            group.timingFunction = timing
+            group.fillMode = .backwards
+
+            layer.opacity = 1
+            layer.transform = CATransform3DIdentity
+            layer.add(group, forKey: "toastPresent")
         }
         scheduleAutoDismiss(after: duration)
     }
@@ -272,20 +311,42 @@ final class HealthToastPanelHost {
         isHovered = false
         beforeFade?()
         let token = presentationGeneration
-        let endFrame = NSRect(x: panel.frame.origin.x, y: panel.frame.origin.y + 12, width: panel.frame.width, height: panel.frame.height)
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.22
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 1, 1)
-            panel.animator().setFrame(endFrame, display: true)
-            panel.animator().alphaValue = 0
-        }, completionHandler: {
-            Task { @MainActor in
-                if !self.isVisible && self.presentationGeneration == token {
-                    panel.orderOut(nil)
-                    panel.contentView = nil
+
+        if let layer = panel.contentView?.layer {
+            layer.removeAllAnimations()
+            CATransaction.begin()
+            CATransaction.setCompletionBlock {
+                Task { @MainActor in
+                    if !self.isVisible && self.presentationGeneration == token {
+                        panel.orderOut(nil)
+                        panel.contentView = nil
+                    }
                 }
             }
-        })
+            let timing = CAMediaTimingFunction(controlPoints: 0.4, 0, 1, 1)
+
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.fromValue = 0.0
+            slide.toValue = 10.0
+
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = layer.presentation()?.opacity ?? 1.0
+            fade.toValue = 0.0
+
+            let group = CAAnimationGroup()
+            group.animations = [slide, fade]
+            group.duration = 0.20
+            group.timingFunction = timing
+            group.isRemovedOnCompletion = false
+            group.fillMode = .forwards
+
+            layer.opacity = 0
+            layer.add(group, forKey: "toastDismiss")
+            CATransaction.commit()
+        } else {
+            panel.orderOut(nil)
+            panel.contentView = nil
+        }
     }
 
     func scheduleAutoDismiss(after seconds: TimeInterval, completion: (@MainActor () -> Void)? = nil) {
@@ -311,28 +372,32 @@ final class HealthToastPanelHost {
         let visible = screen?.visibleFrame ?? full
         let w = size.width
         let h = size.height
+        let pw = panelSize.width
+        let ph = panelSize.height
         if let notch = NSApp.windows.first(where: { win in
             win !== panel && win.isVisible && win.frame.height >= 24 && win.frame.height <= 96
                 && win.frame.width >= 180 && win.frame.width <= 720
                 && abs(win.frame.midX - full.midX) < 120 && win.frame.maxY >= full.maxY - 8
         }) {
-            let x = (notch.frame.midX - w / 2).rounded()
-            let y = (notch.frame.minY - h - 10).rounded()
-            return NSRect(x: max(visible.minX + 12, min(visible.maxX - w - 12, x)), y: y, width: w, height: h)
+            let capsuleX = max(visible.minX + 12, min(visible.maxX - w - 12, (notch.frame.midX - w / 2).rounded()))
+            let capsuleY = (notch.frame.minY - h - 10).rounded()
+            return NSRect(x: capsuleX - Self.horizontalInset, y: capsuleY - Self.bottomInset, width: pw, height: ph)
         }
-        return NSRect(x: (full.midX - w / 2).rounded(), y: (visible.maxY - h - 12).rounded(), width: w, height: h)
+        let capsuleX = (full.midX - w / 2).rounded()
+        let capsuleY = (visible.maxY - h - 12).rounded()
+        return NSRect(x: capsuleX - Self.horizontalInset, y: capsuleY - Self.bottomInset, width: pw, height: ph)
     }
 
     private func makePanel() -> NSPanel {
         let p = NSPanel(
-            contentRect: NSRect(origin: .zero, size: size),
+            contentRect: NSRect(origin: .zero, size: panelSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         p.isOpaque = false
         p.backgroundColor = .clear
-        p.hasShadow = true
+        p.hasShadow = false
         p.level = level
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         p.isMovable = false

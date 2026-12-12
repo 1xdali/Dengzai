@@ -15,7 +15,18 @@ final class EdgeLightToastController: NSObject {
     private var activeScene: EdgeLightScene?
     private var toastState = EdgeLightToastState()
 
-    func show(scene: EdgeLightScene, color: EdgeLightColorPreset, duration: TimeInterval, onDismiss: @escaping @MainActor () -> Void) {
+    func show(
+        scene: EdgeLightScene,
+        color: EdgeLightColorPreset,
+        duration: TimeInterval,
+        headline: String? = nil,
+        detail: String? = nil,
+        doneHeadline: String? = nil,
+        doneDetail: String? = nil,
+        actionTitle: String? = nil,
+        onAcknowledge: (@MainActor () -> Void)? = nil,
+        onDismiss: @escaping @MainActor () -> Void
+    ) {
         guard scene != .hydration else { return }
         activeScene = scene
         let startedAt = Date()
@@ -23,12 +34,18 @@ final class EdgeLightToastController: NSObject {
         toastState.color = color
         toastState.startedAt = startedAt
         toastState.duration = max(4, duration)
+        toastState.customHeadline = headline
+        toastState.customDetail = detail
+        toastState.customDoneHeadline = doneHeadline
+        toastState.customDoneDetail = doneDetail
+        toastState.customActionTitle = actionTitle
         toastState.runID = UUID()
 
         let root = EdgeLightToastView(
             state: toastState,
             onAcknowledge: { [weak self] in
                 guard let self, self.isVisible else { return }
+                onAcknowledge?()
                 EdgeLightOverlayController.shared.hide()
                 self.host.scheduleAutoDismiss(after: 1.05) {
                     onDismiss()
@@ -69,6 +86,11 @@ private final class EdgeLightToastState: ObservableObject {
     @Published var color: EdgeLightColorPreset = .emerald
     @Published var startedAt: Date = Date()
     @Published var duration: TimeInterval = 12
+    @Published var customHeadline: String?
+    @Published var customDetail: String?
+    @Published var customDoneHeadline: String?
+    @Published var customDoneDetail: String?
+    @Published var customActionTitle: String?
     @Published var runID: UUID = UUID()
 }
 
@@ -85,6 +107,7 @@ private struct EdgeLightToastView: View {
 
     private var headline: String {
         if acknowledged {
+            if let custom = state.customDoneHeadline { return custom }
             switch state.scene {
             case .lookFar: return L("眼睛放松好了")
             case .standUp: return L("已起身活动")
@@ -92,6 +115,7 @@ private struct EdgeLightToastView: View {
             case .hydration: return L("已喝水")
             }
         }
+        if let custom = state.customHeadline { return custom }
         switch state.scene {
         case .lookFar: return L("抬头看远处")
         case .standUp: return L("起来活动一下")
@@ -101,6 +125,7 @@ private struct EdgeLightToastView: View {
     }
 
     private var staticDetail: String {
+        if let custom = state.customDetail { return custom }
         switch state.scene {
         case .lookFar: return L("眺望远处 20 秒，放松眼睛")
         case .standUp: return L("站起来伸展一下肩颈")
@@ -110,6 +135,7 @@ private struct EdgeLightToastView: View {
     }
 
     private var doneDetail: String {
+        if let custom = state.customDoneDetail { return custom }
         switch state.scene {
         case .lookFar: return L("继续保持好状态")
         case .standUp: return L("身体重新充满活力")
@@ -119,6 +145,7 @@ private struct EdgeLightToastView: View {
     }
 
     private var actionTitle: String {
+        if let custom = state.customActionTitle { return custom }
         switch state.scene {
         case .lookFar: return L("好了")
         case .standUp: return L("站起来了")
@@ -232,7 +259,7 @@ private struct HealthToastAnimatedBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion || scene == .hydration)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || scene == .hydration)) { context in
             let elapsed = max(0, context.date.timeIntervalSince(startedAt))
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)

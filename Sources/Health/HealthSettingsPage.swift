@@ -5,10 +5,11 @@ struct HealthSettingsPage: View {
     @ObservedObject private var hydration = HydrationPreferences.shared
     @ObservedObject private var light = EdgeLightPreferences.shared
     @ObservedObject private var scheduler = EdgeLightScheduler.shared
+    @ObservedObject private var coordinator = HealthRhythmCoordinator.shared
     @ObservedObject private var languageStore = AppLanguageStore.shared
     @State private var colorPickerScene: EdgeLightScene?
 
-    private var isHydrationPausedToday: Bool {
+    private var isPausedToday: Bool {
         guard let until = hydration.reminderPausedUntil else { return false }
         return until > Date()
     }
@@ -30,32 +31,21 @@ struct HealthSettingsPage: View {
     }
 
     private func isSceneEnabled(_ scene: EdgeLightScene) -> Bool {
+        guard !isPausedToday else { return false }
         switch scene {
-        case .hydration: return hydration.reminderEnabled && !isHydrationPausedToday
+        case .hydration: return hydration.reminderEnabled
         case .lookFar: return light.enabled && light.lookFarEnabled
         case .standUp: return light.enabled && light.standUpEnabled
         case .deepBreath: return light.enabled && light.deepBreathEnabled
         }
     }
 
+    private var anyHabitConfigured: Bool {
+        coordinator.currentConfig().anySceneEnabled
+    }
+
     private var nextEventSummary: String {
-        let nowComponents = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        let nowMinutes = (nowComponents.hour ?? 9) * 60 + (nowComponents.minute ?? 0)
-        var earliest: (minute: Int, scene: EdgeLightScene)?
-        for scene in EdgeLightScene.allCases where isSceneEnabled(scene) {
-            if let next = slots(for: scene).first(where: { $0 > nowMinutes }) {
-                if earliest == nil || next < earliest!.minute {
-                    earliest = (next, scene)
-                }
-            }
-        }
-        if let earliest {
-            let timeText = String(format: "%02d:%02d", earliest.minute / 60, earliest.minute % 60)
-            return "NEXT \(timeText) · \(earliest.scene.title)"
-        }
-        if isHydrationPausedToday && !light.enabled { return L("今日已暂停") }
-        let anyEnabled = EdgeLightScene.allCases.contains { isSceneEnabled($0) }
-        return anyEnabled ? L("今日节律已完成") : L("未开启定时提醒")
+        coordinator.statusSummaryText()
     }
 
     var body: some View {
@@ -69,6 +59,26 @@ struct HealthSettingsPage: View {
                     hydration: hydration,
                     light: light
                 )
+
+                SettingsSection(
+                    title: "自适应节律",
+                    palette: palette
+                ) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            ForEach(HealthReminderPace.allCases) { pace in
+                                paceOptionButton(pace)
+                            }
+                        }
+
+                        Text(light.reminderPace.summary)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(palette.muted)
+                            .padding(.horizontal, 2)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                }
 
                 SettingsSection(
                     title: "光环与显示",
@@ -214,23 +224,70 @@ struct HealthSettingsPage: View {
         .help(L("选择光环颜色"))
     }
 
+    // MARK: - Adaptive Pace Selector
+
+    private func paceOptionButton(_ pace: HealthReminderPace) -> some View {
+        let selected = light.reminderPace == pace
+        return Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                light.reminderPace = pace
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(pace.title)
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                if let badge = pace.badgeText {
+                    Text(badge)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(
+                            (selected ? Color.white.opacity(0.22) : palette.accent.opacity(0.14)),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(selected ? Color.white : palette.accent)
+                }
+            }
+            .foregroundStyle(selected ? Color.white : SettingsMetrics.ink)
+            .frame(maxWidth: .infinity)
+            .frame(height: 32)
+            .background(
+                selected
+                    ? AnyShapeStyle(palette.accent)
+                    : AnyShapeStyle(palette.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04)),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        selected ? Color.clear : (palette.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)),
+                        lineWidth: 0.8
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Quiet Footer Utility Bar
 
     private var footerUtilityBar: some View {
         HStack(spacing: 10) {
-            if isHydrationPausedToday {
-                Button(L("恢复今日喝水提醒")) {
+            if isPausedToday {
+                Button(L("恢复今日健康提醒")) {
                     hydration.reminderPausedUntil = nil
+                    coordinator.reschedule()
                 }
                 .buttonStyle(SettingsActionStyle())
             } else {
-                Button(L("今日暂停喝水")) {
+                Button(L("今日暂停全部提醒")) {
                     hydration.reminderPausedUntil = Calendar.current.startOfDay(
                         for: Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
                     )
+                    coordinator.stopActiveReminder()
                 }
                 .buttonStyle(SettingsActionStyle())
-                .disabled(!hydration.reminderEnabled)
+                .disabled(!anyHabitConfigured)
             }
 
             Spacer(minLength: 8)
@@ -501,11 +558,13 @@ struct HealthSettingsPage: View {
     }
 
     private func resetAllHealthDefaults() {
+        coordinator.stopActiveReminder()
         scheduler.stopActiveLight()
         HydrationReminderToastController.shared.hide()
         hydration.resetReminderDefaults()
         light.resetToDefaults()
         HydrationReminderScheduler.shared.reschedule()
         scheduler.reschedule()
+        coordinator.reschedule()
     }
 }

@@ -8,17 +8,28 @@ import SwiftUI
     private let host = HealthToastPanelHost(size: toastSize, level: .statusBar, followMouseScreen: false)
     var isVisible: Bool { host.isVisible }
 
-    func show() {
+    func show(
+        headline: String? = nil,
+        detail: String? = nil,
+        doneHeadline: String? = nil,
+        actionTitle: String? = nil,
+        duration: TimeInterval = 20
+    ) {
         HydrationReminderScheduler.shared.triggerReminder()
         let nextTimeText = Self.nextScheduledTimeText()
         let root = HydrationReminderToastView(
+            headline: headline ?? L("该喝口水啦"),
+            detail: detail ?? L("歇口气，喝一口水"),
+            doneHeadline: doneHeadline ?? L("已喝水"),
+            actionTitle: actionTitle ?? L("喝了"),
             nextTimeText: nextTimeText,
-            autoDismissDuration: 20,
+            autoDismissDuration: duration,
             onAcknowledge: { [weak self] in
                 guard let self, self.isVisible else { return HydrationPreferences.shared.todayDrinkCount }
                 let preferences = HydrationPreferences.shared
                 preferences.recordDrink()
-                HydrationReminderScheduler.shared.clearReminder()
+                HealthRhythmCoordinator.shared.recordDrink()
+                EdgeLightOverlayController.shared.hide()
                 self.host.scheduleAutoDismiss(after: 1.15)
                 return preferences.todayDrinkCount
             },
@@ -30,6 +41,7 @@ import SwiftUI
             onDismiss: { [weak self] in
                 guard let self, self.isVisible else { return }
                 HydrationReminderScheduler.shared.clearReminder()
+                HealthRhythmCoordinator.shared.dismissActiveEvent(ignored: true)
                 self.hide()
             },
             onHoverChange: { [weak self] hovering in
@@ -38,7 +50,7 @@ import SwiftUI
                 if !hovering { self.host.scheduleAutoDismiss(after: 10) }
             }
         )
-        host.present(rootView: root, autoDismissAfter: 20)
+        host.present(rootView: root, autoDismissAfter: duration)
     }
 
     func hide() {
@@ -57,10 +69,10 @@ import SwiftUI
 
     private static func nextScheduledTimeText() -> String {
         let prefs = HydrationPreferences.shared
-        guard prefs.reminderEnabled,
-              let next = HydrationReminderScheduler.plan(from: Date(), preferences: prefs, limit: 1).first else {
-            return ""
-        }
+        guard prefs.reminderEnabled else { return "" }
+        let next = HealthRhythmCoordinator.shared.nextHydrationEstimatedDate()
+            ?? HydrationReminderScheduler.plan(from: Date(), preferences: prefs, limit: 1).first
+        guard let next else { return "" }
         return timeFormatter.string(from: next)
     }
 }
@@ -69,6 +81,10 @@ import SwiftUI
 
 private struct HydrationReminderToastView: View {
     @ObservedObject private var languageStore = AppLanguageStore.shared
+    let headline: String
+    let detail: String
+    let doneHeadline: String
+    let actionTitle: String
     let nextTimeText: String
     let autoDismissDuration: TimeInterval
     let onAcknowledge: () -> Int
@@ -94,7 +110,7 @@ private struct HydrationReminderToastView: View {
             accent: aquaCore,
             highlight: iceLight,
             acknowledged: acknowledged,
-            title: acknowledged ? L("已喝水") : L("该喝口水啦"),
+            title: acknowledged ? doneHeadline : headline,
             autoDismissDuration: autoDismissDuration,
             rippleScale: rippleScale,
             rippleOpacity: rippleOpacity,
@@ -116,7 +132,7 @@ private struct HydrationReminderToastView: View {
                     .foregroundStyle(warmIvory.opacity(0.72))
                     .lineLimit(1)
             } else {
-                HealthToastSubtitleDotRow(accent: aquaCore, text: L("歇口气，喝一口水"))
+                HealthToastSubtitleDotRow(accent: aquaCore, text: detail)
             }
         } actions: {
             if acknowledged {
@@ -126,7 +142,7 @@ private struct HydrationReminderToastView: View {
                 }
             } else {
                 HStack(spacing: 6) {
-                    HealthToastPrimaryButton(title: L("喝了"), accent: aquaCore, highlight: iceLight) {
+                    HealthToastPrimaryButton(title: actionTitle, accent: aquaCore, highlight: iceLight) {
                         triggerAcknowledge()
                     }
 
