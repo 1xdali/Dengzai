@@ -17,6 +17,7 @@ import SwiftUI
     ) {
         HydrationReminderScheduler.shared.triggerReminder()
         let nextTimeText = Self.nextScheduledTimeText()
+        var acknowledged = false
         let root = HydrationReminderToastView(
             headline: headline ?? L("该喝口水啦"),
             detail: detail ?? L("歇口气，喝一口水"),
@@ -26,11 +27,12 @@ import SwiftUI
             autoDismissDuration: duration,
             onAcknowledge: { [weak self] in
                 guard let self, self.isVisible else { return HydrationPreferences.shared.todayDrinkCount }
+                acknowledged = true
                 let preferences = HydrationPreferences.shared
                 preferences.recordDrink()
                 HealthRhythmCoordinator.shared.recordDrink()
                 EdgeLightOverlayController.shared.hide()
-                self.host.scheduleAutoDismiss(after: 1.15)
+                self.host.scheduleAutoDismiss(after: 2.8, ignoreHover: true)
                 return preferences.todayDrinkCount
             },
             onSnooze: { [weak self] in
@@ -45,7 +47,7 @@ import SwiftUI
                 self.hide()
             },
             onHoverChange: { [weak self] hovering in
-                guard let self, self.isVisible else { return }
+                guard let self, self.isVisible, !acknowledged else { return }
                 self.host.isHovered = hovering
                 if !hovering { self.host.scheduleAutoDismiss(after: 10) }
             }

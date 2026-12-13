@@ -349,13 +349,13 @@ final class HealthToastPanelHost {
         }
     }
 
-    func scheduleAutoDismiss(after seconds: TimeInterval, completion: (@MainActor () -> Void)? = nil) {
+    func scheduleAutoDismiss(after seconds: TimeInterval, ignoreHover: Bool = false, completion: (@MainActor () -> Void)? = nil) {
         dismissTimer?.invalidate()
         dismissTimer = nil
         guard isVisible else { return }
         dismissTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] timer in
             Task { @MainActor in
-                guard let self, self.isVisible, self.dismissTimer === timer, !self.isHovered || seconds <= 1.3 else { return }
+                guard let self, self.isVisible, self.dismissTimer === timer, ignoreHover || !self.isHovered else { return }
                 self.hide()
                 completion?()
             }

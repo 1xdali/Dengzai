@@ -41,13 +41,15 @@ final class EdgeLightToastController: NSObject {
         toastState.customActionTitle = actionTitle
         toastState.runID = UUID()
 
+        var acknowledged = false
         let root = EdgeLightToastView(
             state: toastState,
             onAcknowledge: { [weak self] in
                 guard let self, self.isVisible else { return }
+                acknowledged = true
                 onAcknowledge?()
                 EdgeLightOverlayController.shared.hide()
-                self.host.scheduleAutoDismiss(after: 1.05) {
+                self.host.scheduleAutoDismiss(after: 2.4, ignoreHover: true) {
                     onDismiss()
                 }
             },
@@ -57,7 +59,7 @@ final class EdgeLightToastController: NSObject {
                 onDismiss()
             },
             onHoverChange: { [weak self] hovering in
-                guard let self, self.isVisible else { return }
+                guard let self, self.isVisible, !acknowledged else { return }
                 self.host.isHovered = hovering
                 if !hovering {
                     let remaining = max(3, duration - Date().timeIntervalSince(startedAt))

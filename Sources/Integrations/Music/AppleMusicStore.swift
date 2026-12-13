@@ -231,7 +231,16 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                     let next = try await readConnectionStatus()
                     guard !shuttingDown else { return }
                     guard next.running else { throw MusicAccessibilityError.controlsUnavailable }; connected = true; message = nil; observePlayback()
-                    applyStatus(next) }
+                    applyStatus(next)
+                    if provider == .spotify && next.title.isEmpty {
+                        let gen = statusGeneration
+                        Task { @MainActor [weak self] in
+                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                            guard let self, self.connected, self.provider == .spotify,
+                                  self.statusGeneration == gen, !self.busy, !self.shuttingDown else { return }
+                            await self.refresh(fromPolling: true)
+                        }
+                    } }
                 guard !shuttingDown else { return }
                 schedulePolling()
             } catch { if !shuttingDown { fail(error) } } } }
@@ -240,10 +249,11 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
         return text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized")
     }
     private func readConnectionStatus() async throws -> MusicSnapshot { let statusExecutor = executor
-        let attempts = provider.playbackNotification == nil ? 6 : 10
-        let delayNanos: UInt64 = provider.playbackNotification == nil ? 300_000_000 : 350_000_000
+        let attempts = provider == .spotify ? 25 : (provider.playbackNotification == nil ? 6 : 10)
+        let delayNanos: UInt64 = provider == .spotify ? 400_000_000 : (provider.playbackNotification == nil ? 300_000_000 : 350_000_000)
         var lastError: Error?
         for attempt in 1...attempts {
+            guard !shuttingDown, !Task.isCancelled else { throw CancellationError() }
             do {
                 let snapshot = try JSONDecoder().decode(MusicSnapshot.self, from: await statusExecutor.execute(.status))
                 if snapshot.running || attempt == attempts { return snapshot }

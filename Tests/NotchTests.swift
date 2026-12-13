@@ -205,6 +205,8 @@ final class NotchTests: XCTestCase {
             XCTAssertFalse(script.contains("com.apple.Music"))
         }
         XCTAssertTrue(SpotifyMusicExecutor.script(for: .playlists) == nil)
+        let statusScript = try XCTUnwrap(SpotifyMusicExecutor.script(for: .status))
+        XCTAssertTrue(statusScript.contains("1743") && statusScript.contains("not authorized") && statusScript.contains("result.running=false"))
         XCTAssertTrue(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co/image/cover")!))
         XCTAssertFalse(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co.example.com/cover")!))
 

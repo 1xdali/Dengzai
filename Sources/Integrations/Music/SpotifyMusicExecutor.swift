@@ -20,6 +20,9 @@ enum MusicProvider: String, CaseIterable {
               Bundle(url: url)?.bundleIdentifier == bundleID else { return nil }
         return url }
     @MainActor func open(activate: Bool) async -> Bool { guard let url = installedURL() else { return false }
+        if !activate && NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains(where: { !$0.isTerminated }) {
+            return true
+        }
         let configuration = NSWorkspace.OpenConfiguration(); configuration.activates = activate
         return (try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)) != nil } }
 struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(domain: "SpotifyMusic", code: 1)
@@ -33,8 +36,14 @@ struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(d
             var result={running:false,playing:false,title:'',artist:''};
             try{result.running=Boolean(spotify.running());}catch(error){}
             if(result.running){
-                try{result.playing=String(spotify.playerState()).toLowerCase()==='playing';}catch(error){}
-                try{var track=spotify.currentTrack;result.title=track.name()||'';result.artist=track.artist()||'';}catch(error){}
+                try{result.playing=String(spotify.playerState()).toLowerCase()==='playing';}catch(error){
+                    var msg=String(error||'');
+                    if(msg.indexOf('1743')!==-1||msg.toLowerCase().indexOf('not authorized')!==-1){throw error;}
+                    result.running=false;
+                }
+                if(result.running){
+                    try{var track=spotify.currentTrack;result.title=track.name()||'';result.artist=track.artist()||'';}catch(error){}
+                }
             }
             JSON.stringify(result);
             """
