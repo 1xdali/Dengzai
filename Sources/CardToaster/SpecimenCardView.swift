@@ -81,6 +81,7 @@ struct SpecimenCardView: View, Equatable {
             case .film: filmBody
             case .boardingPass: boardingPassBody
             case .eink: einkBody
+            case .stamp: stampBody
             }
         }
         .environment(\.colorScheme, style == .telemetry ? .dark : .light)
@@ -328,6 +329,108 @@ struct SpecimenCardView: View, Equatable {
 
     // MARK: - 6. 墨水屏（Kindle E-Ink 电子纸）
 
+    private var stampBody: some View {
+        let p = paragraphs
+        let paper = Color(hex: 0xF7F2E8)
+        let stampRed = Color(hex: 0xD84323)
+        let stampInk = Color(hex: 0x26211D)
+        let stampMuted = Color(hex: 0x7A6F64)
+        let outerPad: CGFloat = isExport ? 16 : 11
+        let innerPad: CGFloat = isExport ? 18 : 12
+
+        return ZStack {
+            paper
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(badgeLabel("POST"))
+                            .font(.system(size: isExport ? 11 : 8.5, weight: .bold, design: .monospaced))
+                            .tracking(isExport ? 1.4 : 1.0)
+                            .foregroundStyle(stampRed)
+                        Text("\(dateText) · \(timeText)")
+                            .font(.system(size: isExport ? 9.5 : 7.5, weight: .medium, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(stampMuted)
+                    }
+                    Spacer(minLength: 4)
+                    // Circular vermilion postmark seal
+                    ZStack {
+                        Circle()
+                            .strokeBorder(stampRed.opacity(0.68), lineWidth: isExport ? 1.2 : 0.9)
+                        Circle()
+                            .strokeBorder(stampRed.opacity(0.35), style: StrokeStyle(lineWidth: 0.7, dash: [2, 1.5]))
+                            .padding(isExport ? 3.5 : 2.5)
+                        Text(showSerial ? serialText.replacingOccurrences(of: "NO.", with: "#") : "AIR")
+                            .font(.system(size: isExport ? 8.5 : 6.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(stampRed.opacity(0.88))
+                            .rotationEffect(.degrees(-8))
+                    }
+                    .frame(width: isExport ? 38 : 28, height: isExport ? 38 : 28)
+                }
+                .padding(.bottom, isExport ? 11 : 8)
+
+                Rectangle()
+                    .fill(stampRed.opacity(0.24))
+                    .frame(height: 0.8)
+                    .padding(.bottom, isExport ? 14 : 10)
+
+                if !images.isEmpty {
+                    SpecimenPhotoGrid(
+                        images: images,
+                        containerWidth: max(120, width - (outerPad + innerPad) * 2),
+                        isExport: isExport,
+                        maxSingleHeight: maxPhotoHeightOverride
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: isExport ? 4 : 3, style: .continuous)
+                            .strokeBorder(stampRed.opacity(0.22), lineWidth: 0.8)
+                    )
+                    .padding(.bottom, p.isEmpty ? 0 : (isExport ? 14 : 10))
+                }
+
+                if !p.isEmpty {
+                    VStack(alignment: .leading, spacing: isExport ? 10 : 7) {
+                        ForEach(Array(p.enumerated()), id: \.offset) { _, para in
+                            Text(para)
+                                .font(.system(size: isExport ? 16.5 : 12.2, weight: .regular, design: .serif))
+                                .foregroundStyle(stampInk)
+                                .lineSpacing(isExport ? 6.5 : 4.2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+
+                Spacer(minLength: isExport ? 16 : 12)
+
+                HStack(alignment: .center) {
+                    Text("AIR MAIL")
+                        .font(.system(size: isExport ? 8.5 : 6.5, weight: .bold, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(stampRed.opacity(0.72))
+                        .padding(.horizontal, isExport ? 6 : 4.5)
+                        .padding(.vertical, isExport ? 2.5 : 1.5)
+                        .overlay(Rectangle().strokeBorder(stampRed.opacity(0.55), lineWidth: 0.7))
+                    Spacer(minLength: 4)
+                    if let watermarkText {
+                        Text(watermarkText)
+                            .font(.system(size: isExport ? 10 : 7.8, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(stampMuted)
+                    }
+                }
+            }
+            .padding(innerPad)
+            .overlay(
+                Rectangle()
+                    .strokeBorder(stampRed.opacity(0.42), lineWidth: isExport ? 1.2 : 0.9)
+            )
+            .padding(outerPad)
+        }
+        .frame(width: width)
+        .clipShape(PostageStampShape(perforationRadius: isExport ? 5.5 : 4.0, spacing: isExport ? 16 : 12), style: FillStyle(eoFill: true))
+    }
+
     private var einkBody: some View {
         let p = paragraphs
         let hInset: CGFloat = isExport ? 28 : 19
@@ -512,7 +615,34 @@ struct CardSilhouetteShape: Shape {
             return FilmStripShape(cornerRadius: isExport ? 5 : 8, isExport: isExport).path(in: rect)
         case .boardingPass:
             return BoardingPassTicketShape(cornerRadius: 12, notchRadius: isExport ? 9 : 6.5, notchYFromBottom: (isExport ? 64 : 46) + 0.5).path(in: rect)
+        case .stamp:
+            return PostageStampShape(perforationRadius: isExport ? 5.5 : 4.0, spacing: isExport ? 16 : 12).path(in: rect)
         }
+    }
+}
+
+struct PostageStampShape: Shape {
+    let perforationRadius: CGFloat
+    let spacing: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Rectangle().path(in: rect)
+        let r = perforationRadius
+        let hCount = max(6, Int(round(rect.width / spacing)))
+        let hStep = rect.width / CGFloat(hCount)
+        for i in 1..<hCount {
+            let x = rect.minX + CGFloat(i) * hStep
+            path.addEllipse(in: CGRect(x: x - r, y: rect.minY - r, width: r * 2, height: r * 2))
+            path.addEllipse(in: CGRect(x: x - r, y: rect.maxY - r, width: r * 2, height: r * 2))
+        }
+        let vCount = max(8, Int(round(rect.height / spacing)))
+        let vStep = rect.height / CGFloat(vCount)
+        for i in 1..<vCount {
+            let y = rect.minY + CGFloat(i) * vStep
+            path.addEllipse(in: CGRect(x: rect.minX - r, y: y - r, width: r * 2, height: r * 2))
+            path.addEllipse(in: CGRect(x: rect.maxX - r, y: y - r, width: r * 2, height: r * 2))
+        }
+        return path
     }
 }
 

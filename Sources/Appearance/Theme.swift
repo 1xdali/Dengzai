@@ -29,6 +29,7 @@ struct ThemePalette: Equatable { var paper: Color
     var nsAccent: NSColor
     var isDark = false
     var isFlat = false
+    var isGlass = false
     var isSilicone = false
     var isBlueprint = false
     var isPixel = false
@@ -52,6 +53,29 @@ struct ThemePalette: Equatable { var paper: Color
         return ThemePalette(paper: Color(nsColor: paper), paperGlow: Color(nsColor: paper), gradientEnd: Color(nsColor: paper),
             stops: dark ? [Color(white: 0.32), Color(white: 0.04)] : [Color(white: 0.98), Color(white: 0.80)], ink: Color(nsColor: ink), muted: Color(nsColor: muted),
             accent: Color(nsColor: accent), onAccent: Color(nsColor: onAccent), nsPaper: paper, nsInk: ink, nsAccent: accent, isDark: dark, isFlat: true) }
+    static func glass(dark: Bool) -> ThemePalette {
+        let paper = rgb(dark ? 0x1A1C24 : 0xECEBF6)
+        let ink = rgb(dark ? 0xF4F5F8 : 0x16171C)
+        let muted = rgb(dark ? 0xA4A8B8 : 0x525563)
+        let accent = rgb(dark ? 0xE2E5F4 : 0x232634)
+        let onAccent = rgb(dark ? 0x14161D : 0xFAFBFD)
+        return ThemePalette(
+            paper: Color(nsColor: paper),
+            paperGlow: Color(hex: dark ? 0x262938 : 0xF7F6FC),
+            gradientEnd: Color(hex: dark ? 0x12141B : 0xDFDDF0),
+            stops: dark ? [Color(hex: 0x2A2D3D), Color(hex: 0x171922)] : [Color(hex: 0xF4F3FB), Color(hex: 0xDCD9F2)],
+            ink: Color(nsColor: ink),
+            muted: Color(nsColor: muted),
+            accent: Color(nsColor: accent),
+            onAccent: Color(nsColor: onAccent),
+            nsPaper: paper,
+            nsInk: ink,
+            nsAccent: accent,
+            isDark: dark,
+            isFlat: true,
+            isGlass: true
+        )
+    }
     static func glint(_ theme: ClockTheme) -> ThemePalette { switch theme.themeID {
         case .metal: return .metal
         case .terminal: return .mono(.terminal)
@@ -146,6 +170,8 @@ struct ThemePreset: Identifiable, Equatable { let id: String
         return ThemeStore.buildColors(hue: field.hue, radius: field.radius, count: field.count) }
     func palette(dark: Bool) -> ThemePalette { Self.specialPalette(for: id, dark: dark) ?? mono.map(ThemePalette.mono) ?? .derive(colors: colorFieldSeeds, intensity: intensity, dark: dark) }
     static func specialPalette(for id: String?, dark: Bool) -> ThemePalette? { switch id {
+        case "mono": return .mono(dark ? .black : .white)
+        case "glass": return .glass(dark: dark)
         case "silicone": return .silicone(dark: dark)
         case "blueprint": return .blueprint(dark: dark)
         case "pixel": return .pixel(dark: dark)
@@ -156,6 +182,8 @@ struct ThemePreset: Identifiable, Equatable { let id: String
         case HeroSkin.batman.rawValue: return HeroSkin.batman.palette(dark: dark)
         default: return nil } }
     func swatchColors(dark: Bool) -> [Color] { let palette = palette(dark: dark)
+        if id == "mono" { return [Color(white: 0.98), Color(white: 0.08)] }
+        if id == "glass" { return dark ? [Color(hex: 0x3D4158), Color(hex: 0x1D202C), Color(hex: 0x8A91B8)] : [Color(hex: 0xF2F0FA), Color(hex: 0xC6C2EE), Color(hex: 0xE2E0F7)] }
         if mono == .white || mono == .black { return [palette.paper] }
         if mono == .terminal { return [palette.paper, palette.ink] }
         if id == "lamp" { return palette.stops }
@@ -166,6 +194,8 @@ enum ThemePresets { static let lamp = ThemePreset(id: "lamp", name: "灯仔", co
     static let silicone = ThemePreset(id: "silicone", name: "软胶", colors: [ThemePalette.rgb(0xCC765A)], intensity: 0.3, material: .sand, grain: 0)
     static let white = ThemePreset(id: "white", name: "纯白", colors: [NSColor(white: 1, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .white)
     static let black = ThemePreset(id: "black", name: "纯黑", colors: [NSColor(white: 0, alpha: 1)], intensity: 0, material: .grain, grain: 0, mono: .black)
+    static let mono = ThemePreset(id: "mono", name: "黑白", colors: [NSColor(white: 1, alpha: 1), NSColor(white: 0, alpha: 1)], intensity: 0, material: .grain, grain: 0)
+    static let glass = ThemePreset(id: "glass", name: "半透", colors: [ThemePalette.rgb(0xC6C2EE)], intensity: 0, material: .grain, grain: 0)
     static let terminal = ThemePreset(id: "terminal", name: "终端", colors: [ThemePalette.rgb(0x46f08a)], intensity: 0, material: .grain, grain: 0, mono: .terminal)
     static let shinchan = ThemePreset(id: "shinchan", name: "蜡笔小新", colors: [ThemePalette.rgb(0xC63A36)], intensity: 0.35, material: .grain, grain: 0.35)
     static let tiga = ThemePreset(id: "tiga", name: "迪迦奥特曼", colors: [ThemePalette.rgb(0x53389E)], intensity: 0.35, material: .grain, grain: 0.25)
@@ -178,9 +208,9 @@ enum ThemePresets { static let lamp = ThemePreset(id: "lamp", name: "灯仔", co
             NSColor(calibratedHue: 0.58, saturation: 0.28, brightness: 0.4, alpha: 1)
         ], intensity: 0.5, material: .denim, grain: 0.7), .init(id: "rose", name: "玫瑰", colors: [NSColor(calibratedHue: 0.95, saturation: 0.42, brightness: 0.68, alpha: 1)
         ], intensity: 0.48, material: .sand, grain: 0.5), ]
-    static let custom = [white, black, terminal, silicone, blueprint, pixel]
+    static let custom = [mono, glass, terminal, silicone, blueprint, pixel]
     static let collaborations = [shinchan, tiga] + HeroSkin.allCases.map(\.preset)
-    static let all = standard + [silicone, blueprint, pixel, white, black, terminal] + collaborations }
+    static let all = standard + [silicone, blueprint, pixel, mono, glass, terminal] + collaborations }
 @MainActor final class ThemeStore: ObservableObject { static let shared = ThemeStore()
     @Published private(set) var hue: Double
     @Published private(set) var radius: Double
@@ -215,7 +245,11 @@ enum ThemePresets { static let lamp = ThemePreset(id: "lamp", name: "灯仔", co
         let ud = defaults
         let lamp = ThemePresets.lamp
         let oldPreset = ud.string(forKey: "Dengzai.Theme.preset")
-        let migratedPreset = oldPreset?.hasPrefix("glint-") == true ? (oldPreset == "glint-phosphor" ? "terminal" : lamp.id) : oldPreset
+        let migratedPreset: String? = {
+            if oldPreset == "white" || oldPreset == "black" { return ThemePresets.mono.id }
+            if oldPreset?.hasPrefix("glint-") == true { return oldPreset == "glint-phosphor" ? "terminal" : lamp.id }
+            return oldPreset
+        }()
         let hasCustomTheme = ["seed", "hue", "radius", "colorCount", "intensity", "grain", "material", "mono"].contains { ud.object(forKey: "Dengzai.Theme.\($0)") != nil }
         let savedPreset = migratedPreset ?? (hasCustomTheme ? nil : lamp.id)
         let usesLamp = savedPreset == lamp.id
@@ -234,7 +268,8 @@ enum ThemePresets { static let lamp = ThemePreset(id: "lamp", name: "灯仔", co
         if migratedPreset != oldPreset { ud.set(migratedPreset, forKey: "Dengzai.Theme.preset")
             ud.set(migratedPreset == "terminal" ? "terminal" : nil, forKey: "Dengzai.Theme.mono") }
         presetID = savedPreset
-        let savedMono = usesLamp ? nil : MonoTheme(rawValue: ud.string(forKey: "Dengzai.Theme.mono") ?? "")
+        let rawSavedMono = usesLamp ? nil : MonoTheme(rawValue: ud.string(forKey: "Dengzai.Theme.mono") ?? "")
+        let savedMono: MonoTheme? = (savedPreset == ThemePresets.mono.id || savedPreset == ThemePresets.glass.id) ? nil : rawSavedMono
         let savedAppearance = AppearanceMode(rawValue: ud.string(forKey: "Dengzai.Theme.appearance") ?? "") ?? .system
         let savedNight = Self.resolveNight(savedAppearance)
         mono = savedMono
@@ -289,7 +324,7 @@ enum ThemePresets { static let lamp = ThemePreset(id: "lamp", name: "灯仔", co
         rebuildPalette(notifyWindow: true)
         persistNow() }
     nonisolated static func presetRadius(brightness: Double) -> Double { min(1, max(0.25, (brightness - 0.15) / 0.75)) }
-    private func leavePreset() { let wasSpecial = palette.isSilicone || palette.isBlueprint || palette.isPixel || palette.isShinchan || palette.isTiga || palette.heroSkin != nil
+    private func leavePreset() { let wasSpecial = palette.isGlass || palette.isSilicone || palette.isBlueprint || palette.isPixel || palette.isShinchan || palette.isTiga || palette.heroSkin != nil
         if presetID != nil { presetID = nil }
         if wasSpecial { rebuildPalette(notifyWindow: true) }
         if mono != nil { mono = nil

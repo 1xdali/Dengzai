@@ -18,19 +18,34 @@ struct ModeJumpControl: View {
     @Environment(\.shinchanPalette) private var shinchan
     @Environment(\.tigaPalette) private var tiga
     @Environment(\.heroPalette) private var hero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var ink: Color = .white
     let clock: () -> Void
     let notch: () -> Void
-    var body: some View { HStack(spacing: 3) { Button { ClockClick.perform(clock) } label: { FloatingClockIcon(size: 18).frame(width: 26, height: 26).contentShape(Rectangle()) }.accessibilityLabel(L("切换到时钟"))
+    @State private var hoveringClock = false
+    @State private var hoveringNotch = false
+    var body: some View { HStack(spacing: 3) { Button { ClockClick.perform(clock) } label: { FloatingClockIcon(size: 18)
+                .scaleEffect(hoveringClock && !reduceMotion ? 1.07 : 1)
+                .offset(y: hoveringClock && !reduceMotion ? -0.5 : 0)
+                .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: hoveringClock)
+                .frame(width: 26, height: 26).contentShape(Rectangle()) }
+                .onHover { hoveringClock = $0 }
+                .accessibilityLabel(L("切换到时钟"))
             modeDivider
-            Button { ClockClick.perform(notch) } label: { NotchModeIcon(size: 20).frame(width: 26, height: 26).contentShape(Rectangle()) }.accessibilityLabel(L("切换到陪伴"))
+            Button { ClockClick.perform(notch) } label: { NotchModeIcon(size: 20)
+                .scaleEffect(hoveringNotch && !reduceMotion ? 1.07 : 1)
+                .offset(y: hoveringNotch && !reduceMotion ? -0.5 : 0)
+                .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: hoveringNotch)
+                .frame(width: 26, height: 26).contentShape(Rectangle()) }
+                .onHover { hoveringNotch = $0 }
+                .accessibilityLabel(L("切换到陪伴"))
         }.buttonStyle(SiliconeIconButtonStyle(verticalInset: 2)).padding(.horizontal, 5).foregroundStyle(ink).background { if let silicone { SiliconeKeySurface(palette: silicone, radius: 13)
                 } else if let pixel { PixelControlSurface(palette: pixel)
                 } else if let blueprint { BlueprintControlSurface(palette: blueprint)
                 } else if let shinchan { ShinchanControlSurface(palette: shinchan, radius: 13)
                 } else if let tiga { TigaControlSurface(palette: tiga, radius: 13)
                 } else if let hero, let skin = hero.heroSkin { HeroControlSurface(skin: skin, palette: hero, radius: 13)
-                } else { Capsule().fill(ink.opacity(0.055)) } } }
+                } else { Capsule().fill(ink.opacity(0.055)).overlay(Capsule().strokeBorder(ink.opacity(0.06), lineWidth: 0.5)) } } }
     @ViewBuilder
     private var modeDivider: some View { if let tiga { ZStack { Rectangle().fill(TigaColors.gold.opacity(0.45)).frame(width: 0.75, height: 12)
                 TigaDiamondGlyph(size: 5, color: tiga.isDark ? TigaColors.cyan : TigaColors.gold, glow: TigaColors.cyan) }
@@ -51,27 +66,31 @@ struct CreationSubmodeButton: View {
     @Environment(\.shinchanPalette) private var shinchan
     @Environment(\.tigaPalette) private var tiga
     @Environment(\.heroPalette) private var hero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let submode: CreationSubmode
     var ink: Color = .white
     let toggle: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button { ClockClick.perform(toggle) } label: {
             ZStack {
                 CompanionPencilGlyph(extent: 15.5)
-                    .scaleEffect(submode == .note ? 1 : 0.45)
-                    .rotationEffect(.degrees(submode == .note ? 0 : -90))
+                    .scaleEffect(submode == .note ? (hovering && !reduceMotion ? 1.07 : 1) : 0.45)
+                    .rotationEffect(.degrees(submode == .note ? (hovering && !reduceMotion ? -9 : 0) : -90))
                     .opacity(submode == .note ? 1 : 0)
                 CompanionNotionFormGlyph(size: 15)
-                    .scaleEffect(submode == .table ? 1 : 0.45)
+                    .scaleEffect(submode == .table ? (hovering && !reduceMotion ? 1.07 : 1) : 0.45)
                     .rotationEffect(.degrees(submode == .table ? 0 : 90))
                     .opacity(submode == .table ? 1 : 0)
             }
-            .animation(.spring(response: 0.30, dampingFraction: 0.72), value: submode)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: submode)
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: hovering)
             .frame(width: 26, height: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(SiliconeIconButtonStyle(verticalInset: 2))
+        .onHover { hovering = $0 }
         .padding(.horizontal, 4)
         .foregroundStyle(ink)
         .background {
@@ -81,7 +100,7 @@ struct CreationSubmodeButton: View {
             } else if let shinchan { ShinchanControlSurface(palette: shinchan, radius: 13)
             } else if let tiga { TigaControlSurface(palette: tiga, radius: 13)
             } else if let hero, let skin = hero.heroSkin { HeroControlSurface(skin: skin, palette: hero, radius: 13)
-            } else { Capsule().fill(ink.opacity(0.055)) }
+            } else { Capsule().fill(ink.opacity(0.055)).overlay(Capsule().strokeBorder(ink.opacity(0.06), lineWidth: 0.5)) }
         }
         .accessibilityLabel(submode == .note ? L("当前为创作模式，点击切换表格速记") : L("当前为表格速记，点击切换创作模式"))
         .help(submode == .note ? L("切换到表格速记") : L("切换到创作模式"))

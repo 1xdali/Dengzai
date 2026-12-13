@@ -297,10 +297,12 @@ struct CompanionNowPlaying: View {
     let artist: String
     let context: CompanionItemView.Context
     var scrollsOnHover = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: context == .bar ? 6 : 7) {
             MusicArtworkView(image: image)
             MarqueeSongTitle(title: title, artist: artist, scrollsOnHover: scrollsOnHover)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: title)
         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
@@ -375,7 +377,7 @@ struct NotchAIUsageView: View {
                 style: preferences.appearanceStyle
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CompanionPressStyle())
         .help("\(provider.name) · \(snapshot.detailLine(mode: mode, windowPreference: windowPref))")
         .accessibilityLabel("\(provider.name) \(snapshot.detailLine(mode: mode, windowPreference: windowPref))")
         .contextMenu {
@@ -398,6 +400,7 @@ struct CompanionAIUsageLabel: View {
     var displayPercent: Int? = nil
     var displayMode: AIUsageDisplayMode = .used
     var style: CompanionAppearanceStyle = .classic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 6) {
@@ -408,12 +411,14 @@ struct CompanionAIUsageLabel: View {
                     onLightSurface: true
                 )
                 .shadow(color: .black.opacity(0.28), radius: 2, y: 0.6)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: provider)
             } else {
                 AIProviderBadge(
                     provider: provider,
                     size: 16,
                     monochromeTint: style == .braunCharcoal ? Color(hex: 0xF2F0E8) : nil
                 )
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: provider)
             }
             if style == .obsidianGlass {
                 HStack(spacing: 4) {
@@ -421,6 +426,8 @@ struct CompanionAIUsageLabel: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.95))
                         .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: readout)
                     if let pct = displayPercent {
                         miniBar(percent: pct)
                     }
@@ -430,6 +437,8 @@ struct CompanionAIUsageLabel: View {
                 Text(readout)
                     .font(.system(size: 11.5, weight: .semibold, design: .monospaced).monospacedDigit())
                     .foregroundStyle(style == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.88))
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: readout)
                     .fixedSize()
             }
         }
@@ -447,6 +456,7 @@ struct CompanionAIUsageLabel: View {
             Capsule().fill(fill).frame(width: 18 * ratio)
         }
         .frame(width: 18, height: 3.5)
+        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: percent)
     }
 }
 
@@ -455,19 +465,23 @@ struct CompanionMarketLabel: View {
     let price: Double?
     var artwork: CGImage? = nil
     var style: CompanionAppearanceStyle = .classic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var dotMatrix: Bool { style == .braunCharcoal }
     var body: some View {
+        let formatted = price.map { MarketFormat.price($0, asset: asset) } ?? "—"
         HStack(spacing: style == .obsidianGlass ? 6 : 7) {
             if style == .obsidianGlass {
                 MarketAssetIcon(asset: asset, size: 17, artwork: artwork)
-                Text(price.map { MarketFormat.price($0, asset: asset) } ?? "—")
+                Text(formatted)
                     .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.95))
                     .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                    .contentTransition(.numericText())
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: formatted)
                     .fixedSize()
             } else {
                 NotchPixelAssetIcon(asset: asset, size: 17, artwork: artwork)
-                PixelClockText(text: price.map { MarketFormat.price($0, asset: asset) } ?? "—", pixel: dotMatrix ? 1.6 : 1.5, dotMatrix: dotMatrix).fixedSize()
+                PixelClockText(text: formatted, pixel: dotMatrix ? 1.6 : 1.5, dotMatrix: dotMatrix).fixedSize()
             }
         }.padding(.horizontal, 3).frame(minHeight: 26).contentShape(Rectangle())
     }
@@ -475,12 +489,14 @@ struct CompanionMarketLabel: View {
 
 struct MusicArtworkView: View {
     let image: NSImage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Group {
-            if let image { Image(nsImage: image).resizable().scaledToFill() }
+            if let image { Image(nsImage: image).resizable().scaledToFill().transition(.opacity) }
             else { Image(systemName: "music.note").font(.system(size: 11)).foregroundStyle(.gray).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.white.opacity(0.08)) }
         }.frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: image != nil)
             .accessibilityLabel(L("音乐封面"))
     }
 }
@@ -532,6 +548,7 @@ struct CompanionTimeLabel: View {
     let color: Color
     let alignment: HorizontalAlignment
     var style: CompanionAppearanceStyle = .classic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         VStack(alignment: alignment, spacing: 0) {
             if style == .obsidianGlass {
@@ -539,15 +556,24 @@ struct CompanionTimeLabel: View {
                     Text(reminder)
                         .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                        .transition(.opacity)
                 } else {
                     Text(time)
                         .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
                         .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: time)
+                        .transition(.opacity)
                 }
             } else {
                 if let reminder { PixelReminderText(text: reminder, pixel: 1) }
                 else { PixelClockText(text: time, dotMatrix: style == .braunCharcoal) }
             }
-        }.foregroundStyle(color).padding(.horizontal, 3).frame(minHeight: 26, alignment: alignment == .leading ? .leading : .trailing).contentShape(Rectangle())
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 3)
+        .frame(minHeight: 26, alignment: alignment == .leading ? .leading : .trailing)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: reminder != nil)
+        .contentShape(Rectangle())
     }
 }

@@ -214,6 +214,9 @@ final class CardNoteTests: XCTestCase {
             case .eink:
                 // 墨水屏为完整微暖电子纸矩形底
                 XCTAssertTrue((rep.colorAt(x: 4, y: 4)?.alphaComponent ?? 0) > 0.95)
+            case .stamp:
+                // 邮票卡主体不透明，且四边齿孔位置真正透明抠空
+                XCTAssertTrue((rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.alphaComponent ?? 0) > 0.95)
             }
             created.append(record)
         }

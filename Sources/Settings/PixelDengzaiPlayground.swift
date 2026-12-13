@@ -32,17 +32,18 @@ struct PixelDengzaiPlaygroundView: View {
             let maxSpan = max(1, maxLampX - minLampX)
 
             ZStack(alignment: .bottomLeading) {
-                // 极淡像素地面点线
-                HStack(spacing: 6) {
-                    ForEach(0..<42, id: \.self) { _ in
-                        Rectangle()
-                            .fill(Color.black.opacity(0.055))
-                            .frame(width: 2, height: 1)
+                // 极淡像素地面点线（单次 Canvas 绘制替代 42 个 SwiftUI 视图）
+                Canvas { ctx, size in
+                    var dots = Path()
+                    var x: CGFloat = 14
+                    let y = size.height - 6
+                    while x < size.width - 14 {
+                        dots.addRect(CGRect(x: x, y: y, width: 2, height: 1))
+                        x += 8
                     }
+                    ctx.fill(dots, with: .color(Color.black.opacity(0.055)))
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 5)
+                .allowsHitTesting(false)
 
                 // 左侧像素插座 + 动态下垂/拉紧的像素电源线
                 PixelPowerCordLayer(

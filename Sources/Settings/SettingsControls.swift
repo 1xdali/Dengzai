@@ -5,37 +5,54 @@ struct SettingsMenuPicker<Selection:Hashable,Content:View>:View { let title:Stri
     @ViewBuilder let content:Content
     var body:some View { Picker(L(title),selection:$selection) { content }.labelsHidden().pickerStyle(.menu).fixedSize() } }
 struct SettingsActionStyle:ButtonStyle { var role:SettingsActionRole = .normal
-    var horizontalPadding:CGFloat=14
+    var horizontalPadding:CGFloat=13
     @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration:Configuration)->some View { configuration.label.font(.system(size:13,weight:role == .prominent ? .semibold : .regular)).foregroundStyle(foreground.opacity(enabled ? 1 : 0.45))
-            .padding(.horizontal,horizontalPadding).frame(minHeight:28).background(background.opacity(enabled ? 1 : 0.6),in:Capsule()).opacity(configuration.isPressed ? 0.72 : 1).contentShape(Capsule()) }
-    private var foreground:Color { switch role { case .normal:return SettingsMetrics.ink;case .prominent:return .white;case .destructive:return .red } }
-    private var background:Color { switch role { case .normal:return SettingsMetrics.ink.opacity(0.08);case .prominent:return SettingsMetrics.accent;case .destructive:return Color.red.opacity(0.14) } } }
-enum SettingsMetrics { static let body=Font.system(size:14)
+    @State private var hovered = false
+    func makeBody(configuration:Configuration)->some View { configuration.label.font(.system(size:12.5,weight:role == .prominent ? .semibold : .medium)).foregroundStyle(foreground.opacity(enabled ? 1 : 0.42))
+            .padding(.horizontal,horizontalPadding).frame(minHeight:28)
+            .background(background(hovered: hovered && enabled, pressed: configuration.isPressed).opacity(enabled ? 1 : 0.6),in:Capsule())
+            .overlay(Capsule().strokeBorder(borderColor, lineWidth: role == .prominent ? 0 : 0.5))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .onHover { hovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovered)
+            .animation(.easeOut(duration: 0.09), value: configuration.isPressed)
+            .contentShape(Capsule()) }
+    private var foreground:Color { switch role { case .normal:return SettingsMetrics.ink;case .prominent:return .white;case .destructive:return Color(hex: 0xD9383A) } }
+    private var borderColor:Color { switch role { case .normal:return SettingsMetrics.border;case .prominent:return .clear;case .destructive:return Color.red.opacity(0.22) } }
+    private func background(hovered: Bool, pressed: Bool) -> Color {
+        switch role {
+        case .normal: return SettingsMetrics.ink.opacity(pressed ? 0.12 : hovered ? 0.08 : 0.048)
+        case .prominent: return SettingsMetrics.accent.opacity(pressed ? 0.84 : hovered ? 0.92 : 1)
+        case .destructive: return Color.red.opacity(pressed ? 0.2 : hovered ? 0.14 : 0.09)
+        }
+    } }
+enum SettingsMetrics { static let body=Font.system(size:13.5)
     static let caption=Font.system(size:12)
-    static let sectionTitle=Font.system(size:15,weight:.semibold)
-    static let rowHeight:CGFloat=30
-    static let rowPadding:CGFloat=7
-    static let pageInset:CGFloat=20
-    static let cardInset:CGFloat=14
-    static let cardRadius:CGFloat=14
-    static let sectionGap:CGFloat=22
+    static let sectionTitle=Font.system(size:13,weight:.semibold)
+    static let rowHeight:CGFloat=32
+    static let rowPadding:CGFloat=9
+    static let pageInset:CGFloat=22
+    static let cardInset:CGFloat=16
+    static let cardRadius:CGFloat=12
+    static let sectionGap:CGFloat=24
     static let sidebarIcon:CGFloat=20
-    static let sidebarWidth:CGFloat=178
+    static let sidebarWidth:CGFloat=184
     static func adaptive(_ light: UInt, _ dark: UInt) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             NSColor(hex: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
         })
     }
-    static let ink = adaptive(0x20322D, 0xF3F2EC)
-    static let muted = adaptive(0x586561, 0xB9C1BE)
-    static let page = adaptive(0xF8F7F3, 0x1E2122)
-    static let card = adaptive(0xEFEFEA, 0x2B2F30)
-    static let raised = adaptive(0xFFFEFB, 0x414748)
-    static let divider = ink.opacity(0.1)
-    static let selection = adaptive(0xFFFEFB, 0x404A4B)
-    static let accent = adaptive(0x346958, 0x47836E)
-    static let link = adaptive(0x346958, 0x9CDDC5)
+    static let ink = adaptive(0x161718, 0xF3F3F1)
+    static let muted = adaptive(0x6D7073, 0x999C9F)
+    static let page = adaptive(0xF6F6F5, 0x161718)
+    static let sidebar = adaptive(0xEFEFED, 0x1B1D1F)
+    static let card = adaptive(0xFFFFFF, 0x1F2123)
+    static let raised = adaptive(0xF2F2F0, 0x2A2D30)
+    static let divider = ink.opacity(0.075)
+    static let border = ink.opacity(0.07)
+    static let selection = adaptive(0xFFFFFF, 0x2C2F33)
+    static let accent = adaptive(0x2F6B57, 0x4C917A)
+    static let link = adaptive(0x2F6B57, 0x8ED6BC)
     static let accessoryWidth:CGFloat=220 }
 struct SettingsDividedStack<Content:View>:View { var divider:Color = SettingsMetrics.divider
     var showsDividers=true
@@ -77,20 +94,24 @@ extension SettingsIdentityRow where Badge == EmptyView { init(title:String,subti
 struct SettingsCard<Content:View>:View {
     @ViewBuilder let content:Content
     var body:some View { SettingsDividedStack { content }.font(SettingsMetrics.body).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading)
-            .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous)) } }
+            .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
+            .overlay(RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous).strokeBorder(SettingsMetrics.border,lineWidth:0.5))
+            .shadow(color:.black.opacity(0.03),radius:2,y:1) } }
 struct SettingsSection<Content:View>:View { let title:String
     var detail:String? = nil
     var footer:String? = nil
     var divided=true
     let palette:ThemePalette
     @ViewBuilder let content:()->Content
-    var body:some View { VStack(alignment:.leading,spacing:8) { VStack(alignment:.leading,spacing:3) { Text(L(title)).font(SettingsMetrics.sectionTitle).foregroundStyle(palette.ink)
-                if let detail { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true) }
-            }.padding(.horizontal,SettingsMetrics.cardInset)
-            SettingsDividedStack(divider:palette.isDark ? palette.ink.opacity(0.1) : SettingsMetrics.divider,showsDividers:divided,content:content)
+    var body:some View { VStack(alignment:.leading,spacing:8) { VStack(alignment:.leading,spacing:3) { Text(L(title)).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink.opacity(0.86))
+                if let detail { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true) }
+            }.padding(.horizontal,4)
+            SettingsDividedStack(divider:SettingsMetrics.divider,showsDividers:divided,content:content)
                 .font(SettingsMetrics.body).controlSize(.regular).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading)
-                .background(palette.isDark ? palette.panel : SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
-            if let footer { Text(L(footer)).font(SettingsMetrics.caption).foregroundStyle(palette.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,SettingsMetrics.cardInset) } } } }
+                .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
+                .overlay(RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous).strokeBorder(SettingsMetrics.border,lineWidth:0.5))
+                .shadow(color:.black.opacity(palette.isDark ? 0 : 0.03),radius:2,y:1)
+            if let footer { Text(L(footer)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,4) } } } }
 struct SettingsToggleRow:View { let title:String
     var detail:String? = nil
     @Binding var value:Bool

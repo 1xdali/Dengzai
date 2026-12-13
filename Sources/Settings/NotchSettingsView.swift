@@ -19,7 +19,6 @@ struct NotchDisplaySettingsCard: View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
             SettingsSection(
                 title: "陪伴栏布局",
-                detail: "预览使用示例数据，拖动展开区分隔线可调整左右比例。",
                 divided: false,
                 palette: palette
             ) {

@@ -24,8 +24,11 @@ import CoreGraphics
     private var clickMonitor: Any?
     private var fallbackTimer: Timer?
     private var settleWork: DispatchWorkItem?
+    private var clickDebounceWork: DispatchWorkItem?
+    private var evaluationGeneration: UInt64 = 0
     private var targetDisplay: CGDirectDisplayID?
     private var onChange: ((Bool) -> Void)?
+    private static let detectQueue = DispatchQueue(label: "dengzai.fullscreen.detect", qos: .utility)
 
     func start(on screen: NSScreen?, onChange: @escaping (Bool) -> Void) {
         guard let display = screen?.companionDisplayID else { stop(); return }
@@ -58,24 +61,27 @@ import CoreGraphics
             DispatchQueue.main.async { self?.scheduleEvaluation() }
         }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp, .otherMouseUp]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scheduleEvaluation() }
+            MainActor.assumeIsolated { self?.scheduleClickEvaluation() }
         }
         // A same-Space fullscreen change can come from a shortcut, a script, or the app itself.
-        // macOS does not publish a window-geometry event for other apps without Accessibility.
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+        // Run in .default mode (never .common) so it never interrupts live scroll or drag tracking.
+        let timer = Timer(timeInterval: 3.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.settleWork == nil else { return }
-                self.evaluate(allowRestore: true)
+                self.evaluateAsync(allowRestore: true)
             }
         }
-        timer.tolerance = 0.3
-        RunLoop.main.add(timer, forMode: .common)
+        timer.tolerance = 0.5
+        RunLoop.main.add(timer, forMode: .default)
         fallbackTimer = timer
     }
 
     func stop() {
+        evaluationGeneration &+= 1
         settleWork?.cancel()
         settleWork = nil
+        clickDebounceWork?.cancel()
+        clickDebounceWork = nil
         fallbackTimer?.invalidate()
         fallbackTimer = nil
         presentationObserver?.invalidate()
@@ -91,34 +97,108 @@ import CoreGraphics
 
     deinit {
         settleWork?.cancel()
+        clickDebounceWork?.cancel()
         fallbackTimer?.invalidate()
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         observers.forEach { $0.0.removeObserver($0.1) }
     }
 
+    private func scheduleClickEvaluation() {
+        guard targetDisplay != nil else { return }
+        clickDebounceWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.clickDebounceWork = nil
+                self?.scheduleEvaluation()
+            }
+        }
+        clickDebounceWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+    }
+
     private func scheduleEvaluation() {
         guard targetDisplay != nil else { return }
-        if settleWork == nil { evaluate(allowRestore: false) }
+        if settleWork == nil { evaluateAsync(allowRestore: false) }
         settleWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 self?.settleWork = nil
-                self?.evaluate(allowRestore: true)
+                self?.evaluateAsync(allowRestore: true)
             }
         }
         settleWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
 
-    private func evaluate(allowRestore: Bool) {
+    private func evaluateAsync(allowRestore: Bool) {
         guard let display = targetDisplay,
-              let screen = NSScreen.screens.first(where: { $0.companionDisplayID == display }),
-              let detection = detectFullscreen(on: screen) else { return }
-        let next = detection.fullscreenWindow
-        let wasFullscreen = isFullscreen
-        guard next != nil || allowRestore else { return }
-        fullscreenWindow = next
-        if wasFullscreen != isFullscreen { onChange?(isFullscreen) }
+              let screen = NSScreen.screens.first(where: { $0.companionDisplayID == display }) else { return }
+        let workspace = NSWorkspace.shared
+        let frontPID = workspace.frontmostApplication?.processIdentifier
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        let appPIDs = Set(workspace.runningApplications.compactMap { app -> pid_t? in
+            guard app.processIdentifier != myPID, !app.isHidden,
+                  app.activationPolicy == .regular || app.processIdentifier == frontPID else { return nil }
+            return app.processIdentifier
+        })
+        let presentation = NSApp.currentSystemPresentationOptions
+        let immersivePresentation = presentation.contains(.fullScreen) ||
+            (!presentation.intersection([.hideMenuBar, .autoHideMenuBar]).isEmpty &&
+             !presentation.intersection([.hideDock, .autoHideDock]).isEmpty)
+        let bounds = CGDisplayBounds(display)
+        let visible = screen.visibleFrame
+        let desktop = CGRect(x: bounds.minX + visible.minX - screen.frame.minX,
+                             y: bounds.minY + screen.frame.maxY - visible.maxY,
+                             width: visible.width, height: visible.height)
+        let safeTop = screen.safeAreaInsets.top
+        let previous = fullscreenWindow
+        evaluationGeneration &+= 1
+        let gen = evaluationGeneration
+
+        Self.detectQueue.async { [weak self] in
+            let candidate = Self.detectFullscreenOffMain(
+                bounds: bounds,
+                desktop: desktop,
+                safeTop: safeTop,
+                appPIDs: appPIDs,
+                frontPID: frontPID,
+                immersivePresentation: immersivePresentation,
+                previous: previous
+            )
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.evaluationGeneration == gen, self.targetDisplay == display else { return }
+                let wasFullscreen = self.isFullscreen
+                guard candidate != nil || allowRestore else { return }
+                self.fullscreenWindow = candidate
+                if wasFullscreen != self.isFullscreen { self.onChange?(self.isFullscreen) }
+            }
+        }
+    }
+
+    private nonisolated static func detectFullscreenOffMain(
+        bounds: CGRect,
+        desktop: CGRect,
+        safeTop: CGFloat,
+        appPIDs: Set<pid_t>,
+        frontPID: pid_t?,
+        immersivePresentation: Bool,
+        previous: WindowSample?
+    ) -> WindowSample? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let windows: [WindowSample] = list.compactMap { info in
+            guard let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: boundsDict),
+                  let layer = info[kCGWindowLayer as String] as? Int,
+                  let alpha = info[kCGWindowAlpha as String] as? CGFloat,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+            return WindowSample(id: id, bounds: rect, layer: layer, alpha: alpha, pid: pid)
+        }
+        return Self.fullscreenWindow(
+            windows: windows, screen: bounds, desktop: desktop, safeTop: safeTop,
+            applicationPIDs: appPIDs, frontPID: frontPID,
+            systemFullscreen: immersivePresentation, previous: previous
+        )
     }
 
     private func detectFullscreen(on screen: NSScreen) -> Detection? {

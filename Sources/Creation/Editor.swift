@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
-private let bodyFixedLineHeight: CGFloat = 25
+private let bodyFixedLineHeight: CGFloat = 27
 private let bodyTopInset: CGFloat = 2
 private let listContinuation = try! NSRegularExpression(pattern: #"^([ \t]*)([-+*•]|[0-9]+[.)])(?:[ \t]+(\[[ xX]\][ \t]+)?(.*))?$"#)
 extension NSAttributedString.Key { static let paperImage = NSAttributedString.Key("Dengzai.image")

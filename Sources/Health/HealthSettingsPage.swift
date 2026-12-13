@@ -104,13 +104,13 @@ struct HealthSettingsPage: View {
 
                     SettingsToggleRow(
                         title: "同步显示顶部轻提示",
-                        detail: "看远处、站起来与深呼吸触发时在顶部同步弹出胶囊提示",
+                        detail: "顶部同步弹出胶囊提示",
                         value: $light.showsToast
                     )
 
                     SettingsToggleRow(
                         title: "全屏时自动跳过",
-                        detail: "全屏观影或演示时不打扰（手动试光仍可见）",
+                        detail: "全屏观影或演示时不打扰",
                         value: $light.hideInFullscreen
                     )
                 }
@@ -305,55 +305,40 @@ struct HealthSettingsPage: View {
         .padding(.horizontal, 4)
     }
 
-    // MARK: - Unified 4-Track Daily Health Rhythm Hero Card
+    // MARK: - Unified 4-Track Daily Health Rhythm Instrument Card
 
     private var rhythmHeroCard: some View {
         let nowComponents = Calendar.current.dateComponents([.hour, .minute], from: Date())
         let nowMinutes = (nowComponents.hour ?? 9) * 60 + (nowComponents.minute ?? 0)
         let activeScene = scheduler.activeScene
         let activeColor = activeScene.map { Color(hex: light.color(for: $0).primaryHex) }
+        let targetCups = max(4, slots(for: .hydration).count)
+        let drinkCount = hydration.todayDrinkCount
+        let hydrationRatio = CGFloat(min(drinkCount, targetCups)) / CGFloat(targetCups)
+        let hydrationPercent = Int((hydrationRatio * 100).rounded())
+        let inWindow = anyHabitConfigured && !isPausedToday && nowMinutes >= hydration.reminderStart && nowMinutes <= hydration.reminderEnd
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 11) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    activeColor?.opacity(0.95) ?? Color(hex: 0xFF6B8B),
-                                    activeColor?.opacity(0.65) ?? Color(hex: 0xE11D48)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 34, height: 34)
-                        .shadow(color: (activeColor ?? Color(hex: 0xFF2D55)).opacity(0.45), radius: 6)
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-
-                VStack(alignment: .leading, spacing: 2.5) {
-                    Text(L("今日健康节律"))
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0xF4F3EE))
-                    HStack(spacing: 7) {
-                        Text(nextEventSummary)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Color(hex: 0x7DD3FC))
-                            .lineLimit(1)
-                        if hydration.todayDrinkCount > 0 {
-                            Text("·")
-                                .foregroundStyle(Color.white.opacity(0.3))
-                            Text(LF("今日已喝 %d 次", hydration.todayDrinkCount))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.58))
-                        }
+            // Precision instrument top telemetry bar (no pink heart circle)
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(activeColor ?? (inWindow ? Color(hex: 0x34D399) : Color.white.opacity(0.28)))
+                            .frame(width: 6, height: 6)
+                            .shadow(color: (activeColor ?? (inWindow ? Color(hex: 0x34D399) : .clear)).opacity(0.7), radius: 3)
+                        Text("DAILY RHYTHM")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .tracking(1.2)
+                            .foregroundStyle(Color.white.opacity(0.92))
                     }
+                    Text(nextEventSummary)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.52))
+                        .lineLimit(1)
                 }
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 8)
 
                 if activeScene != nil {
                     Button {
@@ -361,106 +346,110 @@ struct HealthSettingsPage: View {
                         HydrationReminderToastController.shared.hide()
                     } label: {
                         Text(L("停止"))
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color(hex: 0x0F1117))
                             .padding(.horizontal, 12)
-                            .frame(height: 26)
-                            .background(Color.white.opacity(0.92), in: Capsule(style: .continuous))
+                            .frame(height: 24)
+                            .background(Color.white.opacity(0.94), in: Capsule(style: .continuous))
                     }
                     .buttonStyle(.plain)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text("\(drinkCount)")
+                            .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color.white.opacity(0.96))
+                            .contentTransition(.numericText())
+                        Text("/\(targetCups) \(L("杯"))")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.46))
+                    }
                 }
             }
 
-            // 4-track daily timeline
+            // 4-track daily timeline: single Canvas for all rails, ~75 dots, and time needle (zero per-dot shadows / GeometryReaders)
             VStack(spacing: 7) {
-                ZStack(alignment: .topLeading) {
-                    VStack(spacing: 6) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 7) {
                         ForEach(EdgeLightScene.allCases) { scene in
-                            timelineTrackRow(scene: scene, nowMinutes: nowMinutes)
+                            let enabled = isSceneEnabled(scene)
+                            let accent = Color(hex: light.color(for: scene).primaryHex)
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(enabled ? accent : Color.white.opacity(0.20))
+                                    .frame(width: 5, height: 5)
+                                Text(scene.title)
+                                    .font(.system(size: 10.5, weight: enabled ? .medium : .regular))
+                                    .foregroundStyle(enabled ? Color.white.opacity(0.86) : Color.white.opacity(0.34))
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 48, height: 18, alignment: .leading)
                         }
                     }
 
-                    // Shared Braun-orange current-time needle across all 4 tracks
-                    if nowMinutes >= 6 * 60 && nowMinutes <= 23 * 60 {
-                        HStack(spacing: 8) {
-                            Color.clear.frame(width: 44)
-                            GeometryReader { geo in
-                                Capsule()
-                                    .fill(Color(hex: 0xF56B24))
-                                    .frame(width: 1.8)
-                                    .shadow(color: Color(hex: 0xF56B24).opacity(0.75), radius: 3)
-                                    .offset(x: timelineX(nowMinutes, width: geo.size.width) - 0.9)
-                            }
-                        }
+                    timelineTracksCanvas(nowMinutes: nowMinutes)
+                        .frame(height: 18 * 4 + 7 * 3)
                         .allowsHitTesting(false)
+
+                    VStack(spacing: 7) {
+                        ForEach(EdgeLightScene.allCases) { scene in
+                            let accent = Color(hex: light.color(for: scene).primaryHex)
+                            let running = scheduler.activeScene == scene
+                            Button {
+                                if scene == .hydration {
+                                    previewHydration()
+                                } else {
+                                    scheduler.preview(scene)
+                                }
+                            } label: {
+                                Image(systemName: running ? "stop.fill" : "play.fill")
+                                    .font(.system(size: 7.5, weight: .bold))
+                                    .foregroundStyle(running ? Color(hex: 0x0F1117) : Color.white.opacity(0.68))
+                                    .frame(width: 20, height: 18)
+                                    .background(
+                                        running ? accent : Color.white.opacity(0.08),
+                                        in: Capsule(style: .continuous)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .help(LF("预览%@", scene.title))
+                        }
                     }
                 }
 
                 HStack(spacing: 8) {
-                    Color.clear.frame(width: 44)
+                    Color.clear.frame(width: 48, height: 1)
                     HStack {
                         ForEach(["06:00", "10:00", "14:00", "18:00", "23:00"], id: \.self) { tick in
                             Text(tick)
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.36))
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundStyle(Color.white.opacity(0.32))
                             if tick != "23:00" { Spacer(minLength: 0) }
                         }
                     }
+                    Color.clear.frame(width: 20, height: 1)
                 }
             }
 
-            // Quick preview strip: "试一下" label on the left + 4 clean scene pills
-            HStack(spacing: 6) {
-                HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(L("试一下"))
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .foregroundStyle(Color.white.opacity(0.50))
-                .padding(.trailing, 2)
-
-                ForEach(EdgeLightScene.allCases) { scene in
-                    let color = Color(hex: light.color(for: scene).primaryHex)
-                    let running = scheduler.activeScene == scene
-                    Button {
-                        if scene == .hydration {
-                            previewHydration()
-                        } else {
-                            scheduler.preview(scene)
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(running ? Color(hex: 0x0F1117).opacity(0.75) : color)
-                                .frame(width: 6, height: 6)
-                                .shadow(color: running ? .clear : color.opacity(0.75), radius: 2.5)
-                            Text(scene.title)
-                                .font(.system(size: 11, weight: running ? .semibold : .medium))
-                                .foregroundStyle(running ? Color(hex: 0x0F1117) : Color.white.opacity(0.88))
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(
-                            running ? color : Color.white.opacity(0.08),
-                            in: Capsule(style: .continuous)
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(running ? Color.clear : Color.white.opacity(0.11), lineWidth: 0.6)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-                Spacer(minLength: 0)
-            }
+            // Integrated liquid hydration rail inside the same instrument chassis
+            TexturedProgressCard(
+                title: L("今日喝水进度"),
+                subtitle: "",
+                valueText: "\(hydrationPercent)",
+                unitText: "%",
+                ratio: hydrationRatio,
+                texture: .liquid,
+                baseColor: Color(hex: 0x0C1520),
+                accentColor: Color(hex: 0x0EA5E9),
+                highlightColor: Color(hex: 0x7DD3FC),
+                height: 36
+            )
         }
         .padding(16)
         .background(
             LinearGradient(
                 stops: [
-                    .init(color: Color(hex: 0x202227), location: 0),
-                    .init(color: Color(hex: 0x131418), location: 1)
+                    .init(color: Color(hex: 0x17181D), location: 0),
+                    .init(color: Color(hex: 0x0E0F13), location: 1)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -471,70 +460,105 @@ struct HealthSettingsPage: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.16), Color.white.opacity(0.04)],
+                        colors: [Color.white.opacity(0.14), Color.white.opacity(0.04)],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 0.8
+                    lineWidth: 0.75
                 )
         )
+        .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
     }
 
-    private func timelineTrackRow(scene: EdgeLightScene, nowMinutes: Int) -> some View {
-        let enabled = isSceneEnabled(scene)
-        let accent = Color(hex: light.color(for: scene).primaryHex)
-        let trackSlots = slots(for: scene)
+    private func timelineTracksCanvas(nowMinutes: Int) -> some View {
+        let scenes = EdgeLightScene.allCases
+        let trackData = scenes.map { scene in
+            (
+                enabled: isSceneEnabled(scene),
+                accent: Color(hex: light.color(for: scene).primaryHex),
+                slots: slots(for: scene)
+            )
+        }
+        let startMin = hydration.reminderStart
+        let endMin = hydration.reminderEnd
+        let skipLunch = hydration.skipLunch
 
-        return HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(enabled ? accent : Color.white.opacity(0.22))
-                    .frame(width: 5, height: 5)
-                Text(scene.title)
-                    .font(.system(size: 10.5, weight: enabled ? .medium : .regular))
-                    .foregroundStyle(enabled ? Color.white.opacity(0.86) : Color.white.opacity(0.35))
-                    .lineLimit(1)
-            }
-            .frame(width: 44, alignment: .leading)
+        return Canvas { ctx, size in
+            let w = size.width
+            guard w > 4 else { return }
+            let rowHeight: CGFloat = 18
+            let rowSpacing: CGFloat = 7
+            let startX = timelineX(startMin, width: w)
+            let endX = timelineX(endMin, width: w)
+            let lunchStart = timelineX(12 * 60, width: w)
+            let lunchEnd = timelineX(13 * 60 + 30, width: w)
 
-            GeometryReader { geo in
-                let w = geo.size.width
-                let startX = timelineX(hydration.reminderStart, width: w)
-                let endX = timelineX(hydration.reminderEnd, width: w)
-                let lunchStart = timelineX(12 * 60, width: w)
-                let lunchEnd = timelineX(13 * 60 + 30, width: w)
+            for (index, track) in trackData.enumerated() {
+                let cy = CGFloat(index) * (rowHeight + rowSpacing) + rowHeight * 0.5
 
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.white.opacity(0.06))
-                        .frame(height: 2.5)
+                // Base rail
+                ctx.fill(
+                    Path(roundedRect: CGRect(x: 0, y: cy - 1.25, width: w, height: 2.5), cornerRadius: 1.25),
+                    with: .color(Color.white.opacity(0.06))
+                )
+                // Active window rail
+                ctx.fill(
+                    Path(roundedRect: CGRect(x: startX, y: cy - 1.25, width: max(2, endX - startX), height: 2.5), cornerRadius: 1.25),
+                    with: .color(track.accent.opacity(track.enabled ? 0.24 : 0.08))
+                )
+                // Lunch gap cutout
+                if skipLunch {
+                    ctx.fill(
+                        Path(roundedRect: CGRect(x: lunchStart, y: cy - 2.25, width: max(2, lunchEnd - lunchStart), height: 4.5), cornerRadius: 2.25),
+                        with: .color(Color(hex: 0x16181D))
+                    )
+                }
 
-                    Capsule()
-                        .fill(accent.opacity(enabled ? 0.24 : 0.08))
-                        .frame(width: max(2, endX - startX), height: 2.5)
-                        .offset(x: startX)
-
-                    if hydration.skipLunch {
-                        Capsule()
-                            .fill(Color(hex: 0x16181D))
-                            .frame(width: max(2, lunchEnd - lunchStart), height: 4.5)
-                            .offset(x: lunchStart)
-                    }
-
-                    ForEach(trackSlots, id: \.self) { slot in
-                        let passed = slot <= nowMinutes
-                        let dotSize: CGFloat = passed ? 4.2 : (enabled ? 5.6 : 4.2)
-                        Circle()
-                            .fill(passed ? Color.white.opacity(0.28) : (enabled ? accent : Color.white.opacity(0.18)))
-                            .frame(width: dotSize, height: dotSize)
-                            .shadow(color: (!passed && enabled) ? accent.opacity(0.75) : .clear, radius: 3)
-                            .offset(x: timelineX(slot, width: w) - dotSize / 2)
+                // Batch dots per track (passed vs upcoming + soft glow halo)
+                var passedPath = Path()
+                var upcomingPath = Path()
+                var glowPath = Path()
+                for slot in track.slots {
+                    let x = timelineX(slot, width: w)
+                    let passed = slot <= nowMinutes
+                    let dotSize: CGFloat = passed ? 4.2 : (track.enabled ? 5.6 : 4.2)
+                    let r = dotSize * 0.5
+                    let dotRect = CGRect(x: x - r, y: cy - r, width: dotSize, height: dotSize)
+                    if passed {
+                        passedPath.addEllipse(in: dotRect)
+                    } else {
+                        upcomingPath.addEllipse(in: dotRect)
+                        if track.enabled {
+                            let gr = r + 2.4
+                            glowPath.addEllipse(in: CGRect(x: x - gr, y: cy - gr, width: gr * 2, height: gr * 2))
+                        }
                     }
                 }
-                .frame(maxHeight: .infinity, alignment: .center)
+                if !glowPath.isEmpty {
+                    ctx.fill(glowPath, with: .color(track.accent.opacity(0.24)))
+                }
+                if !passedPath.isEmpty {
+                    ctx.fill(passedPath, with: .color(Color.white.opacity(0.28)))
+                }
+                if !upcomingPath.isEmpty {
+                    ctx.fill(upcomingPath, with: .color(track.enabled ? track.accent : Color.white.opacity(0.18)))
+                }
             }
-            .frame(height: 13)
+
+            // Shared signal-orange current-time needle across all 4 tracks
+            if nowMinutes >= 6 * 60 && nowMinutes <= 23 * 60 {
+                let nx = timelineX(nowMinutes, width: w)
+                ctx.fill(
+                    Path(roundedRect: CGRect(x: nx - 2.5, y: 0, width: 5, height: size.height), cornerRadius: 2.5),
+                    with: .color(Color(hex: 0xF56B24).opacity(0.22))
+                )
+                ctx.fill(
+                    Path(roundedRect: CGRect(x: nx - 0.75, y: 0, width: 1.5, height: size.height), cornerRadius: 0.75),
+                    with: .color(Color(hex: 0xF56B24))
+                )
+            }
         }
+        .drawingGroup()
     }
 
     private func timelineX(_ minute: Int, width: CGFloat) -> CGFloat {

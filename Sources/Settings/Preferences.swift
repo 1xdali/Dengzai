@@ -310,11 +310,13 @@ private struct PreferencesView: View {
         VStack(spacing: 0) {
             sidebarSearch.padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 9)
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !compact && search.isEmpty { sidebarLabel(L("基础")) }
                     sidebar(.general)
                     sidebar(.shortcuts)
                     sidebar(.networkPrivacy)
                     sidebarGap
+                    if !compact && search.isEmpty { sidebarLabel(L("模块")) }
                     sidebar(.creation)
                     sidebar(.card)
                     sidebar(.companion)
@@ -343,13 +345,8 @@ private struct PreferencesView: View {
         }
         .frame(width: compact ? 62 : SettingsMetrics.sidebarWidth)
         .frame(maxHeight: .infinity)
-        .background {
-            ZStack {
-                SettingsMetrics.card
-                DaylightBackdrop(dark: scheme == .dark).opacity(0.46)
-            }.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsMetrics.divider, lineWidth: 0.5))
+        .background(SettingsMetrics.sidebar, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
         .padding(8)
     }
 
@@ -389,8 +386,8 @@ private struct PreferencesView: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 30)
-            .background(SettingsMetrics.raised.opacity(0.72), in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(searchFocused ? SettingsMetrics.accent : SettingsMetrics.divider))
+            .background(SettingsMetrics.card.opacity(scheme == .dark ? 0.85 : 0.92), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(searchFocused ? SettingsMetrics.accent.opacity(0.85) : SettingsMetrics.border, lineWidth: searchFocused ? 1 : 0.5))
         }
     }
 
@@ -410,14 +407,28 @@ private struct PreferencesView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .mask(VStack(spacing: 0) {
-            LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
-            Color.black
-        })
+        .clipped()
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [SettingsMetrics.page, SettingsMetrics.page.opacity(0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 10)
+            .allowsHitTesting(false)
+        }
         .background(SettingsMetrics.page)
     }
 
-    private var sidebarGap: some View { Color.clear.frame(height: 10) }
+    private var sidebarGap: some View { Color.clear.frame(height: 12) }
+
+    private func sidebarLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(SettingsMetrics.muted.opacity(0.8))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 3)
+    }
 
     @ViewBuilder private func sidebar(_ page: PreferencesPage) -> some View {
         let searchText = page.rawValue + " " + page.detail + " " + page.localizedTitle + " " + page.localizedDetail
@@ -440,13 +451,17 @@ private struct PreferencesView: View {
                     }
                 }
             }
-            .padding(.vertical, 7)
-            .padding(.horizontal, compact ? 0 : 7)
+            .padding(.vertical, 6.5)
+            .padding(.horizontal, compact ? 0 : 8)
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             .background {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(selected ? SettingsMetrics.selection : SettingsMetrics.ink.opacity(hoveredPage == page ? 0.055 : 0))
-                    .shadow(color: .black.opacity(selected ? 0.09 : 0), radius: 2, y: 1)
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .fill(selected ? SettingsMetrics.selection : SettingsMetrics.ink.opacity(hoveredPage == page ? 0.048 : 0))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                            .strokeBorder(SettingsMetrics.border, lineWidth: selected ? 0.5 : 0)
+                    )
+                    .shadow(color: .black.opacity(selected && scheme != .dark ? 0.04 : 0), radius: 2, y: 1)
             }
             .contentShape(Rectangle())
         }

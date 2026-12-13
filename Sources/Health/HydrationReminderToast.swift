@@ -36,9 +36,12 @@ import SwiftUI
                 return preferences.todayDrinkCount
             },
             onSnooze: { [weak self] in
-                guard let self, self.isVisible else { return }
+                guard let self, self.isVisible else { return "" }
+                acknowledged = true
                 HydrationReminderScheduler.shared.snooze(minutes: 15)
-                self.hide()
+                EdgeLightOverlayController.shared.hide()
+                self.host.scheduleAutoDismiss(after: 1.8, ignoreHover: true)
+                return Self.timeFormatter.string(from: Date().addingTimeInterval(15 * 60))
             },
             onDismiss: { [weak self] in
                 guard let self, self.isVisible else { return }
@@ -90,11 +93,12 @@ private struct HydrationReminderToastView: View {
     let nextTimeText: String
     let autoDismissDuration: TimeInterval
     let onAcknowledge: () -> Int
-    let onSnooze: () -> Void
+    let onSnooze: () -> String
     let onDismiss: () -> Void
     let onHoverChange: (Bool) -> Void
 
     @State private var drinkCount: Int?
+    @State private var snoozedUntilText: String?
     @State private var hovering = false
     @State private var rippleScale: CGFloat = 0.72
     @State private var rippleOpacity: Double = 0
@@ -106,8 +110,30 @@ private struct HydrationReminderToastView: View {
     private let mintDone = Color(hex: 0x34D399)
     private let warmIvory = Color(hex: 0xF4F3EE)
     private var acknowledged: Bool { drinkCount != nil }
+    private var snoozed: Bool { snoozedUntilText != nil }
 
     var body: some View {
+        if let until = snoozedUntilText {
+            // Minimalist dark snooze confirmation capsule inspired by recent.design
+            HStack(spacing: 8) {
+                Image(systemName: "clock")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(aquaCore.opacity(0.9))
+                Text(L("已推迟"))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(warmIvory.opacity(0.92))
+                Text(until)
+                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(warmIvory.opacity(0.54))
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .background(Color(hex: 0x121418).opacity(0.96), in: Capsule(style: .continuous))
+            .overlay(Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.11), lineWidth: 0.7))
+            .shadow(color: .black.opacity(0.28), radius: 12, y: 4)
+            .transition(.scale(scale: 0.92).combined(with: .opacity))
+        } else {
         HealthReminderToastShell(
             accent: aquaCore,
             highlight: iceLight,
@@ -148,7 +174,14 @@ private struct HydrationReminderToastView: View {
                         triggerAcknowledge()
                     }
 
-                    Button(action: onSnooze) {
+                    Button {
+                        let until = onSnooze()
+                        if !until.isEmpty {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)) {
+                                snoozedUntilText = until
+                            }
+                        }
+                    } label: {
                         Text("+15m")
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .lineLimit(1)
@@ -178,6 +211,7 @@ private struct HydrationReminderToastView: View {
                 .layoutPriority(1)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
+        }
         }
     }
 

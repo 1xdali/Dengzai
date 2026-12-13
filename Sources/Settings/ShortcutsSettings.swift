@@ -18,62 +18,74 @@ struct GeneralShortcutsSection: View {
     let palette: ThemePalette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SettingsSection(title: "快捷键", detail: "管理全局快捷键与查看应用内快捷键", palette: palette) {
-                AppShortcutControl(palette: palette, store: .creation, title: "创作模式", detail: "全局 · 唤出或收起创作窗口（笔记模式）")
-                AppShortcutControl(palette: palette, store: .notionForm, title: "表格速记", detail: "全局 · 唤出或收起创作窗口（表格模式）")
-                AppShortcutControl(palette: palette, store: .cardToaster, title: "卡片（吐卡机）", detail: "全局 · 唤出或收起吐卡机浮窗")
+        VStack(alignment: .leading, spacing: 14) {
+            SettingsSection(title: "全局快捷键", palette: palette) {
+                AppShortcutControl(palette: palette, store: .creation, title: "创作模式", detail: "唤出或收起笔记窗口")
+                AppShortcutControl(palette: palette, store: .notionForm, title: "表格速记", detail: "唤出或收起表格窗口")
+                AppShortcutControl(palette: palette, store: .cardToaster, title: "吐卡机", detail: "唤出或收起卡片浮窗")
             }
-            SettingsSection(title: "应用内快捷键", detail: "仅在对应窗口处于前台时生效", palette: palette) {
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 8),
-                        GridItem(.flexible(), spacing: 8)
-                    ],
-                    spacing: 8
-                ) {
-                    ForEach(InAppShortcutItem.all) { item in
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L(item.title))
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(SettingsMetrics.ink)
-                                    .lineLimit(1)
-                                Text(L(item.scope))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(SettingsMetrics.muted)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
-                            Text(item.keys)
-                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(SettingsMetrics.ink.opacity(0.85))
-                                .padding(.horizontal, 8)
-                                .frame(minHeight: 24)
-                                .background(
-                                    LinearGradient(
-                                        colors: [SettingsMetrics.raised, SettingsMetrics.card],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    ),
-                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .strokeBorder(Color.black.opacity(0.14), lineWidth: 0.7)
-                                )
-                                .shadow(color: Color.black.opacity(0.08), radius: 0, x: 0, y: 1.5)
+            SettingsSection(title: "应用内快捷键", palette: palette) {
+                ForEach(InAppShortcutItem.all) { item in
+                    HStack(spacing: 12) {
+                        HStack(spacing: 6) {
+                            Text(L(item.title))
+                                .font(SettingsMetrics.body)
+                                .foregroundStyle(SettingsMetrics.ink)
+                            Text(L(item.scope))
+                                .font(.system(size: 11))
+                                .foregroundStyle(SettingsMetrics.muted)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(SettingsMetrics.raised.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.6)
-                        )
+                        Spacer(minLength: 8)
+                        ShortcutKeycapGroup(keys: item.keys)
+                    }
+                    .frame(minHeight: SettingsMetrics.rowHeight)
+                }
+            }
+        }
+    }
+}
+
+private struct ShortcutKeycapGroup: View {
+    let keys: String
+
+    private var combos: [[String]] {
+        keys.split(separator: "/").map { part in
+            let trimmed = part.trimmingCharacters(in: .whitespaces)
+            if trimmed == "Esc" { return ["Esc"] }
+            return trimmed.map { String($0) }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(combos.enumerated()), id: \.offset) { idx, caps in
+                if idx > 0 {
+                    Text("/")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(SettingsMetrics.muted.opacity(0.6))
+                }
+                HStack(spacing: 3) {
+                    ForEach(Array(caps.enumerated()), id: \.offset) { _, token in
+                        Text(token)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(SettingsMetrics.ink.opacity(0.88))
+                            .frame(minWidth: token.count > 1 ? 28 : 22, minHeight: 22)
+                            .padding(.horizontal, token.count > 1 ? 4 : 0)
+                            .background(
+                                LinearGradient(
+                                    colors: [SettingsMetrics.card, SettingsMetrics.raised],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .strokeBorder(SettingsMetrics.ink.opacity(0.14), lineWidth: 0.65)
+                            )
+                            .shadow(color: .black.opacity(0.08), radius: 0.5, y: 1.2)
                     }
                 }
-                .padding(.vertical, 4)
             }
         }
     }

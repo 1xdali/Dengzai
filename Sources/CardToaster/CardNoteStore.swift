@@ -5,7 +5,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 enum CardStyle: String, Codable, CaseIterable, Equatable, Identifiable {
-    case specimen, receipt, telemetry, film, boardingPass, eink
+    case specimen, receipt, telemetry, film, boardingPass, eink, stamp
     var id: String { rawValue }
 
     var shortTitle: String {
@@ -16,6 +16,7 @@ enum CardStyle: String, Codable, CaseIterable, Equatable, Identifiable {
         case .film: return L("胶片")
         case .boardingPass: return L("票根")
         case .eink: return L("墨水")
+        case .stamp: return L("邮票")
         }
     }
 
@@ -27,6 +28,7 @@ enum CardStyle: String, Codable, CaseIterable, Equatable, Identifiable {
         case .film: return "FRAME"
         case .boardingPass: return "PASS"
         case .eink: return "E-INK"
+        case .stamp: return "STAMP"
         }
     }
 

@@ -103,13 +103,13 @@ struct ShortcutsAutomationSettingsView: View {
     }
 
     private var urlSchemeSection: some View {
-        SettingsSection(
-            title: "URL Scheme 与快捷自动化",
-            detail: "可直接用于 Raycast Quicklinks、Apple 快捷指令或终端 open 命令",
-            palette: palette
-        ) {
-            VStack(alignment: .leading, spacing: 11) {
-                HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(L("URL Scheme 与快捷自动化"))
+                    .font(SettingsMetrics.sectionTitle)
+                    .foregroundStyle(SettingsMetrics.ink.opacity(0.86))
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
                     ForEach(SchemeGroup.allCases) { group in
                         let selected = selectedGroup == group
                         Button {
@@ -118,58 +118,71 @@ struct ShortcutsAutomationSettingsView: View {
                             }
                         } label: {
                             Text(group.title)
-                                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                .font(.system(size: 11, weight: selected ? .semibold : .medium))
                                 .foregroundStyle(selected ? SettingsMetrics.ink : SettingsMetrics.muted)
-                                .padding(.horizontal, 10)
-                                .frame(height: 25)
+                                .padding(.horizontal, 9)
+                                .frame(height: 23)
                                 .background(
-                                    selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
+                                    selected ? SettingsMetrics.card : Color.clear,
                                     in: Capsule()
                                 )
                                 .overlay(
                                     Capsule()
-                                        .strokeBorder(
-                                            selected ? Color.black.opacity(0.14) : Color.black.opacity(0.05),
-                                            lineWidth: selected ? 0.9 : 0.5
-                                        )
+                                        .strokeBorder(selected ? SettingsMetrics.border : Color.clear, lineWidth: 0.5)
                                 )
                         }
                         .buttonStyle(.plain)
                     }
-                    Spacer(minLength: 0)
-                    Text("dengzai://")
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(SettingsMetrics.link)
-                        .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .background(SettingsMetrics.link.opacity(0.09), in: Capsule())
                 }
+                .padding(2)
+                .background(SettingsMetrics.ink.opacity(0.05), in: Capsule())
+            }
+            .padding(.horizontal, 4)
 
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 8),
-                        GridItem(.flexible(), spacing: 8)
-                    ],
-                    spacing: 8
-                ) {
-                    ForEach(visiblePresets) { preset in
-                        presetCard(preset)
+            // Allo-inspired obsidian dark command card with crisp white action pills
+            VStack(spacing: 0) {
+                ForEach(Array(visiblePresets.enumerated()), id: \.element.id) { index, preset in
+                    darkCommandRow(preset)
+                    if index < visiblePresets.count - 1 {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.08))
+                            .frame(height: 0.5)
+                            .padding(.horizontal, 14)
                     }
                 }
             }
-            .padding(.vertical, 4)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: 0x16171B), Color(hex: 0x101114)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.7)
+            )
+            .shadow(color: .black.opacity(0.14), radius: 6, y: 2)
         }
     }
 
-    private func presetCard(_ preset: URLSchemePreset) -> some View {
+    private func darkCommandRow(_ preset: URLSchemePreset) -> some View {
         let copied = copiedSchemeID == preset.id
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 Text(L(preset.title))
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(SettingsMetrics.ink)
+                    .foregroundStyle(Color.white.opacity(0.95))
                     .lineLimit(1)
-                Spacer(minLength: 4)
+                Text(preset.url)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.52))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
                 if let runnable = preset.runnableURL, let url = URL(string: runnable) {
                     Button {
                         if let delegate = NSApp.delegate as? AppDelegate {
@@ -178,61 +191,37 @@ struct ShortcutsAutomationSettingsView: View {
                             NSWorkspace.shared.open(url)
                         }
                     } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 8))
-                            Text(L("试跑"))
-                                .font(.system(size: 10.5, weight: .medium))
-                        }
-                        .foregroundStyle(SettingsMetrics.link)
-                        .padding(.horizontal, 7)
-                        .frame(height: 20)
-                        .background(SettingsMetrics.link.opacity(0.09), in: Capsule())
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(Color.white.opacity(0.82))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.10), in: Circle())
                     }
                     .buttonStyle(.plain)
+                    .help(L("试跑"))
                 }
                 Button {
                     copyScheme(preset)
                 } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 9, weight: .semibold))
+                    HStack(spacing: 4) {
                         Text(copied ? L("已复制") : L("复制"))
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.system(size: 11, weight: .semibold))
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 9, weight: .bold))
                     }
-                    .foregroundStyle(copied ? Color(hex: 0x16A34A) : SettingsMetrics.muted)
-                    .padding(.horizontal, 7)
-                    .frame(height: 20)
+                    .foregroundStyle(copied ? Color.white : Color(hex: 0x121316))
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
                     .background(
-                        copied ? Color(hex: 0x16A34A).opacity(0.11) : Color.black.opacity(0.05),
+                        copied ? Color(hex: 0x16A34A) : Color.white.opacity(0.95),
                         in: Capsule()
                     )
                 }
                 .buttonStyle(.plain)
             }
-
-            Text(preset.url)
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(SettingsMetrics.adaptive(0xA55030, 0xF6AE89))
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            Text(L(preset.subtitle))
-                .font(.system(size: 11))
-                .foregroundStyle(SettingsMetrics.muted)
-                .lineLimit(1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(
-                    copied ? Color(hex: 0x16A34A).opacity(0.45) : Color.black.opacity(0.07),
-                    lineWidth: copied ? 1.0 : 0.65
-                )
-        )
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
     }
 
     private func copyScheme(_ preset: URLSchemePreset) {

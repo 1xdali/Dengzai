@@ -188,7 +188,6 @@ struct HealthRhythmSentenceCard: View {
     @ObservedObject var light: EdgeLightPreferences
 
     @ObservedObject private var languageStore = AppLanguageStore.shared
-    @State private var hoveredSlot: Int?
     @State private var activePopover: Int?
 
     private var isEnglish: Bool {
@@ -228,12 +227,6 @@ struct HealthRhythmSentenceCard: View {
                 Text(L("节律契约"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(coral)
-                Text("·")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.muted.opacity(0.5))
-                Text(L("点按胶囊即可改写频率与光环配色"))
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(palette.muted)
                 Spacer(minLength: 4)
                 if isHydrationPausedToday {
                     Button {
@@ -275,9 +268,9 @@ struct HealthRhythmSentenceCard: View {
                 .strokeBorder(cardBorder, lineWidth: 0.85)
         )
         .shadow(
-            color: palette.isDark ? Color.black.opacity(0.22) : Color.black.opacity(0.045),
-            radius: 10,
-            y: 3
+            color: palette.isDark ? Color.clear : Color.black.opacity(0.03),
+            radius: 2,
+            y: 1
         )
     }
 
@@ -357,17 +350,13 @@ struct HealthRhythmSentenceCard: View {
             activePopover = (activePopover == index) ? nil : index
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.hourLabel(hydration.reminderStart),
                 active: true,
                 monospaced: true,
-                hovered: hoveredSlot == index || activePopover == index
+                highlighted: activePopover == index
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
             hourPopover(
                 title: L("开始时间"),
@@ -388,17 +377,13 @@ struct HealthRhythmSentenceCard: View {
             activePopover = (activePopover == index) ? nil : index
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.hourLabel(hydration.reminderEnd),
                 active: true,
                 monospaced: true,
-                hovered: hoveredSlot == index || activePopover == index
+                highlighted: activePopover == index
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
             hourPopover(
                 title: L("结束时间"),
@@ -421,17 +406,13 @@ struct HealthRhythmSentenceCard: View {
             }
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.lunchLabel(skipLunch: hydration.skipLunch, isEnglish: isEnglish),
                 active: hydration.skipLunch,
                 monospaced: false,
-                hovered: hoveredSlot == index
+                highlighted: false
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .help(L("点按切换 12:00 – 13:30 午休免打扰"))
     }
 
@@ -441,7 +422,6 @@ struct HealthRhythmSentenceCard: View {
             activePopover = (activePopover == index) ? nil : index
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.intervalLabel(
                     enabled: active,
                     minutes: hydration.reminderIntervalMinutes,
@@ -449,13 +429,10 @@ struct HealthRhythmSentenceCard: View {
                 ),
                 active: active,
                 monospaced: false,
-                hovered: hoveredSlot == index || activePopover == index
+                highlighted: activePopover == index
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
             habitPopover(
                 scene: .hydration,
@@ -478,7 +455,6 @@ struct HealthRhythmSentenceCard: View {
             activePopover = (activePopover == index) ? nil : index
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.intervalLabel(
                     enabled: active,
                     minutes: light.lookFarIntervalMinutes,
@@ -486,13 +462,10 @@ struct HealthRhythmSentenceCard: View {
                 ),
                 active: active,
                 monospaced: false,
-                hovered: hoveredSlot == index || activePopover == index
+                highlighted: activePopover == index
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
             habitPopover(
                 scene: .lookFar,
@@ -515,7 +488,6 @@ struct HealthRhythmSentenceCard: View {
             activePopover = (activePopover == index) ? nil : index
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.intervalLabel(
                     enabled: active,
                     minutes: light.standUpIntervalMinutes,
@@ -523,13 +495,10 @@ struct HealthRhythmSentenceCard: View {
                 ),
                 active: active,
                 monospaced: false,
-                hovered: hoveredSlot == index || activePopover == index
+                highlighted: activePopover == index
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
             habitPopover(
                 scene: .standUp,
@@ -552,7 +521,6 @@ struct HealthRhythmSentenceCard: View {
             activePopover = (activePopover == index) ? nil : index
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.intervalLabel(
                     enabled: active,
                     minutes: light.deepBreathIntervalMinutes,
@@ -560,13 +528,10 @@ struct HealthRhythmSentenceCard: View {
                 ),
                 active: active,
                 monospaced: false,
-                hovered: hoveredSlot == index || activePopover == index
+                highlighted: activePopover == index
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
             habitPopover(
                 scene: .deepBreath,
@@ -590,17 +555,13 @@ struct HealthRhythmSentenceCard: View {
             }
         } label: {
             pillVisual(
-                index: index,
                 label: HealthRhythmSentenceLogic.lightModeLabel(enabled: light.enabled, isEnglish: isEnglish),
                 active: light.enabled,
                 monospaced: false,
-                hovered: hoveredSlot == index
+                highlighted: false
             )
         }
-        .buttonStyle(.plain)
-        .onHover { over in
-            hoveredSlot = over ? index : (hoveredSlot == index ? nil : hoveredSlot)
-        }
+        .buttonStyle(HealthSentencePillButtonStyle())
         .help(L("点按切换是否联动屏幕边缘流光"))
     }
 
@@ -761,55 +722,49 @@ struct HealthRhythmSentenceCard: View {
         .frame(minWidth: 162)
     }
 
-    // MARK: - Shared Pill Chrome (① Badge + Soft Tinted Surface)
+    // MARK: - Shared Pill Chrome (Clean Editorial Tinted Pill)
 
     private func pillVisual(
-        index: Int,
         label: String,
         active: Bool,
         monospaced: Bool,
-        hovered: Bool
+        highlighted: Bool
     ) -> some View {
-        let badgeBg: Color = active
-            ? coral
-            : (palette.isDark ? Color.white.opacity(0.24) : Color.black.opacity(0.22))
         let fill: Color = active
-            ? coral.opacity(hovered ? (palette.isDark ? 0.24 : 0.16) : (palette.isDark ? 0.16 : 0.095))
-            : (palette.isDark ? Color.white.opacity(hovered ? 0.13 : 0.08) : Color.black.opacity(hovered ? 0.08 : 0.045))
+            ? coral.opacity(highlighted ? (palette.isDark ? 0.24 : 0.16) : (palette.isDark ? 0.16 : 0.095))
+            : (palette.isDark ? Color.white.opacity(highlighted ? 0.13 : 0.07) : Color.black.opacity(highlighted ? 0.08 : 0.04))
         let stroke: Color = active
-            ? coral.opacity(hovered ? 0.42 : 0.18)
-            : (palette.isDark ? Color.white.opacity(hovered ? 0.18 : 0.08) : Color.black.opacity(hovered ? 0.14 : 0.06))
+            ? coral.opacity(highlighted ? 0.42 : 0.20)
+            : (palette.isDark ? Color.white.opacity(highlighted ? 0.18 : 0.08) : Color.black.opacity(highlighted ? 0.14 : 0.06))
         let textColor: Color = active
             ? coral
             : (palette.isDark ? Color.white.opacity(0.56) : Color.black.opacity(0.45))
 
-        return HStack(spacing: 5.5) {
-            Text("\(index)")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.white)
-                .frame(width: 15.5, height: 15.5)
-                .background(badgeBg, in: Circle())
+        return Text(label)
+            .font(
+                monospaced
+                    ? .system(size: 15, weight: .semibold, design: .monospaced)
+                    : .system(size: 15.5, weight: .semibold)
+            )
+            .monospacedDigit()
+            .foregroundStyle(textColor)
+            .fixedSize()
+            .padding(.horizontal, 9)
+            .frame(height: 27)
+            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(stroke, lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
 
-            Text(label)
-                .font(
-                    monospaced
-                        ? .system(size: 15, weight: .semibold, design: .monospaced)
-                        : .system(size: 15.5, weight: .semibold)
-                )
-                .monospacedDigit()
-                .foregroundStyle(textColor)
-                .fixedSize()
-        }
-        .padding(.leading, 6)
-        .padding(.trailing, 8.5)
-        .frame(height: 27)
-        .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(stroke, lineWidth: 0.75)
-        )
-        .scaleEffect(hovered ? 1.02 : 1.0)
-        .animation(.spring(response: 0.2, dampingFraction: 0.8), value: hovered)
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+private struct HealthSentencePillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .opacity(configuration.isPressed ? 0.86 : 1.0)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }

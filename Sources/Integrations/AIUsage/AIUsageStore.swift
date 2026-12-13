@@ -317,15 +317,18 @@ enum AIUsageLocalScanner {
             let summary: CachedFileSummary
             if let cached = cache[file.path], cached.mtime == file.mtime, cached.size == file.size {
                 summary = cached
-            } else if let text = try? String(contentsOf: file.url, encoding: .utf8) {
+            } else if let parsedSummary = autoreleasepool(invoking: { () -> CachedFileSummary? in
+                guard let text = try? String(contentsOf: file.url, encoding: .utf8) else { return nil }
                 let parsed = parseCodexJSONL(text, dayStart: dayStart)
-                summary = CachedFileSummary(
+                return CachedFileSummary(
                     mtime: file.mtime,
                     size: file.size,
                     todayTokens: parsed.todayTokens,
                     latestRateLimit: parsed.rateLimit,
                     touchedToday: parsed.touchedToday
                 )
+            }) {
+                summary = parsedSummary
                 cache[file.path] = summary
             } else {
                 continue
@@ -363,15 +366,18 @@ enum AIUsageLocalScanner {
             let summary: CachedFileSummary
             if let cached = cache[file.path], cached.mtime == file.mtime, cached.size == file.size {
                 summary = cached
-            } else if let text = try? String(contentsOf: file.url, encoding: .utf8) {
+            } else if let parsedSummary = autoreleasepool(invoking: { () -> CachedFileSummary? in
+                guard let text = try? String(contentsOf: file.url, encoding: .utf8) else { return nil }
                 let parsed = parseClaudeJSONL(text, dayStart: dayStart)
-                summary = CachedFileSummary(
+                return CachedFileSummary(
                     mtime: file.mtime,
                     size: file.size,
                     todayTokens: parsed.todayTokens,
                     latestRateLimit: nil,
                     touchedToday: parsed.touchedToday
                 )
+            }) {
+                summary = parsedSummary
                 cache[file.path] = summary
             } else {
                 continue

@@ -23,9 +23,7 @@ struct CardSettingsView: View {
         return Self.builtInSamples[sampleIndex % Self.builtInSamples.count]
     }
 
-    private var isDarkCardStyle: Bool {
-        previewStyle == .telemetry || previewStyle == .film
-    }
+    private var isDarkCardStyle: Bool { false }
 
     private var aspectMetaText: String {
         switch exportPrefs.aspectRatio {
@@ -41,7 +39,6 @@ struct CardSettingsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 proofingStudioCard
                 highlighterStudioSection
-                shortcutSection
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
             .padding(.top, 8)
@@ -62,12 +59,6 @@ struct CardSettingsView: View {
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .tracking(1.1)
                     .foregroundStyle(SettingsMetrics.ink)
-                Text("·")
-                    .foregroundStyle(SettingsMetrics.muted.opacity(0.6))
-                Text(L("实时打样，改动同步吐卡机与手机导出"))
-                    .font(SettingsMetrics.caption)
-                    .foregroundStyle(SettingsMetrics.muted)
-                    .lineLimit(1)
                 Spacer(minLength: 8)
                 Button {
                     CardToasterWindow.shared.show()
@@ -91,12 +82,17 @@ struct CardSettingsView: View {
                     .frame(width: 248)
 
                 VStack(alignment: .leading, spacing: 14) {
-                    styleSwatchesBlock
                     aspectRatioVisualBlock
                     stampAndShareBlock
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+
+            Rectangle()
+                .fill(SettingsMetrics.divider)
+                .frame(height: 0.5)
+
+            styleSwatchesBlock
         }
         .padding(16)
         .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -176,6 +172,7 @@ struct CardSettingsView: View {
                 watermarkText: exportPrefs.currentOptions.resolvedWatermark
             )
             .equatable()
+            .fixedSize(horizontal: false, vertical: true)
             .shadow(
                 color: Color.black.opacity(isDarkCardStyle ? 0.42 : 0.12),
                 radius: isDarkCardStyle ? 14 : 10,
@@ -233,14 +230,7 @@ struct CardSettingsView: View {
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(SettingsMetrics.muted)
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 7),
-                    GridItem(.flexible(), spacing: 7),
-                    GridItem(.flexible(), spacing: 7)
-                ],
-                spacing: 7
-            ) {
+            HStack(spacing: 6) {
                 ForEach(CardStyle.allCases) { style in
                     let selected = previewStyle == style
                     Button {
@@ -249,22 +239,23 @@ struct CardSettingsView: View {
                             CardStyle.lastSelected = style
                         }
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 4.5) {
                             styleSwatchBadge(for: style)
                             Text(style.shortTitle)
-                                .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
                                 .foregroundStyle(selected ? SettingsMetrics.ink : SettingsMetrics.muted)
                                 .lineLimit(1)
-                            Spacer(minLength: 0)
+                                .minimumScaleFactor(0.82)
                         }
-                        .padding(.horizontal, 8)
-                        .frame(height: 30)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
                         .background(
                             selected ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045),
-                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                                 .strokeBorder(
                                     selected ? SpecimenPalette.vermilion.opacity(0.85) : Color.black.opacity(0.06),
                                     lineWidth: selected ? 1.25 : 0.6
@@ -287,6 +278,7 @@ struct CardSettingsView: View {
             case .film: return (SpecimenPalette.filmBase, SpecimenPalette.filmGold)
             case .boardingPass: return (SpecimenPalette.passPaper, Color(hex: 0x18181A))
             case .eink: return (SpecimenPalette.einkPaper, SpecimenPalette.einkInk)
+            case .stamp: return (Color(hex: 0xF7F2E8), Color(hex: 0xD84323))
             }
         }()
 
@@ -438,19 +430,22 @@ struct CardSettingsView: View {
                 isOn.wrappedValue.toggle()
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Circle()
                     .fill(isOn.wrappedValue ? SpecimenPalette.vermilion : Color.black.opacity(0.18))
-                    .frame(width: 6.5, height: 6.5)
+                    .frame(width: 6, height: 6)
                 Text(L(title))
-                    .font(.system(size: 12, weight: isOn.wrappedValue ? .semibold : .regular))
+                    .font(.system(size: 11.5, weight: isOn.wrappedValue ? .semibold : .regular))
                     .foregroundStyle(isOn.wrappedValue ? SettingsMetrics.ink : SettingsMetrics.muted)
-                Spacer(minLength: 0)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.84)
+                Spacer(minLength: 2)
                 Text(isOn.wrappedValue ? L("开") : L("关"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(isOn.wrappedValue ? SpecimenPalette.vermilion : SettingsMetrics.muted.opacity(0.75))
+                    .fixedSize()
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 9)
             .frame(height: 30)
             .frame(maxWidth: .infinity)
             .background(
@@ -479,7 +474,6 @@ struct CardSettingsView: View {
 
         return SettingsSection(
             title: "语义荧光笔词库",
-            detail: "按通道管理自动染色词条，修改后上方打样卡与吐卡机立即生效",
             footer: LF("当前通道共 %d 个词，支持逗号、顿号或空格一次添加多个词；点击词条右侧 × 移除", words.count),
             palette: palette
         ) {
@@ -630,19 +624,6 @@ struct CardSettingsView: View {
         guard !trimmed.isEmpty else { return }
         lexicon.addTerms(from: trimmed, to: selectedLexiconKind)
         lexiconInput = ""
-    }
-
-    // MARK: - Shortcut
-
-    private var shortcutSection: some View {
-        SettingsSection(title: "快捷键", detail: "全局唤出或收起吐卡机浮窗", palette: palette) {
-            AppShortcutControl(
-                palette: palette,
-                store: .cardToaster,
-                title: "卡片快捷键",
-                detail: "在任意应用中唤出或收起吐卡机"
-            )
-        }
     }
 }
 

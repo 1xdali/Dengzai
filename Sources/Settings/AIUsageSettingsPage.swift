@@ -19,24 +19,6 @@ struct AIUsageSettingsPage: View {
                         providerDetailCard(provider)
                     }
                 }
-
-                SettingsSection(
-                    title: "展示位置",
-                    detail: "在桌面时钟顶部轮播条或顶部陪伴栏中实时查看已选中的 AI 账号。",
-                    palette: palette
-                ) {
-                    SettingsRow(
-                        title: "快捷前往",
-                        detail: "调整桌面时钟顶部轮播或陪伴栏槽位"
-                    ) {
-                        HStack(spacing: 8) {
-                            Button(L("时钟设置")) { openPage(.clock) }
-                                .buttonStyle(SettingsActionStyle())
-                            Button(L("陪伴设置")) { openPage(.companion) }
-                                .buttonStyle(SettingsActionStyle())
-                        }
-                    }
-                }
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
             .padding(.top, 8)
@@ -55,14 +37,9 @@ struct AIUsageSettingsPage: View {
     private var headerToolbar: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L("AI 订阅用量"))
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(SettingsMetrics.ink)
-                    Text(L("用你已有的账号本机直连查询，凭证与日志不经任何第三方服务器。"))
-                        .font(SettingsMetrics.caption)
-                        .foregroundStyle(SettingsMetrics.muted)
-                }
+                Text(L("AI 订阅用量"))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.ink)
                 Spacer(minLength: 8)
 
                 Button {
@@ -204,10 +181,14 @@ struct AIUsageSettingsPage: View {
             }
 
             // Inner quota progress panel
-            VStack(alignment: .leading, spacing: 11) {
+            VStack(alignment: .leading, spacing: 10) {
                 if !snap.windows.isEmpty {
                     ForEach(snap.windows) { window in
-                        quotaWindowBar(provider: provider, window: window)
+                        TexturedQuotaProgressCard(
+                            provider: provider,
+                            window: window,
+                            displayMode: store.displayMode
+                        )
                     }
                 } else {
                     HStack(alignment: .center, spacing: 8) {
@@ -235,6 +216,12 @@ struct AIUsageSettingsPage: View {
                                 .foregroundStyle(SettingsMetrics.ink)
                         }
                     }
+                    .padding(12)
+                    .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(SettingsMetrics.border, lineWidth: 0.5)
+                    )
                 }
 
                 if snap.todayTokens > 0 || snap.todaySessions > 0 {
@@ -252,66 +239,14 @@ struct AIUsageSettingsPage: View {
                     .padding(.top, snap.windows.isEmpty ? 0 : 2)
                 }
             }
-            .padding(12)
-            .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.black.opacity(0.05), lineWidth: 0.6)
-            )
         }
         .padding(14)
-        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(SettingsMetrics.divider, lineWidth: 0.7)
+            RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
+                .strokeBorder(SettingsMetrics.border, lineWidth: 0.5)
         )
-        .shadow(color: .black.opacity(0.025), radius: 4, y: 1.5)
-    }
-
-    private func quotaWindowBar(provider: AIUsageProvider, window: AIUsageWindow) -> some View {
-        let pct = window.displayPercent(mode: store.displayMode)
-        let ratio = CGFloat(max(0, min(100, pct))) / 100.0
-        let resetText = window.resetText()
-        let barColor: Color = {
-            if store.displayMode == .used {
-                if pct >= 85 { return Color(hex: 0xEF4444) }
-                if pct >= 65 { return Color(hex: 0xF59E0B) }
-                return Color(hex: 0x059669)
-            } else {
-                if pct <= 15 { return Color(hex: 0xEF4444) }
-                if pct <= 35 { return Color(hex: 0xF59E0B) }
-                return Color(hex: 0x059669)
-            }
-        }()
-
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(window.label.contains(" · ") ? window.label : "\(provider.name) · \(window.label)")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(SettingsMetrics.ink)
-                if !resetText.isEmpty {
-                    Text("· \(resetText)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(SettingsMetrics.muted)
-                }
-                Spacer(minLength: 8)
-                Text("\(pct)%")
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced).monospacedDigit())
-                    .foregroundStyle(SettingsMetrics.ink)
-            }
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.black.opacity(0.09))
-                    if ratio > 0 {
-                        Capsule()
-                            .fill(barColor)
-                            .frame(width: max(6, geo.size.width * ratio))
-                    }
-                }
-            }
-            .frame(height: 6)
-        }
+        .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
     }
 
     @ViewBuilder
@@ -389,6 +324,63 @@ struct AIUsageSettingsPage: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color(hex: 0x3B82F6).opacity(0.22), lineWidth: 0.7)
+        )
+    }
+}
+
+/// Thin adapter wrapping shared `TexturedProgressCard` for each AI provider's quota window.
+private struct TexturedQuotaProgressCard: View {
+    let provider: AIUsageProvider
+    let window: AIUsageWindow
+    let displayMode: AIUsageDisplayMode
+
+    private var percent: Int { window.displayPercent(mode: displayMode) }
+    private var titleText: String {
+        window.label.contains(" · ") ? window.label : "\(provider.name) · \(window.label)"
+    }
+
+    private var texture: TexturedProgressTexture {
+        switch provider {
+        case .codex: return .bands
+        case .claude: return .grain
+        case .antigravity: return .liquid
+        case .grok: return .diamond
+        }
+    }
+
+    private var palette: (base: Color, accent: Color, highlight: Color) {
+        let isDanger = displayMode == .used ? percent >= 85 : percent <= 15
+        let isWarn = displayMode == .used ? percent >= 65 : percent <= 35
+        if isDanger {
+            return (Color(hex: 0x1A0F12), Color(hex: 0xE11D48), Color(hex: 0xFDA4AF))
+        }
+        if isWarn {
+            return (Color(hex: 0x18130B), Color(hex: 0xD97706), Color(hex: 0xFCD34D))
+        }
+        switch provider {
+        case .codex:
+            return (Color(hex: 0x0E1418), Color(hex: 0x38BDF8), Color(hex: 0xBAE6FD))
+        case .claude:
+            return (Color(hex: 0x17120E), Color(hex: 0xD97757), Color(hex: 0xFBD3B6))
+        case .antigravity:
+            return (Color(hex: 0x0E121E), Color(hex: 0x6366F1), Color(hex: 0xA5B4FC))
+        case .grok:
+            return (Color(hex: 0x121510), Color(hex: 0x4ADE80), Color(hex: 0xBBF7D0))
+        }
+    }
+
+    var body: some View {
+        let colors = palette
+        TexturedProgressCard(
+            title: titleText,
+            subtitle: window.resetText(),
+            valueText: "\(percent)",
+            unitText: "%",
+            ratio: CGFloat(max(0, min(100, percent))) / 100.0,
+            texture: texture,
+            baseColor: colors.base,
+            accentColor: colors.accent,
+            highlightColor: colors.highlight
         )
     }
 }

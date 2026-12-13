@@ -130,7 +130,6 @@ struct AppIconGallery:View {
                     Button { browse(to:index) } label: { Circle().fill(index == focusedIndex ? Color(hex:0xBA6847) : Color.black.opacity(0.16)).frame(width:4,height:4).frame(width:13,height:18).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(LF("预览%@", icon.title)) }
             }.padding(.top,10)
-            Text(L("应用到 Dock 和应用切换器。")).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).frame(maxWidth:.infinity,alignment:.leading).padding(.top,12)
         }.onMoveCommand { direction in
             if direction == .left { browse(to:focusedIndex-1) }
             if direction == .right { browse(to:focusedIndex+1) }

@@ -1,9 +1,9 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
-private let titlebarSideInset: CGFloat = 18
+private let titlebarSideInset: CGFloat = 20
 private let titlebarIconSize: CGFloat = 18
-private let contentSideInset: CGFloat = 20
+private let contentSideInset: CGFloat = 22
 private let noteSectionGap: CGFloat = 8
 struct TitlebarIcon: View { let systemName: String
     var active = false
@@ -15,94 +15,6 @@ struct TitlebarIcon: View { let systemName: String
                 .font(.system(size: titlebarIconSize, weight: .medium)) }
         }.symbolRenderingMode(.monochrome).foregroundStyle((accent ?? ink).opacity(active ? 0.95 : 0.78))
             .shadow(color: (accent ?? ink).opacity(active ? 0.35 : 0), radius: active ? 2.5 : 0).frame(width: titlebarHit, height: titlebarHeight).contentShape(Rectangle()) } }
-struct PressedButton: ButtonStyle {
-    @Environment(\.pixelPalette) private var pixel
-    @Environment(\.blueprintPalette) private var blueprint
-    @Environment(\.siliconePalette) private var silicone
-    @Environment(\.shinchanPalette) private var shinchan
-    @Environment(\.tigaPalette) private var tiga
-    var heroSkin: HeroSkin? = nil
-    var accent: Color
-    var onAccent: Color
-    var enabled = true
-    func makeBody(configuration: Configuration) -> some View { let customSurface = silicone != nil || blueprint != nil || pixel != nil || shinchan != nil || tiga != nil || heroSkin != nil
-        configuration.label
-            .font(shinchan != nil ? ShinchanArtwork.font(14) : .system(size: 12, weight: .semibold, design: heroSkin == .wukong ? .serif : (heroSkin == .ironMan || heroSkin == .batman) ? .monospaced : tiga != nil ? .rounded : .default))
-            .foregroundStyle(onAccent).tint(onAccent).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 30).background { if let silicone { SiliconeSaveSurface(palette: silicone, pressed: configuration.isPressed)
-                } else if let pixel { PixelSaveSurface(palette: pixel, pressed: configuration.isPressed)
-                } else if let blueprint { BlueprintSaveSurface(palette: blueprint, pressed: configuration.isPressed)
-                } else if let shinchan { ShinchanSaveSurface(palette: shinchan, pressed: configuration.isPressed)
-                } else if let tiga { TigaSaveSurface(palette: tiga, pressed: configuration.isPressed)
-                } else if let heroSkin { HeroSaveSurface(skin: heroSkin, palette: heroSkin.palette(dark: accent == heroSkin.palette(dark: true).accent), pressed: configuration.isPressed)
-                } else { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(accent.opacity(configuration.isPressed ? 0.86 : 1)) }
-            }.overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(onAccent.opacity(customSurface ? 0 : 0.16), lineWidth: 1).padding(0.5))
-            .shadow(color: accent.opacity(customSurface ? 0 : (enabled && !configuration.isPressed ? 0.22 : 0.06)), radius: configuration.isPressed ? 1 : 4, y: 1)
-            .offset(y: configuration.isPressed ? 1 : 0).opacity(enabled ? 1 : 0.4).contentShape(Rectangle()) } }
-struct GhostButton: ButtonStyle {
-    @Environment(\.pixelPalette) private var pixel
-    @Environment(\.blueprintPalette) private var blueprint
-    @Environment(\.siliconePalette) private var silicone
-    @Environment(\.shinchanPalette) private var shinchan
-    @Environment(\.tigaPalette) private var tiga
-    var heroSkin: HeroSkin? = nil
-    var isDark = false
-    var ink: Color
-    var accent: Color
-    var enabled = true
-    var compact = false
-    func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed
-        let buttonFont: Font = shinchan != nil
-            ? ShinchanArtwork.font(compact ? 13 : 14)
-            : .system(size: compact ? 11.5 : 12, weight: .semibold, design: heroSkin == .wukong ? .serif : (heroSkin == .ironMan || heroSkin == .batman) ? .monospaced : tiga != nil ? .rounded : .default)
-        configuration.label
-            .font(buttonFont)
-            .foregroundStyle(ink.opacity(pressed ? 1 : 0.88))
-            .tint(ink)
-            .lineLimit(1)
-            .padding(.horizontal, compact ? 10 : 12)
-            .frame(minHeight: 30)
-            .background {
-                if heroSkin == .batman {
-                    BatmanWingShape(bevel: 6.5)
-                        .fill(ink.opacity(pressed ? 0.14 : 0.07))
-                        .overlay(BatmanWingShape(bevel: 6.5).strokeBorder(HeroSkin.batman.foil.opacity(isDark ? 0.48 : 0.65), lineWidth: 0.9))
-                } else if heroSkin == .ironMan {
-                    StarkArmorShape(chamfer: 6)
-                        .fill(ink.opacity(pressed ? 0.14 : 0.07))
-                        .overlay(StarkArmorShape(chamfer: 6).strokeBorder((isDark ? HeroSkin.ironMan.display : HeroSkin.ironMan.foil).opacity(0.55), lineWidth: 0.9))
-                } else if heroSkin == .wukong {
-                    WukongPlaqueShape(notch: 4)
-                        .fill(ink.opacity(pressed ? 0.14 : 0.07))
-                        .overlay(WukongPlaqueShape(notch: 4).strokeBorder(HeroSkin.wukong.foil.opacity(isDark ? 0.48 : 0.68), lineWidth: 0.9))
-                } else if tiga != nil {
-                    TigaPodShape(corner: 8)
-                        .fill(ink.opacity(pressed ? 0.14 : 0.07))
-                        .overlay(TigaPodShape(corner: 8).strokeBorder(TigaColors.gold.opacity(isDark ? 0.48 : 0.65), lineWidth: 0.9))
-                } else if shinchan != nil {
-                    SketchRect(radius: 8, roughness: 0.7, seed: 19, passes: 1)
-                        .fill(ink.opacity(pressed ? 0.12 : 0.06))
-                        .overlay(SketchRect(radius: 8, roughness: 0.7, seed: 19).stroke(ink.opacity(0.45), style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round)))
-                } else if pixel != nil {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(ink.opacity(pressed ? 0.14 : 0.07))
-                        .overlay(PixelOutline().strokeBorder(accent.opacity(0.45), lineWidth: 1))
-                } else if blueprint != nil {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(ink.opacity(pressed ? 0.14 : 0.07))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(accent.opacity(0.45), style: StrokeStyle(lineWidth: 0.9, dash: [3, 2])))
-                } else {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(ink.opacity(pressed ? 0.12 : 0.06))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(ink.opacity(0.16), lineWidth: 0.8))
-                }
-            }
-            .modifier(SiliconeRelief(palette: silicone, pressed: pressed))
-            .offset(y: pressed ? 1 : 0)
-            .opacity(enabled ? 1 : 0.4)
-            .contentShape(Rectangle())
-    }
-}
 struct NotebookView: View {
     @ObservedObject var store: NoteStore
     @ObservedObject var modes: ModeState
@@ -115,6 +27,8 @@ struct NotebookView: View {
     @AppStorage(CreationZenPreferences.storageKey) private var zenMode = false
     @State private var hoveredEdge: CreationChrome = []
     @State private var hoveringTopBar = false
+    @State private var hoveringSettings = false
+    @State private var hoveringSaveButton = false
     @State private var themePopoverOpen = false
     @State private var justSaved = false
     @State private var saveResetTask: Task<Void, Never>?
@@ -150,20 +64,8 @@ struct NotebookView: View {
             store.edit(key, value) }) } }
     private var palette: ThemePalette { theme.palette }
     var body: some View { let _ = languageStore.effective
-        ZStack { palette.paper
-            if palette.isPixel { PixelBackdrop(palette: palette)
-            } else if palette.isBlueprint { BlueprintBackdrop(palette: palette)
-            } else if palette.isSilicone { SiliconeBackdrop(palette: palette)
-            } else if palette.isShinchan { ShinchanBackdrop(palette: palette, hue: theme.textureHueBucket)
-            } else if palette.isTiga { TigaBackdrop(palette: palette)
-            } else if let skin = palette.heroSkin { HeroBackdrop(skin: skin, palette: palette, texture: .init(material: theme.material, amount: theme.grain, hue: theme.textureHueBucket, dark: palette.isDark))
-            } else if !palette.isFlat { LinearGradient(colors: palette.stops.map { $0.opacity(0.38) } + [.clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-                PaperGrainView(key: .init(material: theme.material, amount: theme.grain, hue: theme.textureHueBucket, dark: palette.isDark
-                )).equatable()
-                FilmGrain().opacity((palette.isDark ? 0.035 : 0.055) * theme.grain)
-                LinearGradient(colors: [.white.opacity(palette.isDark ? 0.025 : 0.18), .clear, .black.opacity(0.045)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing).allowsHitTesting(false)
-            }
+        ZStack {
+            CreationBackdropView(palette: palette, material: theme.material, grain: theme.grain, textureHueBucket: theme.textureHueBucket)
             VStack(alignment: .leading, spacing: 0) { HStack(spacing: 2) { HStack(spacing: 6) {
                         CreationSubmodeButton(submode: modes.creationSubmode, ink: palette.ink) {
                             withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
@@ -173,17 +75,7 @@ struct NotebookView: View {
                         ModeJumpControl(ink: palette.ink, clock: { NotchPreferences.shared.enabled = false; modes.showClock(store)
                         }, notch: { NotchPreferences.shared.enabled = true; modes.showClock(store) })
                     }
-                    Spacer(minLength: 4).frame(height: titlebarHeight).overlay { if let skin = palette.heroSkin { ViewThatFits(in: .horizontal) { switch skin {
-                                    case .ironMan: IronManTitleEmblem(dark: palette.isDark)
-                                    case .wukong: WukongTitleEmblem(dark: palette.isDark)
-                                    case .batman: BatmanTitleEmblem(dark: palette.isDark) }
-                                    Color.clear.frame(width: 0, height: 0)
-                                }.allowsHitTesting(false)
-                            } else if palette.isShinchan || palette.isTiga { GeometryReader { geo in
-                                    if geo.size.width >= 56 { Group { if palette.isShinchan { ShinchanTitlePeek(dark: palette.isDark)
-                                            } else { TigaTitlePeek(dark: palette.isDark) }
-                                        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 1.5) }
-                                }.allowsHitTesting(false) } }
+                    Spacer(minLength: 4).frame(height: titlebarHeight).overlay { CreationTitlebarEmblemView(palette: palette) }
                     HStack(spacing: 2) {
                     CardToasterTitlebarButton(ink: palette.ink, accent: palette.accent) {
                         if let openCardToaster { openCardToaster() } else { CardToasterWindow.shared.toggle() }
@@ -192,13 +84,18 @@ struct NotebookView: View {
                         themePopoverOpen = open
                         if zenMode { updateChrome(open ? .top : hoveredEdge) } }
                     Button { modes.openPreferences(.creation)
-                    } label: { TitlebarIcon(systemName: "gearshape", active: false, ink: palette.ink, accent: palette.accent) }.buttonStyle(SiliconeIconButtonStyle()).accessibilityLabel(L("创作设置")).keyboardShortcut(",", modifiers: .command)
+                    } label: {
+                        TitlebarIcon(systemName: "gearshape", active: false, ink: palette.ink, accent: palette.accent)
+                            .rotationEffect(.degrees(hoveringSettings && !reduceMotion ? 28 : 0))
+                            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: hoveringSettings)
+                    }.buttonStyle(SiliconeIconButtonStyle()).onHover { hoveringSettings = $0 }.accessibilityLabel(L("创作设置")).keyboardShortcut(",", modifiers: .command)
                     }.background { if palette.isSilicone { SiliconeKeySurface(palette: palette, radius: 13).padding(.vertical, 7).padding(.horizontal, -4)
                         } else if palette.isPixel { PixelControlSurface(palette: palette).padding(.vertical, 7).padding(.horizontal, -4)
                         } else if palette.isBlueprint { BlueprintControlSurface(palette: palette).padding(.vertical, 7).padding(.horizontal, -4)
                         } else if palette.isShinchan { ShinchanControlSurface(palette: palette, radius: 13).padding(.vertical, 7).padding(.horizontal, -4)
                         } else if palette.isTiga { TigaControlSurface(palette: palette, radius: 13).padding(.vertical, 7).padding(.horizontal, -4)
-                        } else if let skin = palette.heroSkin { HeroControlSurface(skin: skin, palette: palette, radius: 13).padding(.vertical, 7).padding(.horizontal, -4) } }
+                        } else if let skin = palette.heroSkin { HeroControlSurface(skin: skin, palette: palette, radius: 13).padding(.vertical, 7).padding(.horizontal, -4)
+                        } else { Capsule().fill(palette.ink.opacity(0.055)).overlay(Capsule().strokeBorder(palette.ink.opacity(0.06), lineWidth: 0.5)).padding(.vertical, 7).padding(.horizontal, -4) } }
                 }.padding(.leading, contentSideInset).padding(.trailing, titlebarSideInset).frame(height: titlebarHeight, alignment: .center)
                 .offset(y: (1 - topChromeProgress) * -4)
                 .frame(height: chrome.insets.top, alignment: .top).clipped()
@@ -277,7 +174,7 @@ struct NotebookView: View {
             Text(L("如果已经找到对应页面，请勿再次提交。"))
         } }
     private var titleFont: Font {
-        palette.isShinchan ? ShinchanArtwork.font(20) : .system(size: 18, weight: .medium, design: palette.heroSkin == .wukong ? .serif : (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : .rounded)
+        palette.isShinchan ? ShinchanArtwork.font(20) : .system(size: 19, weight: .semibold, design: palette.heroSkin == .wukong ? .serif : (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : .rounded)
     }
     private var canSave: Bool { !store.busy && !store.loadFailed && store.draft.body.contains(where: { !$0.isWhitespace }) }
     private var counterColor: Color {
@@ -287,7 +184,7 @@ struct NotebookView: View {
     }
     private var tableBodyHeight: CGFloat {
         let lines = max(4, store.draft.body.components(separatedBy: .newlines).count + 1)
-        return max(120, CGFloat(lines) * 25 + 24)
+        return max(120, CGFloat(lines) * 27 + 24)
     }
     private var hasTableFormInput: Bool {
         let hasProp = formStore.visibleFields.contains { $0.type != .title && !(formStore.values[$0.name]?.isEmpty ?? true) }
@@ -383,7 +280,8 @@ struct NotebookView: View {
                                     .lineLimit(1...2)
                                     .disabled(!editable)
                                     .accessibilityLabel(isTableMode ? (titleField?.name ?? L("笔记标题")) : L("笔记标题"))
-                                    .padding(.bottom, 8)
+                                    .padding(.top, 4)
+                                    .padding(.bottom, 12)
                             }
 
                             if showPropertiesShell {
@@ -481,7 +379,7 @@ struct NotebookView: View {
                                     }
                                 }
                             }
-                            .frame(minHeight: showPropertiesShell ? tableBodyHeight : max(100, geo.size.height - (shouldShowTitle ? 46 : 16) - (store.showsLink ? 44 : 0)))
+                            .frame(minHeight: showPropertiesShell ? tableBodyHeight : max(100, geo.size.height - (shouldShowTitle ? 54 : 16) - (store.showsLink ? 44 : 0)))
                             .animation(.easeOut(duration: 0.14), value: draggingImage)
                             .onChange(of: store.service) { _ in draggingImage = false }
 
@@ -501,8 +399,16 @@ struct NotebookView: View {
                         }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                         .padding(.horizontal, isTableMode ? 16 : contentSideInset)
-                        .padding(.vertical, noteSectionGap)
+                        .padding(.top, noteSectionGap)
+                        .padding(.bottom, isTableMode ? 16 : noteSectionGap)
                     }
+                    .mask(
+                        VStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .black.opacity(isTableMode ? 0 : 1)], startPoint: .top, endPoint: .bottom)
+                                .frame(height: isTableMode ? 14 : 0)
+                        }
+                    )
                 }
                 .alert(L("确认没有导入这篇笔记？"), isPresented: $confirmImportReset) {
                     Button(L("取消"), role: .cancel) {}
@@ -573,37 +479,45 @@ struct NotebookView: View {
     private var bottomFooterBar: some View { Group { HStack(alignment: .center, spacing: 8) { HStack(spacing: 4) {
                     NoteCompanion(palette: palette, writing: writingActivity.isWriting, colorMode: theme.companionColorMode).frame(width: 20, height: 20)
                     VStack(alignment: .leading, spacing: 2.5) {
-                        Text(LF("%d / 1000 字", store.draft.textCount))
+                        let compactCounter = isTableMode && hasTableFormInput && formStore.canEditForm
+                        Text(compactCounter ? "\(store.draft.textCount)/1000" : LF("%d / 1000 字", store.draft.textCount))
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .contentTransition(.numericText())
                             .fontWeight((palette.isTiga || palette.heroSkin != nil) ? .medium : .regular)
                         if store.draft.textCount >= ShortNotePolicy.limit {
                             Text(LF("长内容请到 %@ 编辑", isTableMode ? (formStore.schema?.name ?? "Notion") : store.destinationName)).font(.system(size: 10))
                         } else if palette.isTiga || palette.heroSkin != nil {
                             CollabCapacityBar(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit)
-                        } else if store.draft.textCount > 0 {
-                            GeometryReader { geo in
-                                let ratio = min(1, CGFloat(store.draft.textCount) / CGFloat(ShortNotePolicy.limit))
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(palette.ink.opacity(0.09))
-                                    Capsule().fill(counterColor.opacity(0.72)).frame(width: max(3, geo.size.width * ratio))
-                                }
-                            }
-                            .frame(width: 56, height: 2)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.draft.textCount)
+                        } else {
+                            CreationCapacityMeter(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit, counterColor: counterColor)
                         }
                     }
                     .font(palette.isShinchan ? ShinchanArtwork.font(12.5) : .system(size: 11, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
                     .foregroundStyle(counterColor)
                 }.frame(height: 30, alignment: .center)
                 Spacer(minLength: 0)
+                let busy = isTableMode ? formStore.submitting : store.busy
+                let enabled = isTableMode ? (canSaveTable || justSaved) : (canSave || justSaved)
+                let destinationHint = isTableMode ? "\(formStore.schema?.name ?? "Notion") · ⌘↩" : "\(store.destinationName) · ⌘S"
+                if hoveringSaveButton && !busy && !justSaved && !(isTableMode && hasTableFormInput && formStore.canEditForm) {
+                    Text(destinationHint)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(palette.muted.opacity(0.88))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(Capsule().fill(palette.ink.opacity(palette.isDark ? 0.08 : 0.05)))
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 4)), removal: .opacity))
+                        .allowsHitTesting(false)
+                }
                 if isTableMode && hasTableFormInput && formStore.canEditForm {
                     Button(L("清空")) { clearTableDraft() }
                         .buttonStyle(GhostButton(heroSkin: palette.heroSkin, isDark: palette.isDark, ink: palette.ink, accent: palette.accent, compact: true))
                         .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 }
-                let busy = isTableMode ? formStore.submitting : store.busy
-                let enabled = isTableMode ? (canSaveTable || justSaved) : (canSave || justSaved)
                 Button {
                     guard !justSaved else { return }
                     Task {
@@ -635,7 +549,12 @@ struct NotebookView: View {
                         }
                     }
                 }
-                .buttonStyle(PressedButton(heroSkin: palette.heroSkin, accent: palette.accent, onAccent: palette.onAccent, enabled: enabled))
+                .buttonStyle(PressedButton(heroSkin: palette.heroSkin, accent: palette.accent, onAccent: palette.onAccent, ink: palette.ink, isDark: palette.isDark, enabled: enabled))
+                .onHover { over in
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.82)) {
+                        hoveringSaveButton = over
+                    }
+                }
                 .scaleEffect(justSaved && !reduceMotion ? 1.02 : 1)
                 .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.78), value: justSaved)
                 .accessibilityLabel(isTableMode ? LF("保存到 %@", formStore.schema?.name ?? "Notion") : (store.draft.awaitingConfirmation ? L("确认保存结果") : LF("保存到 %@", store.destinationName)))

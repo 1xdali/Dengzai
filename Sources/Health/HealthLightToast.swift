@@ -440,31 +440,66 @@ private struct HealthToastAnimatedBadge: View {
         )
     }
 
-    // MARK: 3. Deep Breath — Apple Watch Breathe style 6-petal luminous flower synced to 4-3-5 cycle
+    // MARK: 3. Deep Breath — Luminous chromatic solar-eclipse breathing orb synced to 4-3-5 cycle
 
     private func drawBreathLotus(in ctx: inout GraphicsContext, size: CGSize, elapsed: TimeInterval) {
         let pulse = CGFloat(EdgeLightEnvelope.breathPulse(elapsed: elapsed))
         let cx = size.width / 2
         let cy = size.height / 2
-        let petalCount = 6
-        let petalR: CGFloat = 3.8 + 4.4 * pulse
-        let orbit: CGFloat = 1.6 + 5.6 * pulse
-        let spin = Double(pulse) * (.pi / 3.0) + elapsed * 0.14
+        let center = CGPoint(x: cx, y: cy)
 
-        for i in 0..<petalCount {
-            let theta = spin + Double(i) * (2.0 * .pi / Double(petalCount))
-            let px = cx + CGFloat(cos(theta)) * orbit
-            let py = cy + CGFloat(sin(theta)) * orbit
-            let rect = CGRect(x: px - petalR, y: py - petalR, width: petalR * 2, height: petalR * 2)
-            let petalColor = i.isMultiple(of: 2) ? primary : secondary
-            ctx.fill(Path(ellipseIn: rect), with: .color(petalColor.opacity(Double(0.28 + 0.24 * pulse))))
-            ctx.stroke(Path(ellipseIn: rect), with: .color(highlight.opacity(Double(0.32 + 0.35 * pulse))), lineWidth: 0.7)
-        }
+        // Outer chromatic atmospheric corona
+        let haloR: CGFloat = 11.5 + 6.2 * pulse
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2)),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: highlight.opacity(Double(0.58 + 0.32 * pulse)), location: 0.35),
+                    .init(color: primary.opacity(Double(0.42 + 0.25 * pulse)), location: 0.65),
+                    .init(color: secondary.opacity(0.08), location: 0.88),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                center: center,
+                startRadius: 2,
+                endRadius: haloR
+            )
+        )
 
-        let coreR: CGFloat = 2.0 + 1.8 * pulse
+        // Crisp eclipse ring expanding with inhale
+        let ringR: CGFloat = 7.6 + 3.4 * pulse
+        ctx.stroke(
+            Path(ellipseIn: CGRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2)),
+            with: .linearGradient(
+                Gradient(colors: [highlight.opacity(0.95), primary.opacity(0.75), Color(hex: 0xFDE68A).opacity(0.65)]),
+                startPoint: CGPoint(x: cx, y: cy - ringR),
+                endPoint: CGPoint(x: cx, y: cy + ringR)
+            ),
+            lineWidth: 1.4 + 0.7 * pulse
+        )
+
+        // Deep dark eclipse core
+        let coreR: CGFloat = 6.2 + 1.8 * pulse
         ctx.fill(
             Path(ellipseIn: CGRect(x: cx - coreR, y: cy - coreR, width: coreR * 2, height: coreR * 2)),
-            with: .color(highlight.opacity(0.92))
+            with: .radialGradient(
+                Gradient(colors: [Color(hex: 0x090C12), Color(hex: 0x111722)]),
+                center: CGPoint(x: cx, y: cy + 1.5),
+                startRadius: 0.5,
+                endRadius: coreR
+            )
+        )
+
+        // Upper-center luminous diamond flare
+        let flareR: CGFloat = 2.0 + 1.4 * pulse
+        let flareY = cy - ringR + 1.2
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: cx - flareR, y: flareY - flareR, width: flareR * 2, height: flareR * 2)),
+            with: .radialGradient(
+                Gradient(colors: [.white.opacity(Double(0.78 + 0.2 * pulse)), highlight.opacity(0.35), .clear]),
+                center: CGPoint(x: cx, y: flareY),
+                startRadius: 0,
+                endRadius: flareR
+            )
         )
     }
 }

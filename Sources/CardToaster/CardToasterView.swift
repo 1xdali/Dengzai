@@ -578,6 +578,7 @@ struct CardToasterView: View {
         case .telemetry: SpecimenPalette.telemetryBase
         case .film: SpecimenPalette.filmBase
         case .eink: SpecimenPalette.einkPaper
+        case .stamp: Color(hex: 0xF7F2E8)
         default: .white
         }
         let ruleColor: Color = isDark ? SpecimenPalette.telemetryHairline : (isEInk ? SpecimenPalette.einkRule : SpecimenPalette.hairline)
@@ -1206,6 +1207,7 @@ private extension CardStyle {
         case .film: return SpecimenPalette.filmCream
         case .boardingPass: return SpecimenPalette.passPaper
         case .eink: return SpecimenPalette.einkPaper
+        case .stamp: return Color(hex: 0xF7F2E8)
         }
     }
     var backdropFill: Color { self == .film ? SpecimenPalette.filmBase : composerSurface }
@@ -1216,6 +1218,7 @@ private extension CardStyle {
         case .telemetry: return SpecimenPalette.telemetryAmber
         case .film: return SpecimenPalette.filmGold
         case .eink: return SpecimenPalette.einkInk
+        case .stamp: return Color(hex: 0xD84323)
         }
     }
     var swatchColor: Color {
@@ -1226,6 +1229,7 @@ private extension CardStyle {
         case .film: return SpecimenPalette.filmGold
         case .boardingPass: return Color(hex: 0x3B82F6)
         case .eink: return Color(hex: 0xC9C7BE)
+        case .stamp: return Color(hex: 0xD84323)
         }
     }
     var archiveSpineColor: Color {
@@ -1236,6 +1240,7 @@ private extension CardStyle {
         case .film: return Color(hex: 0xC88A28)
         case .boardingPass: return Color(hex: 0x3A6296)
         case .eink: return Color(hex: 0x5A5C56)
+        case .stamp: return Color(hex: 0xD84323)
         }
     }
     var archiveTagTint: Color {
@@ -1246,6 +1251,7 @@ private extension CardStyle {
         case .film: return Color(hex: 0xA86E14)
         case .boardingPass: return Color(hex: 0x2F568B)
         case .eink: return Color(hex: 0x3F413C)
+        case .stamp: return Color(hex: 0xC63B1E)
         }
     }
 }
@@ -1802,6 +1808,9 @@ private struct PoppedCardStageView: View {
     @ObservedObject private var lexicon = SpecimenLexiconStore.shared
     @State private var hoveringCard = false
     @State private var paperHeight: CGFloat?
+    @State private var pointerNormalized: CGPoint = .zero
+    @State private var shimmerPhase: CGFloat = -0.6
+    @State private var shimmerOpacity: Double = 0
 
     private var isLongLazyTweet: Bool {
         (card.tweet?.text.count ?? 0) > 260
@@ -1841,11 +1850,52 @@ private struct PoppedCardStageView: View {
             LinearGradient(colors: [.clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom).frame(height: 12).allowsHitTesting(false)
         }
 
+        let foil = foilPalette
+        let foilOverlay = ZStack {
+            // Subtle theme-tinted foil sheen following pointer tilt
+            if hoveringCard && !reduceMotion {
+                let cx = 0.5 + pointerNormalized.x * 0.42
+                let cy = 0.5 + pointerNormalized.y * 0.42
+                RadialGradient(
+                    stops: [
+                        .init(color: foil.core.opacity(foil.isDark ? 0.18 : 0.12), location: 0),
+                        .init(color: foil.mid.opacity(foil.isDark ? 0.11 : 0.08), location: 0.34),
+                        .init(color: foil.edge.opacity(foil.isDark ? 0.06 : 0.04), location: 0.60),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    center: UnitPoint(x: cx, y: cy),
+                    startRadius: 4,
+                    endRadius: max(cardWidth, viewportHeight) * 0.62
+                )
+                .blendMode(foil.isDark ? .screen : .multiply)
+                .transition(.opacity)
+            }
+
+            // One-shot pack-opening diagonal foil shimmer sweep on card reveal
+            if shimmerOpacity > 0.001 && !reduceMotion {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: max(0, shimmerPhase - 0.26)),
+                        .init(color: foil.edge.opacity(foil.isDark ? 0.12 : 0.08), location: max(0, min(1, shimmerPhase - 0.10))),
+                        .init(color: foil.core.opacity(foil.isDark ? 0.24 : 0.15), location: max(0, min(1, shimmerPhase))),
+                        .init(color: foil.mid.opacity(foil.isDark ? 0.12 : 0.09), location: max(0, min(1, shimmerPhase + 0.10))),
+                        .init(color: .clear, location: min(1, shimmerPhase + 0.26))
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .opacity(shimmerOpacity)
+                .blendMode(foil.isDark ? .screen : .multiply)
+            }
+        }
+        .allowsHitTesting(false)
+
         Group {
             if let tweet = card.tweet {
                 let colors = TweetCardPalette.colors(for: tweet.theme)
                 let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
                 scrollContent
+                    .overlay(foilOverlay)
                     .clipShape(shape)
                     .overlay(shape.strokeBorder(colors.cardBorder, lineWidth: 0.9))
                     .background {
@@ -1860,6 +1910,7 @@ private struct PoppedCardStageView: View {
             } else {
                 let silhouette = CardSilhouetteShape(style: card.style, isExport: false)
                 scrollContent
+                    .overlay(foilOverlay)
                     .clipShape(silhouette, style: FillStyle(eoFill: true))
                     .background {
                         silhouette.fill(card.style.backdropFill, style: FillStyle(eoFill: true))
@@ -1874,10 +1925,77 @@ private struct PoppedCardStageView: View {
         .onPreferenceChange(CardContentHeightKey.self) { height in
             if height > 0 { paperHeight = height }
         }
-        .scaleEffect(hoveringCard ? 1.008 : 1, anchor: .bottom)
+        .rotation3DEffect(
+            .degrees(hoveringCard && !reduceMotion ? Double(-pointerNormalized.y) * 4.2 : 0),
+            axis: (x: 1, y: 0, z: 0),
+            perspective: 0.48
+        )
+        .rotation3DEffect(
+            .degrees(hoveringCard && !reduceMotion ? Double(pointerNormalized.x) * 4.5 : 0),
+            axis: (x: 0, y: 1, z: 0),
+            perspective: 0.48
+        )
+        .scaleEffect(hoveringCard ? 1.012 : 1, anchor: .bottom)
         .offset(x: -21, y: cardVisible ? 3 : hiddenOffsetY)
         .allowsHitTesting(cardVisible)
-        .onHover { h in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { hoveringCard = h } }
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            switch phase {
+            case .active(let location):
+                let nx = max(-1, min(1, (location.x / max(1, cardWidth) - 0.5) * 2))
+                let ny = max(-1, min(1, (location.y / max(1, viewportHeight) - 0.5) * 2))
+                withAnimation(reduceMotion ? nil : .interactiveSpring(response: 0.22, dampingFraction: 0.8)) {
+                    hoveringCard = true
+                    pointerNormalized = CGPoint(x: nx, y: ny)
+                }
+            case .ended:
+                withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.78)) {
+                    hoveringCard = false
+                    pointerNormalized = .zero
+                }
+            }
+        }
+        .onChange(of: cardVisible) { visible in
+            if visible { triggerRevealShimmer() }
+        }
+        .onChange(of: card.id) { _ in
+            if cardVisible { triggerRevealShimmer() }
+        }
+    }
+
+    private var foilPalette: (core: Color, mid: Color, edge: Color, isDark: Bool) {
+        if let tweet = card.tweet {
+            return tweet.theme == .dark
+                ? (Color(hex: 0x38BDF8), Color(hex: 0x818CF8), SpecimenPalette.vermilion, true)
+                : (Color(hex: 0x2563EB), Color(hex: 0x0EA5E9), SpecimenPalette.vermilion, false)
+        }
+        switch card.style {
+        case .specimen:
+            return (SpecimenPalette.vermilion, Color(hex: 0xF59E0B), Color(hex: 0xEA580C), false)
+        case .receipt:
+            return (SpecimenPalette.vermilion, Color(hex: 0xD97706), Color(hex: 0x9A3412), false)
+        case .telemetry:
+            return (SpecimenPalette.telemetryAmber, Color(hex: 0x34D399), SpecimenPalette.vermilion, true)
+        case .film:
+            return (SpecimenPalette.filmGold, SpecimenPalette.vermilion, Color(hex: 0xFDE68A), true)
+        case .boardingPass:
+            return (Color(hex: 0x2563EB), SpecimenPalette.vermilion, Color(hex: 0x38BDF8), false)
+        case .eink:
+            return (Color(hex: 0xA16207), Color(hex: 0x78716C), SpecimenPalette.vermilion, false)
+        case .stamp:
+            return (Color(hex: 0xD84323), Color(hex: 0xEA580C), Color(hex: 0xB45309), false)
+        }
+    }
+
+    private func triggerRevealShimmer() {
+        guard !reduceMotion else { return }
+        shimmerPhase = -0.35
+        shimmerOpacity = 1
+        withAnimation(.easeInOut(duration: 0.68).delay(0.08)) {
+            shimmerPhase = 1.35
+        }
+        withAnimation(.easeOut(duration: 0.26).delay(0.54)) {
+            shimmerOpacity = 0
+        }
     }
 }
 
