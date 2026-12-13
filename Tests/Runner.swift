@@ -154,6 +154,15 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         try AIUsageTests().testLocalParsersFormattingAndStorePersistence(); passed("AIUsage local Codex/Claude parsers, formatting, Clock top ticker mode and Companion slot")
         try await CardNoteTests().testTweetCardParsingStoreReadOnlyAndExport(); passed("TweetCard URL/JSON parsing, read-only enforcement, light/dark toggle, multi-page export and AirDrop share preference")
         URLRouterTests().testURLSchemeRouting(); passed("URL Scheme routing for Note, NotionForm, Clock, Companion, Settings, CardToaster, Tweet and Health")
+        let fuzz = PropertyFuzzTests()
+        fuzz.testHealthRhythmEngineFuzzInvariants(); passed("Fuzz swarm: 2,500 random HealthRhythmEngine steps across 50 seeds")
+        fuzz.testHealthRhythmEngineRecoversFromBackwardClockSkew(); passed("HealthRhythmEngine recovers cleanly from backward clock skew without softlock")
+        fuzz.testCardPaginatorAndHighlighterFuzzInvariants(); passed("Fuzz swarm: 500 extreme Unicode CardPaginator & Highlighter round-trips")
+        fuzz.testAppURLRouterFuzzSafety(); passed("Fuzz swarm: 1,000 mutated AppURLRouter inputs with zero crashes")
+        fuzz.testMarketDataAndFormatFuzzInvariants(); passed("Fuzz swarm: 600 adversarial MarketData frames & MarketFormat non-finite guards")
+        try await fuzz.testMarketStoreConcurrentDisconnectAndPoisonQuoteInvariants(); passed("MarketStore concurrent disconnects, clean EOF, poisoned quotes & corrupted defaults")
+        fuzz.testNotionFormSchemaAndPayloadFuzzInvariants(); passed("Fuzz swarm: 500 adversarial NotionForm schemas, ordering & payload serialization")
+        try fuzz.testNotionFormStoreTypeSafetyAndTemplateMigration(); passed("NotionFormStore type safety across setValue, template migration & layout guards")
 
         print("All \(passedCount) tests passed.")
     }

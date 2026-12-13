@@ -210,6 +210,7 @@ import Combine
             window.contentViewController = nil
             window.contentView = NSView()
             Self.lockSize(of: window, at: frame)
+            AppIconStore.shared.releaseUnusedCache()
             self.visibilityChanged?()
         }
     }

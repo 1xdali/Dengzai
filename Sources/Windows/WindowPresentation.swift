@@ -399,6 +399,7 @@ struct ClockSurfaceLayout: Equatable {
                     finalContent.alphaValue = 1
                     finalContent.autoresizingMask = [.width, .height]
                     self.window.contentView = finalContent
+                    if clock && self.modes.mode == .clock { self.noteHost = nil }
                     self.feedbackToast.reposition(below: self.window)
                     self.window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : self.noteChrome.insets.minimumSize
                     self.modeTransitioning = false
@@ -434,6 +435,7 @@ struct ClockSurfaceLayout: Equatable {
                 window.setFrame(target, display: true)
             }
             window.minSize = clock ? NSSize(width: 80, height: notch ? 1 : 80) : noteChrome.insets.minimumSize
+            if clock { noteHost = nil }
         }
 
         if !modeTransitioning { feedbackToast.reposition(below: window) }

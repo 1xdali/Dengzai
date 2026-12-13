@@ -143,7 +143,8 @@ enum NotionFormPayload {
     }()
 
     static func parseSchema(from object: [String: Any], fallbackID: String = "", fallbackName: String = "") throws -> NotionDatabaseSchema {
-        let id = (object["id"] as? String) ?? fallbackID
+        let rawID = (object["id"] as? String) ?? fallbackID
+        let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { throw NoteError(message: L("无法识别 Notion 数据源标识。")) }
         let titleRuns = object["title"] as? [[String: Any]] ?? []
         let parsedName = titleRuns.map { $0["plain_text"] as? String ?? (($0["text"] as? [String: Any])?["content"] as? String ?? "") }.joined()
@@ -155,6 +156,7 @@ enum NotionFormPayload {
         }
         var fields: [NotionFieldSchema] = []
         for (propName, prop) in props {
+            guard !propName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             guard let rawType = prop["type"] as? String, let type = NotionFieldType(rawValue: rawType) else { continue }
             let propID = (prop["id"] as? String) ?? propName
             var options: [NotionFieldOption] = []
@@ -227,7 +229,8 @@ enum NotionFormPayload {
                     switch item.source {
                     case .externalURL(let rawURL):
                         let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard let u = URL(string: trimmed), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+                        guard let u = URL(string: trimmed), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https",
+                              let host = u.host, !host.isEmpty else {
                             throw NoteError(message: LF("「%@」中的链接格式无效。", field.name))
                         }
                         fileEntries.append([
@@ -259,6 +262,9 @@ enum NotionFormPayload {
             "properties": properties
         ]
         if !children.isEmpty { payload["children"] = children }
+        guard JSONSerialization.isValidJSONObject(payload) else {
+            throw NoteError(message: L("无法序列化 Notion 写入内容。"))
+        }
         return try JSONSerialization.data(withJSONObject: payload)
     }
 }
@@ -352,7 +358,7 @@ enum NotionFormPayload {
 
     func toggleFieldVisibility(_ name: String) {
         guard canEditForm else { return }
-        guard let schema else { return }
+        guard let schema, schema.fields.contains(where: { $0.name == name }) else { return }
         var layout = fieldLayouts[schema.id] ?? NotionFieldLayout(order: orderedFields.map(\.name), hidden: [])
         if layout.order.isEmpty { layout.order = orderedFields.map(\.name) }
         if layout.hidden.contains(name) {
@@ -538,7 +544,8 @@ enum NotionFormPayload {
     }
 
     func setValue(_ value: NotionFieldValue, for fieldName: String) {
-        guard canEditForm, values[fieldName] != nil else { return }
+        guard canEditForm, let field = schema?.fields.first(where: { $0.name == fieldName }),
+              Self.valueMatchesType(value, type: field.type) else { return }
         values[fieldName] = value
     }
 
@@ -580,7 +587,8 @@ enum NotionFormPayload {
     func addExternalFileURL(_ raw: String, to fieldName: String) {
         guard canEditForm, schema?.fields.contains(where: { $0.name == fieldName && $0.type == .files }) == true else { return }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
             errorMessage = L("请输入以 http:// 或 https:// 开头的有效图片或文件链接。")
             return
         }
@@ -661,7 +669,7 @@ enum NotionFormPayload {
         guard let schema, schema.id == record.databaseID else { return }
         var next: [String: NotionFieldValue] = [:]
         for field in schema.fields {
-            if let val = record.values[field.name] {
+            if let val = record.values[field.name], Self.valueMatchesType(val, type: field.type) {
                 if case .files(let items) = val {
                     let externalOnly = items.filter { if case .externalURL = $0.source { return true }; return false }
                     next[field.name] = .files(externalOnly)

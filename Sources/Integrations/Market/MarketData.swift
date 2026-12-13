@@ -99,7 +99,9 @@ enum MarketFormat { static func price(_ value: Double, asset: MarketAsset) -> St
         let precision = MarketAsset.presets.contains(asset) || value >= 1
             ? asset.precision : min(12, max(3, 2 - Int(floor(log10(max(value, 0.000000000001))))))
         return value.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(precision))) }
-    static func change(_ value: Double) -> String { String(format: "%@%.2f%%", locale: Locale(identifier: "en_US_POSIX"), value > 0 ? "+" : "", value == 0 ? 0 : value) } }
+    static func change(_ value: Double) -> String { guard value.isFinite else { return "—" }
+        let raw = String(format: "%@%.2f%%", locale: Locale(identifier: "en_US_POSIX"), value > 0 ? "+" : "", value == 0 ? 0 : value)
+        return raw == "-0.00%" || raw == "+0.00%" ? "0.00%" : raw } }
 struct MarketPriceSample: Equatable { let asset: MarketAsset
     let price: Double? }
 enum MarketPriceDirection { case unchanged, up, down }

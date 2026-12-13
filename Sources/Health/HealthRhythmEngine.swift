@@ -244,7 +244,19 @@ struct HealthRhythmEngine {
 
         let rawDelta: TimeInterval
         if let prev = lastTickAt {
-            rawDelta = max(0, now.timeIntervalSince(prev))
+            if now < prev {
+                // Backward clock skew (NTP / timezone adjustment): clamp future timestamps to prevent softlocks
+                if let lastRem = lastReminderAt, lastRem > now { lastReminderAt = nil }
+                if let buffer = returnBufferUntil, buffer.timeIntervalSince(now) > Self.returnBufferDuration {
+                    returnBufferUntil = now.addingTimeInterval(Self.returnBufferDuration)
+                }
+                if let anchor = hydrationAnchorAt, anchor > now { hydrationAnchorAt = now }
+                if let qStart = quietStartedAt, qStart > now { quietStartedAt = now }
+                if let aStart = awayStartedAt, aStart > now { awayStartedAt = now }
+                rawDelta = 0
+            } else {
+                rawDelta = now.timeIntervalSince(prev)
+            }
         } else {
             rawDelta = 0
         }

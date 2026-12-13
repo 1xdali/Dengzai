@@ -96,6 +96,7 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
         panel = nil
         CardToasterSound.shared.suspend()
         CardNoteStore.shared.releasePreviewCache()
+        SpecimenTextHighlighter.invalidateCache()
     }
 
     func closeIfKey() -> Bool {

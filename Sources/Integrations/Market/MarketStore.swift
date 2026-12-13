@@ -53,9 +53,11 @@ enum MarketConnection: Equatable {
     init(defaults: UserDefaults = UserDefaults(suiteName: "local.dali.dengzai.Markets")!, provider: any MarketDataProviding = BinanceMarketData()) { self.defaults = defaults; self.provider = provider
         enabled = defaults.object(forKey: "enabled") as? Bool ?? true; networkAllowed = defaults.object(forKey: "networkAllowed") as? Bool ?? true; asset = MarketAsset(rawValue: defaults.string(forKey: "asset") ?? "") ?? .btc
         let saved = Self.normalizedAssets((defaults.stringArray(forKey: "clockAssets") ?? []).compactMap(MarketAsset.init(rawValue:))); clockAssets = saved.isEmpty ? MarketAsset.presets : saved
-        let cooldown = Date(timeIntervalSince1970: defaults.double(forKey: "limitedUntil"))
+        let rawLimited = defaults.double(forKey: "limitedUntil")
+        let rawNext = defaults.double(forKey: "nextConnectAfter")
+        let cooldown = Date(timeIntervalSince1970: rawLimited.isFinite ? rawLimited : 0)
         limitedUntil = cooldown
-        nextConnectionAt = max(cooldown, Date(timeIntervalSince1970: defaults.double(forKey: "nextConnectAfter")))
+        nextConnectionAt = max(cooldown, Date(timeIntervalSince1970: rawNext.isFinite ? rawNext : 0))
         syncArtwork() }
     deinit { task?.cancel()
         freshnessTask?.cancel()
@@ -148,6 +150,12 @@ enum MarketConnection: Equatable {
                         Task { @MainActor [weak self] in
                             guard let self, self.generation == token, self.streamGeneration == streamToken, subscribed.contains(asset) else { return }
                             self.receive(asset, quote) } }
+                    if let self, self.generation == token, !Task.isCancelled {
+                        if self.streamGeneration == streamToken { self.streamGeneration = UUID() }
+                        self.connection = .reconnecting
+                        if Date().timeIntervalSince(started) > 30 { attempt = 0 }
+                        self.reserve(until: Date().addingTimeInterval(MarketRetryPolicy.delay(attempt: attempt)))
+                    }
                 } catch { guard let self else { return }
                     if self.streamGeneration == streamToken { self.streamGeneration = UUID() }
                     if case MarketDataError.throttled(_, let until) = error { self.recordCooldown(until, reportedBy: token) }
@@ -166,7 +174,8 @@ enum MarketConnection: Equatable {
         if delayedAssets != delayed { delayedAssets = delayed }
         guard connection == .live || connection == .delayed else { return }; let fresh = received[focusedAsset] != nil && !delayed.contains(focusedAsset); let state: MarketConnection = fresh ? .live : .delayed
         if connection != state { connection = state } }
-    private func receive(_ asset: MarketAsset, _ next: MarketQuote) { guard quotes[asset] == nil || next.time >= quotes[asset]!.time else { return }
+    private func receive(_ asset: MarketAsset, _ next: MarketQuote) { guard next.price.isFinite, next.price > 0, next.changePercent.isFinite else { return }
+        guard quotes[asset] == nil || next.time >= quotes[asset]!.time else { return }
         let previous = quotes[asset]
         let visuallyChanged = previous == nil || previous?.price != next.price || previous?.changePercent != next.changePercent
         if visuallyChanged { quotes[asset] = next }

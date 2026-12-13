@@ -56,6 +56,17 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
         preloadIconsAsync(missing, applySelected: false)
     }
 
+    func releaseUnusedCache() {
+        if selected == .classic {
+            images.removeAll()
+        } else if let current = images[selected] {
+            images = [selected: current]
+        } else {
+            images.removeAll()
+        }
+        sidebarThumbnails.removeAll()
+    }
+
     private func preloadIconsAsync(_ icons: [DengzaiIcon], applySelected: Bool) {
         let entries: [(DengzaiIcon, URL)] = icons.compactMap { icon in
             guard let url = Bundle.main.url(forResource: icon.rawValue, withExtension: "png", subdirectory: "AppIcons")
