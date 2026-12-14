@@ -41,14 +41,17 @@ struct CreationSettingsView: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
+            VStack(alignment: .leading, spacing: 16) {
                 if store.draft.awaitingConfirmation {
                     pendingConfirmationBanner
                 }
 
-                // MARK: - 1. 保存目标（服务选择 + 连接配置统一卡片）
+                // MARK: - 1. 实时纸面工作台（标题日期 / 书写横线 / 禅模式即时预览）
+                writingWorkbenchCard
+
+                // MARK: - 2. 保存目标（优雅 Dock 路由 + 连接配置）
                 VStack(alignment: .leading, spacing: 8) {
-                    sectionHeader(L("保存目标"), detail: L("选择短笔记默认写入的服务与位置"))
+                    sectionHeader(L("保存目标"))
                     group {
                         serviceSelectorGrid
                             .padding(.vertical, 8)
@@ -63,129 +66,22 @@ struct CreationSettingsView: View {
                     }
                 }
 
-                // MARK: - 2. 书写与草稿
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionHeader(L("书写与草稿"))
-                    group {
-                        row {
-                            label(
-                                L("标题自动带日期"),
-                                detail: store.titleIncludesDate
-                                    ? L("新笔记的标题以当天日期开头")
-                                    : L("关闭后，未填写标题时使用正文第一行")
-                            )
-                            Spacer(minLength: 12)
-                            Toggle(L("标题自动带日期"), isOn: Binding(
-                                get: { store.titleIncludesDate },
-                                set: { on in
-                                    withAnimation(.easeInOut(duration: 0.18)) { store.setTitleIncludesDate(on) }
-                                }
-                            ))
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.regular)
-                            .tint(palette.accent)
-                        }
-
-                        if store.titleIncludesDate {
-                            separator
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 8) {
-                                    Text(L("日期格式"))
-                                        .font(settingsRowFont)
-                                        .foregroundStyle(palette.ink.opacity(0.9))
-                                        .fixedSize()
-                                    Spacer(minLength: 16)
-                                    TextField("YYYY-MM-DD · ", text: Binding(
-                                        get: { store.titleDateFormat },
-                                        set: { store.setTitleDateFormat($0) }
-                                    ))
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 12).monospaced())
-                                    .foregroundStyle(palette.ink)
-                                    .padding(.horizontal, 9)
-                                    .frame(width: SettingsMetrics.accessoryWidth, height: 28)
-                                    .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .strokeBorder(palette.ink.opacity(0.14), lineWidth: 0.8)
-                                    )
-                                }
-                                HStack(spacing: 5) {
-                                    Spacer(minLength: 0)
-                                    Text(L("标题预览"))
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(palette.muted)
-                                    Text(Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat))
-                                        .font(.system(size: 11.5, weight: .medium))
-                                        .foregroundStyle(palette.ink.opacity(0.78))
-                                        .lineLimit(1)
-                                }
-                            }
-                            .padding(.vertical, 8)
-                        }
-
-                        separator
-                        row {
-                            label(L("显示书写横线"), detail: L("正文区域显示笔记本式横线"))
-                            Spacer(minLength: 12)
-                            Toggle(L("显示书写横线"), isOn: $notebookLines)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.regular)
-                                .tint(palette.accent)
-                        }
-
-                        separator
-                        row {
-                            label(L("禅模式"), detail: L("收起窗口上下两栏，指针移到对应边缘时展开"))
-                            Spacer(minLength: 12)
-                            Toggle(L("禅模式"), isOn: $zenMode)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.regular)
-                                .tint(palette.accent)
-                        }
-
-                        separator
-                        row {
-                            label(L("本地草稿"), detail: L("编辑内容自动存在本机，保存成功后清除副本"))
-                            Spacer(minLength: 12)
-                            Button(L("在访达中显示")) { NSWorkspace.shared.open(store.disk.directory) }
-                                .buttonStyle(SettingsActionStyle())
-                        }
-                    }
+                // MARK: - 3. 静默本地草稿底栏
+                HStack(spacing: 10) {
+                    Text(L("本地草稿"))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(SettingsMetrics.ink.opacity(0.75))
+                    Text("·")
+                        .foregroundStyle(SettingsMetrics.muted)
+                    Text(L("编辑内容自动存在本机，保存成功后清除副本"))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(SettingsMetrics.muted)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button(L("在访达中显示")) { NSWorkspace.shared.open(store.disk.directory) }
+                        .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
                 }
-
-                // MARK: - 3. 快捷键
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionHeader(L("快捷键"), detail: L("创作与表格共用同一窗口与主题，直接复用上方 Notion 集成密钥"))
-                    group {
-                        AppShortcutControl(
-                            palette: palette,
-                            store: .creation,
-                            title: "创作模式快捷键",
-                            detail: "在任意应用中唤出或收起创作窗口（笔记模式）"
-                        )
-                        .padding(.vertical, 4)
-                        separator
-                        AppShortcutControl(
-                            palette: palette,
-                            store: .notionForm,
-                            title: "表格速记快捷键",
-                            detail: "在任意应用中唤出或收起创作窗口（表格模式）"
-                        )
-                        .padding(.vertical, 4)
-                        separator
-                        AppShortcutControl(
-                            palette: palette,
-                            store: .cardToaster,
-                            title: "卡片快捷键",
-                            detail: "在任意应用中唤出或收起吐卡机浮窗"
-                        )
-                        .padding(.vertical, 4)
-                    }
-                }
+                .padding(.horizontal, 4)
             }
             .padding(.horizontal, contentSideInset)
             .padding(.top, 8)
@@ -230,51 +126,285 @@ struct CreationSettingsView: View {
         }
     }
 
-    // MARK: - Service Selector Grid
+    // MARK: - Authentic Miniature Creation Window Workbench
 
-    private var serviceSelectorGrid: some View {
-        LazyVGrid(columns: serviceColumns, spacing: 8) {
-            ForEach(NoteService.allCases, id: \.self) { service in
-                let selected = store.service == service
-                Button { try? store.setService(service) } label: {
-                    VStack(spacing: 6) {
-                        NoteServiceIcon(service: service, size: 26)
-                        Text(L(service.displayName))
-                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? palette.ink : palette.muted)
+    private var writingWorkbenchCard: some View {
+        let cardShape = RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius + 2, style: .continuous)
+
+        return HStack(alignment: .center, spacing: 18) {
+            // Left: 1:1 faithful miniature of the actual Creation window using live palette
+            miniatureCreationWindow
+                .frame(width: 224)
+
+            // Right: Direct switches controlling the live preview
+            VStack(alignment: .leading, spacing: 0) {
+                workbenchToggleRow(
+                    title: L("标题自动带日期"),
+                    isOn: Binding(
+                        get: { store.titleIncludesDate },
+                        set: { on in
+                            withAnimation(.easeOut(duration: 0.18)) { store.setTitleIncludesDate(on) }
+                        }
+                    )
+                )
+
+                if store.titleIncludesDate {
+                    HStack(spacing: 8) {
+                        Text(L("日期格式"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(SettingsMetrics.muted)
+                        Spacer(minLength: 6)
+                        TextField("yyyy-MM-dd · ", text: Binding(
+                            get: { store.titleDateFormat },
+                            set: { store.setTitleDateFormat($0) }
+                        ))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(SettingsMetrics.ink)
+                        .padding(.horizontal, 8)
+                        .frame(width: 146, height: 24)
+                        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(SettingsMetrics.border, lineWidth: 0.6)
+                        )
+                    }
+                    .padding(.bottom, 10)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+
+                Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
+
+                workbenchToggleRow(
+                    title: L("显示书写横线"),
+                    isOn: $notebookLines
+                )
+
+                Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
+
+                workbenchToggleRow(
+                    title: L("禅模式"),
+                    detail: L("收起上下两栏，移至边缘展开"),
+                    isOn: $zenMode
+                )
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(16)
+        .background(SettingsMetrics.card, in: cardShape)
+        .overlay(cardShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
+        .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
+    }
+
+    private var miniatureCreationWindow: some View {
+        let winShape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let chromeBg = palette.ink.opacity(palette.isDark ? 0.10 : 0.06)
+        let ruleColor = palette.ink.opacity(palette.isDark ? 0.10 : 0.085)
+        let datePrefix = Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat)
+            .components(separatedBy: L("想给它起个什么标题？")).first ?? ""
+
+        return VStack(alignment: .leading, spacing: 0) {
+            // Real Creation window top 3-capsule toolbar (no traffic lights; retracts in Zen Mode)
+            HStack(spacing: 5) {
+                Image(systemName: "doc.plaintext")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundStyle(palette.ink.opacity(0.72))
+                    .frame(width: 22, height: 17)
+                    .background(chromeBg, in: Capsule())
+
+                HStack(spacing: 5) {
+                    Image(systemName: "clock")
+                    Rectangle().fill(palette.ink.opacity(0.14)).frame(width: 0.5, height: 8)
+                    Image(systemName: "rectangle.topthird.inset.filled")
+                }
+                .font(.system(size: 8, weight: .medium))
+                .foregroundStyle(palette.ink.opacity(0.65))
+                .padding(.horizontal, 6)
+                .frame(height: 17)
+                .background(chromeBg, in: Capsule())
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 4) {
+                    Image(systemName: "printer")
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(palette.ink.opacity(0.65))
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [palette.accent, palette.muted],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 9, height: 9)
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(palette.ink.opacity(0.65))
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 17)
+                .background(chromeBg, in: Capsule())
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 9)
+            .padding(.bottom, 8)
+            .opacity(zenMode ? 0.08 : 1)
+            .offset(y: zenMode ? -5 : 0)
+            .animation(.easeOut(duration: 0.2), value: zenMode)
+
+            // Real Creation window title + body + optional ruled lines
+            ZStack(alignment: .topLeading) {
+                if notebookLines {
+                    Canvas { ctx, size in
+                        var rules = Path()
+                        var y: CGFloat = 22
+                        while y < size.height - 2 {
+                            rules.move(to: CGPoint(x: 0, y: y))
+                            rules.addLine(to: CGPoint(x: size.width, y: y))
+                            y += 18
+                        }
+                        ctx.stroke(rules, with: .color(ruleColor), lineWidth: 0.65)
+                    }
+                    .drawingGroup()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    if store.titleIncludesDate {
+                        Text(datePrefix.trimmingCharacters(in: .whitespaces).isEmpty ? "2026-12-14 ·" : datePrefix)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(palette.ink)
+                            .lineLimit(1)
+                    } else {
+                        Text(L("无标题"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.muted.opacity(0.55))
                             .lineLimit(1)
                     }
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 6)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        SettingsMetrics.raised.opacity(selected ? 1 : 0.62),
-                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(
-                                selected ? Color(hex: 0x0A72F5).opacity(0.6) : Color.black.opacity(0.065),
-                                lineWidth: selected ? 1.2 : 0.7
-                            )
-                    )
-                    .overlay(alignment: .topTrailing) {
-                        if selected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color(hex: 0x0A72F5))
-                                .padding(6)
-                                .accessibilityHidden(true)
+
+                    Text(L("刚刚想到什么？"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.muted.opacity(0.75))
+                        .lineLimit(1)
+
+                    Text(L("先放在这里。"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.muted.opacity(0.55))
+                        .lineLimit(1)
+                }
+                .padding(.top, 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
+            .padding(.horizontal, 12)
+            .animation(.easeOut(duration: 0.18), value: notebookLines)
+
+            // Real Creation window bottom bar (0 / 1000 + 收好 ↗; retracts in Zen Mode)
+            HStack(spacing: 6) {
+                Circle()
+                    .strokeBorder(palette.ink.opacity(0.32), lineWidth: 1.4)
+                    .frame(width: 10, height: 10)
+                Text("0 / 1000")
+                    .font(.system(size: 9.5, weight: .medium, design: .monospaced).monospacedDigit())
+                    .foregroundStyle(palette.muted)
+                Spacer(minLength: 4)
+                HStack(spacing: 2) {
+                    Text(L("收好"))
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 7.5, weight: .bold))
+                }
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(palette.onAccent)
+                .padding(.horizontal, 9)
+                .frame(height: 19)
+                .background(palette.accent, in: Capsule())
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .opacity(zenMode ? 0.08 : 1)
+            .offset(y: zenMode ? 5 : 0)
+            .animation(.easeOut(duration: 0.2), value: zenMode)
+        }
+        .background(palette.paper, in: winShape)
+        .overlay(winShape.strokeBorder(palette.ink.opacity(palette.isDark ? 0.14 : 0.10), lineWidth: 0.7))
+        .shadow(color: Color.black.opacity(palette.isDark ? 0.35 : 0.10), radius: 8, y: 3)
+        .allowsHitTesting(false)
+    }
+
+    private func workbenchToggleRow(title: String, detail: String? = nil, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(SettingsMetrics.ink)
+                    .lineLimit(1)
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(SettingsMetrics.muted)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(palette.accent)
+        }
+        .padding(.vertical, 10)
+    }
+
+    // MARK: - Service Selector Dock
+
+    private var serviceSelectorGrid: some View {
+        HStack(spacing: 4) {
+            ForEach(NoteService.allCases, id: \.self) { service in
+                let selected = store.service == service
+                let pillShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        try? store.setService(service)
+                    }
+                } label: {
+                    VStack(spacing: 5) {
+                        NoteServiceIcon(service: service, size: 24)
+                        HStack(spacing: 4) {
+                            if selected {
+                                Circle()
+                                    .fill(SettingsMetrics.accent)
+                                    .frame(width: 4.5, height: 4.5)
+                            }
+                            Text(service == .appleNotes ? L("备忘录") : L(service.displayName))
+                                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? SettingsMetrics.ink : SettingsMetrics.muted)
+                                .lineLimit(1)
                         }
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        selected ? SettingsMetrics.selection : Color.clear,
+                        in: pillShape
+                    )
+                    .overlay(
+                        pillShape.strokeBorder(
+                            selected ? SettingsMetrics.border : Color.clear,
+                            lineWidth: 0.5
+                        )
+                    )
+                    .shadow(color: selected && !palette.isDark ? .black.opacity(0.05) : .clear, radius: 2, y: 1)
+                    .contentShape(pillShape)
                 }
                 .buttonStyle(.plain)
-                .help(L(service.displayName))
                 .accessibilityLabel(L(service.displayName))
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .padding(4)
+        .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .disabled(!store.canChangeTarget)
         .opacity(store.canChangeTarget ? 1 : 0.55)
     }
@@ -512,7 +642,7 @@ struct CreationSettingsView: View {
     @ViewBuilder
     private var appleNotesSettings: some View {
         row {
-            label(L("Apple 备忘录"), detail: L("保存到所选文件夹，同步由备忘录 App 负责"))
+            label(L("备忘录"), detail: L("保存到所选文件夹，同步由备忘录 App 负责"))
             Spacer(minLength: 16)
             statusBadge
             Button(L("打开备忘录")) { AppleNotesClient.openNotesApp() }

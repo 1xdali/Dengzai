@@ -120,7 +120,8 @@ struct HealthReminderToastShell<Orb: View, Subtitle: View, Actions: View>: View 
                     lineWidth: 0.9
                 )
         )
-        .shadow(color: Color.black.opacity(0.42), radius: 14, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.20), radius: 3, x: 0, y: 1.5)
+        .shadow(color: Color.black.opacity(0.32), radius: 12, x: 0, y: 5)
         .preferredColorScheme(.dark)
         .onAppear {
             if !reduceMotion {
@@ -236,9 +237,9 @@ final class HealthToastPanelHost {
         self.followMouseScreen = followMouseScreen
     }
 
-    private static let horizontalInset: CGFloat = 20
-    private static let topInset: CGFloat = 20
-    private static let bottomInset: CGFloat = 24
+    private static let horizontalInset: CGFloat = 44
+    private static let topInset: CGFloat = 30
+    private static let bottomInset: CGFloat = 48
 
     private var panelSize: NSSize {
         NSSize(

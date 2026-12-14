@@ -127,12 +127,23 @@ private struct HealthSentenceFlowLayout: Layout {
         var height: CGFloat = 0
     }
 
-    private func computeLines(maxWidth: CGFloat, subviews: Subviews) -> [Line] {
+    struct Cache {
+        var sizes: [CGSize] = []
+    }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache(sizes: subviews.map { $0.sizeThatFits(.unspecified) })
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    }
+
+    private func computeLines(maxWidth: CGFloat, sizes: [CGSize]) -> [Line] {
         var lines: [Line] = []
         var current = Line()
 
-        for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
+        for (index, size) in sizes.enumerated() {
             let needed = current.indices.isEmpty ? size.width : current.width + itemSpacing + size.width
             if !current.indices.isEmpty && needed > maxWidth {
                 lines.append(current)
@@ -152,17 +163,23 @@ private struct HealthSentenceFlowLayout: Layout {
         return lines
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        if cache.sizes.count != subviews.count {
+            cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        }
         let maxW = proposal.width ?? 520
-        let lines = computeLines(maxWidth: maxW, subviews: subviews)
+        let lines = computeLines(maxWidth: maxW, sizes: cache.sizes)
         let totalHeight = lines.enumerated().reduce(CGFloat(0)) { acc, pair in
             acc + pair.element.height + (pair.offset > 0 ? lineSpacing : 0)
         }
         return CGSize(width: maxW, height: totalHeight)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let lines = computeLines(maxWidth: bounds.width, subviews: subviews)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        if cache.sizes.count != subviews.count {
+            cache.sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        }
+        let lines = computeLines(maxWidth: bounds.width, sizes: cache.sizes)
         var y = bounds.minY
         for line in lines {
             var x = bounds.minX
@@ -369,7 +386,6 @@ struct HealthRhythmSentenceCard: View {
                 activePopover = nil
             }
         }
-        .help(L("调整每日开始提醒时间"))
     }
 
     private func endHourPill(index: Int) -> some View {
@@ -396,7 +412,6 @@ struct HealthRhythmSentenceCard: View {
                 activePopover = nil
             }
         }
-        .help(L("调整每日结束提醒时间"))
     }
 
     private func lunchPill(index: Int) -> some View {
@@ -413,7 +428,6 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .help(L("点按切换 12:00 – 13:30 午休免打扰"))
     }
 
     private func hydrationPill(index: Int) -> some View {
@@ -446,7 +460,6 @@ struct HealthRhythmSentenceCard: View {
                 activePopover = nil
             }
         }
-        .help(L("调整喝水提醒频率与光环颜色"))
     }
 
     private func lookFarPill(index: Int) -> some View {
@@ -479,7 +492,6 @@ struct HealthRhythmSentenceCard: View {
                 activePopover = nil
             }
         }
-        .help(L("调整看远处护眼提醒频率与光环颜色"))
     }
 
     private func standUpPill(index: Int) -> some View {
@@ -512,7 +524,6 @@ struct HealthRhythmSentenceCard: View {
                 activePopover = nil
             }
         }
-        .help(L("调整站起来伸展提醒频率与光环颜色"))
     }
 
     private func deepBreathPill(index: Int) -> some View {
@@ -545,7 +556,6 @@ struct HealthRhythmSentenceCard: View {
                 activePopover = nil
             }
         }
-        .help(L("调整深呼吸提醒频率与光环颜色"))
     }
 
     private func edgeLightPill(index: Int) -> some View {
@@ -562,7 +572,6 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .help(L("点按切换是否联动屏幕边缘流光"))
     }
 
     // MARK: - Popover Option Pickers

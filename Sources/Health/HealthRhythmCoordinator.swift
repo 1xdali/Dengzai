@@ -270,7 +270,7 @@ final class HealthRhythmCoordinator: ObservableObject {
         let input = HealthRhythmInput(
             now: now,
             idleSeconds: idleProvider(),
-            isFullscreen: fullscreenProvider(),
+            isFullscreen: cfg.hideInFullscreen ? fullscreenProvider() : false,
             isLockedOrAsleep: isScreenLockedOrAsleep,
             lastDrinkAt: hydration.lastDrinkAt
         )
@@ -397,6 +397,6 @@ final class HealthRhythmCoordinator: ObservableObject {
 
     private static func frontmostScreenHasFullscreen() -> Bool {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return false }
-        return CompanionFullscreenMonitor.isFullscreen(on: screen)
+        return CompanionFullscreenMonitor.cachedFullscreen(on: screen)
     }
 }

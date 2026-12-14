@@ -7,23 +7,20 @@ struct SettingsMenuPicker<Selection:Hashable,Content:View>:View { let title:Stri
 struct SettingsActionStyle:ButtonStyle { var role:SettingsActionRole = .normal
     var horizontalPadding:CGFloat=13
     @Environment(\.isEnabled) private var enabled
-    @State private var hovered = false
     func makeBody(configuration:Configuration)->some View { configuration.label.font(.system(size:12.5,weight:role == .prominent ? .semibold : .medium)).foregroundStyle(foreground.opacity(enabled ? 1 : 0.42))
             .padding(.horizontal,horizontalPadding).frame(minHeight:28)
-            .background(background(hovered: hovered && enabled, pressed: configuration.isPressed).opacity(enabled ? 1 : 0.6),in:Capsule())
+            .background(background(pressed: configuration.isPressed).opacity(enabled ? 1 : 0.6),in:Capsule())
             .overlay(Capsule().strokeBorder(borderColor, lineWidth: role == .prominent ? 0 : 0.5))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .onHover { hovered = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovered)
             .animation(.easeOut(duration: 0.09), value: configuration.isPressed)
             .contentShape(Capsule()) }
     private var foreground:Color { switch role { case .normal:return SettingsMetrics.ink;case .prominent:return .white;case .destructive:return Color(hex: 0xD9383A) } }
     private var borderColor:Color { switch role { case .normal:return SettingsMetrics.border;case .prominent:return .clear;case .destructive:return Color.red.opacity(0.22) } }
-    private func background(hovered: Bool, pressed: Bool) -> Color {
+    private func background(pressed: Bool) -> Color {
         switch role {
-        case .normal: return SettingsMetrics.ink.opacity(pressed ? 0.12 : hovered ? 0.08 : 0.048)
-        case .prominent: return SettingsMetrics.accent.opacity(pressed ? 0.84 : hovered ? 0.92 : 1)
-        case .destructive: return Color.red.opacity(pressed ? 0.2 : hovered ? 0.14 : 0.09)
+        case .normal: return SettingsMetrics.ink.opacity(pressed ? 0.12 : 0.048)
+        case .prominent: return SettingsMetrics.accent.opacity(pressed ? 0.84 : 1)
+        case .destructive: return Color.red.opacity(pressed ? 0.2 : 0.09)
         }
     } }
 enum SettingsMetrics { static let body=Font.system(size:13.5)

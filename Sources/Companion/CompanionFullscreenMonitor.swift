@@ -15,8 +15,58 @@ import CoreGraphics
     }
 
     var isFullscreen: Bool { fullscreenWindow != nil }
+    private static var cachedScreenFullscreen: [CGDirectDisplayID: Bool] = [:]
+    private static var cachedRefreshTime: [CGDirectDisplayID: TimeInterval] = [:]
+    private static var cachedRefreshInFlight: Set<CGDirectDisplayID> = []
+
     static func isFullscreen(on screen: NSScreen) -> Bool {
         CompanionFullscreenMonitor().detectFullscreen(on: screen)?.fullscreenWindow != nil
+    }
+
+    /// Non-blocking fullscreen query for periodic main-thread ticks (never stalls on CGWindowListCopyWindowInfo).
+    static func cachedFullscreen(on screen: NSScreen) -> Bool {
+        guard let display = screen.companionDisplayID else { return false }
+        let now = ProcessInfo.processInfo.systemUptime
+        let cached = cachedScreenFullscreen[display] ?? false
+        let last = cachedRefreshTime[display] ?? 0
+        if !cachedRefreshInFlight.contains(display), now - last >= 3.0 {
+            cachedRefreshInFlight.insert(display)
+            cachedRefreshTime[display] = now
+            let workspace = NSWorkspace.shared
+            let frontPID = workspace.frontmostApplication?.processIdentifier
+            let myPID = ProcessInfo.processInfo.processIdentifier
+            let appPIDs = Set(workspace.runningApplications.compactMap { app -> pid_t? in
+                guard app.processIdentifier != myPID, !app.isHidden,
+                      app.activationPolicy == .regular || app.processIdentifier == frontPID else { return nil }
+                return app.processIdentifier
+            })
+            let presentation = NSApp.currentSystemPresentationOptions
+            let immersivePresentation = presentation.contains(.fullScreen) ||
+                (!presentation.intersection([.hideMenuBar, .autoHideMenuBar]).isEmpty &&
+                 !presentation.intersection([.hideDock, .autoHideDock]).isEmpty)
+            let bounds = CGDisplayBounds(display)
+            let visible = screen.visibleFrame
+            let desktop = CGRect(x: bounds.minX + visible.minX - screen.frame.minX,
+                                 y: bounds.minY + screen.frame.maxY - visible.maxY,
+                                 width: visible.width, height: visible.height)
+            let safeTop = screen.safeAreaInsets.top
+            detectQueue.async {
+                let found = detectFullscreenOffMain(
+                    bounds: bounds,
+                    desktop: desktop,
+                    safeTop: safeTop,
+                    appPIDs: appPIDs,
+                    frontPID: frontPID,
+                    immersivePresentation: immersivePresentation,
+                    previous: nil
+                ) != nil
+                DispatchQueue.main.async {
+                    cachedScreenFullscreen[display] = found
+                    cachedRefreshInFlight.remove(display)
+                }
+            }
+        }
+        return cached
     }
     private var fullscreenWindow: WindowSample?
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []

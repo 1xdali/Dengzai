@@ -1338,6 +1338,11 @@
 "邮票" = "Stamp";
 "已推迟" = "Snoozed";
 "今日喝水进度" = "Today's Hydration";
+"今日已喝" = "Drank Today";
+"次" = "sips";
+"上次 %@" = "Last %@";
+"还没有记录" = "No sips yet";
+"收起上下两栏，移至边缘展开" = "Hides top & bottom bars until hovered";
 "杯" = "cups";
 "全局快捷键" = "Global Shortcuts";
 "唤出或收起笔记窗口" = "Toggle note window";

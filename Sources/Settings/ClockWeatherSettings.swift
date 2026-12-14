@@ -6,6 +6,42 @@ struct ClockWeatherSettings: View {
                 if store.city != nil { Button(L("清除")) { store.select(nil) }.buttonStyle(SettingsActionStyle()) }
                 Button(store.city == nil ? L("选择…") : L("更换…")) { choosing = true }.buttonStyle(SettingsActionStyle()).disabled(!store.networkAllowed) }
         }.sheet(isPresented: $choosing) { WeatherCityPicker(store: store) } } }
+
+struct ClockWeatherBentoDetail: View {
+    @ObservedObject var store: WeatherStore
+    @State private var choosing = false
+
+    private var cityLabel: String {
+        store.city.map { $0.name + ($0.region.isEmpty ? "" : " · " + $0.region) } ?? L("选择城市后显示当前天气")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("天气城市"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(SettingsMetrics.muted)
+                Text(cityLabel)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(store.city == nil ? SettingsMetrics.muted : SettingsMetrics.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            HStack(spacing: 6) {
+                Button(store.city == nil ? L("选择…") : L("更换…")) { choosing = true }
+                    .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
+                    .disabled(!store.networkAllowed)
+                if store.city != nil {
+                    Button(L("清除")) { store.select(nil) }
+                        .buttonStyle(SettingsActionStyle(horizontalPadding: 10))
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .sheet(isPresented: $choosing) { WeatherCityPicker(store: store) }
+    }
+}
 private struct WeatherCityPicker: View {
     @ObservedObject var store: WeatherStore
     @Environment(\.dismiss) private var dismiss

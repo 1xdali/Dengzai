@@ -221,7 +221,6 @@ struct HealthSettingsPage: View {
             }
             .padding(11)
         }
-        .help(L("选择光环颜色"))
     }
 
     // MARK: - Adaptive Pace Selector
@@ -312,10 +311,12 @@ struct HealthSettingsPage: View {
         let nowMinutes = (nowComponents.hour ?? 9) * 60 + (nowComponents.minute ?? 0)
         let activeScene = scheduler.activeScene
         let activeColor = activeScene.map { Color(hex: light.color(for: $0).primaryHex) }
-        let targetCups = max(4, slots(for: .hydration).count)
         let drinkCount = hydration.todayDrinkCount
-        let hydrationRatio = CGFloat(min(drinkCount, targetCups)) / CGFloat(targetCups)
-        let hydrationPercent = Int((hydrationRatio * 100).rounded())
+        let lastDrinkTimeText: String? = {
+            guard let last = hydration.lastDrinkAt, Calendar.current.isDateInToday(last) else { return nil }
+            let comps = Calendar.current.dateComponents([.hour, .minute], from: last)
+            return String(format: "%02d:%02d", comps.hour ?? 0, comps.minute ?? 0)
+        }()
         let inWindow = anyHabitConfigured && !isPausedToday && nowMinutes >= hydration.reminderStart && nowMinutes <= hydration.reminderEnd
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -326,7 +327,6 @@ struct HealthSettingsPage: View {
                         Circle()
                             .fill(activeColor ?? (inWindow ? Color(hex: 0x34D399) : Color.white.opacity(0.28)))
                             .frame(width: 6, height: 6)
-                            .shadow(color: (activeColor ?? (inWindow ? Color(hex: 0x34D399) : .clear)).opacity(0.7), radius: 3)
                         Text("DAILY RHYTHM")
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .tracking(1.2)
@@ -353,16 +353,13 @@ struct HealthSettingsPage: View {
                             .background(Color.white.opacity(0.94), in: Capsule(style: .continuous))
                     }
                     .buttonStyle(.plain)
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(drinkCount)")
-                            .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color.white.opacity(0.96))
-                            .contentTransition(.numericText())
-                        Text("/\(targetCups) \(L("杯"))")
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.46))
-                    }
+                } else if let lastTime = lastDrinkTimeText {
+                    Text(LF("上次 %@", lastTime))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(0.46))
+                        .padding(.horizontal, 9)
+                        .frame(height: 22)
+                        .background(Color.white.opacity(0.06), in: Capsule(style: .continuous))
                 }
             }
 
@@ -411,7 +408,6 @@ struct HealthSettingsPage: View {
                                     )
                             }
                             .buttonStyle(.plain)
-                            .help(LF("预览%@", scene.title))
                         }
                     }
                 }
@@ -430,19 +426,8 @@ struct HealthSettingsPage: View {
                 }
             }
 
-            // Integrated liquid hydration rail inside the same instrument chassis
-            TexturedProgressCard(
-                title: L("今日喝水进度"),
-                subtitle: "",
-                valueText: "\(hydrationPercent)",
-                unitText: "%",
-                ratio: hydrationRatio,
-                texture: .liquid,
-                baseColor: Color(hex: 0x0C1520),
-                accentColor: Color(hex: 0x0EA5E9),
-                highlightColor: Color(hex: 0x7DD3FC),
-                height: 36
-            )
+            // Pressure-free hydration tally strip (records how many times you've drunk, never a 0-100% quota)
+            hydrationTallyStrip(drinkCount: drinkCount)
         }
         .padding(16)
         .background(
@@ -468,6 +453,83 @@ struct HealthSettingsPage: View {
                 )
         )
         .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+    }
+
+    private func hydrationTallyStrip(drinkCount: Int) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let visibleMarks = min(drinkCount, 16)
+        let overflow = max(0, drinkCount - 16)
+
+        return HStack(spacing: 12) {
+            Text(L("今日已喝"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.90))
+                .lineLimit(1)
+
+            if drinkCount == 0 {
+                Text(L("还没有记录"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.34))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+            } else {
+                HStack(spacing: 6) {
+                    Canvas { ctx, size in
+                        let markW: CGFloat = 4.5
+                        let markH: CGFloat = 14
+                        let gap: CGFloat = 5.5
+                        let y = (size.height - markH) * 0.5
+                        var glowPath = Path()
+                        var bodyPath = Path()
+                        var capPath = Path()
+
+                        for i in 0..<visibleMarks {
+                            let x = CGFloat(i) * (markW + gap) + 2
+                            guard x + markW <= size.width else { break }
+                            let rect = CGRect(x: x, y: y, width: markW, height: markH)
+                            glowPath.addRoundedRect(in: rect.insetBy(dx: -2, dy: -2), cornerSize: CGSize(width: 4, height: 4))
+                            bodyPath.addRoundedRect(in: rect, cornerSize: CGSize(width: markW * 0.5, height: markW * 0.5))
+                            capPath.addRoundedRect(in: CGRect(x: x, y: y, width: markW, height: 4.5), cornerSize: CGSize(width: markW * 0.5, height: markW * 0.5))
+                        }
+
+                        ctx.fill(glowPath, with: .color(Color(hex: 0x0EA5E9).opacity(0.24)))
+                        ctx.fill(bodyPath, with: .color(Color(hex: 0x38BDF8).opacity(0.86)))
+                        ctx.fill(capPath, with: .color(Color(hex: 0xBAE6FD).opacity(0.92)))
+                    }
+                    .frame(width: CGFloat(visibleMarks) * 10 + 2, height: 22)
+                    .drawingGroup()
+                    .allowsHitTesting(false)
+
+                    if overflow > 0 {
+                        Text("+\(overflow)")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                            .foregroundStyle(Color(hex: 0x7DD3FC).opacity(0.85))
+                    }
+                }
+                Spacer(minLength: 8)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text("\(drinkCount)")
+                    .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.96))
+                    .contentTransition(.numericText())
+                Text(L("次"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.54))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: 0x0C1520), Color(hex: 0x0B0C0F)],
+                startPoint: .leading,
+                endPoint: .trailing
+            ),
+            in: shape
+        )
+        .overlay(shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 0.6))
     }
 
     private func timelineTracksCanvas(nowMinutes: Int) -> some View {
