@@ -151,6 +151,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         EdgeLightTests().testRhythmSentenceLogic(); passed("HealthRhythmSentenceLogic time clamping, interval toggles and one-click pact activation")
         EdgeLightTests().testAdaptiveRhythmEngineCoalescingCooldownAndBehavior(); passed("HealthRhythmEngine adaptive timing, typing pause, merging, away reset, quiet periods and backoff")
         try await EdgeLightTests().testAwaySleepAndCardToasterSaveTarget(); passed("Away auto-sleep suspension and CardToaster plain-text Creation save target")
+        EdgeLightTests().testKeepAwakeControllerLifecycle(); passed("KeepAwakeController IOKit assertion lifecycle, persistence and failure rollback")
         try AIUsageTests().testLocalParsersFormattingAndStorePersistence(); passed("AIUsage local Codex/Claude parsers, formatting, Clock top ticker mode and Companion slot")
         try await CardNoteTests().testTweetCardParsingStoreReadOnlyAndExport(); passed("TweetCard URL/JSON parsing, read-only enforcement, light/dark toggle, multi-page export and AirDrop share preference")
         URLRouterTests().testURLSchemeRouting(); passed("URL Scheme routing for Note, NotionForm, Clock, Companion, Settings, CardToaster, Tweet and Health")

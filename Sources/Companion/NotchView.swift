@@ -229,6 +229,8 @@ struct CompanionItemView: View {
             NotchTimeButton(model: model, alignment: timeLeading ? .leading : .trailing, style: preferences.appearanceStyle).fixedSize(horizontal: true, vertical: false)
         case .sound:
             iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
+        case .keepAwake:
+            CompanionKeepAwakeButton(context: context)
         case .notionForm:
             iconButton { close(); (NSApp.delegate as? AppDelegate)?.showNotionForm() }
         case .cardToaster:
@@ -274,7 +276,7 @@ struct CompanionItemView: View {
     }
 }
 
-private struct CompanionPressStyle: ButtonStyle {
+struct CompanionPressStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false

@@ -4,8 +4,8 @@ import Combine
 
 @MainActor final class PreferencesController: NSObject, NSWindowDelegate, NSToolbarDelegate, AuxiliaryWindowControlling {
     private var window: NSWindow?
-    private static let sidebarSpace = max(0, SettingsMetrics.sidebarWidth + 16 + SettingsMetrics.pageInset - 143)
-    private static let sidebarSpacerID = NSToolbarItem.Identifier("sidebarSpace")
+    private static let leadingSidebarSpace: CGFloat = 48.5
+    private static let leadingSidebarSpacerID = NSToolbarItem.Identifier("leadingSidebarSpace")
     private static let windowSize = NSSize(width: 800, height: 620)
     private var toolbarObservation: AnyCancellable?
     private var backItem: NSToolbarItem?
@@ -50,6 +50,7 @@ import Combine
         window.level = level
         if window.contentViewController == nil {
             let frame = window.frame
+            window.alphaValue = 0
             let host = NSHostingController(rootView: PreferencesView(
                 store: store,
                 model: model,
@@ -66,9 +67,20 @@ import Combine
             host.view.autoresizingMask = [.width, .height]
             window.contentViewController = host
             Self.lockSize(of: window, at: frame)
+            host.view.layoutSubtreeIfNeeded()
             window.layoutIfNeeded()
             window.displayIfNeeded()
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            DispatchQueue.main.async { [weak window] in
+                guard let window, window.isVisible else { return }
+                Self.lockSize(of: window, at: frame)
+                window.alphaValue = 1
+            }
+            visibilityChanged?()
+            return
         }
+        window.alphaValue = 1
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         visibilityChanged?()
@@ -95,7 +107,7 @@ import Combine
             contentRect: NSRect(origin: .zero, size: Self.windowSize),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
-            defer: true
+            defer: false
         )
         window.title = L("灯仔设置")
         window.titleVisibility = .hidden
@@ -142,13 +154,17 @@ import Combine
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(toolbar) }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.init("toggleSidebar"), Self.sidebarSpacerID, .init("back"), .init("forward"), .init("page"), .flexibleSpace]
+        [Self.leadingSidebarSpacerID, .init("toggleSidebar"), .space, .init("back"), .init("forward"), .init("page"), .flexibleSpace]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar: Bool) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: id)
-        if id == Self.sidebarSpacerID {
-            item.view = NSView(frame: NSRect(x: 0, y: 0, width: Self.sidebarSpace, height: 1))
+        if id == Self.leadingSidebarSpacerID {
+            let v = NSView()
+            v.translatesAutoresizingMaskIntoConstraints = false
+            v.widthAnchor.constraint(equalToConstant: Self.leadingSidebarSpace).isActive = true
+            v.heightAnchor.constraint(equalToConstant: 1).isActive = true
+            item.view = v
             item.isBordered = false
         } else if id.rawValue == "toggleSidebar" {
             item.image = NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
@@ -180,9 +196,19 @@ import Combine
         guard compact != navigation.sidebarCompact, let toolbar = window?.toolbar else { return }
         navigation.sidebarCompact = compact
         if !compact {
-            toolbar.insertItem(withItemIdentifier: Self.sidebarSpacerID, at: 1)
-        } else if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.sidebarSpacerID }) {
-            toolbar.removeItem(at: index)
+            if !toolbar.items.contains(where: { $0.itemIdentifier == Self.leadingSidebarSpacerID }) {
+                toolbar.insertItem(withItemIdentifier: Self.leadingSidebarSpacerID, at: 0)
+            }
+            if !toolbar.items.contains(where: { $0.itemIdentifier == .space }),
+               let toggleIdx = toolbar.items.firstIndex(where: { $0.itemIdentifier.rawValue == "toggleSidebar" }) {
+                toolbar.insertItem(withItemIdentifier: .space, at: toggleIdx + 1)
+            }
+        } else {
+            for spacerID in [NSToolbarItem.Identifier.space, Self.leadingSidebarSpacerID] {
+                if let index = toolbar.items.firstIndex(where: { $0.itemIdentifier == spacerID }) {
+                    toolbar.removeItem(at: index)
+                }
+            }
         }
         updateSidebarItem()
     }
@@ -347,7 +373,8 @@ private struct PreferencesView: View {
         .frame(maxHeight: .infinity)
         .background(SettingsMetrics.sidebar, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-        .padding(8)
+        .padding(.leading, 8)
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder private var sidebarSearch: some View {

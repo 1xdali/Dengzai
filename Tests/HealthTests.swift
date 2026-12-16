@@ -435,4 +435,69 @@ struct EdgeLightTests {
         XCTAssertEqual(store.draft.body, "")
         XCTAssertFalse(store.isError)
     }
+
+    func testKeepAwakeControllerLifecycle() {
+        let suite = "keep-awake-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        var acquireCount = 0
+        var releasedIDs: [UInt32] = []
+        var nextID: UInt32 = 100
+        var shouldFail = false
+
+        let controller = KeepAwakeController(
+            defaults: defaults,
+            acquire: {
+                if shouldFail { return nil }
+                acquireCount += 1
+                nextID += 1
+                return nextID
+            },
+            release: { id in
+                releasedIDs.append(id)
+            }
+        )
+
+        // Default OFF, start does not acquire
+        XCTAssertFalse(controller.enabled)
+        controller.start()
+        XCTAssertFalse(controller.isAssertionActive)
+        XCTAssertEqual(acquireCount, 0)
+
+        // Toggle ON -> acquires once & persists
+        controller.enabled = true
+        XCTAssertTrue(controller.isAssertionActive)
+        XCTAssertEqual(acquireCount, 1)
+        XCTAssertTrue(defaults.bool(forKey: KeepAwakeController.storageKey))
+
+        // Idempotent ON -> no duplicate acquisition
+        controller.enabled = true
+        XCTAssertEqual(acquireCount, 1)
+
+        // stop() releases assertion while preserving persisted preference; restart re-acquires
+        controller.stop()
+        XCTAssertFalse(controller.isAssertionActive)
+        XCTAssertEqual(releasedIDs, [101])
+        XCTAssertTrue(controller.enabled)
+
+        controller.start()
+        XCTAssertTrue(controller.isAssertionActive)
+        XCTAssertEqual(acquireCount, 2)
+
+        // Toggle OFF -> releases immediately
+        controller.enabled = false
+        XCTAssertFalse(controller.isAssertionActive)
+        XCTAssertEqual(releasedIDs, [101, 102])
+
+        // Acquire failure keeps UI honest (reverts enabled to false)
+        shouldFail = true
+        controller.enabled = true
+        XCTAssertFalse(controller.isAssertionActive)
+        XCTAssertFalse(controller.enabled)
+
+        // Companion bar layout placement works cleanly
+        let placed = try? CompanionLayout.compact.placing(.keepAwake, in: .right, at: 0, maxWing: 440)
+        XCTAssertEqual(placed?.right.first, .keepAwake)
+    }
 }

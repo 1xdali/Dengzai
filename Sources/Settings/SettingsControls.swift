@@ -27,11 +27,11 @@ enum SettingsMetrics { static let body=Font.system(size:13.5)
     static let caption=Font.system(size:12)
     static let sectionTitle=Font.system(size:13,weight:.semibold)
     static let rowHeight:CGFloat=32
-    static let rowPadding:CGFloat=9
-    static let pageInset:CGFloat=22
-    static let cardInset:CGFloat=16
+    static let rowPadding:CGFloat=Spacing.xs
+    static let pageInset:CGFloat=Spacing.lg
+    static let cardInset:CGFloat=Spacing.md
     static let cardRadius:CGFloat=12
-    static let sectionGap:CGFloat=24
+    static let sectionGap:CGFloat=Spacing.xl
     static let sidebarIcon:CGFloat=20
     static let sidebarWidth:CGFloat=184
     static func adaptive(_ light: UInt, _ dark: UInt) -> Color {
@@ -59,14 +59,14 @@ private struct SettingsDividedLayout:_VariadicView_UnaryViewRoot { let divider:C
     let showsDividers:Bool
     @ViewBuilder func body(children:_VariadicView.Children)->some View { let last=children.last?.id
         VStack(alignment:.leading,spacing:0) { ForEach(children) { child in
-                child.padding(.vertical,showsDividers ? SettingsMetrics.rowPadding : 3).frame(maxWidth:.infinity,alignment:.leading)
+                child.padding(.vertical,showsDividers ? SettingsMetrics.rowPadding : Spacing.xxs).frame(maxWidth:.infinity,alignment:.leading)
                 if showsDividers && child.id != last { Rectangle().fill(divider).frame(height:0.5) } } } } }
 struct SettingsRow<Accessory:View>:View { let title:String
     var detail:String? = nil
     @ViewBuilder let accessory:Accessory
-    var body:some View { HStack(spacing:16) { VStack(alignment:.leading,spacing:3) { Text(L(title)).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
+    var body:some View { HStack(spacing:Spacing.md) { VStack(alignment:.leading,spacing:Spacing.xxs) { Text(L(title)).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink)
                 if let detail { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true) } }
-            Spacer(minLength:16)
+            Spacer(minLength:Spacing.md)
             accessory
         }.frame(maxWidth:.infinity,minHeight:SettingsMetrics.rowHeight) } }
 struct SettingsIdentityRow<Icon:View,Badge:View,Accessory:View>:View { let title:String
@@ -75,11 +75,11 @@ struct SettingsIdentityRow<Icon:View,Badge:View,Accessory:View>:View { let title
     @ViewBuilder let icon:Icon
     @ViewBuilder let badge:Badge
     @ViewBuilder let accessory:Accessory
-    var body:some View { HStack(spacing:12) { icon.frame(width:40,height:40)
-            VStack(alignment:.leading,spacing:3) { HStack(spacing:6) { Text(L(title)).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
+    var body:some View { HStack(spacing:Spacing.sm) { icon.frame(width:40,height:40)
+            VStack(alignment:.leading,spacing:Spacing.xxs) { HStack(spacing:Spacing.xs) { Text(L(title)).font(.system(size:15,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
                     badge }
                 Text(L(subtitle)).font(.system(size:13)).foregroundStyle(subtitleColor).lineLimit(2) }
-            Spacer(minLength:16)
+            Spacer(minLength:Spacing.md)
             accessory
         }.frame(maxWidth:.infinity,minHeight:44) } }
 extension SettingsIdentityRow where Badge == EmptyView { init(title:String,subtitle:String,subtitleColor:Color = SettingsMetrics.muted,@ViewBuilder icon:()->Icon,@ViewBuilder accessory:()->Accessory) { self.title=title
@@ -90,7 +90,7 @@ extension SettingsIdentityRow where Badge == EmptyView { init(title:String,subti
         self.accessory=accessory() } }
 struct SettingsCard<Content:View>:View {
     @ViewBuilder let content:Content
-    var body:some View { SettingsDividedStack { content }.font(SettingsMetrics.body).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading)
+    var body:some View { SettingsDividedStack { content }.font(SettingsMetrics.body).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,Spacing.xxs).frame(maxWidth:.infinity,alignment:.leading)
             .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
             .overlay(RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous).strokeBorder(SettingsMetrics.border,lineWidth:0.5))
             .shadow(color:.black.opacity(0.03),radius:2,y:1) } }
@@ -100,15 +100,15 @@ struct SettingsSection<Content:View>:View { let title:String
     var divided=true
     let palette:ThemePalette
     @ViewBuilder let content:()->Content
-    var body:some View { VStack(alignment:.leading,spacing:8) { VStack(alignment:.leading,spacing:3) { Text(L(title)).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink.opacity(0.86))
+    var body:some View { VStack(alignment:.leading,spacing:Spacing.xs) { VStack(alignment:.leading,spacing:Spacing.xxs) { Text(L(title)).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink.opacity(0.86))
                 if let detail { Text(L(detail)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true) }
-            }.padding(.horizontal,4)
+            }.padding(.horizontal,Spacing.xxs)
             SettingsDividedStack(divider:SettingsMetrics.divider,showsDividers:divided,content:content)
-                .font(SettingsMetrics.body).controlSize(.regular).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading)
+                .font(SettingsMetrics.body).controlSize(.regular).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,Spacing.xxs).frame(maxWidth:.infinity,alignment:.leading)
                 .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
                 .overlay(RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous).strokeBorder(SettingsMetrics.border,lineWidth:0.5))
                 .shadow(color:.black.opacity(palette.isDark ? 0 : 0.03),radius:2,y:1)
-            if let footer { Text(L(footer)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,4) } } } }
+            if let footer { Text(L(footer)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,Spacing.xxs) } } } }
 struct SettingsToggleRow:View { let title:String
     var detail:String? = nil
     @Binding var value:Bool

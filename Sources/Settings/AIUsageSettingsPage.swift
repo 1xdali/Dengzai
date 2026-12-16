@@ -14,14 +14,14 @@ struct AIUsageSettingsPage: View {
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
                 headerToolbar
 
-                VStack(spacing: 12) {
+                VStack(spacing: Spacing.sm) {
                     ForEach(AIUsageProvider.allCases) { provider in
                         providerDetailCard(provider)
                     }
                 }
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
-            .padding(.top, 8)
+            .padding(.top, Spacing.xs)
             .padding(.bottom, SettingsMetrics.pageInset)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -240,7 +240,7 @@ struct AIUsageSettingsPage: View {
                 }
             }
         }
-        .padding(14)
+        .padding(Spacing.md)
         .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)

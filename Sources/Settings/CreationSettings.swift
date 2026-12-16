@@ -41,7 +41,7 @@ struct CreationSettingsView: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Spacing.md) {
                 if store.draft.awaitingConfirmation {
                     pendingConfirmationBanner
                 }
@@ -50,11 +50,11 @@ struct CreationSettingsView: View {
                 writingWorkbenchCard
 
                 // MARK: - 2. 保存目标（优雅 Dock 路由 + 连接配置）
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
                     sectionHeader(L("保存目标"))
                     group {
                         serviceSelectorGrid
-                            .padding(.vertical, 8)
+                            .padding(.vertical, Spacing.xs)
                         separator
                         switch store.service {
                         case .notion: notionSettings
@@ -67,7 +67,7 @@ struct CreationSettingsView: View {
                 }
 
                 // MARK: - 3. 静默本地草稿底栏
-                HStack(spacing: 10) {
+                HStack(spacing: Spacing.xs) {
                     Text(L("本地草稿"))
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(SettingsMetrics.ink.opacity(0.75))
@@ -77,14 +77,14 @@ struct CreationSettingsView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(SettingsMetrics.muted)
                         .lineLimit(1)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: Spacing.xs)
                     Button(L("在访达中显示")) { NSWorkspace.shared.open(store.disk.directory) }
-                        .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
+                        .buttonStyle(SettingsActionStyle(horizontalPadding: Spacing.sm))
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, Spacing.xxs)
             }
             .padding(.horizontal, contentSideInset)
-            .padding(.top, 8)
+            .padding(.top, Spacing.xs)
             .padding(.bottom, SettingsMetrics.pageInset)
         }
         .task(id: store.service.rawValue + "|" + form.token) {
@@ -131,7 +131,7 @@ struct CreationSettingsView: View {
     private var writingWorkbenchCard: some View {
         let cardShape = RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius + 2, style: .continuous)
 
-        return HStack(alignment: .center, spacing: 18) {
+        return HStack(alignment: .center, spacing: Spacing.md) {
             // Left: 1:1 faithful miniature of the actual Creation window using live palette
             miniatureCreationWindow
                 .frame(width: 224)
@@ -190,7 +190,7 @@ struct CreationSettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(16)
+        .padding(Spacing.md)
         .background(SettingsMetrics.card, in: cardShape)
         .overlay(cardShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
         .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)

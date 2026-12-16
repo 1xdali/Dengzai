@@ -25,5 +25,17 @@ final class ArchitectureTests: XCTestCase {
         let delegate = AppDelegate(clockModel: ClockModel(defaults: defaults), preferencesFrameName: nil)
         let expectedWindows: [any AuxiliaryWindowControlling] = [CardToasterWindow.shared]
         XCTAssertEqual(delegate.auxiliaryWindows.map(ObjectIdentifier.init), expectedWindows.map(ObjectIdentifier.init))
+
+        // 4. 4pt-multiple Gestalt spacing hierarchy (strict inner < outer nesting).
+        let scale = [Spacing.xxs, Spacing.xs, Spacing.sm, Spacing.md, Spacing.lg, Spacing.xl, Spacing.xxl]
+        for value in scale {
+            XCTAssertEqual(value.truncatingRemainder(dividingBy: Spacing.unit), 0)
+        }
+        for pair in zip(scale, scale.dropFirst()) {
+            XCTAssertTrue(pair.0 < pair.1)
+        }
+        XCTAssertTrue(SettingsMetrics.rowPadding < SettingsMetrics.cardInset)
+        XCTAssertTrue(SettingsMetrics.cardInset < SettingsMetrics.pageInset)
+        XCTAssertTrue(SettingsMetrics.pageInset < SettingsMetrics.sectionGap)
     }
 }

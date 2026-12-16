@@ -201,6 +201,7 @@ import Combine
         }
         HydrationReminderScheduler.shared.start()
         EdgeLightScheduler.shared.start()
+        KeepAwakeController.shared.start()
         AIUsageStore.shared.start()
         #endif
 
@@ -565,6 +566,7 @@ import Combine
         companionFullscreen.stop()
         HydrationReminderScheduler.shared.stop()
         EdgeLightScheduler.shared.stop()
+        KeepAwakeController.shared.stop()
         AIUsageStore.shared.stop()
         glint.model.setPostureTrackingActive(false)
         market?.setVisible(false)

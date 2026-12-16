@@ -27,13 +27,13 @@ struct ClockSettingsView: View {
     var body: some View {
         let _ = languageStore.effective
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Spacing.md) {
                 horologicalShowroom
                 bentoControlDeck
                 topTickerCard
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
-            .padding(.top, 8)
+            .padding(.top, Spacing.xs)
             .padding(.bottom, SettingsMetrics.pageInset)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -224,15 +224,15 @@ struct ClockSettingsView: View {
     private var bentoControlDeck: some View {
         let tileShape = RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
 
-        return HStack(alignment: .top, spacing: 12) {
+        return HStack(alignment: .top, spacing: Spacing.sm) {
             // Left Bento Tile: Live 12H/24H Typographic Flip + Theme Lever
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
                 Button {
                     withAnimation(.easeOut(duration: 0.16)) {
                         model.use24Hour.toggle()
                     }
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
                         HStack {
                             Text(L("24 小时制"))
                                 .font(.system(size: 11.5, weight: .medium))
@@ -277,19 +277,19 @@ struct ClockSettingsView: View {
                         .controlSize(.small)
                 }
             }
-            .padding(14)
+            .padding(Spacing.md)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(SettingsMetrics.card, in: tileShape)
             .overlay(tileShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
             .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
 
             // Right Bento Tile: Left Side Screen (Weather & Hydration)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
                 HStack {
                     Text(L("左侧小屏"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(SettingsMetrics.ink)
-                    Spacer(minLength: 8)
+                    Spacer(minLength: Spacing.xs)
                     Toggle(L("显示左侧小屏"), isOn: $model.showsFlightDisplay)
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -304,7 +304,7 @@ struct ClockSettingsView: View {
                     .disabled(!model.showsFlightDisplay)
                     .opacity(model.showsFlightDisplay ? 1 : 0.42)
             }
-            .padding(14)
+            .padding(Spacing.md)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(SettingsMetrics.card, in: tileShape)
             .overlay(tileShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))

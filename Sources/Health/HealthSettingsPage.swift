@@ -6,6 +6,7 @@ struct HealthSettingsPage: View {
     @ObservedObject private var light = EdgeLightPreferences.shared
     @ObservedObject private var scheduler = EdgeLightScheduler.shared
     @ObservedObject private var coordinator = HealthRhythmCoordinator.shared
+    @ObservedObject private var keepAwake = KeepAwakeController.shared
     @ObservedObject private var languageStore = AppLanguageStore.shared
     @State private var colorPickerScene: EdgeLightScene?
 
@@ -51,7 +52,7 @@ struct HealthSettingsPage: View {
     var body: some View {
         let _ = languageStore.effective
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Spacing.md) {
                 rhythmHeroCard
 
                 HealthRhythmSentenceCard(
@@ -64,8 +65,8 @@ struct HealthSettingsPage: View {
                     title: "自适应节律",
                     palette: palette
                 ) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: Spacing.sm) {
+                        HStack(spacing: Spacing.xs) {
                             ForEach(HealthReminderPace.allCases) { pace in
                                 paceOptionButton(pace)
                             }
@@ -74,10 +75,10 @@ struct HealthSettingsPage: View {
                         Text(light.reminderPace.summary)
                             .font(.system(size: 11.5))
                             .foregroundStyle(palette.muted)
-                            .padding(.horizontal, 2)
+                            .padding(.horizontal, Spacing.xxs)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, Spacing.md)
+                    .padding(.vertical, Spacing.sm)
                 }
 
                 SettingsSection(
@@ -112,6 +113,12 @@ struct HealthSettingsPage: View {
                         title: "全屏时自动跳过",
                         detail: "全屏观影或演示时不打扰",
                         value: $light.hideInFullscreen
+                    )
+
+                    SettingsToggleRow(
+                        title: "防休眠（保持常亮）",
+                        detail: "开启后阻止屏幕熄屏与系统空闲休眠",
+                        value: $keepAwake.enabled
                     )
                 }
 
@@ -319,7 +326,7 @@ struct HealthSettingsPage: View {
         }()
         let inWindow = anyHabitConfigured && !isPausedToday && nowMinutes >= hydration.reminderStart && nowMinutes <= hydration.reminderEnd
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: Spacing.md) {
             // Precision instrument top telemetry bar (no pink heart circle)
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -429,7 +436,7 @@ struct HealthSettingsPage: View {
             // Pressure-free hydration tally strip (records how many times you've drunk, never a 0-100% quota)
             hydrationTallyStrip(drinkCount: drinkCount)
         }
-        .padding(16)
+        .padding(Spacing.md)
         .background(
             LinearGradient(
                 stops: [
@@ -649,6 +656,7 @@ struct HealthSettingsPage: View {
         HydrationReminderToastController.shared.hide()
         hydration.resetReminderDefaults()
         light.resetToDefaults()
+        keepAwake.reset()
         HydrationReminderScheduler.shared.reschedule()
         scheduler.reschedule()
         coordinator.reschedule()

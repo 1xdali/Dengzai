@@ -26,6 +26,7 @@ struct CompanionItemGlyph: View {
         case .musicControls: PhosphorIcon("play", size: size)
         case .time: Text("9:41").font(.system(size: size * 0.7, weight: .semibold, design: .monospaced)).fixedSize()
         case .sound: outline(muted ? "speaker-slash" : "speaker-high", extent: size - 1.5)
+        case .keepAwake: CompanionKeepAwakeGlyph(size: size - 0.5, active: KeepAwakeController.shared.enabled)
         case .notionForm: CompanionNotionFormGlyph(size: size - 0.5)
         case .cardToaster: CompanionCardToasterGlyph(size: size - 0.5)
         case .settings: outline("gear", extent: size - 0.5)
@@ -117,5 +118,88 @@ struct CompanionCardToasterGlyph: View {
         }
         .frame(width: side, height: side, alignment: .bottom)
         .accessibilityHidden(true)
+    }
+}
+
+/// Caffeine coffee-cup glyph for Companion bar & settings palette.
+/// Clean monochrome outline when OFF; warm glowing amber-gold filled cup with soft steam wisps when ON.
+struct CompanionKeepAwakeGlyph: View {
+    let size: CGFloat
+    var active: Bool = false
+
+    var body: some View {
+        ZStack {
+            if active {
+                // Soft warm amber halo when Keep Awake is active
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color(hex: 0xF59E0B).opacity(0.36), Color(hex: 0xF59E0B).opacity(0.0)],
+                            center: .center,
+                            startRadius: 1,
+                            endRadius: size * 0.72
+                        )
+                    )
+                    .frame(width: size * 1.4, height: size * 1.4)
+
+                // Delicate warm steam wisps above the cup rim
+                HStack(spacing: size * 0.14) {
+                    Capsule(style: .continuous)
+                        .fill(Color(hex: 0xFEF3C7).opacity(0.82))
+                        .frame(width: max(1.1, size * 0.075), height: size * 0.24)
+                    Capsule(style: .continuous)
+                        .fill(Color(hex: 0xFDE68A).opacity(0.68))
+                        .frame(width: max(1.1, size * 0.075), height: size * 0.18)
+                        .offset(y: size * 0.03)
+                }
+                .offset(x: -size * 0.08, y: -size * 0.44)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
+            Image(systemName: active ? "cup.and.saucer.fill" : "cup.and.saucer")
+                .font(.system(size: size * 0.84, weight: active ? .medium : .regular))
+                .foregroundStyle(
+                    active
+                        ? AnyShapeStyle(
+                            LinearGradient(
+                                colors: [Color(hex: 0xFDE047), Color(hex: 0xF59E0B)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        : AnyShapeStyle(.primary)
+                )
+                .offset(y: active ? size * 0.06 : 0)
+                .scaleEffect(active ? 1.04 : 1.0)
+        }
+        .frame(width: size, height: size)
+        .animation(.spring(response: 0.24, dampingFraction: 0.74), value: active)
+        .accessibilityHidden(true)
+    }
+}
+
+struct CompanionKeepAwakeButton: View {
+    let context: CompanionItemView.Context
+    @ObservedObject private var keepAwake = KeepAwakeController.shared
+
+    var body: some View {
+        let active = keepAwake.enabled
+        let iconSize: CGFloat = context == .bar ? 16.5 : 15
+        let tooltip = active ? L("防休眠已开启 · 点按关闭") : L("防休眠已关闭 · 点按保持常亮")
+
+        Button {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.74)) {
+                keepAwake.enabled.toggle()
+            }
+        } label: {
+            CompanionKeepAwakeGlyph(size: iconSize, active: active)
+                .trayInk()
+                .frame(width: CompanionItem.keepAwake.slotWidth(), height: context == .bar ? 24 : 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CompanionPressStyle())
+        .accessibilityLabel(L("防休眠"))
+        .accessibilityValue(active ? L("开") : L("关"))
+        .help(tooltip)
     }
 }

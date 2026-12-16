@@ -183,14 +183,14 @@ struct CompanionToolbarEditor: View {
                     .frame(height: 1)
                     .allowsHitTesting(false)
             }
-            .overlay(alignment: .bottom) {
-                if shown.expandable {
-                    PixelDengzaiPlaygroundView()
-                }
-            }
         }
         .frame(height: 112)
         .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.well] = $1 }
+        .overlay(alignment: .bottom) {
+            if (insertion?.layout ?? shownLayout).expandable {
+                PixelDengzaiPlaygroundView()
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("陪伴栏预览"))
     }
@@ -377,13 +377,12 @@ struct CompanionToolbarEditor: View {
         .overlay(alignment: .topTrailing) {
             if isPlaced {
                 Circle()
-                    .fill(Color(hex: 0x0A72F5).opacity(0.65))
+                    .fill(SettingsMetrics.accent.opacity(0.75))
                     .frame(width: 5, height: 5)
                     .padding(6)
                     .allowsHitTesting(false)
             }
         }
-        .help(placed.map { LF("已放在%@", L($0.title)) } ?? L(item.detail))
         .contentShape(Rectangle())
         .anchorPreference(key: DropAnchors.self, value: .bounds) { [.tile(item): $0] }
         .contextMenu { menu(for: item) }
@@ -415,6 +414,7 @@ struct CompanionToolbarEditor: View {
         let current = layout == preset.layout
         return VStack(alignment: .leading, spacing: 10) {
             PresetThumbnail(layout: preset.layout)
+                .drawingGroup()
                 .anchorPreference(key: DropAnchors.self, value: .bounds) { [.preset(index): $0] }
 
             HStack(alignment: .center, spacing: 8) {

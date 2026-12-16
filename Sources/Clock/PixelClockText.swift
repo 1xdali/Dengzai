@@ -4,7 +4,7 @@ struct PixelClockText: View { let text: String
     var dotMatrix: Bool = false
     var body: some View { HStack(spacing: dotMatrix ? pixel * 1.15 : pixel) { ForEach(Array(text.enumerated()), id: \.offset) { _, glyph in
                 PixelClockGlyph(character: glyph, dotMatrix: dotMatrix).fill().frame(width: CGFloat(glyph == " " ? 1 : (PixelClockGlyph.rows[glyph]?.first?.count ?? 5)) * pixel, height: 7 * pixel) }
-        }.fixedSize().accessibilityElement(children: .ignore).accessibilityLabel(text) } }
+        }.fixedSize().allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel(text) } }
 struct PixelReminderText: View { let text:String
     var pixel:CGFloat = 1.5
     static func pixel(forInkHeight height:CGFloat)->CGFloat { max(1,(height/11*2).rounded()/2) }

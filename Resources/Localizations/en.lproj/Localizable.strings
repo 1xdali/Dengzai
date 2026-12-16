@@ -1343,6 +1343,12 @@
 "上次 %@" = "Last %@";
 "还没有记录" = "No sips yet";
 "收起上下两栏，移至边缘展开" = "Hides top & bottom bars until hovered";
+"防休眠（保持常亮）" = "Keep Awake";
+"开启后阻止屏幕熄屏与系统空闲休眠" = "Prevents display dimming and idle system sleep";
+"防休眠" = "Keep Awake";
+"点按开关屏幕常亮，阻止空闲休眠" = "Click to toggle Keep Awake and prevent idle sleep";
+"防休眠已开启 · 点按关闭" = "Keep Awake is ON · Click to turn off";
+"防休眠已关闭 · 点按保持常亮" = "Keep Awake is OFF · Click to stay awake";
 "杯" = "cups";
 "全局快捷键" = "Global Shortcuts";
 "唤出或收起笔记窗口" = "Toggle note window";

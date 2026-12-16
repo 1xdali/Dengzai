@@ -1,7 +1,7 @@
 import Foundation
 
 enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, aiUsage, nowPlaying, musicControls, time, sound, notionForm, cardToaster, settings, clock, write
+    case market, aiUsage, nowPlaying, musicControls, time, sound, keepAwake, notionForm, cardToaster, settings, clock, write
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -11,6 +11,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .musicControls: return L("播放控制")
         case .time: return L("时间")
         case .sound: return L("时钟声音")
+        case .keepAwake: return L("防休眠")
         case .notionForm: return L("表格速记")
         case .cardToaster: return L("吐卡机")
         case .settings: return L("设置")
@@ -26,6 +27,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .musicControls: return L("上一首、播放／暂停、下一首与歌单")
         case .time: return L("点按时间切换 12／24 小时制")
         case .sound: return L("开关时钟声音")
+        case .keepAwake: return L("点按开关屏幕常亮，阻止空闲休眠")
         case .notionForm: return L("打开表格速记")
         case .cardToaster: return L("打开吐卡机")
         case .settings: return L("打开设置")
@@ -40,7 +42,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
-        case .sound, .settings, .clock, .write, .notionForm, .cardToaster: return 24
+        case .sound, .keepAwake, .settings, .clock, .write, .notionForm, .cardToaster: return 24
         }
     }
     var isMusic: Bool { self == .nowPlaying || self == .musicControls }

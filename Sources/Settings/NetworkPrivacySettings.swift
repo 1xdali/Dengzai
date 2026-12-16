@@ -13,7 +13,7 @@ struct NetworkPrivacySettingsView: View { let market: MarketStore?
                         note(.cardToaster, title: L("吐卡机"), detail: L("写入本地卡包 · 不联网")) }
                     SettingsSection(title: "媒体控制", divided: false, palette: palette) {
                         PrivacyServiceRow(title: "Apple Music", detail: L("AppleScript / JXA · 本机控制")) { Image(nsImage: Self.musicIcon).resizable().scaledToFit() }
-                        PrivacyServiceRow(title: "Spotify", detail: L("JXA · 封面来自 i.scdn.co")) { SpotifyMark().frame(width: 20, height: 20) }
+                        PrivacyServiceRow(title: "Spotify", detail: L("JXA · 封面来自 i.scdn.co")) { SpotifyMark().frame(width: 21, height: 21) }
                         PrivacyServiceRow(title: L("推文卡片"), detail: L("HTTPS GET · api.fxtwitter.com / twimg.com")) {
                             XBrandMark().fill(SettingsMetrics.ink, style: FillStyle(eoFill: true)).frame(width: 15, height: 15)
                         } } }
@@ -92,13 +92,32 @@ struct BinanceMark: Shape { func path(in rect: CGRect) -> Path { Path { path in
                     CGPoint(x: rect.minX + CGFloat(x) * rect.width / 24, y: rect.minY + CGFloat(y) * rect.height / 24) }
                 path.addLines(points)
                 path.closeSubpath() } } } }
-private struct SpotifyMark: View { var body: some View { Circle().fill(Color(hex: 0x1ED760)).overlay { Canvas { context, size in
-                for index in 0..<3 { let y = size.height * (0.38 + CGFloat(index) * 0.15)
-                    let inset = size.width * (0.22 + CGFloat(index) * 0.04)
-                    let path = Path { path in
-                        path.move(to: CGPoint(x: inset, y: y))
-                        path.addQuadCurve(to: CGPoint(x: size.width - inset, y: y + 2), control: CGPoint(x: size.width / 2, y: y - 3)) }
-                    context.stroke(path, with: .color(Color(hex: 0x10251A)), style: StrokeStyle(lineWidth: 1.65 - CGFloat(index) * 0.23, lineCap: .round)) } } } } }
+private struct SpotifyMark: View {
+    var body: some View {
+        Circle()
+            .fill(Color(hex: 0x1ED760))
+            .shadow(color: .black.opacity(0.14), radius: 1, y: 0.5)
+            .overlay {
+                Canvas { context, size in
+                    let sx = size.width / 24
+                    let sy = size.height / 24
+                    func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * sx, y: y * sy) }
+                    let arcs: [(CGPoint, CGPoint, CGPoint, CGPoint, CGFloat)] = [
+                        (pt(5.6, 9.6), pt(10.5, 8.0), pt(15.7, 8.4), pt(18.8, 10.3), 2.15 * sx),
+                        (pt(6.7, 13.0), pt(10.7, 11.7), pt(15.0, 12.1), pt(17.6, 13.6), 1.75 * sx),
+                        (pt(7.7, 16.1), pt(10.9, 15.2), pt(14.2, 15.5), pt(16.3, 16.8), 1.45 * sx)
+                    ]
+                    for (start, c1, c2, end, width) in arcs {
+                        let path = Path { p in
+                            p.move(to: start)
+                            p.addCurve(to: end, control1: c1, control2: c2)
+                        }
+                        context.stroke(path, with: .color(Color(hex: 0x121212)), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    }
+                }
+            }
+    }
+}
 private struct MarketNetworkControls: View { let market: MarketStore
     @State private var allowed: Bool?
     var body: some View { let enabled = allowed ?? market.networkAllowed
