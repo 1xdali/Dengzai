@@ -271,7 +271,7 @@ enum PreferencesPage: String, CaseIterable {
         switch self {
         case .general: return "语言、登录启动、Dock 与菜单栏、应用图标"
         case .shortcuts: return "全局快捷键、应用内快捷键与 URL Scheme / Raycast 协议"
-        case .networkPrivacy: return "联网控制、外部服务与本机数据管理"
+        case .networkPrivacy: return "外部服务与本机数据管理"
         case .creation: return "短笔记、Notion 表格速记、保存位置与书写体验"
         case .card: return "实时打样、导出画幅、水印与语义高亮词库"
         case .companion: return "顶部栏的音乐、行情与时间"
@@ -423,7 +423,7 @@ private struct PreferencesView: View {
             switch navigation.page {
             case .general: general
             case .shortcuts: ShortcutsAutomationSettingsView(palette: palette)
-            case .networkPrivacy: page(spacing: 18) { NetworkPrivacySettingsView(market: market, palette: palette, clearLocalData: clearLocalData) }
+            case .networkPrivacy: page(spacing: 18) { NetworkPrivacySettingsView(palette: palette, clearLocalData: clearLocalData) }
             case .creation: CreationSettingsView(palette: palette, store: store, openNotionForm: openNotionForm)
             case .card: CardSettingsView(palette: palette)
             case .companion: companionPage

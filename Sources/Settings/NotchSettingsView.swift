@@ -187,40 +187,15 @@ private struct CompanionAIUsageRow: View {
 
 private struct CompanionStyleSwitcher: View {
     @Binding var selection: CompanionAppearanceStyle
-    @Namespace private var pillNamespace
-
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(CompanionAppearanceStyle.allCases) { style in
-                let selected = selection == style
-                Button {
-                    selection = style
-                } label: {
-                    HStack(spacing: 6) {
-                        swatch(for: style)
-                        Text(style.title)
-                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? SettingsMetrics.ink : SettingsMetrics.muted)
-                    }
-                    .padding(.horizontal, 11)
-                    .frame(height: 26)
-                    .background {
-                        if selected {
-                            Capsule(style: .continuous)
-                                .fill(SettingsMetrics.raised)
-                                .shadow(color: .black.opacity(0.09), radius: 2.5, y: 1)
-                                .matchedGeometryEffect(id: "companionStylePill", in: pillNamespace)
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+        SettingsSegmentedControl(options: CompanionAppearanceStyle.allCases, selection: $selection) { style in
+            HStack(spacing: 6) {
+                swatch(for: style)
+                    .overlay(Circle().strokeBorder(SettingsMetrics.ink.opacity(0.25), lineWidth: 0.5))
+                    .accessibilityHidden(true)
+                Text(style.title)
             }
         }
-        .animation(.spring(response: 0.24, dampingFraction: 0.84), value: selection)
-        .padding(3)
-        .background(Color.black.opacity(0.06), in: Capsule(style: .continuous))
     }
 
     @ViewBuilder

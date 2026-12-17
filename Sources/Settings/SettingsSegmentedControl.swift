@@ -1,11 +1,18 @@
 import SwiftUI
 
-/// Shared capsule segmented switcher for Settings pages (unified with CompanionStyleSwitcher).
-struct SettingsSegmentedControl<Option: Hashable & Identifiable>: View {
+struct SettingsSegmentedControl<Option: Hashable & Identifiable, Label: View>: View {
     let options: [Option]
     @Binding var selection: Option
-    let title: (Option) -> String
+    @ViewBuilder let label: (Option) -> Label
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @Namespace private var pillNamespace
+    @State private var hovered: Option?
+
+    private let track = SettingsMetrics.adaptive(0xE9EAEC, 0x151618)
+    private let highlight = SettingsMetrics.adaptive(0xFFFFFF, 0x45484D)
+    private let secondary = SettingsMetrics.adaptive(0x565B61, 0xB2B6BC)
 
     var body: some View {
         HStack(spacing: 2) {
@@ -14,15 +21,20 @@ struct SettingsSegmentedControl<Option: Hashable & Identifiable>: View {
                 Button {
                     selection = option
                 } label: {
-                    Text(title(option))
-                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? SettingsMetrics.ink : SettingsMetrics.muted)
+                    label(option)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(selected || hovered == option ? SettingsMetrics.ink : secondary)
                         .padding(.horizontal, 12)
                         .frame(height: 26)
                         .background {
                             if selected {
-                                Capsule(style: .continuous)
-                                    .fill(SettingsMetrics.raised)
+                                Capsule()
+                                    .fill(highlight)
+                                    .overlay {
+                                        if contrast == .increased {
+                                            Capsule().strokeBorder(SettingsMetrics.ink.opacity(0.55), lineWidth: 1)
+                                        }
+                                    }
                                     .shadow(color: .black.opacity(0.09), radius: 2.5, y: 1)
                                     .matchedGeometryEffect(id: "settingsSegPill", in: pillNamespace)
                             }
@@ -30,12 +42,22 @@ struct SettingsSegmentedControl<Option: Hashable & Identifiable>: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .onHover { inside in
+                    if inside { hovered = option }
+                    else if hovered == option { hovered = nil }
+                }
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .animation(.spring(response: 0.24, dampingFraction: 0.84), value: selection)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: selection)
         .padding(3)
-        .background(Color.black.opacity(0.06), in: Capsule(style: .continuous))
+        .background(track, in: Capsule())
         .fixedSize()
+    }
+}
+
+extension SettingsSegmentedControl where Label == Text {
+    init(options: [Option], selection: Binding<Option>, title: @escaping (Option) -> String) {
+        self.init(options: options, selection: selection, label: { Text(title($0)) })
     }
 }

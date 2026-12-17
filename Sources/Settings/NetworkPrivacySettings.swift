@@ -2,15 +2,11 @@ import AppKit
 import SwiftUI
 
 struct NetworkPrivacySettingsView: View {
-    let market: MarketStore?
     let palette: ThemePalette
     let clearLocalData: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var marketAllowed = false
-    @State private var weatherAllowed = WeatherStore.shared.networkAllowed
     @State private var selectedBoundary: ServiceBoundaryFilter = .all
     @State private var storageText = "…"
     @State private var fileCount: Int?
@@ -31,187 +27,170 @@ struct NetworkPrivacySettingsView: View {
 
     private struct BoundaryServiceItem: Identifiable {
         enum Kind { case network, local }
-        enum Icon { case note(NoteService), appleMusic, spotify, tweetCard, system(String, UInt) }
+        enum Icon { case binance, weather, note(NoteService), appleMusic, spotify, tweetCard, system(String, UInt) }
         let id, title, detail: String
         let kind: Kind
         let icon: Icon
+        var endpoint: String?
     }
 
     private static let boundaryServices: [BoundaryServiceItem] = [
-        .init(id: "notion", title: "Notion", detail: "HTTPS POST · 笔记与链接", kind: .network, icon: .note(.notion)),
-        .init(id: "flomo", title: "flomo", detail: "HTTPS POST · 正文", kind: .network, icon: .note(.flomo)),
-        .init(id: "spotify", title: "Spotify", detail: "JXA · 封面来自 i.scdn.co", kind: .network, icon: .spotify),
-        .init(id: "tweet", title: "推文卡片", detail: "HTTPS GET · api.fxtwitter.com / twimg.com", kind: .network, icon: .tweetCard),
-        .init(id: "stock", title: "股市与指数", detail: "HTTPS GET · query1.finance.yahoo.com", kind: .network, icon: .system("chart.line.uptrend.xyaxis", 0x16805B)),
-        .init(id: "fx", title: "实时汇率", detail: "HTTPS GET · api.frankfurter.dev", kind: .network, icon: .system("dollarsign.arrow.circlepath", 0x2563EB)),
+        .init(id: "market", title: "币安 · 合约行情", detail: "获取交易对、报价和图标", kind: .network, icon: .binance),
+        .init(id: "weather", title: "Open-Meteo · 天气", detail: "按城市名搜索，按坐标查询天气", kind: .network, icon: .weather),
+        .init(id: "notion", title: "Notion", detail: "发送笔记与链接", kind: .network, icon: .note(.notion), endpoint: "HTTPS · api.notion.com"),
+        .init(id: "flomo", title: "flomo", detail: "发送笔记正文", kind: .network, icon: .note(.flomo), endpoint: "HTTPS POST · flomoapp.com"),
+        .init(id: "spotify", title: "Spotify", detail: "控制播放，获取专辑封面", kind: .network, icon: .spotify, endpoint: "JXA · HTTPS · i.scdn.co"),
+        .init(id: "tweet", title: "推文卡片", detail: "按推文链接获取正文与图片", kind: .network, icon: .tweetCard, endpoint: "HTTPS GET · api.fxtwitter.com / twimg.com"),
+        .init(id: "stock", title: "股市与指数", detail: "从 Yahoo Finance 获取报价", kind: .network, icon: .system("chart.line.uptrend.xyaxis", 0x16805B), endpoint: "HTTPS GET · query1.finance.yahoo.com"),
+        .init(id: "fx", title: "实时汇率", detail: "从 Frankfurter 获取汇率", kind: .network, icon: .system("dollarsign.arrow.circlepath", 0x2563EB), endpoint: "HTTPS GET · api.frankfurter.dev"),
         .init(id: "apple-notes", title: "Apple 备忘录", detail: "AppleScript · 写入备忘录", kind: .local, icon: .note(.appleNotes)),
         .init(id: "obsidian", title: "Obsidian", detail: "写入本地 Markdown", kind: .local, icon: .note(.obsidian)),
         .init(id: "card-toaster", title: "吐卡机", detail: "写入本地卡包 · 不联网", kind: .local, icon: .note(.cardToaster)),
         .init(id: "apple-music", title: "Apple Music", detail: "AppleScript / JXA · 本机控制", kind: .local, icon: .appleMusic)
     ]
 
-    private var visibleServices: [BoundaryServiceItem] {
-        switch selectedBoundary {
-        case .all: return Self.boundaryServices
-        case .network: return Self.boundaryServices.filter { $0.kind == .network }
-        case .local: return Self.boundaryServices.filter { $0.kind == .local }
-        }
-    }
-
-    private var totalLiveControls: Int { (market != nil ? 1 : 0) + 1 }
-    private var enabledLiveControls: Int { (market != nil && marketAllowed ? 1 : 0) + (weatherAllowed ? 1 : 0) }
     private var isDark: Bool { colorScheme == .dark }
     private var emerald: Color { SettingsMetrics.adaptive(0x16805B, 0x4AD4A2) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             privacyOverviewHeroCard
-            networkControlsCard
             serviceBoundariesCard
             localDataVaultCard
         }
         .tint(palette.accent)
-        .onAppear {
-            marketAllowed = market?.networkAllowed ?? false
-            weatherAllowed = WeatherStore.shared.networkAllowed
-            refreshStorageMetrics()
-        }
-        .onReceive(WeatherStore.shared.$networkAllowed.removeDuplicates()) { weatherAllowed = $0 }
+        .onAppear { refreshStorageMetrics() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshStorageMetrics() }
         .onDisappear { copyResetTask?.cancel(); copyResetTask = nil }
-        .background {
-            if let market { Color.clear.onReceive(market.$networkAllowed.removeDuplicates()) { marketAllowed = $0 } }
-        }
     }
-
-    // MARK: - 1. Hero Privacy Posture Card
 
     private var privacyOverviewHeroCard: some View {
-        let activeColor = enabledLiveControls > 0 ? SettingsMetrics.adaptive(0x2563EB, 0x60A5FA) : emerald
-        let statusTitle = enabledLiveControls > 0 ? LF("联网服务 %d/%d", enabledLiveControls, totalLiveControls) : L("仅本地运行")
-
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 13) {
-                tintedIconBox(size: 40, radius: 12, tint: emerald) {
-                    Image(systemName: "lock.shield.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(emerald)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L("本地优先 · 零遥测")).font(.system(size: 15, weight: .semibold)).foregroundStyle(SettingsMetrics.ink)
-                    Text(L("无数据上报与埋点；仅在你主动开启或触发时连接外部服务"))
-                        .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 10)
-                HStack(spacing: 6) {
-                    Circle().fill(activeColor).frame(width: 6.5, height: 6.5)
-                    Text(statusTitle).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(SettingsMetrics.ink).monospacedDigit()
-                }
-                .padding(.horizontal, 10).frame(height: 26)
-                .background(activeColor.opacity(isDark ? 0.16 : 0.09), in: Capsule())
-                .overlay(Capsule().strokeBorder(activeColor.opacity(isDark ? 0.30 : 0.18), lineWidth: 0.65))
-                .fixedSize()
-            }
-
-            Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5)
-
-            HStack(spacing: 16) {
-                ForEach([("eye.slash", "零遥测统计"), ("key.horizontal", "凭据仅存本机"), ("hand.raised", "按需显式联网")], id: \.0) { icon, title in
-                    HStack(spacing: 5.5) {
-                        Image(systemName: icon).font(.system(size: 11, weight: .medium)).foregroundStyle(SettingsMetrics.accent)
-                        Text(L(title)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(SettingsMetrics.muted)
-                    }
-                }
-                Spacer(minLength: 0)
+        HStack(spacing: 14) {
+            Image(systemName: "lock.shield.fill")
+                .resizable()
+                .fontWeight(.medium)
+                .frame(width: 26, height: 31)
+                .frame(width: 32, height: 37)
+                .foregroundStyle(emerald.gradient)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("本地优先 · 零遥测")).font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.ink)
+                Text(L("草稿与凭据保存在这台 Mac 上。灯仔不收集使用统计。"))
+                    .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(SettingsMetrics.card).overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(
-                    LinearGradient(colors: [emerald.opacity(isDark ? 0.11 : 0.065), .clear], startPoint: .topTrailing, endPoint: .bottomLeading)
-                )
-            )
-        )
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.75))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(LinearGradient(colors: [emerald.opacity(0.10), .clear], startPoint: .leading, endPoint: .trailing),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .privacyCardSurface(radius: 14)
     }
-
-    // MARK: - 2. Network Controls Card
-
-    private var networkControlsCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionHeader(L("联网控制"), trailing: enabledLiveControls > 0 ? LF("%d 项已开启", enabledLiveControls) : L("全部已关闭"))
-            SettingsDividedStack {
-                if let market { MarketNetworkControls(market: market, reduceMotion: reduceMotion) }
-                WeatherNetworkControls(store: .shared, reduceMotion: reduceMotion)
-            }
-            .font(SettingsMetrics.body).padding(.horizontal, SettingsMetrics.cardInset).padding(.vertical, Spacing.xxs)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .privacyCardSurface(radius: SettingsMetrics.cardRadius)
-        }
-    }
-
-    // MARK: - 3. External Services & Data Boundaries Grid
 
     private var serviceBoundariesCard: some View {
-        let items = visibleServices
-        let rowCount = (items.count + 1) / 2
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
                 Text(L("外部交互与数据边界")).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
-                Spacer(minLength: 8)
+                Spacer()
                 SettingsSegmentedControl(options: ServiceBoundaryFilter.allCases, selection: $selectedBoundary) { $0.title }
             }
-
-            VStack(spacing: 10) {
-                ForEach(0..<rowCount, id: \.self) { row in
-                    HStack(spacing: 10) {
-                        serviceBoundaryTile(items[row * 2])
-                        if row * 2 + 1 < items.count { serviceBoundaryTile(items[row * 2 + 1]) }
-                        else { Color.clear.frame(maxWidth: .infinity) }
-                    }
-                }
-            }
-
-            HStack(alignment: .center, spacing: 6) {
-                Image(systemName: "info.circle").font(.system(size: 11.5)).foregroundStyle(SettingsMetrics.muted)
-                Text(L("仅在主动使用对应功能时发起请求；联网服务可看到连接的 IP 地址。"))
-                    .font(.system(size: 11.5)).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, 2)
+            if selectedBoundary != .local { serviceGroup(.network) }
+            if selectedBoundary == .all { Rectangle().fill(SettingsMetrics.divider).frame(height: 1) }
+            if selectedBoundary != .network { serviceGroup(.local) }
         }
-        .padding(16).privacyCardSurface(radius: 14)
+        .padding(18).privacyCardSurface(radius: 14)
     }
 
-    private func serviceBoundaryTile(_ item: BoundaryServiceItem) -> some View {
-        let isNetwork = item.kind == .network
-        let badgeColor = isNetwork ? SettingsMetrics.adaptive(0x2563EB, 0x60A5FA) : emerald
-
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 9) {
-                serviceIconBadge(item.icon)
-                Text(L(item.title)).font(.system(size: 13, weight: .semibold)).foregroundStyle(SettingsMetrics.ink).lineLimit(1)
-                Spacer(minLength: 4)
-                HStack(spacing: 3.5) {
-                    Image(systemName: isNetwork ? "globe" : "desktopcomputer").font(.system(size: 9, weight: .semibold))
-                    Text(isNetwork ? L("联网") : L("本机")).font(.system(size: 10.5, weight: .semibold))
-                }
-                .foregroundStyle(badgeColor).padding(.horizontal, 7).frame(height: 20)
-                .background(badgeColor.opacity(isDark ? 0.16 : 0.095), in: Capsule())
-                .overlay(Capsule().strokeBorder(badgeColor.opacity(isDark ? 0.28 : 0.16), lineWidth: 0.5))
-                .fixedSize()
+    private func serviceGroup(_ kind: BoundaryServiceItem.Kind) -> some View {
+        let network = kind == .network
+        let items = Self.boundaryServices.filter { $0.kind == kind }
+        return VStack(alignment: .leading, spacing: 13) {
+            if selectedBoundary == .all {
+                Label(network ? ServiceBoundaryFilter.network.title : ServiceBoundaryFilter.local.title,
+                      systemImage: network ? "globe" : "desktopcomputer")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(network ? SettingsMetrics.adaptive(0x2563EB, 0x82B4FF) : emerald)
             }
-            Text(L(item.detail)).font(.system(size: 11.5)).foregroundStyle(SettingsMetrics.muted)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 22), GridItem(.flexible())], spacing: 16) {
+                ForEach(items) { item in
+                    HStack(spacing: 10) {
+                        serviceIconBadge(item.icon)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 5) {
+                                Text(L(item.title)).font(.system(size: 13, weight: .semibold)).foregroundStyle(SettingsMetrics.ink)
+                                switch item.icon {
+                                case .binance: SourceButton(title: L("币安数据来源")) { marketSources }
+                                case .weather: SourceButton(title: L("天气数据来源")) { weatherSources }
+                                default:
+                                    if let endpoint = item.endpoint {
+                                        SourceButton(title: L(item.title) + " · " + L("数据来源")) {
+                                            Text(endpoint).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                                        }
+                                    }
+                                }
+                            }
+                            Text(L(item.detail)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            if network {
+                Text(L("天气与行情会定期刷新。联网服务可看到你的 IP 地址。"))
+                    .font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(11).frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-        .background(SettingsMetrics.raised.opacity(isDark ? 0.62 : 0.56), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.6))
+    }
+
+    private struct SourceButton<Content: View>: View {
+        let title: String
+        @ViewBuilder let content: () -> Content
+        @State private var presented = false
+
+        var body: some View {
+            Button { presented = true } label: {
+                Image(systemName: "info.circle").font(.system(size: 12)).foregroundStyle(SettingsMetrics.muted)
+                    .frame(width: 18, height: 18).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(title).accessibilityLabel(title)
+            .popover(isPresented: $presented) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(title).font(SettingsMetrics.sectionTitle)
+                    content()
+                }.padding(16)
+            }
+        }
+    }
+
+    @ViewBuilder private var marketSources: some View {
+        PrivacySourceLine(title: L("报价"), endpoints: [
+            .init(host: BinanceMarketData.streamEndpoint.host ?? "", transport: "WebSocket"),
+            .init(host: BinanceMarketData.tickerEndpoint.host ?? "", transport: "HTTPS")
+        ])
+        PrivacySourceLine(title: L("目录"), endpoints: [.init(host: BinanceMarketData.catalogEndpoint.host ?? "", transport: "HTTPS")])
+        PrivacySourceLine(title: L("图标"), endpoints: [
+            .init(host: BinanceMarketArtwork.host, transport: "HTTPS"),
+            .init(host: TradingViewMarketArtwork.searchHost, transport: "HTTPS"),
+            .init(host: TradingViewMarketArtwork.logoHost, transport: "HTTPS")
+        ])
+    }
+
+    @ViewBuilder private var weatherSources: some View {
+        PrivacySourceLine(title: L("城市"), endpoints: [.init(host: OpenMeteoWeather.geocodingHost, transport: "HTTPS")])
+        PrivacySourceLine(title: L("天气"), endpoints: [.init(host: OpenMeteoWeather.forecastHost, transport: "HTTPS")])
     }
 
     @ViewBuilder
     private func serviceIconBadge(_ icon: BoundaryServiceItem.Icon) -> some View {
         Group {
             switch icon {
+            case .binance: BinanceMark().fill(Color(hex: 0xD99A00)).frame(width: 21, height: 21)
+            case .weather: Image(systemName: "cloud.sun.fill")
+                    .symbolRenderingMode(.palette).foregroundStyle(Color.blue, Color.orange)
+                    .font(.system(size: 18))
             case .note(let service): NoteServiceIcon(service: service, size: 24)
             case .appleMusic: Image(nsImage: Self.musicIcon).resizable().scaledToFit().frame(width: 24, height: 24)
             case .spotify: SpotifyMark().frame(width: 22, height: 22)
@@ -230,71 +209,56 @@ struct NetworkPrivacySettingsView: View {
         .frame(width: 24, height: 24).accessibilityHidden(true)
     }
 
-    // MARK: - 4. Local Data Vault Card
+    // MARK: - Local data
 
     private var localDataVaultCard: some View {
         let rootURL = DengzaiData.current.root
         let rootPath = rootURL.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
 
         return VStack(alignment: .leading, spacing: 8) {
-            sectionHeader(L("本机数据"), trailing: L("所有草稿、卡片与偏好仅保存在这台 Mac"))
-
-            VStack(alignment: .leading, spacing: 11) {
-                HStack(alignment: .center, spacing: 12) {
-                    tintedIconBox(size: 36, radius: 10, tint: emerald) {
-                        Image(systemName: "internaldrive.fill").font(.system(size: 16, weight: .medium)).foregroundStyle(emerald)
+            HStack(alignment: .center, spacing: 12) {
+                tintedIconBox(size: 36, radius: 10, tint: emerald) {
+                    Image(systemName: "internaldrive.fill").font(.system(size: 16, weight: .medium)).foregroundStyle(emerald)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(L("本机数据")).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink)
+                        Text(storageText).font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(emerald).padding(.horizontal, 7).padding(.vertical, 2)
+                            .background(emerald.opacity(isDark ? 0.16 : 0.095), in: Capsule())
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(L("本机存档")).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(SettingsMetrics.ink)
-                            Text(storageText).font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(emerald).padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(emerald.opacity(isDark ? 0.16 : 0.095), in: Capsule())
-                        }
-                        if let fileCount {
-                            Text(LF("%d 个文件", fileCount)).font(.system(size: 11.5)).foregroundStyle(SettingsMetrics.muted).monospacedDigit()
-                        }
-                    }
-                    Spacer(minLength: 10)
-                    HStack(spacing: 8) {
-                        Button(L("在 Finder 中查看")) { NSWorkspace.shared.open(rootURL) }.buttonStyle(SettingsActionStyle())
-                        Button(L("清空数据"), action: clearLocalData).buttonStyle(SettingsActionStyle(role: .destructive))
+                    if let fileCount {
+                        Text(LF("%d 个文件", fileCount)).font(.system(size: 11.5)).foregroundStyle(SettingsMetrics.muted).monospacedDigit()
                     }
                 }
-
+                Spacer(minLength: 10)
                 HStack(spacing: 8) {
-                    Image(systemName: "folder").font(.system(size: 11, weight: .medium)).foregroundStyle(SettingsMetrics.muted)
-                    Text(rootPath).font(.system(size: 11, design: .monospaced)).foregroundStyle(SettingsMetrics.muted).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 6)
-                    Button { copyRootPath(rootURL.path) } label: {
-                        HStack(spacing: 3.5) {
-                            Image(systemName: copiedPath ? "checkmark" : "doc.on.doc").font(.system(size: 9.5, weight: .semibold))
-                            Text(copiedPath ? L("已复制") : L("复制路径")).font(.system(size: 10.5, weight: .medium))
-                        }
-                        .foregroundStyle(copiedPath ? emerald : SettingsMetrics.muted)
-                        .padding(.horizontal, 8).frame(height: 21)
-                        .background(SettingsMetrics.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-                    }
-                    .buttonStyle(.plain).help(L("复制路径")).accessibilityLabel(L("复制路径"))
+                    Button(L("在 Finder 中查看")) { NSWorkspace.shared.open(rootURL) }.buttonStyle(SettingsActionStyle())
+                    Button(L("清空数据"), action: clearLocalData).buttonStyle(SettingsActionStyle(role: .destructive))
                 }
-                .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(SettingsMetrics.raised.opacity(isDark ? 0.65 : 0.60), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
             }
-            .padding(14).privacyCardSurface(radius: SettingsMetrics.cardRadius)
-        }
-    }
 
-    // MARK: - Helpers
-
-    private func sectionHeader(_ title: String, trailing: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title).font(SettingsMetrics.sectionTitle).foregroundStyle(SettingsMetrics.ink.opacity(0.86))
-            Spacer(minLength: 8)
-            Text(trailing).font(.system(size: 11.5)).foregroundStyle(SettingsMetrics.muted).lineLimit(1).monospacedDigit()
+            HStack(spacing: 8) {
+                Image(systemName: "folder").font(.system(size: 11, weight: .medium)).foregroundStyle(SettingsMetrics.muted)
+                Text(rootPath).font(.system(size: 11, design: .monospaced)).foregroundStyle(SettingsMetrics.muted).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 6)
+                Button { copyRootPath(rootURL.path) } label: {
+                    HStack(spacing: 3.5) {
+                        Image(systemName: copiedPath ? "checkmark" : "doc.on.doc").font(.system(size: 9.5, weight: .semibold))
+                        Text(copiedPath ? L("已复制") : L("复制路径")).font(.system(size: 10.5, weight: .medium))
+                    }
+                    .foregroundStyle(copiedPath ? emerald : SettingsMetrics.muted)
+                    .padding(.horizontal, 8).frame(height: 21)
+                    .background(SettingsMetrics.card, in: Capsule())
+                    .overlay(Capsule().strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
+                }
+                .buttonStyle(.plain).help(L("复制路径")).accessibilityLabel(L("复制路径"))
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(SettingsMetrics.raised.opacity(isDark ? 0.65 : 0.60), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
         }
-        .padding(.horizontal, Spacing.xxs)
+        .padding(18).privacyCardSurface(radius: 14)
     }
 
     private func tintedIconBox<Icon: View>(size: CGFloat, radius: CGFloat, tint: Color, @ViewBuilder icon: () -> Icon) -> some View {
@@ -386,135 +350,12 @@ private struct SpotifyMark: View {
     }
 }
 
-// MARK: - Live Network Control Rows
+// MARK: - Data sources
 
 private struct PrivacyEndpoint: Identifiable {
     let host: String
     let transport: String?
     var id: String { "\(host)-\(transport ?? "")" }
-}
-
-private struct MarketNetworkControls: View {
-    let market: MarketStore
-    let reduceMotion: Bool
-    @State private var allowed: Bool?
-
-    var body: some View {
-        let enabled = allowed ?? market.networkAllowed
-        PrivacySourceDisclosure(
-            title: L("币安 · 合约行情"), detail: L("时钟与陪伴栏共用行情联网"), sourceLabel: L("币安数据来源"),
-            enabled: enabled, tint: Color(hex: 0xD98B00), reduceMotion: reduceMotion
-        ) {
-            BinanceMark().fill(Color(hex: 0xBC8200)).frame(width: 17, height: 17)
-        } accessory: {
-            Toggle(L("合约行情联网"), isOn: Binding(get: { enabled }, set: { market.networkAllowed = $0 })).labelsHidden().toggleStyle(.switch).fixedSize()
-        } sources: {
-            PrivacySourceLine(title: L("报价"), endpoints: [
-                .init(host: BinanceMarketData.streamEndpoint.host ?? "", transport: "WebSocket"),
-                .init(host: BinanceMarketData.tickerEndpoint.host ?? "", transport: "HTTPS")
-            ])
-            PrivacySourceLine(title: L("目录"), endpoints: [.init(host: BinanceMarketData.catalogEndpoint.host ?? "", transport: "HTTPS")])
-            PrivacySourceLine(title: L("图标"), endpoints: [
-                .init(host: BinanceMarketArtwork.host, transport: "HTTPS"),
-                .init(host: TradingViewMarketArtwork.searchHost, transport: "HTTPS"),
-                .init(host: TradingViewMarketArtwork.logoHost, transport: "HTTPS")
-            ])
-        }
-        .onReceive(market.$networkAllowed.removeDuplicates()) { allowed = $0 }
-    }
-}
-
-private struct WeatherNetworkControls: View {
-    let store: WeatherStore
-    let reduceMotion: Bool
-    @State private var allowed: Bool?
-
-    var body: some View {
-        let enabled = allowed ?? store.networkAllowed
-        PrivacySourceDisclosure(
-            title: L("Open-Meteo · 天气"), detail: L("搜索城市并获取天气"), sourceLabel: L("天气数据来源"),
-            enabled: enabled, tint: Color(hex: 0x3875A4), reduceMotion: reduceMotion
-        ) {
-            Image(systemName: "cloud.sun.fill").font(.system(size: 16, weight: .medium)).foregroundStyle(Color(hex: 0x3875A4))
-        } accessory: {
-            Toggle(L("天气联网"), isOn: Binding(get: { enabled }, set: { store.networkAllowed = $0 })).labelsHidden().toggleStyle(.switch).fixedSize()
-        } sources: {
-            PrivacySourceLine(title: L("城市"), endpoints: [.init(host: OpenMeteoWeather.geocodingHost, transport: "HTTPS")])
-            PrivacySourceLine(title: L("天气"), endpoints: [.init(host: OpenMeteoWeather.forecastHost, transport: "HTTPS")])
-        }
-        .onReceive(store.$networkAllowed.removeDuplicates()) { allowed = $0 }
-    }
-}
-
-private struct PrivacySourceDisclosure<Icon: View, Accessory: View, Sources: View>: View {
-    let title, detail, sourceLabel: String
-    let enabled: Bool
-    let tint: Color
-    let reduceMotion: Bool
-    @ViewBuilder let icon: () -> Icon
-    @ViewBuilder let accessory: () -> Accessory
-    @ViewBuilder let sources: () -> Sources
-
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var expanded = false
-
-    var body: some View {
-        let isDark = colorScheme == .dark
-        let statusColor = enabled ? SettingsMetrics.adaptive(0x16805B, 0x4AD4A2) : SettingsMetrics.muted
-
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Button {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { expanded.toggle() }
-                } label: {
-                    HStack(spacing: 11) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(isDark ? 0.18 : 0.11))
-                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(tint.opacity(isDark ? 0.30 : 0.18), lineWidth: 0.6))
-                            icon()
-                        }.frame(width: 34, height: 34).accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 2.5) {
-                            HStack(spacing: 7) {
-                                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(SettingsMetrics.ink)
-                                HStack(spacing: 4) {
-                                    Circle().fill(statusColor).frame(width: 5.5, height: 5.5)
-                                    Text(enabled ? L("已开启") : L("已关闭")).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(statusColor)
-                                }
-                                .padding(.horizontal, 6.5).frame(height: 19)
-                                .background(statusColor.opacity(isDark ? 0.15 : 0.09), in: Capsule())
-                            }
-                            Text(detail).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal: false, vertical: true)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        HStack(spacing: 4) {
-                            Text(L("端点")).font(.system(size: 11, weight: .medium))
-                            Image(systemName: "chevron.right").font(.system(size: 9.5, weight: .semibold)).rotationEffect(.degrees(expanded ? 90 : 0))
-                        }
-                        .foregroundStyle(expanded ? SettingsMetrics.ink : SettingsMetrics.muted)
-                        .padding(.horizontal, 8).frame(height: 24)
-                        .background(expanded ? SettingsMetrics.raised : SettingsMetrics.ink.opacity(0.045), in: Capsule())
-                        .overlay(Capsule().strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).help(LF("查看%@", sourceLabel)).accessibilityLabel(sourceLabel).accessibilityValue(expanded ? L("已展开") : L("已折叠"))
-
-                accessory()
-            }
-            .padding(.vertical, 2)
-
-            if expanded {
-                VStack(alignment: .leading, spacing: 6, content: sources)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 11).padding(.vertical, 9)
-                    .background(SettingsMetrics.raised.opacity(isDark ? 0.72 : 0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-                    .padding(.leading, 45).transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
 }
 
 private struct PrivacySourceLine: View {

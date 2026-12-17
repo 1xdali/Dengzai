@@ -139,7 +139,11 @@ struct MarketContractPicker: View { let store: MarketStore
             searchField(results)
             VStack(alignment: .leading, spacing: 0) { if let status { HStack { Text(status).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
                         Spacer()
-                        if networkAllowed { Button(L("重试")) { attempt += 1 }.buttonStyle(SettingsActionStyle()) }
+                        if networkAllowed {
+                            Button(L("重试")) { attempt += 1 }.buttonStyle(SettingsActionStyle())
+                        } else {
+                            Button(L("恢复行情联网")) { store.networkAllowed = true }.buttonStyle(SettingsActionStyle())
+                        }
                     }.padding(.horizontal, 12).padding(.vertical, 5)
                 } else if !isLoading { HStack(spacing: 5) { Image(systemName: search.isEmpty ? "chart.line.uptrend.xyaxis" : "line.3.horizontal.decrease").accessibilityHidden(true)
                         Text(search.isEmpty ? L("热门交易对") : LF("%d 个匹配结果", results.count))

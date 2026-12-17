@@ -949,8 +949,6 @@
 "联名" = "Collab";
 "联网" = "Network";
 "联网已关闭" = "Network Off";
-"联网控制" = "Network Controls";
-"联网控制、合约行情、天气与外部服务" = "Network switches, market tickers, weather, and external services";
 "联网服务可看到连接的 IP 地址。" = "Online services can see your connecting IP address.";
 "胜率" = "Win Rate";
 "胶片" = "35mm Film";
@@ -1237,7 +1235,6 @@
 "隐私与数据" = "Privacy & Data";
 "语言、登录启动、Dock 与菜单栏、应用图标" = "Language, launch at login, Dock & menu bar, app icon";
 "全局快捷键、应用内快捷键与 URL Scheme / Raycast 协议" = "Global shortcuts, in-app keys & URL Scheme / Raycast";
-"联网控制、外部服务与本机数据管理" = "Network controls, external services & local data";
 "实时打样、导出画幅、水印与语义高亮词库" = "Live proofing, export aspect ratios, watermark & highlight lexicon";
 "可直接用于 Raycast Quicklinks、Apple 快捷指令或终端 open 命令" = "Ready for Raycast Quicklinks, Apple Shortcuts or terminal open";
 "全部" = "All";
@@ -1425,3 +1422,16 @@
 "坚持" = "Streak";
 "纪念" = "Since";
 "展示今日喝水杯数" = "Shows today's water intake";
+"外部服务与本机数据管理" = "External services and local data";
+"获取交易对、报价和图标" = "Fetches trading pairs, quotes and icons";
+"按城市名搜索，按坐标查询天气" = "Searches by city and uses coordinates for forecasts";
+"草稿与凭据保存在这台 Mac 上。灯仔不收集使用统计。" = "Drafts and credentials stay on this Mac. Dengzai collects no usage statistics.";
+"天气与行情会定期刷新。联网服务可看到你的 IP 地址。" = "Weather and quotes refresh periodically. Online services can see your IP address.";
+"恢复天气联网" = "Reconnect weather";
+"恢复行情联网" = "Reconnect quotes";
+"发送笔记与链接" = "Sends notes and links";
+"发送笔记正文" = "Sends note text";
+"控制播放，获取专辑封面" = "Controls playback and fetches artwork";
+"按推文链接获取正文与图片" = "Fetches text and images from a post URL";
+"从 Yahoo Finance 获取报价" = "Fetches quotes from Yahoo Finance";
+"从 Frankfurter 获取汇率" = "Fetches rates from Frankfurter";

@@ -29,9 +29,12 @@ struct ClockWeatherBentoDetail: View {
             }
 
             HStack(spacing: 6) {
-                Button(store.city == nil ? L("选择…") : L("更换…")) { choosing = true }
-                    .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
-                    .disabled(!store.networkAllowed)
+                if store.networkAllowed {
+                    Button(store.city == nil ? L("选择…") : L("更换…")) { choosing = true }
+                        .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
+                } else {
+                    Button(L("恢复天气联网")) { store.networkAllowed = true }.buttonStyle(SettingsActionStyle())
+                }
                 if store.city != nil {
                     Button(L("清除")) { store.select(nil) }
                         .buttonStyle(SettingsActionStyle(horizontalPadding: 10))
