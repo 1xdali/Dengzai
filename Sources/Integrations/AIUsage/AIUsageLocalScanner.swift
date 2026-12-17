@@ -254,7 +254,7 @@ enum AIUsageLocalScanner {
     }
 
     /// Runs `agy usage --json` off the main thread with a bounded timeout.
-    static func fetchAntigravityUsageCLI(timeout: TimeInterval = 8.0) -> [AIUsageWindow]? {
+    static func fetchAntigravityUsageCLI(timeout: TimeInterval = 15.0) -> [AIUsageWindow]? {
         guard let executable = findAgyExecutable() else { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)

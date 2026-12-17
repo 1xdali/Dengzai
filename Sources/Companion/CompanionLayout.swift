@@ -1,12 +1,45 @@
 import Foundation
 
-enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, aiUsage, nowPlaying, musicControls, time, sound, keepAwake, notionForm, cardToaster, settings, clock, write
+enum CompanionItemGroup: String, CaseIterable, Identifiable, Sendable {
+    case info, control
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .info: return L("信息")
+        case .control: return L("控制")
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .info: return L("抬头即看的实时状态与数字")
+        case .control: return L("点按即触发的快捷开关与入口")
+        }
+    }
+}
+
+enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
+    case market, aiUsage, weather, stock, fx, countdown, hydration, nowPlaying, musicControls, time, sound, keepAwake, notionForm, cardToaster, settings, clock, write
+    var id: String { rawValue }
+    var group: CompanionItemGroup {
+        switch self {
+        case .market, .aiUsage, .weather, .stock, .fx, .countdown, .hydration, .nowPlaying, .time:
+            return .info
+        case .musicControls, .sound, .keepAwake, .notionForm, .cardToaster, .settings, .clock, .write:
+            return .control
+        }
+    }
+    static func items(in group: CompanionItemGroup) -> [CompanionItem] {
+        allCases.filter { $0.group == group }
+    }
     var title: String {
         switch self {
         case .market: return L("行情")
         case .aiUsage: return L("AI 用量")
+        case .weather: return L("天气")
+        case .stock: return L("股市")
+        case .fx: return L("汇率")
+        case .countdown: return L("倒计时")
+        case .hydration: return L("喝水进度")
         case .nowPlaying: return L("正在播放")
         case .musicControls: return L("播放控制")
         case .time: return L("时间")
@@ -23,6 +56,11 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .market: return L("所选交易对价格，点按打开 TradingView")
         case .aiUsage: return L("Codex / Claude / Antigravity / Grok 本地订阅用量，点按切换")
+        case .weather: return L("当前城市实时天气与温度，点按刷新")
+        case .stock: return L("美股、黄金与大盘指数，点按轮换标的")
+        case .fx: return L("美元、港币、欧元、英镑与日元兑人民币汇率，点按轮换")
+        case .countdown: return L("每日下班倒计时或重要倒数日，点按可快捷设置")
+        case .hydration: return L("展示今日喝水杯数")
         case .nowPlaying: return L("封面与曲名，未连接时显示连接按钮")
         case .musicControls: return L("上一首、播放／暂停、下一首与歌单")
         case .time: return L("点按时间切换 12／24 小时制")
@@ -39,6 +77,11 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .market: return 118
         case .aiUsage: return 96
+        case .weather: return 62
+        case .stock: return 116
+        case .fx: return 86
+        case .countdown: return 92
+        case .hydration: return 58
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)

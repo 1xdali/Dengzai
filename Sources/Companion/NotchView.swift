@@ -168,6 +168,16 @@ struct CompanionItemView: View {
             if let market { NotchMarketView(store: market) } else { Color.clear.frame(width: 0) }
         case .aiUsage:
             NotchAIUsageView(preferences: preferences)
+        case .weather:
+            NotchWeatherView(style: preferences.appearanceStyle, openSettings: { close(); settings() })
+        case .stock:
+            NotchStockView(style: preferences.appearanceStyle)
+        case .fx:
+            NotchFXView(style: preferences.appearanceStyle)
+        case .countdown:
+            NotchCountdownView(style: preferences.appearanceStyle)
+        case .hydration:
+            NotchHydrationView(style: preferences.appearanceStyle)
         case .nowPlaying:
             Group {
                 if music.connected || !bar {
@@ -230,7 +240,7 @@ struct CompanionItemView: View {
         case .sound:
             iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
         case .keepAwake:
-            CompanionKeepAwakeButton(context: context)
+            CompanionKeepAwakeButton(context: context, style: preferences.appearanceStyle)
         case .notionForm:
             iconButton { close(); (NSApp.delegate as? AppDelegate)?.showNotionForm() }
         case .cardToaster:
@@ -271,7 +281,7 @@ struct CompanionItemView: View {
 
     private func iconButton(muted: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            CompanionToolbarIcon(item: item, context: context, asset: preferences.marketAsset, muted: muted).contentShape(Rectangle())
+            CompanionToolbarIcon(item: item, context: context, asset: preferences.marketAsset, muted: muted, style: preferences.appearanceStyle).contentShape(Rectangle())
         }.buttonStyle(CompanionPressStyle()).accessibilityLabel(item.title).help(item.detail)
     }
 }
@@ -425,7 +435,7 @@ struct CompanionAIUsageLabel: View {
             if style == .obsidianGlass {
                 HStack(spacing: 4) {
                     Text(readout)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.95))
                         .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
                         .contentTransition(.numericText())
@@ -436,12 +446,10 @@ struct CompanionAIUsageLabel: View {
                 }
                 .fixedSize()
             } else {
-                Text(readout)
-                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced).monospacedDigit())
-                    .foregroundStyle(style == .braunCharcoal ? Color(hex: 0xF2F0E8).opacity(0.92) : .white.opacity(0.88))
-                    .contentTransition(.numericText())
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: readout)
-                    .fixedSize()
+                CompanionThemedMetricText(
+                    text: readout == "--" ? "—" : readout,
+                    style: style
+                )
             }
         }
         .padding(.horizontal, 3)

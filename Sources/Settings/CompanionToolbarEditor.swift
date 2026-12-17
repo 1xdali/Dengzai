@@ -40,7 +40,6 @@ struct CompanionToolbarEditor: View {
     private var maxWing: CGFloat {
         CompanionLayout.maxWing(screenWidth: screen?.frame.width ?? 1440, gap: cameraGap)
     }
-    private let libraryColumnCount = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -73,27 +72,45 @@ struct CompanionToolbarEditor: View {
                     .transition(.opacity)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader(title: L("可用项目"), hint: L("拖入上方或右键放置，拖回移除"))
-                let allItems = CompanionItem.allCases
-                let rowCount = (allItems.count + libraryColumnCount - 1) / libraryColumnCount
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(0..<rowCount, id: \.self) { row in
-                        HStack(spacing: 8) {
-                            ForEach(0..<libraryColumnCount, id: \.self) { col in
-                                let index = row * libraryColumnCount + col
-                                if index < allItems.count {
-                                    tile(allItems[index])
-                                } else {
-                                    Color.clear.frame(maxWidth: .infinity)
-                                }
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(CompanionItemGroup.allCases) { group in
+                    let groupItems = CompanionItem.items(in: group)
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(group.title)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.ink.opacity(0.86))
+                            Text(group.subtitle)
+                                .font(.system(size: 11))
+                                .foregroundStyle(palette.muted.opacity(0.85))
+                            Spacer(minLength: 6)
+                            if group == .info {
+                                Text(L("拖入上方或右键放置，拖回移除"))
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(palette.muted)
                             }
                         }
+
+                        CompanionFlowLayout(horizontalSpacing: 7, verticalSpacing: 7) {
+                            ForEach(groupItems) { item in
+                                tile(item)
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            SettingsMetrics.raised.opacity(palette.isDark ? 0.55 : 0.62),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(SettingsMetrics.border, lineWidth: 0.6)
+                        )
                     }
                 }
-                .contentShape(Rectangle())
-                .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.library] = $1 }
             }
+            .contentShape(Rectangle())
+            .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.library] = $1 }
 
             Rectangle()
                 .fill(SettingsMetrics.divider)
@@ -362,43 +379,20 @@ struct CompanionToolbarEditor: View {
 
     private func tile(_ item: CompanionItem) -> some View {
         let placed = layout.zone(of: item)
-        let isPlaced = placed != nil
-        return VStack(spacing: 5) {
-            CompanionItemGlyph(item: item, asset: preferences.marketAsset, size: item == .clock ? 16 : 15, artwork: marketArtwork)
-                .foregroundStyle(palette.ink.opacity(isPlaced ? 0.55 : 0.85))
-                .frame(width: 28, height: 28)
-                .background(
-                    Color.black.opacity(isPlaced ? 0.03 : 0.05),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
-            Text(L(item.title))
-                .font(.system(size: 11, weight: isPlaced ? .regular : .medium))
-                .foregroundStyle(palette.ink.opacity(isPlaced ? 0.5 : 0.9))
-                .lineLimit(1)
-        }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity)
-        .background(
-            SettingsMetrics.raised.opacity(isPlaced ? 0.42 : 0.92),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let isDraggingThis = insertion?.item == item
+        return CompanionHardwareTrayPiece(
+            item: item,
+            asset: preferences.marketAsset,
+            provider: provider,
+            style: preferences.appearanceStyle,
+            marketArtwork: marketArtwork,
+            palette: palette,
+            isPlaced: placed != nil,
+            isDragging: isDraggingThis
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.black.opacity(isPlaced ? 0.035 : 0.065), lineWidth: 0.7)
-        )
-        .overlay(alignment: .topTrailing) {
-            if isPlaced {
-                Circle()
-                    .fill(SettingsMetrics.accent.opacity(0.75))
-                    .frame(width: 5, height: 5)
-                    .padding(6)
-                    .allowsHitTesting(false)
-            }
-        }
-        .contentShape(Rectangle())
         .anchorPreference(key: DropAnchors.self, value: .bounds) { [.tile(item): $0] }
         .contextMenu { menu(for: item) }
+        .help("\(L(item.title)) · \(L(item.detail))")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L(item.title))
         .accessibilityIdentifier("companion-library-\(item.rawValue)")
@@ -408,7 +402,7 @@ struct CompanionToolbarEditor: View {
             ForEach(CompanionZone.allCases) { zone in
                 Button(LF("放到%@", L(zone.title))) { add(item, to: zone) }
             }
-            if isPlaced { Button(L("移除")) { remove(item) } }
+            if placed != nil { Button(L("移除")) { remove(item) } }
         }
     }
 
@@ -822,6 +816,33 @@ struct CompanionSampleItem: View {
                 displayMode: aiStore.displayMode,
                 style: style
             )
+        case .weather:
+            let reading = WeatherStore.shared.reading
+            CompanionWeatherLabel(
+                symbol: reading?.condition.symbol ?? "cloud.sun.fill",
+                temperature: reading.map { "\(Int($0.temperature.rounded()))°" } ?? "22°",
+                style: style
+            )
+        case .stock:
+            let store = CompanionStockStore.shared
+            CompanionStockLabel(
+                label: store.selectedSymbol.displayLabel,
+                price: store.currentQuote?.price ?? 123.3,
+                changePercent: store.currentQuote?.changePercent ?? 3.4,
+                style: style
+            )
+        case .fx:
+            let store = CompanionFXStore.shared
+            CompanionFXLabel(
+                code: store.selectedPair.shortCode,
+                rateText: store.ratesToCNY[store.selectedPair].map { String(format: "%.2f", $0) } ?? "6.71",
+                style: style
+            )
+        case .countdown:
+            let info = CompanionCountdownStore.shared.readout()
+            CompanionCountdownLabel(title: info.title, value: info.value, reached: info.reached, style: style)
+        case .hydration:
+            CompanionHydrationLabel(count: HydrationPreferences.shared.todayDrinkCount, style: style)
         case .nowPlaying:
             CompanionNowPlaying(image: nil, title: L("星航"), artist: L("灯仔"), context: context, scrollsOnHover: false)
                 .companionMusicSlot(context)
@@ -897,7 +918,207 @@ struct CompanionSampleItem: View {
             )
             .fixedSize(horizontal: true, vertical: false)
         default:
-            CompanionToolbarIcon(item: item, context: context, asset: asset)
+            CompanionToolbarIcon(item: item, context: context, asset: asset, style: style)
+        }
+    }
+}
+
+private struct CompanionFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 7
+    var verticalSpacing: CGFloat = 7
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .greatestFiniteMagnitude
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, usedWidth: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > maxWidth {
+                x = 0; y += rowHeight + verticalSpacing; rowHeight = 0
+            }
+            usedWidth = max(usedWidth, x + size.width)
+            rowHeight = max(rowHeight, size.height)
+            x += size.width + horizontalSpacing
+        }
+        return CGSize(width: proposal.width ?? usedWidth, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX; y += rowHeight + verticalSpacing; rowHeight = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            rowHeight = max(rowHeight, size.height)
+            x += size.width + horizontalSpacing
+        }
+    }
+}
+
+private struct CompanionHardwareTrayPiece: View {
+    let item: CompanionItem
+    let asset: MarketAsset
+    let provider: MusicProvider
+    let style: CompanionAppearanceStyle
+    let marketArtwork: CGImage?
+    let palette: ThemePalette
+    let isPlaced: Bool
+    let isDragging: Bool
+
+    @State private var hovering = false
+
+    private var recessed: Bool { isPlaced || isDragging }
+
+    private var moduleInk: Color {
+        style == .braunCharcoal ? Color(hex: 0xF2F0E8) : Color.white.opacity(0.94)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let lifted = hovering && !isDragging
+
+        Group {
+            if recessed {
+                recessedSlotContent
+            } else {
+                activeLegoContent
+            }
+        }
+        .padding(.horizontal, item.group == .info ? 8 : 10)
+        .frame(height: 32)
+        .background {
+            if recessed {
+                shape.fill(palette.ink.opacity(palette.isDark ? 0.045 : 0.03))
+            } else {
+                legoSurface(shape: shape)
+            }
+        }
+        .overlay {
+            if recessed {
+                shape.strokeBorder(
+                    (isDragging ? SettingsMetrics.accent : palette.ink).opacity(isDragging ? 0.65 : (hovering ? 0.28 : 0.16)),
+                    style: StrokeStyle(lineWidth: 0.9, dash: [3.5, 3])
+                )
+            } else {
+                shape.strokeBorder(
+                    lifted ? Color.white.opacity(0.36) : Color.white.opacity(style == .obsidianGlass ? 0.24 : 0.13),
+                    lineWidth: lifted ? 0.95 : 0.65
+                )
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if !recessed {
+                shape
+                    .strokeBorder(Color.black.opacity(0.42), lineWidth: 1.2)
+                    .mask(VStack { Spacer(); Rectangle().frame(height: 2.5) })
+                    .allowsHitTesting(false)
+            }
+        }
+        .offset(y: lifted && !recessed ? -1.5 : 0)
+        .animation(.easeOut(duration: 0.12), value: lifted)
+        .contentShape(Rectangle())
+        .onHover { over in
+            hovering = over
+            if over { NSCursor.openHand.set() } else { NSCursor.arrow.set() }
+        }
+        .onDisappear {
+            if hovering { NSCursor.arrow.set() }
+        }
+    }
+
+    // MARK: Active LEGO Brick Content (Both Info & Control)
+
+    @ViewBuilder
+    private var activeLegoContent: some View {
+        if item.group == .info {
+            Group {
+                if item == .nowPlaying {
+                    HStack(spacing: 5) {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(moduleInk.opacity(0.84))
+                        Text(L("星航 · 灯仔"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(moduleInk)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 4)
+                } else {
+                    CompanionSampleItem(
+                        item: item,
+                        context: .bar,
+                        asset: asset,
+                        provider: provider,
+                        style: style,
+                        marketArtwork: marketArtwork
+                    )
+                }
+            }
+            .foregroundStyle(moduleInk)
+        } else {
+            HStack(spacing: 6) {
+                CompanionItemGlyph(
+                    item: item,
+                    asset: asset,
+                    size: item == .clock ? 14.5 : 14,
+                    artwork: marketArtwork,
+                    style: style
+                )
+                .foregroundStyle(moduleInk)
+                .frame(width: 16, height: 16)
+
+                Text(L(item.title))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(moduleInk)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    // MARK: Recessed Empty Slot (Placed or Dragging)
+
+    private var recessedSlotContent: some View {
+        HStack(spacing: 5.5) {
+            CompanionItemGlyph(
+                item: item,
+                asset: asset,
+                size: item == .clock ? 13.5 : 13,
+                artwork: marketArtwork,
+                style: .classic
+            )
+            .foregroundStyle(palette.ink.opacity(hovering ? 0.56 : 0.36))
+            .frame(width: 15, height: 15)
+
+            Text(L(item.title))
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(palette.ink.opacity(hovering ? 0.62 : 0.40))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 2)
+    }
+
+    @ViewBuilder
+    private func legoSurface(shape: RoundedRectangle) -> some View {
+        switch style {
+        case .classic:
+            shape.fill(Color(hex: 0x0D0E10))
+        case .braunCharcoal:
+            shape.fill(
+                LinearGradient(
+                    colors: [Color(hex: 0x262522), Color(hex: 0x181715)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        case .obsidianGlass:
+            shape.fill(
+                LinearGradient(
+                    colors: [Color(hex: 0x1D2536), Color(hex: 0x10141F)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
         }
     }
 }

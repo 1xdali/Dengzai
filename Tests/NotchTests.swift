@@ -361,3 +361,69 @@ func testCompanionLayoutPresetsMigrationAndEditing() throws {
     prefs.allowsExpansion = true
     XCTAssertEqual(prefs.layout, .compact)
 }
+
+@MainActor
+func testCompanionInfoControlGroupsAndLiveMetricParsers() throws {
+    let infoItems = CompanionItem.items(in: .info)
+    let controlItems = CompanionItem.items(in: .control)
+    XCTAssertEqual(infoItems.count + controlItems.count, CompanionItem.allCases.count)
+    XCTAssertTrue(infoItems.contains(.weather))
+    XCTAssertTrue(infoItems.contains(.stock))
+    XCTAssertTrue(infoItems.contains(.fx))
+    XCTAssertTrue(infoItems.contains(.countdown))
+    XCTAssertTrue(infoItems.contains(.hydration))
+    XCTAssertTrue(controlItems.contains(.keepAwake))
+    XCTAssertTrue(controlItems.contains(.musicControls))
+
+    let fxJSON = Data(#"{"base":"USD","rates":{"CNY":7.2,"HKD":7.8,"EUR":0.9,"GBP":0.8,"JPY":150.0}}"#.utf8)
+    let rates = try XCTUnwrap(CompanionFXStore.parseFrankfurterJSON(fxJSON))
+    XCTAssertTrue(abs((rates[.usdCny] ?? 0) - 7.2) < 0.0001)
+    XCTAssertTrue(abs((rates[.eurCny] ?? 0) - 8.0) < 0.0001)
+    XCTAssertTrue(abs((rates[.jpy100Cny] ?? 0) - 4.8) < 0.0001)
+
+    let yahooJSON = Data(#"{"chart":{"result":[{"meta":{"regularMarketPrice":123.28,"regularMarketChangePercent":3.405}}]}}"#.utf8)
+    let quote = try XCTUnwrap(CompanionStockStore.parseYahooChartJSON(yahooJSON))
+    XCTAssertTrue(abs(quote.price - 123.28) < 0.0001)
+    XCTAssertTrue(abs(quote.changePercent - 3.405) < 0.0001)
+
+    let suite = UserDefaults(suiteName: "test.dengzai.countdown.\(UUID().uuidString)")!
+    let countdown = CompanionCountdownStore(defaults: suite)
+    countdown.mode = .dailyTime
+    countdown.label = "下班"
+    countdown.dailyMinutes = 18 * 60
+    var comps = DateComponents()
+    comps.year = 2026; comps.month = 12; comps.day = 17; comps.hour = 15; comps.minute = 45
+    let cal = Calendar(identifier: .gregorian)
+    let now = try XCTUnwrap(cal.date(from: comps))
+    let readout = countdown.readout(at: now, calendar: cal)
+    XCTAssertEqual(readout.title, "下班")
+    XCTAssertEqual(readout.value, "2h15m")
+    XCTAssertFalse(readout.reached)
+
+    countdown.direction = .countup
+    countdown.label = "上班"
+    countdown.dailyMinutes = 9 * 60
+    let countupTime = countdown.readout(at: now, calendar: cal)
+    XCTAssertEqual(countupTime.title, "上班")
+    XCTAssertEqual(countupTime.value, "6h45m")
+    XCTAssertTrue(countupTime.reached)
+
+    countdown.mode = .targetDate
+    countdown.targetDate = cal.date(byAdding: .day, value: -10, to: now)!
+    let countupDate = countdown.readout(at: now, calendar: cal)
+    XCTAssertEqual(countupDate.value, "10d")
+
+    XCTAssertEqual(CompanionCountdownStore.parseTimeInput("18:30"), 18 * 60 + 30)
+    XCTAssertEqual(CompanionCountdownStore.parseTimeInput("18：05"), 18 * 60 + 5)
+    XCTAssertEqual(CompanionCountdownStore.parseTimeInput("0930"), 9 * 60 + 30)
+    XCTAssertEqual(CompanionCountdownStore.parseTimeInput("9"), 9 * 60)
+    XCTAssertTrue(CompanionCountdownStore.parseTimeInput("25:00") == nil)
+    let parsedDate = try XCTUnwrap(CompanionCountdownStore.parseDateInput("2026/12/31", reference: now, calendar: cal))
+    XCTAssertEqual(cal.component(.year, from: parsedDate), 2026)
+    XCTAssertEqual(cal.component(.month, from: parsedDate), 12)
+    XCTAssertEqual(cal.component(.day, from: parsedDate), 31)
+    let shortDate = try XCTUnwrap(CompanionCountdownStore.parseDateInput("12-25", reference: now, calendar: cal))
+    XCTAssertEqual(cal.component(.month, from: shortDate), 12)
+    XCTAssertEqual(cal.component(.day, from: shortDate), 25)
+    XCTAssertTrue(CompanionCountdownStore.parseDateInput("2026-02-30", reference: now, calendar: cal) == nil)
+}

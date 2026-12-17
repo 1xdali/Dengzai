@@ -5,8 +5,9 @@ struct CompanionToolbarIcon: View {
     let context: CompanionItemView.Context
     let asset: MarketAsset
     var muted = false
+    var style: CompanionAppearanceStyle = .classic
     var body: some View {
-        CompanionItemGlyph(item: item, asset: asset, size: item == .clock || context == .bar ? 17 : 15, muted: muted)
+        CompanionItemGlyph(item: item, asset: asset, size: item == .clock || context == .bar ? 17 : 15, muted: muted, style: style)
             .trayInk()
             .frame(width: item.slotWidth(), height: context == .bar ? 24 : 26)
     }
@@ -18,15 +19,21 @@ struct CompanionItemGlyph: View {
     var size: CGFloat
     var muted = false
     var artwork: CGImage? = nil
+    var style: CompanionAppearanceStyle = .classic
     var body: some View {
         switch item {
         case .market: NotchPixelAssetIcon(asset: asset, size: size + 2, artwork: artwork)
         case .aiUsage: AIProviderBadge(provider: AIUsageStore.shared.selectedProvider, size: size + 2)
+        case .weather: Image(systemName: "cloud.sun.fill").symbolRenderingMode(.hierarchical).font(.system(size: size - 1))
+        case .stock: Image(systemName: "chart.line.uptrend.xyaxis").font(.system(size: size - 1.5, weight: .semibold))
+        case .fx: Image(systemName: "dollarsign.arrow.circlepath").font(.system(size: size - 1.5, weight: .medium))
+        case .countdown: Image(systemName: "hourglass").font(.system(size: size - 1.5, weight: .medium))
+        case .hydration: Image(systemName: "drop.fill").font(.system(size: size - 1.5, weight: .medium))
         case .nowPlaying: Image(systemName: "music.note").font(.system(size: size - 1))
         case .musicControls: PhosphorIcon("play", size: size)
         case .time: Text("9:41").font(.system(size: size * 0.7, weight: .semibold, design: .monospaced)).fixedSize()
         case .sound: outline(muted ? "speaker-slash" : "speaker-high", extent: size - 1.5)
-        case .keepAwake: CompanionKeepAwakeGlyph(size: size - 0.5, active: KeepAwakeController.shared.enabled)
+        case .keepAwake: CompanionKeepAwakeGlyph(size: size - 0.5, active: KeepAwakeController.shared.enabled, style: style)
         case .notionForm: CompanionNotionFormGlyph(size: size - 0.5)
         case .cardToaster: CompanionCardToasterGlyph(size: size - 0.5)
         case .settings: outline("gear", extent: size - 0.5)
@@ -121,65 +128,84 @@ struct CompanionCardToasterGlyph: View {
     }
 }
 
-/// Caffeine coffee-cup glyph for Companion bar & settings palette.
-/// Clean monochrome outline when OFF; warm glowing amber-gold filled cup with soft steam wisps when ON.
+/// Display keep-awake glyph tailored to Classic (pixel), Braun Charcoal (dot-matrix + vermilion), and Obsidian Glass.
 struct CompanionKeepAwakeGlyph: View {
     let size: CGFloat
     var active: Bool = false
+    var style: CompanionAppearanceStyle = .classic
+
+    private static let frameRows: [String] = [
+        "111111111",
+        "100000001",
+        "100000001",
+        "100000001",
+        "100000001",
+        "111111111",
+        "000010000",
+        "001111100"
+    ]
+
+    private static let dotRows: [String] = [
+        "000000000",
+        "000000000",
+        "000111000",
+        "000111000",
+        "000000000",
+        "000000000",
+        "000000000",
+        "000000000"
+    ]
 
     var body: some View {
-        ZStack {
-            if active {
-                // Soft warm amber halo when Keep Awake is active
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [Color(hex: 0xF59E0B).opacity(0.36), Color(hex: 0xF59E0B).opacity(0.0)],
-                            center: .center,
-                            startRadius: 1,
-                            endRadius: size * 0.72
-                        )
-                    )
-                    .frame(width: size * 1.4, height: size * 1.4)
-
-                // Delicate warm steam wisps above the cup rim
-                HStack(spacing: size * 0.14) {
-                    Capsule(style: .continuous)
-                        .fill(Color(hex: 0xFEF3C7).opacity(0.82))
-                        .frame(width: max(1.1, size * 0.075), height: size * 0.24)
-                    Capsule(style: .continuous)
-                        .fill(Color(hex: 0xFDE68A).opacity(0.68))
-                        .frame(width: max(1.1, size * 0.075), height: size * 0.18)
-                        .offset(y: size * 0.03)
+        Group {
+            switch style {
+            case .classic:
+                ZStack {
+                    PixelMatrixShape(rows: Self.frameRows, dotMatrix: false)
+                        .fill(active ? Color(hex: 0xFBBF24) : Color.primary)
+                    if active {
+                        PixelMatrixShape(rows: Self.dotRows, dotMatrix: false)
+                            .fill(Color(hex: 0xFDE68A))
+                    }
                 }
-                .offset(x: -size * 0.08, y: -size * 0.44)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            case .braunCharcoal:
+                ZStack {
+                    PixelMatrixShape(rows: Self.frameRows, dotMatrix: true)
+                        .fill(Color(hex: 0xF2F0E8).opacity(active ? 0.96 : 0.85))
+                    if active {
+                        PixelMatrixShape(rows: Self.dotRows, dotMatrix: true)
+                            .fill(Color(hex: 0xF04A1A))
+                    }
+                }
+            case .obsidianGlass:
+                let w = size * 0.96, h = size * 0.64, stroke = max(1.15, size * 0.08), radius = size * 0.16
+                VStack(spacing: max(1.2, size * 0.08)) {
+                    ZStack {
+                        if active {
+                            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                                .fill(LinearGradient(colors: [Color(hex: 0xFDE68A).opacity(0.34), Color(hex: 0xF59E0B).opacity(0.16)], startPoint: .top, endPoint: .bottom))
+                            Circle().fill(Color(hex: 0xFBBF24)).frame(width: max(3.4, size * 0.23), height: max(3.4, size * 0.23))
+                        }
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(active ? Color(hex: 0xFBBF24) : Color.white.opacity(0.92), lineWidth: stroke)
+                    }
+                    .frame(width: w, height: h)
+                    Capsule(style: .continuous)
+                        .fill(active ? Color(hex: 0xFBBF24).opacity(0.92) : Color.white.opacity(0.92))
+                        .frame(width: w * 0.44, height: stroke)
+                }
+                .shadow(color: .black.opacity(0.38), radius: 1.5, y: 0.6)
             }
-
-            Image(systemName: active ? "cup.and.saucer.fill" : "cup.and.saucer")
-                .font(.system(size: size * 0.84, weight: active ? .medium : .regular))
-                .foregroundStyle(
-                    active
-                        ? AnyShapeStyle(
-                            LinearGradient(
-                                colors: [Color(hex: 0xFDE047), Color(hex: 0xF59E0B)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        : AnyShapeStyle(.primary)
-                )
-                .offset(y: active ? size * 0.06 : 0)
-                .scaleEffect(active ? 1.04 : 1.0)
         }
         .frame(width: size, height: size)
-        .animation(.spring(response: 0.24, dampingFraction: 0.74), value: active)
+        .animation(.easeInOut(duration: 0.16), value: active)
         .accessibilityHidden(true)
     }
 }
 
 struct CompanionKeepAwakeButton: View {
     let context: CompanionItemView.Context
+    var style: CompanionAppearanceStyle = .classic
     @ObservedObject private var keepAwake = KeepAwakeController.shared
 
     var body: some View {
@@ -188,11 +214,11 @@ struct CompanionKeepAwakeButton: View {
         let tooltip = active ? L("防休眠已开启 · 点按关闭") : L("防休眠已关闭 · 点按保持常亮")
 
         Button {
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.74)) {
+            withAnimation(.easeInOut(duration: 0.16)) {
                 keepAwake.enabled.toggle()
             }
         } label: {
-            CompanionKeepAwakeGlyph(size: iconSize, active: active)
+            CompanionKeepAwakeGlyph(size: iconSize, active: active, style: style)
                 .trayInk()
                 .frame(width: CompanionItem.keepAwake.slotWidth(), height: context == .bar ? 24 : 26)
                 .contentShape(Rectangle())
