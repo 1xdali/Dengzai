@@ -17,6 +17,7 @@ struct SettingsSidebarArtwork: View {
             .overlay { glyph }
             .clipShape(tile)
             .frame(width: SettingsMetrics.sidebarIcon, height: SettingsMetrics.sidebarIcon)
+            .drawingGroup()
             .shadow(color: .black.opacity(0.1), radius: 0.4, y: 0.35)
             .accessibilityHidden(true)
     }
@@ -153,6 +154,7 @@ struct NotionFormTileArtwork: View {
             }
             .clipShape(tile)
             .frame(width: SettingsMetrics.sidebarIcon, height: SettingsMetrics.sidebarIcon)
+            .drawingGroup()
             .shadow(color: .black.opacity(0.1), radius: 0.4, y: 0.35)
             .accessibilityHidden(true)
     }

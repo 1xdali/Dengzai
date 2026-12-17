@@ -11,7 +11,7 @@ struct AIUsageSettingsPage: View {
     var body: some View {
         let _ = languageStore.effective
         ScrollView {
-            VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
+            VStack(alignment: .leading, spacing: 14) {
                 headerToolbar
 
                 VStack(spacing: Spacing.sm) {
@@ -21,7 +21,7 @@ struct AIUsageSettingsPage: View {
                 }
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
-            .padding(.top, Spacing.xs)
+            .padding(.top, 8)
             .padding(.bottom, SettingsMetrics.pageInset)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -35,62 +35,54 @@ struct AIUsageSettingsPage: View {
     // MARK: - Top Header Bar
 
     private var headerToolbar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 10) {
-                Text(L("AI 订阅用量"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(SettingsMetrics.ink)
-                Spacer(minLength: 8)
-
-                Button {
-                    store.refresh(force: true)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10.5, weight: .semibold))
-                        Text(store.isRefreshing ? L("刷新中…") : L("刷新"))
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                }
-                .buttonStyle(SettingsActionStyle())
-                .disabled(store.isRefreshing)
+        HStack(alignment: .center, spacing: 10) {
+            HStack(spacing: 6) {
+                Text(L("显示周期"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(SettingsMetrics.muted)
+                SettingsSegmentedControl(
+                    options: AIUsageWindowPreference.allCases,
+                    selection: $store.preferredWindow
+                ) { $0.title }
             }
 
-            HStack(spacing: 12) {
-                HStack(spacing: 6) {
-                    Text(L("显示周期"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(SettingsMetrics.muted)
-                    SettingsSegmentedControl(
-                        options: AIUsageWindowPreference.allCases,
-                        selection: $store.preferredWindow
-                    ) { $0.title }
-                }
+            Rectangle()
+                .fill(SettingsMetrics.divider)
+                .frame(width: 0.75, height: 18)
 
-                Divider()
-                    .frame(height: 16)
-
-                HStack(spacing: 6) {
-                    Text(L("显示口径"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(SettingsMetrics.muted)
-                    SettingsSegmentedControl(
-                        options: AIUsageDisplayMode.allCases,
-                        selection: $store.displayMode
-                    ) { $0.title }
-                }
-
-                Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Text(L("显示口径"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(SettingsMetrics.muted)
+                SettingsSegmentedControl(
+                    options: AIUsageDisplayMode.allCases,
+                    selection: $store.displayMode
+                ) { $0.title }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(SettingsMetrics.raised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(SettingsMetrics.divider, lineWidth: 0.7)
-            )
+
+            Spacer(minLength: 6)
+
+            Button {
+                store.refresh(force: true)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(store.isRefreshing ? L("刷新中…") : L("刷新"))
+                        .font(.system(size: 12, weight: .medium))
+                }
+            }
+            .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
+            .disabled(store.isRefreshing)
         }
-        .padding(.bottom, 2)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
+                .strokeBorder(SettingsMetrics.border, lineWidth: 0.65)
+        )
     }
 
     // MARK: - Per-Provider Quota & Account Card
@@ -244,9 +236,8 @@ struct AIUsageSettingsPage: View {
         .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
-                .strokeBorder(SettingsMetrics.border, lineWidth: 0.5)
+                .strokeBorder(SettingsMetrics.border, lineWidth: 0.65)
         )
-        .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
     }
 
     @ViewBuilder

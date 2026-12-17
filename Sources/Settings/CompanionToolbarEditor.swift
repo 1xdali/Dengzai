@@ -40,7 +40,7 @@ struct CompanionToolbarEditor: View {
     private var maxWing: CGFloat {
         CompanionLayout.maxWing(screenWidth: screen?.frame.width ?? 1440, gap: cameraGap)
     }
-    private let libraryColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+    private let libraryColumnCount = 5
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -75,8 +75,21 @@ struct CompanionToolbarEditor: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 sectionHeader(title: L("可用项目"), hint: L("拖入上方或右键放置，拖回移除"))
-                LazyVGrid(columns: libraryColumns, alignment: .leading, spacing: 8) {
-                    ForEach(CompanionItem.allCases) { item in tile(item) }
+                let allItems = CompanionItem.allCases
+                let rowCount = (allItems.count + libraryColumnCount - 1) / libraryColumnCount
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(0..<rowCount, id: \.self) { row in
+                        HStack(spacing: 8) {
+                            ForEach(0..<libraryColumnCount, id: \.self) { col in
+                                let index = row * libraryColumnCount + col
+                                if index < allItems.count {
+                                    tile(allItems[index])
+                                } else {
+                                    Color.clear.frame(maxWidth: .infinity)
+                                }
+                            }
+                        }
+                    }
                 }
                 .contentShape(Rectangle())
                 .transformAnchorPreference(key: DropAnchors.self, value: .bounds) { $0[.library] = $1 }

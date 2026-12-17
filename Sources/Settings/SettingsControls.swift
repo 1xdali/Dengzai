@@ -92,8 +92,7 @@ struct SettingsCard<Content:View>:View {
     @ViewBuilder let content:Content
     var body:some View { SettingsDividedStack { content }.font(SettingsMetrics.body).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,Spacing.xxs).frame(maxWidth:.infinity,alignment:.leading)
             .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous).strokeBorder(SettingsMetrics.border,lineWidth:0.5))
-            .shadow(color:.black.opacity(0.03),radius:2,y:1) } }
+            .overlay(RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous).strokeBorder(SettingsMetrics.border,lineWidth:0.5)) } }
 struct SettingsSection<Content:View>:View { let title:String
     var detail:String? = nil
     var footer:String? = nil
@@ -107,7 +106,6 @@ struct SettingsSection<Content:View>:View { let title:String
                 .font(SettingsMetrics.body).controlSize(.regular).padding(.horizontal,SettingsMetrics.cardInset).padding(.vertical,Spacing.xxs).frame(maxWidth:.infinity,alignment:.leading)
                 .background(SettingsMetrics.card,in:RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous))
                 .overlay(RoundedRectangle(cornerRadius:SettingsMetrics.cardRadius,style:.continuous).strokeBorder(SettingsMetrics.border,lineWidth:0.5))
-                .shadow(color:.black.opacity(palette.isDark ? 0 : 0.03),radius:2,y:1)
             if let footer { Text(L(footer)).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).fixedSize(horizontal:false,vertical:true).padding(.horizontal,Spacing.xxs) } } } }
 struct SettingsToggleRow:View { let title:String
     var detail:String? = nil

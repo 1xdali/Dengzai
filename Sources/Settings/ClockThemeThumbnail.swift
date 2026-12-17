@@ -6,50 +6,65 @@ struct ClockThemeCatalog: View {
     private let tileShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 10), count: 3), spacing: 10) {
-            ForEach(clockThemes.indices, id: \.self) { index in
-                let theme = clockThemes[index]
-                let selected = selection == index
-                Button {
-                    if !selected { selection = index }
-                } label: {
-                    VStack(spacing: 6) {
-                        ClockThemeThumbnail(theme: theme)
-                            .shadow(color: .black.opacity(0.08), radius: 3, y: 1.5)
-                        HStack(spacing: 4) {
-                            Text(L(theme.name))
-                                .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? palette.ink : palette.muted)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
-                            if selected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Color(hex: 0x0A72F5))
-                                    .accessibilityHidden(true)
-                            }
+        let count = clockThemes.count
+        let rowCount = (count + 2) / 3
+        VStack(spacing: 10) {
+            ForEach(0..<rowCount, id: \.self) { row in
+                HStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { col in
+                        let index = row * 3 + col
+                        if index < count {
+                            themeTile(index: index)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity)
                         }
-                        .padding(.horizontal, 2)
                     }
-                    .padding(8)
-                    .background(
-                        SettingsMetrics.raised.opacity(selected ? 1 : 0.72),
-                        in: tileShape
-                    )
-                    .overlay(
-                        tileShape.strokeBorder(
-                            selected ? Color(hex: 0x0A72F5).opacity(0.6) : Color.black.opacity(0.065),
-                            lineWidth: selected ? 1.2 : 0.7
-                        )
-                    )
-                    .contentShape(tileShape)
                 }
-                .buttonStyle(ClockThemeTileButtonStyle())
-                .accessibilityLabel(LF("时钟主题：%@", L(theme.name)))
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .frame(maxWidth: 720)
+    }
+
+    private func themeTile(index: Int) -> some View {
+        let theme = clockThemes[index]
+        let selected = selection == index
+        return Button {
+            if !selected { selection = index }
+        } label: {
+            VStack(spacing: 6) {
+                ClockThemeThumbnail(theme: theme)
+                    .shadow(color: .black.opacity(0.08), radius: 3, y: 1.5)
+                HStack(spacing: 4) {
+                    Text(L(theme.name))
+                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? palette.ink : palette.muted)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color(hex: 0x0A72F5))
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+            .padding(8)
+            .background(
+                SettingsMetrics.raised.opacity(selected ? 1 : 0.72),
+                in: tileShape
+            )
+            .overlay(
+                tileShape.strokeBorder(
+                    selected ? Color(hex: 0x0A72F5).opacity(0.6) : Color.black.opacity(0.065),
+                    lineWidth: selected ? 1.2 : 0.7
+                )
+            )
+            .contentShape(tileShape)
+        }
+        .buttonStyle(ClockThemeTileButtonStyle())
+        .accessibilityLabel(LF("时钟主题：%@", L(theme.name)))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

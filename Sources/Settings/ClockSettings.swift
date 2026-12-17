@@ -281,7 +281,6 @@ struct ClockSettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(SettingsMetrics.card, in: tileShape)
             .overlay(tileShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-            .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
 
             // Right Bento Tile: Left Side Screen (Weather & Hydration)
             VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -308,7 +307,6 @@ struct ClockSettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(SettingsMetrics.card, in: tileShape)
             .overlay(tileShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-            .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -349,7 +347,6 @@ struct ClockSettingsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(SettingsMetrics.card, in: cardShape)
         .overlay(cardShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-        .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
     }
 }
 

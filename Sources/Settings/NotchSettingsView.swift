@@ -17,11 +17,7 @@ struct NotchDisplaySettingsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
-            SettingsSection(
-                title: "陪伴栏布局",
-                divided: false,
-                palette: palette
-            ) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
                 HStack(alignment: .center, spacing: 12) {
                     Text(L("外观风格"))
                         .font(.system(size: 13, weight: .medium))
@@ -29,8 +25,6 @@ struct NotchDisplaySettingsCard: View {
                     Spacer(minLength: 8)
                     CompanionStyleSwitcher(selection: $preferences.appearanceStyle)
                 }
-                .padding(.top, 4)
-                .padding(.bottom, 2)
 
                 CompanionToolbarEditor(
                     preferences: preferences,
@@ -42,6 +36,14 @@ struct NotchDisplaySettingsCard: View {
                     if artworks != $0 { artworks = $0 }
                 }
             }
+            .padding(.horizontal, SettingsMetrics.cardInset)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
+                    .strokeBorder(SettingsMetrics.border, lineWidth: 0.5)
+            )
 
             SettingsSection(title: "显示与行为", palette: palette) {
                 SettingsToggleRow(

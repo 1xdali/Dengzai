@@ -193,7 +193,6 @@ struct CreationSettingsView: View {
         .padding(Spacing.md)
         .background(SettingsMetrics.card, in: cardShape)
         .overlay(cardShape.strokeBorder(SettingsMetrics.border, lineWidth: 0.5))
-        .shadow(color: .black.opacity(palette.isDark ? 0 : 0.03), radius: 2, y: 1)
     }
 
     private var miniatureCreationWindow: some View {
