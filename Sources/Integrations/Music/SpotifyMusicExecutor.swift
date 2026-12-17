@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 enum MusicProvider: String, CaseIterable {
     case appleMusic, spotify, podcasts, mygoMusic
     var name: String { switch self {
@@ -29,24 +30,69 @@ struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(d
     private static let artworkSession: URLSession = { let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 8; configuration.timeoutIntervalForResource = 8; return URLSession(configuration: configuration)
     }()
+    private static let statusQueue = DispatchQueue(label: "dengzai.spotify.status", qos: .userInitiated)
+
+    static func canAttach() async -> Bool {
+        await withCheckedContinuation { continuation in
+            statusQueue.async {
+                guard let target = runningTarget() else { return continuation.resume(returning: false) }
+                let result = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, false)
+                continuation.resume(returning: result == noErr)
+            }
+        }
+    }
+
+    // Target the running PID so a read cannot relaunch Spotify after the user quits it.
+    private static func runningTarget() -> NSAppleEventDescriptor? {
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: MusicProvider.spotify.bundleID)
+        guard let app = apps.first(where: { !$0.isTerminated }) else { return nil }
+        return NSAppleEventDescriptor(processIdentifier: app.processIdentifier)
+    }
+
+    private static func code(_ value: String) -> FourCharCode {
+        value.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
+    }
+
+    private static func property(_ name: String, of parent: NSAppleEventDescriptor = .null()) throws -> NSAppleEventDescriptor {
+        let record = NSAppleEventDescriptor.record()
+        record.setDescriptor(.init(typeCode: code("prop")), forKeyword: code("want"))
+        record.setDescriptor(.init(enumCode: code("prop")), forKeyword: code("form"))
+        record.setDescriptor(.init(typeCode: code(name)), forKeyword: code("seld"))
+        record.setDescriptor(parent, forKeyword: code("from"))
+        guard let specifier = record.coerce(toDescriptorType: code("obj ")) else { throw unavailable }
+        return specifier
+    }
+
+    private static func readStatus() throws -> MusicSnapshot {
+        guard let target = runningTarget() else { return MusicSnapshot() }
+        func read(_ property: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
+            let event = NSAppleEventDescriptor(eventClass: code("core"), eventID: code("getd"),
+                                               targetDescriptor: target, returnID: -1, transactionID: 0)
+            event.setParam(property, forKeyword: code("----"))
+            let reply = try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: 1)
+            if let error = reply.paramDescriptor(forKeyword: code("errn")), error.int32Value != 0 {
+                throw NSError(domain: NSOSStatusErrorDomain, code: Int(error.int32Value))
+            }
+            guard let value = reply.paramDescriptor(forKeyword: code("----")) else { throw unavailable }
+            return value
+        }
+
+        // Spotify exposes player state independently of the current track.
+        let state = try read(property("pPlS")).enumCodeValue
+        guard [code("kPSP"), code("kPSp"), code("kPSS")].contains(state) else { throw unavailable }
+        var snapshot = MusicSnapshot(running: true, playing: state == code("kPSP"))
+        let track = try property("pTrk")
+        do {
+            snapshot.title = try read(property("pnam", of: track)).stringValue ?? ""
+            snapshot.artist = try read(property("pArt", of: track)).stringValue ?? ""
+        } catch let error as NSError where error.code == -1728 || error.code == -10000 {
+            // A newly opened player can have no current track yet.
+        }
+        return snapshot
+    }
+
     static func script(for command: MusicCommand) -> String? { let body: String
         switch command {
-        case .status:
-            body = """
-            var result={running:false,playing:false,title:'',artist:''};
-            try{result.running=Boolean(spotify.running());}catch(error){}
-            if(result.running){
-                try{result.playing=String(spotify.playerState()).toLowerCase()==='playing';}catch(error){
-                    var msg=String(error||'');
-                    if(msg.indexOf('1743')!==-1||msg.toLowerCase().indexOf('not authorized')!==-1){throw error;}
-                    result.running=false;
-                }
-                if(result.running){
-                    try{var track=spotify.currentTrack;result.title=track.name()||'';result.artist=track.artist()||'';}catch(error){}
-                }
-            }
-            JSON.stringify(result);
-            """
         case .artwork: body = "var u='';try{if(spotify.running())u=String(spotify.currentTrack.artworkUrl()||'');}catch(error){}u;"
         case .playPause: body = "if(spotify.running())spotify.playpause();'{}';"
         case .pause: body = "if(spotify.running())spotify.pause();'{}';"
@@ -54,7 +100,15 @@ struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(d
         case .next: body = "if(spotify.running())spotify.nextTrack();'{}';"
         default: return nil }
         return "var spotify=Application('\(MusicProvider.spotify.bundleID)');\n" + body }
-    func execute(_ command: MusicCommand) async throws -> Data { guard let script = Self.script(for: command) else { throw Self.unavailable }
+    func execute(_ command: MusicCommand) async throws -> Data {
+        if command == .status {
+            return try await withCheckedThrowingContinuation { continuation in
+                Self.statusQueue.async {
+                    continuation.resume(with: Result { try JSONEncoder().encode(Self.readStatus()) })
+                }
+            }
+        }
+        guard let script = Self.script(for: command) else { throw Self.unavailable }
         let data = try await SystemMusicExecutor.runScript(script, language: "JavaScript"); guard case .artwork = command else { return data }
         guard let text = String(data: data, encoding: .utf8), let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), Self.isArtworkURL(url) else { return Data() }
         let (bytes, response) = try await Self.artworkSession.bytes(from: url); let limit = 2 * 1024 * 1024

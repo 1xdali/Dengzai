@@ -104,6 +104,49 @@ final class NotchTests: XCTestCase {
         music.setVisible(false)
     }
 
+    @MainActor func testSpotifyPassiveAttachment() async throws {
+        let spotify = FakeSpotifyExecutor()
+        var authorized = false
+        let music = AppleMusicStore(spotifyExecutor: spotify, openPlayer: { _, _ in
+            fatalError("A passive status check must not launch the player")
+        }, installedURL: { _ in URL(fileURLWithPath: "/Applications/Player.app") },
+           spotifyCanAttach: { authorized })
+        func waitForTrack() async throws {
+            for _ in 0..<100 {
+                if !music.snapshot.title.isEmpty { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertTrue(music.connected && !music.busy)
+            XCTAssertEqual(music.snapshot.title, "Spotify song")
+        }
+
+        music.selectProvider(.spotify)
+        music.setVisible(true)
+        try await Task.sleep(for: .milliseconds(30))
+        XCTAssertTrue(await spotify.history().isEmpty)
+        authorized = true
+        music.setVisible(false)
+        await spotify.configure(coldStartNotRunning: 0, coldStartTransientErrors: 1)
+        music.setVisible(true)
+        try await Task.sleep(for: .milliseconds(30))
+        music.selectProvider(.appleMusic)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(!music.connected && music.snapshot.title.isEmpty)
+
+        await spotify.queueEmptyTrack()
+        music.selectProvider(.spotify)
+        try await waitForTrack()
+        await spotify.quit()
+        await music.pollStatusOnceForTesting()
+        XCTAssertFalse(music.connected)
+        music.setVisible(false)
+        await spotify.relaunch()
+        music.setVisible(true)
+        try await waitForTrack()
+        await music.pauseForTermination()
+        XCTAssertFalse(await spotify.history().contains(.pause))
+    }
+
     @MainActor func testSpotifyProvider() async throws {
         let domain = ["dengzai", "spotify", "logic", UUID().uuidString].joined(separator: ".")
         let defaults = UserDefaults(suiteName: domain)!
@@ -199,14 +242,13 @@ final class NotchTests: XCTestCase {
         XCTAssertEqual(music.snapshot.title, "Test song")
         music.setVisible(false)
 
-        for command in [MusicCommand.status, .artwork, .playPause, .pause, .previous, .next] {
+        for command in [MusicCommand.artwork, .playPause, .pause, .previous, .next] {
             let script = try XCTUnwrap(SpotifyMusicExecutor.script(for: command))
             XCTAssertTrue(script.contains("Application('com.spotify.client')"))
             XCTAssertFalse(script.contains("com.apple.Music"))
         }
         XCTAssertTrue(SpotifyMusicExecutor.script(for: .playlists) == nil)
-        let statusScript = try XCTUnwrap(SpotifyMusicExecutor.script(for: .status))
-        XCTAssertTrue(statusScript.contains("1743") && statusScript.contains("not authorized") && statusScript.contains("result.running=false"))
+        XCTAssertTrue(SpotifyMusicExecutor.script(for: .status) == nil)
         XCTAssertTrue(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co/image/cover")!))
         XCTAssertFalse(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co.example.com/cover")!))
 
@@ -244,6 +286,9 @@ private actor FakeSpotifyExecutor: MusicExecuting {
     private var commands: [MusicCommand] = []
     private var playing = true
     private var running = true
+    private var emptyTrack = false
+    func queueEmptyTrack() { emptyTrack = true }
+    func relaunch() { running = true }
     private var coldStartNotRunning = 0
     private var coldStartTransientErrors = 0
     private var queuedStatusErrors: [Error] = []
@@ -265,6 +310,10 @@ private actor FakeSpotifyExecutor: MusicExecuting {
             if coldStartNotRunning > 0 {
                 coldStartNotRunning -= 1
                 return try JSONEncoder().encode(MusicSnapshot(running: false, playing: false, title: "", artist: ""))
+            }
+            if emptyTrack {
+                emptyTrack = false
+                return try JSONEncoder().encode(MusicSnapshot(running: true))
             }
             return try JSONEncoder().encode(MusicSnapshot(running: running, playing: playing, title: "Spotify song", artist: "Spotify artist"))
         }

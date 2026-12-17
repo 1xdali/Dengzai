@@ -66,7 +66,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <string>en</string>
 </array>
 <key>LSHasLocalizedDisplayName</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>灯仔需要控制 Apple Music 与 Apple 备忘录，以显示音乐信息及保存笔记。</string>
+<key>NSAppleEventsUsageDescription</key><string>灯仔需要控制 Apple Music、Spotify 与 Apple 备忘录，以显示音乐信息及保存笔记。</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleURLTypes</key>
 <array>

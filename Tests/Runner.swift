@@ -112,6 +112,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         NotchTests().testPreferencesAndGeometry(); passed("Notch preferences and secondary-screen geometry")
         try await testClockWeatherPreferencesAndRefresh(); passed("clock weather city persistence, refresh and privacy gating")
         try await NotchTests().testMusicScriptsAndLifecycle(); passed("Music explicit connection, playlist IDs, safe scripts and playback commands with fake executor")
+        try await NotchTests().testSpotifyPassiveAttachment(); passed("Spotify passive attachment, delayed metadata, provider change and relaunch")
         try await NotchTests().testSpotifyProvider(); passed("Spotify opt-in, missing desktop app, provider switching, track data, command routing and audio priority")
         NotchTests().testRefreshingUnchangedPlayerInstallationsDoesNotPublish(); passed("Refreshing unchanged player installations does not invalidate SwiftUI, even with no players installed")
 

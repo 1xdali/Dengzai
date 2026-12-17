@@ -80,7 +80,9 @@ import SwiftUI
             settle()
         }
 
-        let settings = NotchDisplaySettingsCard(palette: .mono(.white), music: music)
+        let settings = NotchDisplaySettingsCard(palette: .mono(.white), model: model, preferences: prefs, music: music)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: 270, alignment: .bottom)
         let settingsSize = NSSize(width: 490, height: 270)
         mount(settings, size: settingsSize)
         if live {
@@ -151,7 +153,7 @@ import SwiftUI
         press("上一首")
         press("播放或暂停")
         precondition(!music.snapshot.playing)
-        mount(NotchExpandedPanel(model: model, preferences: prefs, music: music, market: nil, activity: {}, write: {}, settings: {}, close: {}), size: NSSize(width: 440, height: 32))
+        mount(NotchExpandedPanel(model: model, preferences: prefs, music: music, market: nil, write: {}, settings: {}, close: {}), size: NSSize(width: 440, height: 32))
         press("播放或暂停")
         precondition(music.snapshot.playing)
         precondition(!elements(window).map { label($0) }.contains("更换播放列表与播放模式"))
@@ -178,7 +180,7 @@ import SwiftUI
         press("播放或暂停")
         precondition(music.artwork != nil && music.snapshot.trackID == "new")
         precondition(!elements(window).map(label).contains("等待 MyGo 数据"))
-        mount(NotchExpandedPanel(model: model, preferences: prefs, music: music, market: nil, activity: {},
+        mount(NotchExpandedPanel(model: model, preferences: prefs, music: music, market: nil,
                                  write: {}, settings: {}, close: {}), size: NSSize(width: 440, height: 32))
         press("下一首")
         precondition(music.artwork == nil && elements(window).map(label).contains("等待 MyGo 数据"))
