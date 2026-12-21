@@ -132,11 +132,13 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     private let installedURL: @MainActor (MusicProvider) -> URL?
     private let appleMusicExecutor: any MusicExecuting
     private let spotifyExecutor: any MusicExecuting
+    private let neteaseExecutor: any MusicExecuting
     private let podcastsExecutor = AccessibilityMusicExecutor(provider: .podcasts)
     private let mygoExecutor: any MusicExecuting
     private var executor: any MusicExecuting { switch provider {
         case .appleMusic: return appleMusicExecutor
         case .spotify: return spotifyExecutor
+        case .neteaseMusic: return neteaseExecutor
         case .podcasts: return podcastsExecutor
         case .mygoMusic: return mygoExecutor } }
     private weak var clock: ClockModel?
@@ -169,12 +171,14 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     private var wakeObserver: NSObjectProtocol?
     private var consecutivePollFailures = 0
     init(executor: any MusicExecuting = SystemMusicExecutor(), openMusic: @escaping () -> Void = { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Music.app")) },
-         defaults: UserDefaults? = nil, spotifyExecutor: any MusicExecuting = SpotifyMusicExecutor(), mygoExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .mygoMusic),
+         defaults: UserDefaults? = nil, spotifyExecutor: any MusicExecuting = SpotifyMusicExecutor(),
+         neteaseExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .neteaseMusic),
+         mygoExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .mygoMusic),
          openPlayer: @escaping (MusicProvider, Bool) async -> Bool = { await $0.open(activate: $1) }, requestAccessibilityAccess: @escaping @MainActor () -> Bool = { AccessibilityMusicExecutor.requestAccess() },
          installedURL: @escaping @MainActor (MusicProvider) -> URL? = { $0.installedURL() },
          spotifyCanAttach: (() async -> Bool)? = nil) { appleMusicExecutor = executor
         self.spotifyCanAttach = spotifyCanAttach
-        self.spotifyExecutor = spotifyExecutor; self.openMusic = openMusic; self.mygoExecutor = mygoExecutor; self.openPlayer = openPlayer; self.requestAccessibilityAccess = requestAccessibilityAccess; self.defaults = defaults
+        self.spotifyExecutor = spotifyExecutor; self.neteaseExecutor = neteaseExecutor; self.openMusic = openMusic; self.mygoExecutor = mygoExecutor; self.openPlayer = openPlayer; self.requestAccessibilityAccess = requestAccessibilityAccess; self.defaults = defaults
         self.installedURL = installedURL; let applications = Self.installedApplications(using: installedURL); installedApplications = applications
         let preferred = defaults?.string(forKey: "musicProvider").flatMap(MusicProvider.init(rawValue:)) ?? .appleMusic
         provider = applications[preferred] == nil ? Self.fallbackProvider(in: applications) : preferred
@@ -487,7 +491,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
             return }
         if provider == .mygoMusic, myGoSessionWatcher == nil { myGoSessionWatcher = MyGoSessionWatcher { [weak self] in self?.refreshMyGoSession() }
             refreshMyGoSession() }
-        let interval: Duration = provider == .appleMusic ? .seconds(45) : .seconds(10)
+        let interval: Duration = provider == .appleMusic ? .seconds(45) : (provider == .neteaseMusic ? .seconds(4) : .seconds(10))
         polling = Task { [weak self] in
             var emptyTrackDelay = Duration.milliseconds(300)
             while !Task.isCancelled {

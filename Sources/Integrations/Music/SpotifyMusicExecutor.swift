@@ -1,21 +1,23 @@
 import AppKit
 import Carbon
 enum MusicProvider: String, CaseIterable {
-    case appleMusic, spotify, podcasts, mygoMusic
+    case appleMusic, spotify, neteaseMusic, podcasts, mygoMusic
     var name: String { switch self {
         case .appleMusic: return "Apple Music"
         case .spotify: return "Spotify"
+        case .neteaseMusic: return L("网易云音乐")
         case .podcasts: return L("播客")
         case .mygoMusic: return "MyGo Music" } }
     var bundleID: String { switch self {
         case .appleMusic: return "com.apple.Music"
         case .spotify: return "com.spotify.client"
+        case .neteaseMusic: return "com.netease.163music"
         case .podcasts: return "com.apple.podcasts"
         case .mygoMusic: return "dev.egoist.music" } }
     var playbackNotification: Notification.Name? { switch self {
         case .appleMusic: return Notification.Name("com.apple.Music.playerInfo")
         case .spotify: return Notification.Name("com.spotify.client.PlaybackStateChanged")
-        case .podcasts, .mygoMusic: return nil } }
+        case .neteaseMusic, .podcasts, .mygoMusic: return nil } }
     var supportsPlaylists: Bool { self == .appleMusic }
     @MainActor func installedURL() -> URL? { guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID), (try? url.checkResourceIsReachable()) == true,
               Bundle(url: url)?.bundleIdentifier == bundleID else { return nil }

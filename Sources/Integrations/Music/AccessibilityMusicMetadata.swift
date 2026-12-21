@@ -62,6 +62,93 @@ enum PodcastArtwork { static let libraryURL = FileManager.default.homeDirectoryF
             url.replacingOccurrences(of: "{\(entry.0)}", with: entry.1).replacingOccurrences(of: "%7B\(entry.0)%7D", with: entry.1, options: .caseInsensitive) }
         guard !sized.contains("{"), !sized.lowercased().contains("%7b"), let url = AccessibleMusicCover.webURL(sized), let host = url.host, host.hasSuffix(".mzstatic.com") else { return nil }
         return url } }
+struct NeteaseTrack: Equatable {
+    let id: String
+    let name: String
+    let artist: String
+    let cover: URL?
+
+    private struct RawTrack: Decodable {
+        struct Artist: Decodable { let name: String }
+        struct Album: Decodable { let picUrl: String? }
+        let id: String
+        let name: String
+        let artists: [Artist]?
+        let ar: [Artist]?
+        let album: Album?
+        let al: Album?
+
+        enum CodingKeys: String, CodingKey { case id, name, artists, ar, album, al }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            if let s = try? c.decode(String.self, forKey: .id) { id = s }
+            else if let i = try? c.decode(Int64.self, forKey: .id) { id = String(i) }
+            else { id = "" }
+            name = (try? c.decode(String.self, forKey: .name)) ?? ""
+            artists = try? c.decode([Artist].self, forKey: .artists)
+            ar = try? c.decode([Artist].self, forKey: .ar)
+            album = try? c.decode(Album.self, forKey: .album)
+            al = try? c.decode(Album.self, forKey: .al)
+        }
+    }
+
+    static var defaultDatabaseURLs: [URL] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return [
+            home.appendingPathComponent("Library/Application Support/com.netease.163music/Documents/storage/sqlite_storage.sqlite3"),
+            home.appendingPathComponent("Library/Containers/com.netease.163music/Data/Library/Application Support/com.netease.163music/Documents/storage/sqlite_storage.sqlite3")
+        ]
+    }
+
+    static func current(in url: URL? = nil) -> Self? {
+        let dbURL: URL
+        if let url {
+            dbURL = url
+        } else {
+            let candidates = defaultDatabaseURLs.compactMap { candidate -> (URL, Date)? in
+                guard let attrs = try? FileManager.default.attributesOfItem(atPath: candidate.path),
+                      let mod = attrs[.modificationDate] as? Date else { return nil }
+                return (candidate, mod)
+            }
+            guard let newest = candidates.max(by: { $0.1 < $1.1 })?.0 else { return nil }
+            dbURL = newest
+        }
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        guard sqlite3_open_v2(dbURL.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        let sql = "SELECT jsonStr FROM historyTracks ORDER BY playtime DESC LIMIT 1"
+        guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
+        guard sqlite3_step(statement) == SQLITE_ROW,
+              let rawText = sqlite3_column_text(statement, 0).map({ String(cString: $0) }),
+              let data = rawText.data(using: .utf8) else { return nil }
+        return parse(data)
+    }
+
+    static func parse(_ data: Data) -> Self? {
+        guard let raw = try? JSONDecoder().decode(RawTrack.self, from: data), !raw.name.isEmpty else { return nil }
+        let artistList = (raw.artists ?? raw.ar ?? []).map(\.name).filter { !$0.isEmpty }
+        let rawCover = raw.album?.picUrl ?? raw.al?.picUrl
+        return NeteaseTrack(
+            id: raw.id,
+            name: raw.name,
+            artist: artistList.joined(separator: ", "),
+            cover: rawCover.flatMap(coverURL)
+        )
+    }
+
+    static func coverURL(from raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let secure = trimmed.hasPrefix("http://") ? "https://" + trimmed.dropFirst("http://".count) : trimmed
+        let sized = secure.contains("?") ? secure : secure + "?param=120y120"
+        guard let url = AccessibleMusicCover.webURL(sized),
+              let host = url.host?.lowercased(),
+              host == "music.126.net" || host.hasSuffix(".music.126.net") else { return nil }
+        return url
+    }
+}
 enum AccessibleMusicCover { static func webURL(_ raw: String) -> URL? { guard let url = URL(string: raw), url.scheme == "https", url.user == nil, url.password == nil, url.port == nil, let host = url.host?.lowercased(),
               host.range(of: #"\.[a-z][a-z0-9-]*$"#, options: .regularExpression) != nil, ![".local", ".localhost", ".internal", ".lan", ".home", ".test"].contains(where: host.hasSuffix)
         else { return nil }

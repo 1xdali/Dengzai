@@ -7,6 +7,7 @@ final class AccessibilityMusicExecutor: MusicExecuting, @unchecked Sendable { le
     private static let queue = DispatchQueue(label: "dengzai.music.accessibility", qos: .userInitiated)
     private var mygoPlaybackHint: (pid: pid_t, playing: Bool, deadline: TimeInterval)?
     private var mygoTrack: (pid: pid_t, track: MyGoTrack)?
+    private var neteaseTrack: (pid: pid_t, track: NeteaseTrack)?
     init(provider: MusicProvider) { self.provider = provider }
     @MainActor static func requestAccess() -> Bool { if AXIsProcessTrusted() { return true }
         return AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
@@ -20,6 +21,13 @@ final class AccessibilityMusicExecutor: MusicExecuting, @unchecked Sendable { le
                 guard let track, let cover = track.cover, expected.map({ $0.trackID == track.identity && $0.title == track.name && $0.artist == track.artist }) ?? true
                 else { return [] as [URL] }
                 return [cover] }
+            if self.provider == .neteaseMusic {
+                let track = expected == nil ? NeteaseTrack.current() : self.neteaseTrack.flatMap { $0.pid == pid ? $0.track : nil } ?? NeteaseTrack.current()
+                guard let track, let cover = track.cover,
+                      expected.map({ $0.title == track.name && $0.artist == track.artist && ($0.trackID == nil || $0.trackID == track.id) }) ?? true
+                else { return [] as [URL] }
+                return [cover]
+            }
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.5)
             guard let player = self.podcastPlayer(in: app), let metadata = self.podcastMetadata(in: self.children(player)), expected.map({ $0.title == metadata.title && $0.artist == metadata.subtitle }) ?? true
@@ -33,6 +41,7 @@ final class AccessibilityMusicExecutor: MusicExecuting, @unchecked Sendable { le
     private func execute(_ command: MusicCommand, pid: pid_t) throws -> Data { let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
         if provider == .mygoMusic { return try mygo(command, app: app, pid: pid) }
+        if provider == .neteaseMusic { return try netease(command, app: app, pid: pid) }
         if let player = podcastPlayer(in: app) { return try podcast(command, player: player) }
         throw MusicAccessibilityError.controlsUnavailable }
     private func podcastPlayer(in app: AXUIElement) -> AXUIElement? { let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
@@ -68,6 +77,47 @@ final class AccessibilityMusicExecutor: MusicExecuting, @unchecked Sendable { le
             return try JSONEncoder().encode(MusicSnapshot(running: true, playing: playing, title: metadata?.title ?? "", artist: metadata?.subtitle ?? "")) }
         try press(button)
         return Data() }
+    private static let neteasePlayingTitles = ["暂停", "暫停", "Pause"]
+    private static let neteasePausedTitles = ["播放", "Play"]
+    private static let neteaseToggleTitles = neteasePlayingTitles + neteasePausedTitles + ["播放/暂停", "播放/暫停", "Play/Pause"]
+    private func netease(_ command: MusicCommand, app: AXUIElement, pid: pid_t) throws -> Data {
+        let titles: [String]
+        switch command {
+        case .previous: titles = ["上一个", "上一首", "Previous", "Previous Track"]
+        case .next: titles = ["下一个", "下一首", "Next", "Next Track"]
+        default: titles = Self.neteaseToggleTitles
+        }
+        guard let bar = attribute(app, kAXMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID(),
+              let menu = children(bar as! AXUIElement).first(where: { ["控制", "Controls", "Playback"].contains(text($0, kAXTitleAttribute)) }),
+              let item = children(menu).flatMap(children).first(where: {
+                  text($0, kAXRoleAttribute) == kAXMenuItemRole && titles.contains(text($0, kAXTitleAttribute))
+              }) else { throw MusicAccessibilityError.controlsUnavailable }
+        let title = text(item, kAXTitleAttribute)
+        if command == .status || command == .pause {
+            let playing: Bool
+            if Self.neteasePlayingTitles.contains(title) {
+                playing = true
+            } else if Self.neteasePausedTitles.contains(title) {
+                playing = false
+            } else {
+                playing = mygoAudioOutput(pid: pid) ?? false
+            }
+            if command == .status {
+                let track = NeteaseTrack.current()
+                neteaseTrack = track.map { (pid, $0) }
+                return try JSONEncoder().encode(MusicSnapshot(
+                    running: true,
+                    playing: playing,
+                    title: track?.name ?? "",
+                    artist: track?.artist ?? "",
+                    trackID: track?.id
+                ))
+            }
+            if !playing { return Data() }
+        }
+        try press(item)
+        return Data()
+    }
     private static let mygoPlayTitles = ["播放/暂停", "播放/暫停", "Play/Pause"]
     private func mygo(_ command: MusicCommand, app: AXUIElement, pid: pid_t) throws -> Data { let titles: [String]
         switch command {

@@ -40,6 +40,7 @@ struct NetworkPrivacySettingsView: View {
         .init(id: "notion", title: "Notion", detail: "发送笔记与链接", kind: .network, icon: .note(.notion), endpoint: "HTTPS · api.notion.com"),
         .init(id: "flomo", title: "flomo", detail: "发送笔记正文", kind: .network, icon: .note(.flomo), endpoint: "HTTPS POST · flomoapp.com"),
         .init(id: "spotify", title: "Spotify", detail: "控制播放，获取专辑封面", kind: .network, icon: .spotify, endpoint: "JXA · HTTPS · i.scdn.co"),
+        .init(id: "netease-music", title: "网易云音乐", detail: "控制播放，获取专辑封面", kind: .network, icon: .system("music.note", 0xE60026), endpoint: "辅助功能 · HTTPS · music.126.net"),
         .init(id: "tweet", title: "推文卡片", detail: "按推文链接获取正文与图片", kind: .network, icon: .tweetCard, endpoint: "HTTPS GET · api.fxtwitter.com / twimg.com"),
         .init(id: "stock", title: "股市与指数", detail: "从 Yahoo Finance 获取报价", kind: .network, icon: .system("chart.line.uptrend.xyaxis", 0x16805B), endpoint: "HTTPS GET · query1.finance.yahoo.com"),
         .init(id: "fx", title: "实时汇率", detail: "从 Frankfurter 获取汇率", kind: .network, icon: .system("dollarsign.arrow.circlepath", 0x2563EB), endpoint: "HTTPS GET · api.frankfurter.dev"),

@@ -166,6 +166,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         fuzz.testNotionFormSchemaAndPayloadFuzzInvariants(); passed("Fuzz swarm: 500 adversarial NotionForm schemas, ordering & payload serialization")
         try fuzz.testNotionFormStoreTypeSafetyAndTemplateMigration(); passed("NotionFormStore type safety across setValue, template migration & layout guards")
         try testCompanionInfoControlGroupsAndLiveMetricParsers(); passed("Companion info/control groups and live metric parsers (FX, Yahoo stocks, Countdown)")
+        try await testNeteaseMusicTrackParserAndProviderLifecycle(); passed("NetEase Cloud Music track SQLite parser, cover HTTPS upgrade and provider lifecycle")
 
         print("All \(passedCount) tests passed.")
     }

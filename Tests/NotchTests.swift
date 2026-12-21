@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import SQLite3
 
 final class NotchTests: XCTestCase {
     @MainActor func testRefreshingUnchangedPlayerInstallationsDoesNotPublish() {
@@ -475,4 +476,63 @@ func testCompanionInfoControlGroupsAndLiveMetricParsers() throws {
     XCTAssertEqual(cal.component(.month, from: shortDate), 12)
     XCTAssertEqual(cal.component(.day, from: shortDate), 25)
     XCTAssertTrue(CompanionCountdownStore.parseDateInput("2026-02-30", reference: now, calendar: cal) == nil)
+}
+
+@MainActor func testNeteaseMusicTrackParserAndProviderLifecycle() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("netease-test-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let dbURL = dir.appendingPathComponent("sqlite_storage.sqlite3")
+    var db: OpaquePointer?
+    XCTAssertEqual(sqlite3_open(dbURL.path, &db), SQLITE_OK)
+    defer { sqlite3_close(db) }
+    let createSQL = "CREATE TABLE historyTracks (playtime BIGINT, id VARCHAR(40) PRIMARY KEY, jsonStr TEXT);"
+    XCTAssertEqual(sqlite3_exec(db, createSQL, nil, nil, nil), SQLITE_OK)
+    let olderJSON = #"{"id":"100","name":"旧歌","artists":[{"name":"歌手A"}],"album":{"picUrl":"http://p1.music.126.net/old.jpg"}}"#
+    let newerJSON = #"{"id":3330638807,"name":"相语","artists":[{"name":"项亚蕻"}],"album":{"picUrl":"http://p3.music.126.net/abc==/123.jpg"}}"#
+    let insertSQL = """
+    INSERT INTO historyTracks (playtime, id, jsonStr) VALUES
+      (1000, '100', '\(olderJSON)'),
+      (2000, '3330638807', '\(newerJSON)');
+    """
+    XCTAssertEqual(sqlite3_exec(db, insertSQL, nil, nil, nil), SQLITE_OK)
+
+    let track = try XCTUnwrap(NeteaseTrack.current(in: dbURL))
+    XCTAssertEqual(track.id, "3330638807")
+    XCTAssertEqual(track.name, "相语")
+    XCTAssertEqual(track.artist, "项亚蕻")
+    XCTAssertEqual(track.cover?.absoluteString, "https://p3.music.126.net/abc==/123.jpg?param=120y120")
+    XCTAssertEqual(NeteaseTrack.coverURL(from: "https://evil.example.com/cover.jpg"), nil)
+
+    let fakeNetease = FakeSpotifyExecutor()
+    let domain = "dengzai.netease.test.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+    defaults.removePersistentDomain(forName: domain)
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let installedURL: (MusicProvider) -> URL? = { URL(fileURLWithPath: "/Applications/\($0.rawValue).app") }
+    let store = AppleMusicStore(
+        defaults: defaults,
+        neteaseExecutor: fakeNetease,
+        openPlayer: { provider, _ in provider == .neteaseMusic },
+        requestAccessibilityAccess: { true },
+        installedURL: installedURL
+    )
+    func waitFor(_ predicate: () -> Bool) async throws {
+        for _ in 0..<80 {
+            if predicate() { return }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertTrue(predicate())
+    }
+    store.selectProvider(.neteaseMusic)
+    XCTAssertEqual(store.provider, .neteaseMusic)
+    store.connect()
+    try await waitFor { store.connected && !store.busy }
+    XCTAssertEqual(store.snapshot.title, "Spotify song")
+    store.perform(.next)
+    try await waitFor { !store.busy }
+    XCTAssertTrue(await fakeNetease.history().contains(.next))
+    store.perform(.playPause)
+    try await waitFor { !store.busy && !store.snapshot.playing }
 }
