@@ -1058,15 +1058,9 @@ private struct CompanionHardwareTrayPiece: View {
             .foregroundStyle(moduleInk)
         } else {
             HStack(spacing: 6) {
-                CompanionItemGlyph(
-                    item: item,
-                    asset: asset,
-                    size: item == .clock ? 14.5 : 14,
-                    artwork: marketArtwork,
-                    style: style
-                )
-                .foregroundStyle(moduleInk)
-                .frame(width: 16, height: 16)
+                trayGlyph(size: 14, style: style)
+                    .foregroundStyle(moduleInk)
+                    .frame(width: 16, height: 16)
 
                 Text(L(item.title))
                     .font(.system(size: 11.5, weight: .medium))
@@ -1080,15 +1074,9 @@ private struct CompanionHardwareTrayPiece: View {
 
     private var recessedSlotContent: some View {
         HStack(spacing: 5.5) {
-            CompanionItemGlyph(
-                item: item,
-                asset: asset,
-                size: item == .clock ? 13.5 : 13,
-                artwork: marketArtwork,
-                style: .classic
-            )
-            .foregroundStyle(palette.ink.opacity(hovering ? 0.56 : 0.36))
-            .frame(width: 15, height: 15)
+            trayGlyph(size: 13, style: .classic)
+                .foregroundStyle(palette.ink.opacity(hovering ? 0.56 : 0.36))
+                .frame(width: 15, height: 15)
 
             Text(L(item.title))
                 .font(.system(size: 11, weight: .regular))
@@ -1096,6 +1084,19 @@ private struct CompanionHardwareTrayPiece: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, 2)
+    }
+
+    @ViewBuilder
+    private func trayGlyph(size: CGFloat, style: CompanionAppearanceStyle) -> some View {
+        if item == .clock {
+            // Scale the complete clock so its strokes and gaps shrink together in the tray.
+            let clockSize: CGFloat = 17
+            FloatingClockIcon(size: clockSize)
+                .fixedSize()
+                .scaleEffect(size / clockSize)
+        } else {
+            CompanionItemGlyph(item: item, asset: asset, size: size, artwork: marketArtwork, style: style)
+        }
     }
 
     @ViewBuilder

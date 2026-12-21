@@ -133,18 +133,28 @@ func testNotionFormSchemaAndPayload() throws {
 
     let schema = NotionDatabaseSchema(id: "form-a", name: "表格 A", url: nil,
                                       fields: [
-                                        NotionFieldSchema(id: "title", name: "标题", type: .title),
-                                        NotionFieldSchema(id: "file", name: "附件", type: .files)
+                                        NotionFieldSchema(id: "file", name: "附件", type: .files),
+                                        NotionFieldSchema(id: "title", name: "标题", type: .title)
                                       ])
     let submittedTitle = NotionFieldValue.text("第一次提交")
     let store = makeStore(at: directory)
     submittingStore = store
     defer { submittingStore = nil }
     store.schema = schema
+    // Fresh form starts completely empty (no auto-dated title) and pins title as the first row.
+    XCTAssertEqual(store.formFields.first?.type, .title)
+    XCTAssertEqual(store.filledFieldCount, 0)
+    XCTAssertFalse(store.hasAnyInput)
+    store.setBodyMarkdown("补充备注")
+    XCTAssertTrue(store.hasAnyInput)
+    store.clearForm()
+    XCTAssertEqual(store.bodyMarkdown, "")
+    XCTAssertFalse(store.hasAnyInput)
     // Applying a record initializes the field values through the store's normal draft API.
     store.applyRecordTemplate(NotionFormRecord(id: UUID(), databaseID: schema.id, databaseName: schema.name,
                                                title: "初稿", summary: "", pageURL: "", createdAt: Date(),
                                                values: ["标题": submittedTitle]))
+    store.setBodyMarkdown("待确认的正文")
 
     StubProtocol.requests = 0
     let attachment = directory.appendingPathComponent("attachment.txt")
@@ -171,6 +181,7 @@ func testNotionFormSchemaAndPayload() throws {
     XCTAssertTrue(reopened.awaitingSubmissionConfirmation)
     XCTAssertEqual(reopened.schema, schema)
     XCTAssertEqual(reopened.values["标题"], submittedTitle)
+    XCTAssertEqual(reopened.bodyMarkdown, "待确认的正文")
     await reopened.submit()
     XCTAssertEqual(StubProtocol.requests, 2)
 
@@ -187,6 +198,8 @@ func testNotionFormSchemaAndPayload() throws {
     XCTAssertFalse(reopened.awaitingSubmissionConfirmation)
     XCTAssertEqual(reopened.records.first?.title, "第一次提交")
     XCTAssertEqual(reopened.values["标题"], .text(""))
+    XCTAssertEqual(reopened.bodyMarkdown, "")
+    XCTAssertFalse(reopened.hasAnyInput)
     let finished = makeStore(at: directory)
     XCTAssertEqual(finished.records.first?.title, "第一次提交")
     XCTAssertFalse(finished.awaitingSubmissionConfirmation)

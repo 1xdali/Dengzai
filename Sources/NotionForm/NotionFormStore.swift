@@ -25,7 +25,7 @@ enum NotionFieldType: String, Codable, Equatable, Sendable {
 
     var symbolName: String {
         switch self {
-        case .title: return "textformat"
+        case .title: return "pencil.line"
         case .richText: return "text.alignleft"
         case .number: return "number"
         case .select: return "chevron.down.circle.fill"
@@ -124,6 +124,7 @@ struct NotionFormRecord: Codable, Equatable, Identifiable, Sendable {
 private struct NotionFormSubmission: Codable {
     let schema: NotionDatabaseSchema
     let values: [String: NotionFieldValue]
+    var bodyMarkdown: String? = nil
 }
 
 private struct NotionFormArchive: Codable {
@@ -277,6 +278,7 @@ enum NotionFormPayload {
     @Published var targets: [NotionTargetChoice] = []
     @Published var schema: NotionDatabaseSchema?
     @Published private(set) var values: [String: NotionFieldValue] = [:]
+    @Published private(set) var bodyMarkdown: String = ""
     @Published var records: [NotionFormRecord] = []
     @Published var fieldLayouts: [String: NotionFieldLayout] = [:]
     @Published var loadingTargets = false
@@ -298,6 +300,8 @@ enum NotionFormPayload {
     private let archiveURL: URL
     let thumbnails = ThumbnailCache()
     private let stagingDirectory: URL
+    let bodyDraftDirectory: URL
+    var bodyMediaDirectory: URL { bodyDraftDirectory.appendingPathComponent("media", isDirectory: true) }
     private var archive = NotionFormArchive()
     private var statusDismissTask: Task<Void, Never>?
 
@@ -327,6 +331,7 @@ enum NotionFormPayload {
         self.makeClient = makeClient
         self.archiveURL = base.appendingPathComponent("state.json")
         self.stagingDirectory = base.appendingPathComponent("Staging", isDirectory: true)
+        self.bodyDraftDirectory = base.appendingPathComponent("BodyDraft", isDirectory: true)
         loadArchive()
         refreshTokenState()
     }
@@ -344,6 +349,21 @@ enum NotionFormPayload {
     var visibleFields: [NotionFieldSchema] {
         let hidden = currentLayout.hidden
         return orderedFields.filter { !hidden.contains($0.name) }
+    }
+
+    var formFields: [NotionFieldSchema] {
+        let visible = visibleFields
+        let titleFields = visible.filter { $0.type == .title }
+        let otherFields = visible.filter { $0.type != .title }
+        return titleFields + otherFields
+    }
+
+    var filledFieldCount: Int {
+        formFields.filter { !(values[$0.name]?.isEmpty ?? true) }.count
+    }
+
+    var hasAnyInput: Bool {
+        filledFieldCount > 0 || bodyMarkdown.contains(where: { !$0.isWhitespace })
     }
 
     var hiddenFieldCount: Int {
@@ -504,7 +524,10 @@ enum NotionFormPayload {
     }
 
     private func applySchema(_ newSchema: NotionDatabaseSchema, preserveValues: Bool) {
-        if !preserveValues { cleanupStagedFiles() }
+        if !preserveValues {
+            cleanupStagedFiles()
+            bodyMarkdown = ""
+        }
         let old = preserveValues ? values : [:]
         schema = newSchema
         var next: [String: NotionFieldValue] = [:]
@@ -549,6 +572,13 @@ enum NotionFormPayload {
         values[fieldName] = value
     }
 
+    func setBodyMarkdown(_ text: String) {
+        guard canEditForm else { return }
+        let constrained = ShortNotePolicy.constrain(text, current: bodyMarkdown, maximum: ShortNotePolicy.limit)
+        guard constrained != bodyMarkdown else { return }
+        bodyMarkdown = constrained
+    }
+
     func clearForm() {
         guard canEditForm else { return }
         resetValues()
@@ -560,6 +590,7 @@ enum NotionFormPayload {
         var next: [String: NotionFieldValue] = [:]
         for field in schema.fields { next[field.name] = defaultValue(for: field.type) }
         values = next
+        bodyMarkdown = ""
         errorMessage = nil
         clearStatus()
     }
@@ -662,6 +693,7 @@ enum NotionFormPayload {
     private func cleanupStagedFiles() {
         thumbnails.removeAll()
         try? FileManager.default.removeItem(at: stagingDirectory)
+        try? FileManager.default.removeItem(at: bodyDraftDirectory)
     }
 
     func applyRecordTemplate(_ record: NotionFormRecord) {
@@ -686,9 +718,11 @@ enum NotionFormPayload {
     }
 
     @discardableResult
-    func submit(bodyMarkdown: String = "", draftDirectory: URL? = nil) async -> Bool {
+    func submit(bodyMarkdown explicitBody: String? = nil, draftDirectory explicitDirectory: URL? = nil) async -> Bool {
         guard let schema, canSubmit else { return false }
-        let draft = NotionFormSubmission(schema: schema, values: values)
+        let resolvedBody = explicitBody ?? bodyMarkdown
+        let resolvedDirectory = explicitDirectory ?? bodyDraftDirectory
+        let draft = NotionFormSubmission(schema: schema, values: values, bodyMarkdown: resolvedBody.isEmpty ? nil : resolvedBody)
         let submittedFields = orderedFields
         submitting = true
         errorMessage = nil
@@ -711,19 +745,17 @@ enum NotionFormPayload {
                 }
             }
             var children: [[String: Any]] = []
-            let trimmedBody = bodyMarkdown.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedBody = resolvedBody.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmedBody.isEmpty {
-                let blocks = NoteMarkup.parse(bodyMarkdown)
-                if let draftDirectory {
-                    for path in NoteMarkup.localImagePaths(blocks) {
-                        _ = try MediaFiles.imageURL(path, directory: draftDirectory)
-                    }
+                let blocks = NoteMarkup.parse(resolvedBody)
+                for path in NoteMarkup.localImagePaths(blocks) {
+                    _ = try MediaFiles.imageURL(path, directory: resolvedDirectory)
                 }
-                children = try NoteMarkup.children(blocks, deferLocalImages: draftDirectory != nil)
+                children = try NoteMarkup.children(blocks, deferLocalImages: true)
             }
             let firstBatch = Payload.nextBatch(children, from: 0)
-            if let draftDirectory {
-                try await c.uploadImages(in: firstBatch, of: &children, directory: draftDirectory)
+            if !children.isEmpty {
+                try await c.uploadImages(in: firstBatch, of: &children, directory: resolvedDirectory)
             }
             let body = try NotionFormPayload.buildPageBody(
                 schema: schema,
@@ -746,9 +778,7 @@ enum NotionFormPayload {
             var sent = firstBatch.count
             while sent < children.count {
                 let batch = Payload.nextBatch(children, from: sent)
-                if let draftDirectory {
-                    try await c.uploadImages(in: batch, of: &children, directory: draftDirectory)
-                }
+                try await c.uploadImages(in: batch, of: &children, directory: resolvedDirectory)
                 try await c.append(page.id, children: Payload.append(Array(children[batch])))
                 sent = batch.upperBound
             }
@@ -861,6 +891,7 @@ enum NotionFormPayload {
         if let pending = decoded.pendingSubmission {
             schema = pending.schema
             values = pending.values
+            bodyMarkdown = pending.bodyMarkdown ?? ""
             awaitingSubmissionConfirmation = true
         } else if let id = decoded.selectedDatabaseID, let cached = decoded.cachedSchemas[id] {
             applySchema(cached, preserveValues: false)

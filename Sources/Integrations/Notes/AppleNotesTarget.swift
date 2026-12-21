@@ -15,11 +15,11 @@ struct AppleNotesTarget: Codable, Equatable { var folderID: String
         return target }
     func persist(defaults: UserDefaults = .standard) { if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.preferenceKey) } } }
 enum NoteService: String, Codable, CaseIterable {
+    case cardToaster
     case appleNotes = "appleNotes"
     case notion = "notion"
     case flomo
     case obsidian
-    case cardToaster
     static let preferenceKey = "Dengzai.NoteService"
     var displayName: String { switch self {
         case .notion: return "Notion"

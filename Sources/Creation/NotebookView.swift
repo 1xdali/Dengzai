@@ -33,9 +33,8 @@ struct NotebookView: View {
     @State private var justSaved = false
     @State private var saveResetTask: Task<Void, Never>?
     @State private var formPane: NotionFormSubPane = .write
-    @State private var propertiesCollapsed = false
+    @State private var tableNotesExpanded = true
     @State private var showSubmissionResolution = false
-    @State private var showSubBar = false
     @State private var showPropertiesShell = false
     @State private var showPropertyRows = false
     @State private var morphTask: Task<Void, Never>?
@@ -103,27 +102,18 @@ struct NotebookView: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.30), value: ambientDim && !hoveringTopBar)
                 .onHover { hoveringTopBar = $0 }
                 .accessibilityHidden(chrome.insets.top < titlebarHeight).allowsHitTesting(chrome.insets.top == titlebarHeight)
-                if showSubBar && formStore.hasToken {
-                    NotionFormSubBar(store: formStore, palette: palette, pane: $formPane)
-                        .padding(.horizontal, contentSideInset)
-                        .transition(.asymmetric(
-                            insertion: .move(edge: .top).combined(with: .opacity),
-                            removal: .move(edge: .top).combined(with: .opacity)
-                        ))
-                        .clipped()
-                }
                 unifiedContentBody
                     .overlay(alignment: .bottomTrailing) {
-                        if justSaved && !reduceMotion && store.draft.body.isEmpty {
+                        if justSaved && !reduceMotion && (isTableMode ? !formStore.hasAnyInput : store.draft.body.isEmpty) {
                             Image(systemName: "doc.badge.checkmark").font(.system(size: 22))
                                 .foregroundStyle(palette.accent).padding(.trailing, 40).padding(.bottom, 8)
                                 .transition(.asymmetric(insertion: .offset(y: -22).combined(with: .opacity), removal: .scale(scale: 0.5).combined(with: .opacity)))
                                 .allowsHitTesting(false).accessibilityHidden(true)
                         }
                     }
-                if showSubBar {
+                if isTableMode || showPropertiesShell {
                     NotionFormStatusBanner(store: formStore, palette: palette, showResolution: $showSubmissionResolution)
-                        .padding(.horizontal, contentSideInset)
+                        .padding(.horizontal, 16)
                         .padding(.bottom, 4)
                         .animation(.easeOut(duration: 0.2), value: formStore.statusMessage)
                 }
@@ -148,7 +138,6 @@ struct NotebookView: View {
             installTitleTabMonitor()
             if isTableMode {
                 formStore.onAppear()
-                showSubBar = true
                 showPropertiesShell = true
                 showPropertyRows = true
             }
@@ -183,17 +172,22 @@ struct NotebookView: View {
         return palette.muted
     }
     private var tableBodyHeight: CGFloat {
-        let lines = max(4, store.draft.body.components(separatedBy: .newlines).count + 1)
-        return max(120, CGFloat(lines) * 27 + 24)
+        let lines = max(3, formStore.bodyMarkdown.components(separatedBy: .newlines).count + 1)
+        return max(78, CGFloat(lines) * 25 + 16)
     }
-    private var hasTableFormInput: Bool {
-        let hasProp = formStore.visibleFields.contains { $0.type != .title && !(formStore.values[$0.name]?.isEmpty ?? true) }
-        let hasTitle = !store.draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasBody = store.draft.body.contains(where: { !$0.isWhitespace })
-        return hasProp || hasTitle || hasBody
+    private var tableBodyBinding: Binding<String> {
+        Binding(
+            get: { formStore.bodyMarkdown },
+            set: { newValue in
+                guard formStore.bodyMarkdown != newValue else { return }
+                writingActivity.recordEdit()
+                formStore.setBodyMarkdown(newValue)
+            }
+        )
     }
+    private var hasTableFormInput: Bool { formStore.hasAnyInput }
     private var canSaveTable: Bool {
-        formStore.canSubmit && formStore.schema != nil && hasTableFormInput
+        formStore.canSubmit && formStore.schema != nil && formStore.hasAnyInput
     }
     private func runSubmodeChoreography(to next: CreationSubmode) {
         morphTask?.cancel()
@@ -204,43 +198,26 @@ struct NotebookView: View {
         }
         if reduceMotion {
             let on = next == .table
-            showSubBar = on
             showPropertiesShell = on
             showPropertyRows = on
             return
         }
         if next == .table {
-            // Stage 1: 二级表格导航栏率先滑出
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
-                showSubBar = true
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                showPropertiesShell = true
             }
             morphTask = Task { @MainActor in
-                // Stage 2: 标题与正文之间撑开属性卡片外壳
-                try? await Task.sleep(nanoseconds: 65_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                    showPropertiesShell = true
-                }
-                // Stage 3: 字段行自上而下依次展开锁位
-                try? await Task.sleep(nanoseconds: 75_000_000)
+                try? await Task.sleep(nanoseconds: 55_000_000)
                 guard !Task.isCancelled else { return }
                 showPropertyRows = true
             }
         } else {
-            // Stage 1: 字段行自下而上依次收起
             showPropertyRows = false
             morphTask = Task { @MainActor in
-                // Stage 2: 属性卡片外壳收拢，正文平滑上滑回位
-                try? await Task.sleep(nanoseconds: 90_000_000)
+                try? await Task.sleep(nanoseconds: 80_000_000)
                 guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     showPropertiesShell = false
-                }
-                // Stage 3: 二级导航栏最后收回顶栏
-                try? await Task.sleep(nanoseconds: 75_000_000)
-                guard !Task.isCancelled else { return }
-                withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
-                    showSubBar = false
                 }
             }
         }
@@ -252,26 +229,154 @@ struct NotebookView: View {
                     store: formStore,
                     palette: palette,
                     pane: $formPane,
-                    openNotionSettings: { modes.openPreferences(.creation) },
-                    onApplyTemplateTitle: { title in
-                        if !title.isEmpty { store.edit(\.title, title) }
+                    openNotionSettings: { modes.openPreferences(.creation) }
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, noteSectionGap)
+                .padding(.bottom, 12)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if isTableMode || showPropertiesShell {
+                let editable = formStore.canEditForm
+                let p = TactileMonoPalette(theme: palette)
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        NotionFormSheet(
+                            store: formStore,
+                            palette: palette,
+                            pane: $formPane,
+                            revealRows: showPropertyRows,
+                            onEdit: { writingActivity.recordEdit() }
+                        )
+                        .compositingGroup()
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .move(edge: .top)),
+                            removal: .opacity.combined(with: .move(edge: .top))
+                        ))
+
+                        // Lightweight optional Page Notes section
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
+                                    tableNotesExpanded.toggle()
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "doc.text")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(formStore.bodyMarkdown.isEmpty ? p.inkMuted : p.accent)
+                                    Text(L("页面正文"))
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(formStore.bodyMarkdown.isEmpty ? p.inkSecondary : p.ink)
+                                    Text(L("选填"))
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(p.inkMuted)
+                                        .padding(.horizontal, 5.5)
+                                        .padding(.vertical, 1)
+                                        .background(p.surface, in: Capsule())
+                                    Spacer()
+                                    if !formStore.bodyMarkdown.isEmpty {
+                                        Text("\(formStore.bodyMarkdown.count)/\(ShortNotePolicy.limit)")
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundStyle(formStore.bodyMarkdown.count >= ShortNotePolicy.limit ? palette.danger : p.inkMuted)
+                                            .monospacedDigit()
+                                    }
+                                    Image(systemName: tableNotesExpanded ? "chevron.up" : "chevron.down")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(p.inkMuted)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(p.headerStripBg.opacity(0.8))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            if tableNotesExpanded {
+                                Rectangle()
+                                    .fill(p.gridLine)
+                                    .frame(height: 0.5)
+                                ZStack(alignment: .topLeading) {
+                                    PaperEditor(
+                                        text: tableBodyBinding,
+                                        editable: editable,
+                                        mediaDirectory: formStore.bodyMediaDirectory,
+                                        inkColor: palette.nsInk,
+                                        highlightsFlomoTags: false,
+                                        maximumLength: ShortNotePolicy.limit,
+                                        placeholderLines: [L("补充正文或拖入图片…")],
+                                        onImagePasted: {
+                                            formStore.showStatus(L("已插入图片，写入时会附到页面正文"))
+                                        },
+                                        acceptsLocalImages: true,
+                                        onImageError: { message in
+                                            formStore.errorMessage = message
+                                        },
+                                        onImageDragging: { draggingImage = $0 }
+                                    )
+                                    if draggingImage {
+                                        ZStack(alignment: .bottomTrailing) {
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(palette.accent.opacity(0.045))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                        .strokeBorder(palette.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+                                                )
+                                            HStack(spacing: 6) {
+                                                Image(systemName: "photo.badge.plus")
+                                                    .font(.system(size: 12, weight: .medium))
+                                                Text(LF("松开插入图片 · 单张不能超过 %d MB", MediaFiles.maximumMegabytes))
+                                            }
+                                            .font(.system(size: 11.5, weight: .medium))
+                                            .foregroundStyle(palette.ink)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(palette.accent.opacity(0.32), lineWidth: 1))
+                                            .padding(8)
+                                        }
+                                        .allowsHitTesting(false)
+                                        .transition(.opacity)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .frame(minHeight: tableBodyHeight)
+                                .animation(.easeOut(duration: 0.14), value: draggingImage)
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(p.surfaceElevated.opacity(palette.isDark ? 0.48 : 0.62))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .stroke(p.border.opacity(0.8), lineWidth: 0.75)
+                        )
+                        .disabled(!editable)
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, noteSectionGap)
+                    .padding(.bottom, 16)
+                }
+                .mask(
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 14)
                     }
                 )
-                .padding(.horizontal, contentSideInset)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else {
-                let titleField = formStore.schema?.fields.first(where: { $0.type == .title })
-                let shouldShowTitle = isTableMode || showPropertiesShell || store.showsTitle
-                let titlePlaceholderText = isTableMode
-                    ? (titleField.map { LF("写下 %@…", $0.name) } ?? L("写下标题…"))
-                    : (store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : L("起个标题（留空就用正文第一行）"))
-                let acceptsImages = isTableMode ? true : store.acceptsLocalImages
-                let editable = isTableMode ? formStore.canEditForm : !store.locked
+                let shouldShowTitle = store.showsTitle
+                let titlePlaceholderText = store.titleIncludesDate ? Draft.titlePlaceholder(date: Date(), pattern: store.titleDateFormat) : L("起个标题（留空就用正文第一行）")
+                let acceptsImages = store.acceptsLocalImages
+                let editable = !store.locked
                 GeometryReader { geo in
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 0) {
                             if shouldShowTitle {
-                                TextField(isTableMode ? (titleField?.name ?? L("笔记标题")) : L("笔记标题"), text: binding(\.title), prompt: Text(""), axis: .vertical)
+                                TextField(L("笔记标题"), text: binding(\.title), prompt: Text(""), axis: .vertical)
                                     .textFieldStyle(.plain)
                                     .foregroundStyle(palette.ink)
                                     .placeholder(titlePlaceholderText, shown: store.draft.title.isEmpty, color: palette.muted, alignment: .topLeading)
@@ -279,26 +384,9 @@ struct NotebookView: View {
                                     .focused($titleFocused)
                                     .lineLimit(1...2)
                                     .disabled(!editable)
-                                    .accessibilityLabel(isTableMode ? (titleField?.name ?? L("笔记标题")) : L("笔记标题"))
+                                    .accessibilityLabel(L("笔记标题"))
                                     .padding(.top, 4)
                                     .padding(.bottom, 12)
-                            }
-
-                            if showPropertiesShell {
-                                NotionFormPropertiesCard(
-                                    store: formStore,
-                                    palette: palette,
-                                    pane: $formPane,
-                                    collapsed: $propertiesCollapsed,
-                                    revealRows: showPropertyRows
-                                )
-                                .compositingGroup()
-                                .padding(.bottom, 10)
-                                .clipped()
-                                .transition(.asymmetric(
-                                    insertion: .opacity.combined(with: .move(edge: .top)),
-                                    removal: .opacity.combined(with: .move(edge: .top))
-                                ))
                             }
 
                             ZStack(alignment: .topLeading) {
@@ -307,20 +395,16 @@ struct NotebookView: View {
                                     editable: editable,
                                     mediaDirectory: store.disk.media,
                                     inkColor: palette.nsInk,
-                                    highlightsFlomoTags: !isTableMode && (store.service == .flomo || store.service == .obsidian),
+                                    highlightsFlomoTags: store.service == .flomo || store.service == .obsidian,
                                     maximumLength: ShortNotePolicy.limit,
                                     onImagePasted: {
                                         store.flush()
-                                        if isTableMode {
-                                            formStore.showStatus(L("已插入图片，收好时会写入页面正文"))
-                                        } else {
-                                            store.message = LF("已插入图片，保存时会添加到 %@", store.destinationName)
-                                            store.isError = false
-                                        }
+                                        store.message = LF("已插入图片，保存时会添加到 %@", store.destinationName)
+                                        store.isError = false
                                     },
                                     acceptsLocalImages: acceptsImages,
                                     onImageError: { message in
-                                        if isTableMode { formStore.errorMessage = message } else { store.message = message; store.isError = true }
+                                        store.message = message; store.isError = true
                                     },
                                     onImageDragging: { draggingImage = $0 }
                                 )
@@ -379,16 +463,16 @@ struct NotebookView: View {
                                     }
                                 }
                             }
-                            .frame(minHeight: showPropertiesShell ? tableBodyHeight : max(100, geo.size.height - (shouldShowTitle ? 54 : 16) - (store.showsLink ? 44 : 0)))
+                            .frame(minHeight: max(100, geo.size.height - (shouldShowTitle ? 54 : 16) - (store.showsLink ? 44 : 0)))
                             .animation(.easeOut(duration: 0.14), value: draggingImage)
                             .onChange(of: store.service) { _ in draggingImage = false }
 
-                            if !showPropertiesShell && store.showsLink {
+                            if store.showsLink {
                                 NoteLinkInput(text: binding(\.link), palette: palette, locked: store.locked)
                                     .padding(.top, 8)
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
-                            if !isTableMode && (store.isError || store.draft.awaitingConfirmation) {
+                            if store.isError || store.draft.awaitingConfirmation {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(store.message).font(.system(size: 10.5)).foregroundStyle(store.isError ? palette.danger : palette.muted).fixedSize(horizontal: false, vertical: true)
                                     if store.draft.appleImport != nil && !store.busy && store.draft.savedURL == nil {
@@ -398,17 +482,10 @@ struct NotebookView: View {
                             }
                         }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-                        .padding(.horizontal, isTableMode ? 16 : contentSideInset)
+                        .padding(.horizontal, contentSideInset)
                         .padding(.top, noteSectionGap)
-                        .padding(.bottom, isTableMode ? 16 : noteSectionGap)
+                        .padding(.bottom, noteSectionGap)
                     }
-                    .mask(
-                        VStack(spacing: 0) {
-                            Color.black
-                            LinearGradient(colors: [.black, .black.opacity(isTableMode ? 0 : 1)], startPoint: .top, endPoint: .bottom)
-                                .frame(height: isTableMode ? 14 : 0)
-                        }
-                    )
                 }
                 .alert(L("确认没有导入这篇笔记？"), isPresented: $confirmImportReset) {
                     Button(L("取消"), role: .cancel) {}
@@ -427,14 +504,8 @@ struct NotebookView: View {
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             guard event.keyCode == 48, mods.isEmpty else { return event }
             let handled = MainActor.assumeIsolated {
-                guard titleFocused, store.draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-                if isTableMode {
-                    guard formStore.canEditForm else { return false }
-                    store.edit(\.title, L("标题"))
-                } else {
-                    guard !store.locked else { return false }
-                    store.edit(\.title, Draft.datePrefix(Date(), pattern: store.titleDateFormat))
-                }
+                guard !isTableMode, titleFocused, !store.locked, store.draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+                store.edit(\.title, Draft.datePrefix(Date(), pattern: store.titleDateFormat))
                 return true
             }
             return handled ? nil : event
@@ -458,44 +529,52 @@ struct NotebookView: View {
     }
     private func submitTableEntry() async {
         guard canSaveTable else { return }
-        store.flush()
-        if let titleField = formStore.schema?.fields.first(where: { $0.type == .title }) {
-            let trimmedTitle = store.draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            let resolved = trimmedTitle.isEmpty ? Payload.resolvedTitle(store.draft) : trimmedTitle
-            formStore.setValue(.text(resolved), for: titleField.name)
-        }
-        let ok = await formStore.submit(bodyMarkdown: store.draft.body, draftDirectory: store.disk.directory)
-        if ok && !store.locked {
-            store.flush()
-            store.finishSavedDraft(destinationName: formStore.schema?.name ?? L("Notion"))
-        }
+        _ = await formStore.submit()
     }
     private func clearTableDraft() {
         formStore.clearForm()
-        store.edit(\.title, "")
-        store.edit(\.body, "")
-        store.flush()
     }
     private var bottomFooterBar: some View { Group { HStack(alignment: .center, spacing: 8) { HStack(spacing: 4) {
                     NoteCompanion(palette: palette, writing: writingActivity.isWriting, colorMode: theme.companionColorMode).frame(width: 20, height: 20)
-                    VStack(alignment: .leading, spacing: 2.5) {
-                        let compactCounter = isTableMode && hasTableFormInput && formStore.canEditForm
-                        Text(compactCounter ? "\(store.draft.textCount)/1000" : LF("%d / 1000 字", store.draft.textCount))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .contentTransition(.numericText())
-                            .fontWeight((palette.isTiga || palette.heroSkin != nil) ? .medium : .regular)
-                        if store.draft.textCount >= ShortNotePolicy.limit {
-                            Text(LF("长内容请到 %@ 编辑", isTableMode ? (formStore.schema?.name ?? "Notion") : store.destinationName)).font(.system(size: 10))
-                        } else if palette.isTiga || palette.heroSkin != nil {
-                            CollabCapacityBar(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit)
-                        } else {
-                            CreationCapacityMeter(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit, counterColor: counterColor)
+                    if isTableMode {
+                        let totalFields = formStore.formFields.count
+                        let filledFields = formStore.filledFieldCount
+                        let hasBody = formStore.bodyMarkdown.contains(where: { !$0.isWhitespace })
+                        let formTone = filledFields > 0 || hasBody ? palette.accent : palette.muted
+                        VStack(alignment: .leading, spacing: 2.5) {
+                            Text(filledFields > 0
+                                 ? LF("已填 %d/%d", filledFields, totalFields)
+                                 : (hasBody ? L("已填正文") : L("等待填写")))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .contentTransition(.numericText())
+                                .fontWeight((palette.isTiga || palette.heroSkin != nil) ? .medium : .regular)
+                            if totalFields > 0 {
+                                CreationCapacityMeter(palette: palette, count: filledFields, limit: max(1, totalFields), counterColor: formTone)
+                            }
                         }
+                        .font(palette.isShinchan ? ShinchanArtwork.font(12.5) : .system(size: 11, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
+                        .foregroundStyle(formTone)
+                    } else {
+                        VStack(alignment: .leading, spacing: 2.5) {
+                            Text(LF("%d / 1000 字", store.draft.textCount))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .contentTransition(.numericText())
+                                .fontWeight((palette.isTiga || palette.heroSkin != nil) ? .medium : .regular)
+                            if store.draft.textCount >= ShortNotePolicy.limit {
+                                Text(LF("长内容请到 %@ 编辑", store.destinationName)).font(.system(size: 10))
+                            } else if palette.isTiga || palette.heroSkin != nil {
+                                CollabCapacityBar(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit)
+                            } else {
+                                CreationCapacityMeter(palette: palette, count: store.draft.textCount, limit: ShortNotePolicy.limit, counterColor: counterColor)
+                            }
+                        }
+                        .font(palette.isShinchan ? ShinchanArtwork.font(12.5) : .system(size: 11, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
+                        .foregroundStyle(counterColor)
                     }
-                    .font(palette.isShinchan ? ShinchanArtwork.font(12.5) : .system(size: 11, design: (palette.heroSkin == .ironMan || palette.heroSkin == .batman) ? .monospaced : palette.heroSkin == .wukong ? .serif : palette.isTiga ? .rounded : .default))
-                    .foregroundStyle(counterColor)
                 }.frame(height: 30, alignment: .center)
                 Spacer(minLength: 0)
                 let busy = isTableMode ? formStore.submitting : store.busy
@@ -538,7 +617,9 @@ struct NotebookView: View {
                                 .font(.system(size: 11, weight: .bold))
                                 .transition(.scale.combined(with: .opacity))
                         }
-                        Text(busy ? L("收好中…") : justSaved ? L("已收好") : (!isTableMode && store.draft.savedURL != nil) ? L("完成保存") : (!isTableMode && store.draft.awaitingConfirmation) ? L("确认结果") : L("收好"))
+                        Text(isTableMode
+                             ? (busy ? L("写入中…") : justSaved ? L("已写入") : L("写入"))
+                             : (busy ? L("收好中…") : justSaved ? L("已收好") : store.draft.savedURL != nil ? L("完成保存") : store.draft.awaitingConfirmation ? L("确认结果") : L("收好")))
                             .contentTransition(.opacity)
                         if !busy && !justSaved {
                             if palette.isTiga { TigaDiamondGlyph(size: 10, color: palette.onAccent, glow: TigaColors.cyan)

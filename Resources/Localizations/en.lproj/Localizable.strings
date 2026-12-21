@@ -1435,3 +1435,17 @@
 "按推文链接获取正文与图片" = "Fetches text and images from a post URL";
 "从 Yahoo Finance 获取报价" = "Fetches quotes from Yahoo Finance";
 "从 Frankfurter 获取汇率" = "Fetches rates from Frankfurter";
+"Finder 图标更新失败，请确认灯仔位于可写的位置后重试。" = "Couldn’t update the Finder icon. Make sure Dengzai is in a writable location and try again.";
+
+"新记录 · %d 个字段" = "New Entry · %d fields";
+"表单" = "Form";
+"输入 %@…" = "Enter %@…";
+"页面正文" = "Page Notes";
+"选填" = "Optional";
+"已插入图片，写入时会附到页面正文" = "Image inserted — it will be attached to the page body when submitted";
+"补充正文或拖入图片…" = "Add notes or drop images…";
+"已填正文" = "Notes added";
+"等待填写" = "Ready to fill";
+"写入中…" = "Saving…";
+"已写入" = "Saved";
+"写入" = "Submit";

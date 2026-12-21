@@ -379,11 +379,12 @@ struct TactileSingleSelect: View {
                     .background(tone.opacity(palette.dark ? 0.18 : 0.1), in: Capsule())
                     .overlay(Capsule().stroke(tone.opacity(0.28), lineWidth: 0.6))
                 } else {
-                    Text(L("选择…")).font(.system(size: 14)).foregroundStyle(palette.inkFaint)
+                    Text(L("选择…")).font(.system(size: 13)).foregroundStyle(palette.inkFaint)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9.5)).foregroundStyle(palette.inkFaint)
             }
+            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -458,11 +459,12 @@ struct TactileMultiSelect: View {
             if selections.isEmpty {
                 Button { query = ""; showingPopover = true } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "plus").font(.system(size: 10.5, weight: .semibold))
-                        Text(L("添加标签…")).font(.system(size: 14))
+                        Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
+                        Text(L("添加标签…")).font(.system(size: 13))
+                        Spacer(minLength: 0)
                     }
                     .foregroundStyle(palette.inkFaint)
-                    .padding(.vertical, 2)
+                    .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
             } else {

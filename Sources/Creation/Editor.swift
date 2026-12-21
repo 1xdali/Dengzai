@@ -68,6 +68,7 @@ final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate { func layout
         baselineOffset.pointee = PaperStyle.baseline(font, lineHeight: height)
         return true } }
 final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebookLines = false { didSet { if oldValue != showsNotebookLines { needsDisplay = true } } }
+    var placeholderLines: [String]? = nil { didSet { if oldValue != placeholderLines { needsDisplay = true } } }
     var notebookLineColor = NSColor.labelColor.withAlphaComponent(0.25) { didSet { if oldValue != notebookLineColor { needsDisplay = true } } }
     override func drawBackground(in rect: NSRect) { super.drawBackground(in: rect)
         guard showsNotebookLines, let manager = layoutManager, let container = textContainer else { return }
@@ -163,7 +164,8 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         guard string.isEmpty, !hasMarkedText() else { return }
         let attrs: [NSAttributedString.Key: Any] = [.font: PaperStyle.body, .foregroundColor: NSColor.secondaryLabelColor]
         let font = PaperStyle.body
-        for (index, line) in [L("刚刚想到什么？"), L("先放在这里。")].enumerated() { let top = textContainerOrigin.y + CGFloat(index) * bodyFixedLineHeight
+        let lines = placeholderLines ?? [L("刚刚想到什么？"), L("先放在这里。")]
+        for (index, line) in lines.enumerated() { let top = textContainerOrigin.y + CGFloat(index) * bodyFixedLineHeight
             let y = top + PaperStyle.baseline(font, lineHeight: bodyFixedLineHeight) - font.ascender
             (line as NSString).draw(at: NSPoint(x: textContainerOrigin.x, y: y), withAttributes: attrs) } }
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) { let hadDivider = selectionTouchesDivider()
@@ -611,6 +613,7 @@ struct PaperEditor: NSViewRepresentable {
     var inkColor: NSColor
     var highlightsFlomoTags = false
     var maximumLength: Int? = nil
+    var placeholderLines: [String]? = nil
     var onImagePasted: () -> Void
     var acceptsLocalImages = true
     var onImageError: (String) -> Void = { _ in NSSound.beep() }
@@ -633,6 +636,7 @@ struct PaperEditor: NSViewRepresentable {
         context.coordinator.editor = editor
         editor.showsNotebookLines = notebookLines
         editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
+        editor.placeholderLines = placeholderLines
         editor.needsDisplay = true
         editor.maximumLength = maximumLength.map { max($0, text.count) }
         editor.acceptsLocalImages = acceptsLocalImages
@@ -649,6 +653,7 @@ struct PaperEditor: NSViewRepresentable {
         context.coordinator.editor = editor
         editor.showsNotebookLines = notebookLines
         editor.notebookLineColor = inkColor.withAlphaComponent(0.26)
+        editor.placeholderLines = placeholderLines
         let label = L("笔记正文")
         if editor.accessibilityLabel() != label { editor.setAccessibilityLabel(label) }
         editor.acceptsLocalImages = acceptsLocalImages

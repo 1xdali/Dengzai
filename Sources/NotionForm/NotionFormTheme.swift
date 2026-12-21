@@ -36,7 +36,10 @@ struct TactileMonoPalette {
     var inkMuted: Color { theme?.muted ?? (dark ? Color(hex: 0x71717A) : Color(hex: 0x8A8A8E)) }
     var inkFaint: Color { theme.map { $0.muted.opacity(0.55) } ?? (dark ? Color(hex: 0x45454B) : Color(hex: 0xC2C2C6)) }
     var hairline: Color { theme.map { $0.ink.opacity($0.isDark ? 0.08 : 0.065) } ?? (dark ? Color.white.opacity(0.065) : Color.black.opacity(0.055)) }
-    var border: Color { theme.map { $0.ink.opacity($0.isDark ? 0.14 : 0.10) } ?? (dark ? Color.white.opacity(0.11) : Color.black.opacity(0.085)) }
+    var gridLine: Color { theme.map { $0.ink.opacity($0.isDark ? 0.12 : 0.095) } ?? (dark ? Color.white.opacity(0.10) : Color.black.opacity(0.085)) }
+    var labelColumnBg: Color { theme.map { $0.isDark ? Color.white.opacity(0.032) : $0.ink.opacity(0.026) } ?? (dark ? Color.white.opacity(0.03) : Color.black.opacity(0.024)) }
+    var headerStripBg: Color { theme.map { $0.isDark ? Color.white.opacity(0.045) : $0.ink.opacity(0.036) } ?? (dark ? Color.white.opacity(0.04) : Color.black.opacity(0.032)) }
+    var border: Color { theme.map { $0.ink.opacity($0.isDark ? 0.16 : 0.12) } ?? (dark ? Color.white.opacity(0.12) : Color.black.opacity(0.10)) }
     var rim: Color { dark ? Color.white.opacity(0.12) : Color.white.opacity(0.95) }
     var primaryTop: Color { theme?.accent ?? (dark ? Color(hex: 0xFFFFFF) : Color(hex: 0x262628)) }
     var primaryBottom: Color { theme?.accent ?? (dark ? Color(hex: 0xE8E8EC) : Color(hex: 0x0E0E10)) }
@@ -57,17 +60,19 @@ struct TactileMonoPalette {
     var danger: Color { theme?.danger ?? (dark ? Color(hex: 0xF87171) : Color(hex: 0xDC2626)) }
 
     func fieldTint(_ type: NotionFieldType) -> Color {
-        if let theme { return theme.accent }
+        if let theme, (theme.isPixel || theme.isBlueprint || theme.isTiga || theme.heroSkin != nil) {
+            return theme.accent
+        }
         switch type {
         case .title: return accent
         case .richText: return accent
-        case .number: return emerald
-        case .select, .status: return indigo
-        case .multiSelect: return rose
-        case .date: return coral
-        case .checkbox: return emerald
-        case .files: return sky
-        case .url, .email, .phoneNumber: return indigo
+        case .number: return dark ? Color(hex: 0x34D399) : Color(hex: 0x059669)
+        case .select, .status: return dark ? Color(hex: 0x818CF8) : Color(hex: 0x4F46E5)
+        case .multiSelect: return dark ? Color(hex: 0xF472B6) : Color(hex: 0xDB2777)
+        case .date: return dark ? Color(hex: 0xFB923C) : Color(hex: 0xEA580C)
+        case .checkbox: return dark ? Color(hex: 0x34D399) : Color(hex: 0x059669)
+        case .files: return dark ? Color(hex: 0x38BDF8) : Color(hex: 0x0284C7)
+        case .url, .email, .phoneNumber: return dark ? Color(hex: 0x818CF8) : Color(hex: 0x4F46E5)
         }
     }
 

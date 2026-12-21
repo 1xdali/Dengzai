@@ -5,34 +5,33 @@ enum NotionFormSubPane: Equatable {
     case write, fields, tables, history
 }
 
-// MARK: - Embedded Secondary Table Navigation Bar (No Day/Night, No Close)
+// MARK: - Unified Form Letterhead (Table Selector + Fields/History Inside Sheet)
 
-struct NotionFormSubBar: View {
+struct NotionFormSheetHeader: View {
     @ObservedObject var store: NotionFormStore
     let palette: ThemePalette
     @Binding var pane: NotionFormSubPane
 
     @State private var hovered: String?
-    @State private var refreshSpin: Double = 0
 
     private var p: TactileMonoPalette { TactileMonoPalette(theme: palette) }
 
     var body: some View {
         HStack(spacing: 6) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Button { togglePane(.tables) } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5.5) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                                 .fill(store.schema == nil ? p.surface : p.accent.opacity(p.dark ? 0.22 : 0.13))
-                                .frame(width: 18, height: 18)
+                                .frame(width: 17, height: 17)
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 4.5, style: .continuous)
                                         .stroke(store.schema == nil ? .clear : p.accent.opacity(0.24), lineWidth: 0.5)
                                 )
                             Image(systemName: "tablecells.fill")
                                 .symbolRenderingMode(.hierarchical)
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(store.schema == nil ? p.inkMuted : p.accent)
                         }
                         Text(store.schema?.name ?? L("选择表格"))
@@ -45,10 +44,12 @@ struct NotionFormSubBar: View {
                             .font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(p.inkMuted)
                     }
-                    .padding(.leading, 4).padding(.trailing, 8).frame(height: 26)
+                    .padding(.leading, 4)
+                    .padding(.trailing, 7)
+                    .frame(height: 24)
                     .background(
-                        (pane == .tables || hovered == "table") ? p.surfaceHover : p.surface,
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        (pane == .tables || hovered == "table") ? p.surfaceHover : .clear,
+                        in: RoundedRectangle(cornerRadius: 6.5, style: .continuous)
                     )
                     .contentShape(Rectangle())
                 }
@@ -57,24 +58,7 @@ struct NotionFormSubBar: View {
                 .help(L("切换 Notion 表格"))
 
                 if store.loadingSchema || store.loadingTargets {
-                    ProgressView().controlSize(.mini).scaleEffect(0.65).frame(width: 24, height: 24)
-                } else if let schema = store.schema {
-                    Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) { refreshSpin += 360 }
-                        Task { await store.loadSchema(id: schema.id, fallbackName: schema.name) }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .symbolRenderingMode(.hierarchical)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(hovered == "refresh" ? p.accent : p.inkMuted)
-                            .rotationEffect(.degrees(refreshSpin))
-                            .frame(width: 24, height: 24)
-                            .background(hovered == "refresh" ? p.accent.opacity(p.dark ? 0.16 : 0.10) : .clear, in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(TactilePressStyle())
-                    .onHover { over in hovered = over ? "refresh" : (hovered == "refresh" ? nil : hovered) }
-                    .help(L("刷新字段"))
+                    ProgressView().controlSize(.mini).scaleEffect(0.6).frame(width: 16, height: 16)
                 }
             }
             .layoutPriority(1)
@@ -83,23 +67,22 @@ struct NotionFormSubBar: View {
 
             HStack(spacing: 2) {
                 if store.schema != nil {
-                    subBarIcon("fields", symbol: "slider.horizontal.3", active: pane == .fields, dot: store.hiddenFieldCount > 0, help: L("字段顺序与显示")) {
+                    headerIcon("fields", symbol: "slider.horizontal.3", active: pane == .fields, dot: store.hiddenFieldCount > 0, help: L("字段顺序与显示")) {
                         togglePane(.fields)
                     }
                 }
-                subBarIcon("history", symbol: "clock.arrow.circlepath", active: pane == .history, dot: false, help: L("最近写入记录")) {
+                headerIcon("history", symbol: "clock.arrow.circlepath", active: pane == .history, dot: false, help: L("最近写入记录")) {
                     togglePane(.history)
                 }
             }
         }
-        .padding(.vertical, 5)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(p.hairline).frame(height: 0.5)
-        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 6)
+        .background(p.headerStripBg)
     }
 
     private func togglePane(_ target: NotionFormSubPane) {
-        withAnimation(.spring(response: 0.26, dampingFraction: 0.85)) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
             pane = (pane == target) ? .write : target
         }
         if pane == .tables && store.targets.isEmpty {
@@ -107,13 +90,13 @@ struct NotionFormSubBar: View {
         }
     }
 
-    private func subBarIcon(_ id: String, symbol: String, active: Bool, dot: Bool, help: String, action: @escaping () -> Void) -> some View {
+    private func headerIcon(_ id: String, symbol: String, active: Bool, dot: Bool, help: String, action: @escaping () -> Void) -> some View {
         let isHovered = hovered == id
         return Button(action: action) {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: symbol)
                     .symbolRenderingMode(.hierarchical)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(active ? p.invertedFg : (isHovered ? p.accent : p.inkMuted))
                     .frame(width: 24, height: 24)
                     .background(
@@ -122,7 +105,7 @@ struct NotionFormSubBar: View {
                     )
                     .contentShape(Circle())
                 if dot && !active {
-                    Circle().fill(p.accent).frame(width: 5, height: 5).offset(x: -2, y: 2)
+                    Circle().fill(p.accent).frame(width: 4.5, height: 4.5).offset(x: -2.5, y: 2.5)
                 }
             }
         }
@@ -132,33 +115,52 @@ struct NotionFormSubBar: View {
     }
 }
 
-// MARK: - Embedded Properties Card (Sandwiched Between Title and Body)
+// MARK: - Complete Structured Form Sheet (Title as Primary Row + Grid Cells)
 
-struct NotionFormPropertiesCard: View {
+struct NotionFormSheet: View {
     @ObservedObject var store: NotionFormStore
     let palette: ThemePalette
     @Binding var pane: NotionFormSubPane
-    @Binding var collapsed: Bool
     var revealRows: Bool = true
+    var onEdit: () -> Void = {}
 
     @State private var hoveredRow: String?
     @FocusState private var focusedField: String?
 
     private var p: TactileMonoPalette { TactileMonoPalette(theme: palette) }
 
-    private var propertyFields: [NotionFieldSchema] {
-        store.visibleFields.filter { $0.type != .title }
+    private var fields: [NotionFieldSchema] { store.formFields }
+
+    private var textFocusableFieldNames: [String] {
+        fields.compactMap { field in
+            switch field.type {
+            case .title, .richText, .number, .url, .email, .phoneNumber: return field.name
+            default: return nil
+            }
+        }
     }
 
-    private var filledCount: Int {
-        propertyFields.filter { !(store.values[$0.name]?.isEmpty ?? true) }.count
+    private func advanceFocus(from currentName: String) {
+        let list = textFocusableFieldNames
+        guard let idx = list.firstIndex(of: currentName) else { return }
+        let nextIdx = idx + 1
+        if list.indices.contains(nextIdx) {
+            focusedField = list[nextIdx]
+        } else {
+            focusedField = nil
+        }
     }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
+            NotionFormSheetHeader(store: store, palette: palette, pane: $pane)
+            Rectangle()
+                .fill(p.gridLine)
+                .frame(height: 0.5)
+
             if let schema = store.schema {
-                if propertyFields.isEmpty {
-                    if schema.fields.filter({ $0.type != .title }).isEmpty {
+                if fields.isEmpty {
+                    if schema.fields.isEmpty {
                         EmptyView()
                     } else {
                         HStack(spacing: 8) {
@@ -175,47 +177,29 @@ struct NotionFormPropertiesCard: View {
                                 .foregroundStyle(p.accent)
                         }
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(p.surfaceElevated.opacity(palette.isDark ? 0.72 : 0.78), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.border, lineWidth: 0.75))
+                        .padding(.vertical, 10)
                     }
                 } else {
+                    let indexed = Array(fields.enumerated())
+                    let total = indexed.count
                     VStack(alignment: .leading, spacing: 0) {
-                        cardHeader
-                        if !collapsed {
-                            Rectangle()
-                                .fill(p.hairline)
-                                .frame(height: 0.5)
-                                .padding(.horizontal, 10)
-                            let indexed = Array(propertyFields.enumerated())
-                            let total = indexed.count
-                            VStack(alignment: .leading, spacing: 1.5) {
-                                ForEach(indexed, id: \.element.id) { idx, field in
-                                    let delay = revealRows
-                                        ? Double(idx) * 0.026
-                                        : Double(max(0, total - 1 - idx)) * 0.018
-                                    propertyRow(field)
-                                        .compositingGroup()
-                                        .opacity(revealRows ? 1 : 0)
-                                        .offset(y: revealRows ? 0 : -6)
-                                        .animation(.spring(response: 0.26, dampingFraction: 0.82).delay(delay), value: revealRows)
-                                }
+                        ForEach(indexed, id: \.element.id) { idx, field in
+                            let delay = revealRows
+                                ? Double(idx) * 0.024
+                                : Double(max(0, total - 1 - idx)) * 0.016
+                            formRow(field, isFirst: idx == 0, isLast: idx == total - 1)
+                                .compositingGroup()
+                                .opacity(revealRows ? 1 : 0)
+                                .offset(y: revealRows ? 0 : -5)
+                                .animation(.spring(response: 0.25, dampingFraction: 0.84).delay(delay), value: revealRows)
+                            if idx < total - 1 {
+                                Rectangle()
+                                    .fill(p.gridLine)
+                                    .frame(height: 0.5)
                             }
-                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 5)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(p.surfaceElevated.opacity(palette.isDark ? 0.68 : 0.76))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(p.border, lineWidth: 0.75)
-                    )
-                    .disabled(!store.canEditForm)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
             } else if store.loadingTargets || store.loadingSchema {
                 HStack(spacing: 8) {
@@ -226,9 +210,7 @@ struct NotionFormPropertiesCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(p.surfaceElevated.opacity(palette.isDark ? 0.65 : 0.74), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.border, lineWidth: 0.75))
+                .padding(.vertical, 14)
             } else {
                 HStack(spacing: 10) {
                     Image(systemName: "tablecells.fill")
@@ -250,86 +232,91 @@ struct NotionFormPropertiesCard: View {
                     .background(p.invertedBg, in: Capsule())
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(p.surfaceElevated.opacity(palette.isDark ? 0.68 : 0.76), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(p.border, lineWidth: 0.75))
+                .padding(.vertical, 12)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(p.surfaceElevated.opacity(palette.isDark ? 0.74 : 0.88))
+                .shadow(color: p.pillShadow.opacity(0.65), radius: 4, y: 1.5)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(p.border, lineWidth: 0.85)
+        )
+        .disabled(!store.canEditForm)
     }
 
-    private var cardHeader: some View {
-        Button {
-            withAnimation(.spring(response: 0.26, dampingFraction: 0.84)) { collapsed.toggle() }
-        } label: {
-            HStack(spacing: 7) {
-                HStack(spacing: 3) {
-                    ForEach(propertyFields.prefix(10)) { f in
-                        let filled = !(store.values[f.name]?.isEmpty ?? true)
-                        Capsule()
-                            .fill(filled ? p.fieldTint(f.type) : p.inkFaint.opacity(0.45))
-                            .frame(width: filled ? 9 : 4, height: 4)
-                            .animation(.spring(response: 0.26, dampingFraction: 0.78), value: filled)
-                    }
-                }
-                Text(filledCount > 0 ? LF("已填 %d/%d", filledCount, propertyFields.count) : LF("%d 个字段", propertyFields.count))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(filledCount > 0 ? p.accent : p.inkMuted)
-                    .monospacedDigit()
-                Spacer()
-                Image(systemName: collapsed ? "chevron.down" : "chevron.up")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(p.inkMuted)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func propertyRow(_ field: NotionFieldSchema) -> some View {
+    private func formRow(_ field: NotionFieldSchema, isFirst: Bool, isLast: Bool) -> some View {
+        let isTitle = field.type == .title
         let topAligned = field.type == .multiSelect || field.type == .files
         let isHovered = hoveredRow == field.id
         let isFocused = focusedField == field.name
         let isFilled = !(store.values[field.name]?.isEmpty ?? true)
         let tint = p.fieldTint(field.type)
-        return HStack(alignment: topAligned ? .top : .center, spacing: 7) {
-            HStack(spacing: 5.5) {
+        let isTextEditable: Bool = {
+            switch field.type {
+            case .title, .richText, .number, .url, .email, .phoneNumber: return true
+            default: return false
+            }
+        }()
+
+        return HStack(alignment: topAligned ? .top : .center, spacing: 0) {
+            // Left structured label column
+            HStack(alignment: topAligned ? .top : .center, spacing: 6) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                        .fill(tint.opacity(isFilled ? (p.dark ? 0.22 : 0.14) : (isHovered ? (p.dark ? 0.13 : 0.08) : (p.dark ? 0.08 : 0.05))))
-                        .frame(width: 20, height: 20)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(tint.opacity(isFilled || isFocused ? (p.dark ? 0.22 : 0.14) : (p.dark ? 0.09 : 0.065)))
+                        .frame(width: 19, height: 19)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                                .stroke(tint.opacity(isFilled ? 0.28 : 0.08), lineWidth: 0.5)
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .stroke(tint.opacity(isFilled || isFocused ? 0.30 : 0.10), lineWidth: 0.5)
                         )
                     Image(systemName: field.type.symbolName)
                         .symbolRenderingMode(.hierarchical)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(isFilled ? tint : (isHovered ? tint.opacity(0.85) : p.inkMuted))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(isFilled || isFocused ? tint : (isHovered ? tint.opacity(0.88) : p.inkMuted))
                 }
-                .scaleEffect(isFilled ? 1.03 : 1)
-                .animation(.spring(response: 0.24, dampingFraction: 0.8), value: isFilled)
+                .padding(.top, topAligned ? 2 : 0)
 
                 Text(field.name)
-                    .font(.system(size: 12, weight: isFilled ? .medium : .regular))
-                    .foregroundStyle(isFilled ? p.ink : p.inkSecondary)
+                    .font(.system(size: 12, weight: isTitle || isFilled || isFocused ? .medium : .regular))
+                    .foregroundStyle(isTitle || isFilled || isFocused ? p.ink : p.inkSecondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.82)
                     .truncationMode(.tail)
+                    .padding(.top, topAligned ? 3 : 0)
             }
-            .frame(width: 72, alignment: .leading)
-            .padding(.top, topAligned ? 3 : 0)
+            .frame(width: 90, alignment: topAligned ? .topLeading : .leading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, isTitle ? 9 : 7)
+            .frame(maxHeight: .infinity, alignment: topAligned ? .topLeading : .leading)
+            .background(isFocused ? p.accent.opacity(p.dark ? 0.08 : 0.05) : p.labelColumnBg)
 
+            // Crisp vertical column divider (highlights with accent when row is focused)
+            Rectangle()
+                .fill(isFocused ? p.accent.opacity(0.75) : p.gridLine)
+                .frame(width: isFocused ? 1.5 : 0.5)
+                .frame(maxHeight: .infinity)
+                .animation(.easeOut(duration: 0.14), value: isFocused)
+
+            // Right fillable value cell
             fieldControl(field)
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 26, alignment: topAligned ? .topLeading : .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: isTitle ? 36 : 32, alignment: topAligned ? .topLeading : .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, topAligned ? 6 : 4)
+                .background(
+                    isFocused
+                        ? p.accent.opacity(p.dark ? 0.075 : 0.045)
+                        : (isHovered ? p.surface.opacity(0.55) : .clear)
+                )
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if isTextEditable { focusedField = field.name }
+                }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4.5)
-        .background(
-            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
-                .fill(isFocused ? p.surfaceHover : (isHovered ? p.surface : .clear))
-        )
+        .fixedSize(horizontal: false, vertical: true)
         .onHover { over in
             hoveredRow = over ? field.id : (hoveredRow == field.id ? nil : hoveredRow)
         }
@@ -339,49 +326,56 @@ struct NotionFormPropertiesCard: View {
     private func fieldControl(_ field: NotionFieldSchema) -> some View {
         switch field.type {
         case .title:
-            TextField(L("写下标题…"), text: textBinding(field.name))
+            TextField(LF("输入 %@…", field.name), text: textBinding(field.name))
                 .textFieldStyle(.plain)
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(p.ink)
                 .focused($focusedField, equals: field.name)
+                .onSubmit { advanceFocus(from: field.name) }
         case .richText:
             TextField(L("填写内容…"), text: textBinding(field.name))
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundStyle(p.ink)
                 .focused($focusedField, equals: field.name)
+                .onSubmit { advanceFocus(from: field.name) }
         case .number:
             TextField("0", text: numberBinding(field.name))
                 .textFieldStyle(.plain)
-                .font(.system(size: 13.5, weight: .medium, design: .monospaced))
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .foregroundStyle(p.ink)
                 .focused($focusedField, equals: field.name)
+                .onSubmit { advanceFocus(from: field.name) }
         case .url, .email, .phoneNumber:
             TextField(field.type == .url ? "https://" : L("填写…"), text: textBinding(field.name))
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(p.ink)
                 .focused($focusedField, equals: field.name)
+                .onSubmit { advanceFocus(from: field.name) }
         case .checkbox:
             let binding = checkboxBinding(field.name)
-            Button { withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) { binding.wrappedValue.toggle() } } label: {
-                HStack(spacing: 7) {
+            Button {
+                onEdit()
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) { binding.wrappedValue.toggle() }
+            } label: {
+                HStack(spacing: 0) {
                     ZStack(alignment: binding.wrappedValue ? .trailing : .leading) {
                         Capsule()
-                            .fill(binding.wrappedValue ? p.accent : p.surface)
-                            .frame(width: 30, height: 17)
+                            .fill(binding.wrappedValue ? p.fieldTint(.checkbox) : p.surface)
+                            .frame(width: 32, height: 18)
                         Circle()
                             .fill(Color.white)
-                            .frame(width: 13, height: 13)
+                            .frame(width: 14, height: 14)
                             .shadow(color: p.pillShadow, radius: 1.5, y: 0.5)
                             .padding(2)
                     }
-                    Text(binding.wrappedValue ? L("已完成") : L("未勾选"))
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(binding.wrappedValue ? p.ink : p.inkMuted)
+                    Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(field.name)
         case .select, .status:
             TactileSingleSelect(field: field, selection: selectBinding(field.name), palette: p)
         case .multiSelect:
@@ -390,7 +384,7 @@ struct NotionFormPropertiesCard: View {
             TactileDateControl(
                 value: Binding(
                     get: { datePair(field.name) },
-                    set: { store.setValue(.date($0.date, includeTime: $0.includeTime), for: field.name) }
+                    set: { onEdit(); store.setValue(.date($0.date, includeTime: $0.includeTime), for: field.name) }
                 ),
                 palette: p
             )
@@ -401,27 +395,27 @@ struct NotionFormPropertiesCard: View {
 
     private func textBinding(_ name: String) -> Binding<String> {
         Binding(get: { if case .text(let s) = store.values[name] { return s }; return "" },
-                set: { store.setValue(.text($0), for: name) })
+                set: { onEdit(); store.setValue(.text($0), for: name) })
     }
 
     private func numberBinding(_ name: String) -> Binding<String> {
         Binding(get: { if case .number(let s) = store.values[name] { return s }; return "" },
-                set: { store.setValue(.number($0), for: name) })
+                set: { onEdit(); store.setValue(.number($0), for: name) })
     }
 
     private func selectBinding(_ name: String) -> Binding<String?> {
         Binding(get: { if case .select(let s) = store.values[name] { return s }; return nil },
-                set: { store.setValue(.select($0), for: name) })
+                set: { onEdit(); store.setValue(.select($0), for: name) })
     }
 
     private func multiSelectBinding(_ name: String) -> Binding<[String]> {
         Binding(get: { if case .multiSelect(let arr) = store.values[name] { return arr }; return [] },
-                set: { store.setValue(.multiSelect($0), for: name) })
+                set: { onEdit(); store.setValue(.multiSelect($0), for: name) })
     }
 
     private func checkboxBinding(_ name: String) -> Binding<Bool> {
         Binding(get: { if case .checkbox(let b) = store.values[name] { return b }; return false },
-                set: { store.setValue(.checkbox($0), for: name) })
+                set: { onEdit(); store.setValue(.checkbox($0), for: name) })
     }
 
     private func datePair(_ name: String) -> (date: Date?, includeTime: Bool) {
@@ -437,7 +431,6 @@ struct NotionFormSubPaneContent: View {
     let palette: ThemePalette
     @Binding var pane: NotionFormSubPane
     let openNotionSettings: () -> Void
-    let onApplyTemplateTitle: (String) -> Void
 
     @State private var tableSearch = ""
     @State private var manualURL = ""
@@ -449,12 +442,33 @@ struct NotionFormSubPaneContent: View {
             if !store.hasToken {
                 unconnectedView
             } else {
-                switch pane {
-                case .write: EmptyView()
-                case .fields: fieldLayoutView
-                case .tables: tablesView
-                case .history: historyView
+                VStack(alignment: .leading, spacing: 0) {
+                    NotionFormSheetHeader(store: store, palette: palette, pane: $pane)
+                    Rectangle()
+                        .fill(p.gridLine)
+                        .frame(height: 0.5)
+                    Group {
+                        switch pane {
+                        case .write: EmptyView()
+                        case .fields: fieldLayoutView
+                        case .tables: tablesView
+                        case .history: historyView
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(p.surfaceElevated.opacity(palette.isDark ? 0.74 : 0.88))
+                        .shadow(color: p.pillShadow.opacity(0.65), radius: 4, y: 1.5)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(p.border, lineWidth: 0.85)
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -489,6 +503,20 @@ struct NotionFormSubPaneContent: View {
                     Text(L("调整录入顺序或隐藏不常用字段")).font(.system(size: 11.5)).foregroundStyle(p.inkMuted)
                 }
                 Spacer()
+                if let schema = store.schema {
+                    Button {
+                        Task { await store.loadSchema(id: schema.id, fallbackName: schema.name) }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(p.inkSecondary)
+                            .frame(width: 24, height: 22)
+                            .background(p.surface, in: Capsule())
+                    }
+                    .buttonStyle(TactilePressStyle())
+                    .disabled(store.loadingSchema)
+                    .help(L("刷新字段"))
+                }
                 Button(L("恢复默认")) { store.resetFieldLayout() }
                     .buttonStyle(TactilePressStyle())
                     .font(.system(size: 12)).foregroundStyle(p.inkSecondary)
@@ -672,10 +700,6 @@ struct NotionFormSubPaneContent: View {
                                     if store.schema?.id == rec.databaseID {
                                         Button(L("套用")) {
                                             store.applyRecordTemplate(rec)
-                                            if let titleField = store.schema?.fields.first(where: { $0.type == .title }),
-                                               case .text(let t) = store.values[titleField.name] {
-                                                onApplyTemplateTitle(t)
-                                            }
                                             pane = .write
                                         }
                                         .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(p.accent)

@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 enum DengzaiIcon:String,CaseIterable,Identifiable {
     case classic,peek,pixel,vinyl,face,retro,blueprint,venom
@@ -12,13 +13,17 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
         case .retro:return L("暖阳")
         case .blueprint:return L("蓝图")
         case .venom:return L("毒液") } } }
-@MainActor final class AppIconStore:ObservableObject { static let shared=AppIconStore()
+@MainActor final class AppIconStore:ObservableObject {
+    static let shared = AppIconStore(applicationURL: Bundle.main.bundleURL)
     @Published private(set) var selected:DengzaiIcon
+    @Published private(set) var bundleIconUpdateFailed = false
     private var images:[DengzaiIcon:NSImage]=[:]
     private struct ThumbnailKey: Hashable { let icon: DengzaiIcon; let pixels: Int }
     private var sidebarThumbnails: [ThumbnailKey:CGImage] = [:]
     private let defaults:UserDefaults
-    init(defaults:UserDefaults = .standard) { self.defaults=defaults
+    private let applicationURL: URL?
+    init(defaults:UserDefaults = .standard, applicationURL: URL? = nil) { self.defaults=defaults
+        self.applicationURL = applicationURL
         selected=DengzaiIcon(rawValue:defaults.string(forKey:"Dengzai.AppIcon") ?? "") ?? .classic }
     func image(for icon:DengzaiIcon)->NSImage { if let cached=images[icon] { return cached }
         let url=Bundle.main.url(forResource:icon.rawValue,withExtension:"png",subdirectory:"AppIcons") ?? Bundle.main.url(forResource:"AppIcon",withExtension:"icns")
@@ -42,11 +47,27 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
         guard let thumbnail = context.makeImage() else { return nil }
         sidebarThumbnails[key] = thumbnail
         return thumbnail }
-    func apply() { NSApp.applicationIconImage=image(for:selected) }
+    private func apply(_ image: NSImage, for icon: DengzaiIcon) {
+        NSApp.applicationIconImage = image
+        guard let applicationURL else { return }
+        // Apply the Finder custom icon at the bundle root, leaving its sealed resources intact.
+        bundleIconUpdateFailed = !NSWorkspace.shared.setIcon(
+            icon == .classic ? nil : image, forFile: applicationURL.path, options: []
+        )
+    }
+
+    private func apply() { apply(image(for: selected), for: selected) }
     func applyAsync() {
         let target = selected
-        guard target != .classic else { return }
-        if let cached = images[target] { NSApp.applicationIconImage = cached; return }
+        if target == .classic {
+            if defaults.string(forKey: "Dengzai.AppIcon") != nil,
+               let customIcon = applicationURL?.appendingPathComponent("Icon\r"),
+               FileManager.default.fileExists(atPath: customIcon.path) {
+                apply()
+            }
+            return
+        }
+        if let cached = images[target] { apply(cached, for: target); return }
         preloadIconsAsync([target], applySelected: true)
     }
 
@@ -74,22 +95,20 @@ enum DengzaiIcon:String,CaseIterable,Identifiable {
             return (icon, url)
         }
         guard !entries.isEmpty else { return }
-        Task.detached(priority: .utility) {
-            var decoded: [(DengzaiIcon, NSImage)] = []
-            for (icon, url) in entries {
-                guard let data = try? Data(contentsOf: url), let bitmap = NSBitmapImageRep(data: data) else { continue }
-                bitmap.size = NSSize(width: 128, height: 128)
-                let image = NSImage(size: bitmap.size)
-                image.addRepresentation(bitmap)
-                decoded.append((icon, image))
+        let decoding = Task.detached(priority: .utility) {
+            entries.compactMap { icon, url -> (DengzaiIcon, CGImage)? in
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+                return (icon, image)
             }
-            let finalDecoded = decoded
-            await MainActor.run {
-                let store = AppIconStore.shared
-                for (icon, image) in finalDecoded {
-                    if store.images[icon] == nil { store.images[icon] = image }
-                    if applySelected && store.selected == icon { NSApp.applicationIconImage = image }
-                }
+        }
+        Task { [weak self] in
+            let decoded = await decoding.value
+            guard let self else { return }
+            for (icon, cgImage) in decoded {
+                let image = images[icon] ?? NSImage(cgImage: cgImage, size: NSSize(width: 128, height: 128))
+                images[icon] = image
+                if applySelected && selected == icon { apply(image, for: icon) }
             }
         }
     } }
@@ -119,8 +138,8 @@ struct AppIconGallery:View {
                     if direction == .decrement { browse(to:focusedIndex-1) } }
             HStack(spacing:20) { navigationButton("chevron.left",label:L("上一个图标"),enabled:focusedIndex > 0) { browse(to:focusedIndex-1) }
                 VStack(spacing:7) { Text(focused.title).font(.system(size:16,weight:.semibold)).foregroundStyle(SettingsMetrics.ink)
-                    Button { if !inUse { icons.select(focused) } } label: { HStack(spacing:4) { if inUse { Image(systemName:"checkmark").font(.system(size:11,weight:.semibold)) }
-                            Text(inUse ? L("正在使用") : L("使用此图标")).font(.system(size:12,weight:.medium))
+                    Button { if !inUse || icons.bundleIconUpdateFailed { icons.select(focused) } } label: { HStack(spacing:4) { if inUse && !icons.bundleIconUpdateFailed { Image(systemName:"checkmark").font(.system(size:11,weight:.semibold)) }
+                            Text(inUse && !icons.bundleIconUpdateFailed ? L("正在使用") : L("使用此图标")).font(.system(size:12,weight:.medium))
                         }.foregroundStyle(inUse ? Color(hex:0xBA6847) : SettingsMetrics.muted).frame(minWidth:100,minHeight:22).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }.frame(width:132)
@@ -130,6 +149,12 @@ struct AppIconGallery:View {
                     Button { browse(to:index) } label: { Circle().fill(index == focusedIndex ? Color(hex:0xBA6847) : Color.black.opacity(0.16)).frame(width:4,height:4).frame(width:13,height:18).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(LF("预览%@", icon.title)) }
             }.padding(.top,10)
+            if icons.bundleIconUpdateFailed {
+                Text(L("Finder 图标更新失败，请确认灯仔位于可写的位置后重试。"))
+                    .font(SettingsMetrics.caption)
+                    .foregroundStyle(SettingsMetrics.muted)
+                    .padding(.top, 6)
+            }
         }.onMoveCommand { direction in
             if direction == .left { browse(to:focusedIndex-1) }
             if direction == .right { browse(to:focusedIndex+1) }
