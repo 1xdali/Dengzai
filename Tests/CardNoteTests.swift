@@ -268,6 +268,26 @@ final class CardNoteTests: XCTestCase {
         XCTAssertEqual(TweetURLParser.extractTweetID(from: "Check this out https://fxtwitter.com/user/status/9876543210"), "9876543210")
         XCTAssertTrue(TweetURLParser.extractTweetID(from: "https://example.com/status/1234567890") == nil)
         XCTAssertTrue(TweetURLParser.extractTweetID(from: "not a tweet url") == nil)
+        XCTAssertEqual(TweetURLParser.extractHandle(from: "https://x.com/dotyyds1234/status/1865432109876543210?s=20"), "dotyyds1234")
+        XCTAssertTrue(TweetURLParser.extractHandle(from: "https://x.com/i/status/1865432109876543210") == nil)
+        let manual = FetchedTweetCard.manual(
+            sourceURL: "https://x.com/dotyyds1234/status/1865432109876543210",
+            authorName: "",
+            authorHandle: "@dotyyds1234",
+            text: "  私密推文正文  "
+        )
+        XCTAssertEqual(manual.tweetID, "1865432109876543210")
+        XCTAssertEqual(manual.authorHandle, "dotyyds1234")
+        XCTAssertEqual(manual.authorName, "dotyyds1234")
+        XCTAssertEqual(manual.text, "私密推文正文")
+        let fxUserJSON = """
+        {"code":200,"user":{"screen_name":"dotyyds1234","name":"憨巴龙王","avatar_url":"https://pbs.twimg.com/profile_images/1/a_normal.jpg","protected":true,"verification":{"verified":true,"type":"individual"}}}
+        """
+        let parsedProfile = try XCTUnwrap(TweetCardFetcher.parseFxUserJSON(Data(fxUserJSON.utf8), fallbackHandle: "dotyyds1234"))
+        XCTAssertEqual(parsedProfile.authorName, "憨巴龙王")
+        XCTAssertEqual(parsedProfile.authorHandle, "dotyyds1234")
+        XCTAssertEqual(parsedProfile.avatarURL, "https://pbs.twimg.com/profile_images/1/a_400x400.jpg")
+        XCTAssertEqual(parsedProfile.verifiedType, "blue")
 
         // 2. FxTwitter JSON parsing (including quote tweet & media & counts)
         let fxJSON = """

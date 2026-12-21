@@ -36,6 +36,15 @@ struct CardToasterView: View {
     @State private var fetchedTweet: FetchedTweetCard?
     @State private var tweetFetching = false
     @State private var tweetFetchTask: Task<Void, Never>?
+    @State private var manualTweetMode = false
+    @State private var manualTweetAuthorName = ""
+    @State private var manualTweetHandle = ""
+    @State private var manualTweetText = ""
+    @State private var manualTweetAvatar: NSImage?
+    @State private var manualTweetVerifiedType: String?
+    @State private var manualLoadedHandle = ""
+    @State private var manualProfileLoading = false
+    @State private var manualProfileTask: Task<Void, Never>?
     @State private var draftText = ""
     @State private var draftImages: [CardDraftPhoto] = []
     @State private var editAttachmentsUnavailable = false
@@ -115,7 +124,7 @@ struct CardToasterView: View {
         }
         .onDisappear {
             windowVisible = false
-            popTask?.cancel(); leverTask?.cancel(); cancelDraftImport(); cancelTweetFetch()
+            popTask?.cancel(); leverTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); resetManualTweetDraft()
             leverOffset = 0; finishInsertionIfNeeded()
             CardToasterSound.shared.suspend(); removeKeyMonitor()
         }
@@ -420,6 +429,7 @@ struct CardToasterView: View {
                             tweetURLInput = ""
                             fetchedTweet = nil
                             composerError = nil
+                            resetManualTweetDraft()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 11))
@@ -497,6 +507,113 @@ struct CardToasterView: View {
                         )
                     }
                     .frame(maxHeight: min(290, max(160, maxCardViewportHeight - 190)))
+                } else if manualTweetMode {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            ZStack {
+                                if let avatar = manualTweetAvatar {
+                                    Image(nsImage: avatar)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 24, height: 24)
+                                        .clipShape(Circle())
+                                } else {
+                                    Circle()
+                                        .fill(colors.avatarFallbackFill)
+                                        .frame(width: 24, height: 24)
+                                    if manualProfileLoading {
+                                        ProgressView().controlSize(.mini).scaleEffect(0.6)
+                                    } else {
+                                        Image(systemName: "person.fill")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(colors.secondaryText.opacity(0.7))
+                                    }
+                                }
+                            }
+                            .frame(width: 24, height: 24)
+
+                            HStack(spacing: 3) {
+                                Text("@")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(colors.secondaryText)
+                                TextField(L("账号"), text: $manualTweetHandle)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(colors.primaryText)
+                                    .onSubmit { loadManualTweetProfile(for: manualTweetHandle, forceName: true) }
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 5)
+                            .background(colors.isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.04),
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(colors.cardBorder, lineWidth: 0.6))
+
+                            TextField(L("昵称（选填）"), text: $manualTweetAuthorName)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.primaryText)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 5)
+                                .background(colors.isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.04),
+                                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(colors.cardBorder, lineWidth: 0.6))
+                        }
+
+                        ZStack(alignment: .topLeading) {
+                            TextEditor(text: $manualTweetText)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(colors.primaryText)
+                                .scrollContentBackground(.hidden)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 6)
+                                .frame(height: 118)
+                            if manualTweetText.isEmpty {
+                                Text(L("粘贴推文正文…"))
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(colors.secondaryText.opacity(0.68))
+                                    .padding(.horizontal, 11)
+                                    .padding(.top, 7)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .background(colors.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.035),
+                                    in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8.5, style: .continuous).strokeBorder(colors.cardBorder, lineWidth: 0.65))
+
+                        HStack(spacing: 8) {
+                            Button {
+                                if let clip = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !clip.isEmpty {
+                                    manualTweetText = clip
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "doc.on.clipboard")
+                                        .font(.system(size: 10))
+                                    Text(L("粘贴剪贴板"))
+                                        .font(.system(size: 10.5, weight: .medium))
+                                }
+                                .foregroundStyle(colors.linkBlue)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(colors.linkBlue.opacity(colors.isDark ? 0.16 : 0.10), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+
+                            Spacer()
+
+                            Button {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    resetManualTweetDraft()
+                                }
+                            } label: {
+                                Text(L("返回"))
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(colors.secondaryText)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 12)
                 } else {
                     VStack(spacing: 7) {
                         if tweetFetching {
@@ -522,10 +639,29 @@ struct CardToasterView: View {
                 }
 
                 if let composerError {
-                    Text(composerError)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(colors.isDark ? Color(hex: 0xF87171) : Color(hex: 0xB91C1C))
-                        .padding(.horizontal, 14)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(composerError)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(colors.isDark ? Color(hex: 0xF87171) : Color(hex: 0xB91C1C))
+                        if !manualTweetMode && !tweetFetching {
+                            Button {
+                                enterManualTweetFallback()
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "square.and.pencil")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(L("手动粘贴正文生成"))
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                }
+                                .foregroundStyle(colors.linkBlue)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(colors.linkBlue.opacity(colors.isDark ? 0.16 : 0.10), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 14)
                 }
 
                 Rectangle().fill(colors.divider).frame(height: 0.75)
@@ -540,7 +676,8 @@ struct CardToasterView: View {
 
                     Spacer(minLength: 0)
 
-                    let canSaveTweet = fetchedTweet != nil && !tweetFetching && !savingAnimation
+                    let hasManualText = manualTweetMode && !manualTweetText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    let canSaveTweet = (fetchedTweet != nil || hasManualText) && !tweetFetching && !savingAnimation
                     Button(action: saveFetchedTweetCard) {
                         Text(L("保存卡片"))
                             .font(.system(size: 11.5, weight: .semibold))
@@ -919,7 +1056,7 @@ struct CardToasterView: View {
         draftText = prefillText ?? ""; draftImages = []
         draftStyle = preferredStyle ?? CardStyle.lastSelected
         if let preferredStyle { CardStyle.lastSelected = preferredStyle }
-        fetchedTweet = nil; tweetTheme = TweetCardTheme.lastSelected
+        fetchedTweet = nil; tweetTheme = TweetCardTheme.lastSelected; resetManualTweetDraft()
         if prefillText == nil,
            let clip = NSPasteboard.general.string(forType: .string),
            TweetURLParser.extractTweetID(from: clip) != nil {
@@ -943,7 +1080,7 @@ struct CardToasterView: View {
         popTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); editingCardID = nil; composerError = nil
         editAttachmentsUnavailable = false
         draftText = ""; draftImages = []; draftStyle = CardStyle.lastSelected
-        fetchedTweet = nil; tweetTheme = TweetCardTheme.lastSelected
+        fetchedTweet = nil; tweetTheme = TweetCardTheme.lastSelected; resetManualTweetDraft()
         composerMode = .tweet
         tweetURLInput = url.trimmingCharacters(in: .whitespacesAndNewlines)
         insertingCard = false; insertPhaseOffset = -18; dockVisible = false; stage = .compose
@@ -990,7 +1127,7 @@ struct CardToasterView: View {
     private func closeComposer() {
         guard !savingAnimation else { return }
         popTask?.cancel(); cancelDraftImport(); cancelTweetFetch(); editingCardID = nil; composerError = nil; insertingCard = false
-        fetchedTweet = nil; tweetURLInput = ""
+        fetchedTweet = nil; tweetURLInput = ""; resetManualTweetDraft()
         if reduceMotion { cardVisible = false; stage = .idle; return }
         withAnimation(.easeIn(duration: 0.12)) { cardVisible = false }
         popTask = Task { @MainActor in
@@ -1006,12 +1143,67 @@ struct CardToasterView: View {
         tweetFetching = false
     }
 
+    private func resetManualTweetDraft() {
+        manualProfileTask?.cancel()
+        manualProfileTask = nil
+        manualProfileLoading = false
+        manualTweetMode = false
+        manualTweetAuthorName = ""
+        manualTweetHandle = ""
+        manualTweetText = ""
+        manualTweetAvatar = nil
+        manualTweetVerifiedType = nil
+        manualLoadedHandle = ""
+    }
+
+    private func loadManualTweetProfile(for handle: String, forceName: Bool = false) {
+        manualProfileTask?.cancel()
+        let cleaned = handle.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard !cleaned.isEmpty else {
+            manualProfileLoading = false
+            return
+        }
+        manualProfileLoading = true
+        manualProfileTask = Task { @MainActor in
+            let profile = await TweetCardFetcher.fetchProfile(handle: cleaned)
+            guard !Task.isCancelled, manualTweetMode else { return }
+            manualProfileLoading = false
+            manualProfileTask = nil
+            guard let profile else { return }
+            manualTweetHandle = profile.authorHandle
+            manualLoadedHandle = profile.authorHandle
+            if forceName || manualTweetAuthorName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                manualTweetAuthorName = profile.authorName
+            }
+            manualTweetAvatar = profile.avatarImage
+            manualTweetVerifiedType = profile.verifiedType
+        }
+    }
+
+    private func enterManualTweetFallback() {
+        let extractedHandle = TweetURLParser.extractHandle(from: tweetURLInput) ?? ""
+        manualTweetHandle = extractedHandle
+        manualTweetAuthorName = ""
+        manualTweetText = ""
+        manualTweetAvatar = nil
+        manualTweetVerifiedType = nil
+        manualLoadedHandle = ""
+        composerError = nil
+        withAnimation(.easeOut(duration: 0.18)) {
+            manualTweetMode = true
+        }
+        if !extractedHandle.isEmpty {
+            loadManualTweetProfile(for: extractedHandle)
+        }
+    }
+
     private func fetchTweetFromInput() {
         let raw = tweetURLInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
         cancelTweetFetch()
         composerError = nil
         fetchedTweet = nil
+        resetManualTweetDraft()
         tweetFetching = true
         tweetFetchTask = Task { @MainActor in
             do {
@@ -1034,15 +1226,56 @@ struct CardToasterView: View {
     }
 
     private func saveFetchedTweetCard() {
-        guard !savingAnimation, !tweetFetching, let fetched = fetchedTweet else { return }
+        guard !savingAnimation, !tweetFetching else { return }
+        let isManual = fetchedTweet == nil && manualTweetMode && !manualTweetText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard fetchedTweet != nil || isManual else { return }
         composerError = nil
         savingAnimation = true
         let theme = tweetTheme
+        let existingFetched = fetchedTweet
+        let rawURL = tweetURLInput
+        let draftName = manualTweetAuthorName
+        let draftHandle = manualTweetHandle
+        let draftText = manualTweetText
+        let draftAvatar = manualTweetAvatar
+        let draftVerified = manualTweetVerifiedType
+        let loadedHandle = manualLoadedHandle
+        let inflightProfile = manualProfileTask
         Task { @MainActor in
             do {
-                let created = try await store.createTweetCard(from: fetched, theme: theme)
+                let target: FetchedTweetCard
+                if let existingFetched {
+                    target = existingFetched
+                } else {
+                    if let inflightProfile { await inflightProfile.value }
+                    var resolvedName = manualTweetAuthorName.isEmpty ? draftName : manualTweetAuthorName
+                    var resolvedHandle = manualTweetHandle.isEmpty ? draftHandle : manualTweetHandle
+                    let normalizedHandle = resolvedHandle.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                    let handleChanged = !normalizedHandle.isEmpty && normalizedHandle.lowercased() != (manualLoadedHandle.isEmpty ? loadedHandle : manualLoadedHandle).lowercased()
+                    var resolvedAvatar = handleChanged ? nil : (manualTweetAvatar ?? draftAvatar)
+                    var resolvedVerified = handleChanged ? nil : (manualTweetVerifiedType ?? draftVerified)
+                    if (resolvedAvatar == nil || handleChanged), !normalizedHandle.isEmpty,
+                       let profile = await TweetCardFetcher.fetchProfile(handle: normalizedHandle) {
+                        resolvedHandle = profile.authorHandle
+                        if handleChanged || resolvedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            resolvedName = profile.authorName
+                        }
+                        resolvedAvatar = profile.avatarImage
+                        resolvedVerified = profile.verifiedType
+                    }
+                    target = FetchedTweetCard.manual(
+                        sourceURL: rawURL,
+                        authorName: resolvedName,
+                        authorHandle: resolvedHandle,
+                        text: draftText,
+                        avatarImage: resolvedAvatar,
+                        verifiedType: resolvedVerified
+                    )
+                }
+                let created = try await store.createTweetCard(from: target, theme: theme)
                 fetchedTweet = nil
                 tweetURLInput = ""
+                resetManualTweetDraft()
                 savingAnimation = false
                 preview = nil
                 popSpecificCard(created, playSound: true)

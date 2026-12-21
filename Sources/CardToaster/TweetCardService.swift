@@ -85,6 +85,13 @@ struct FetchedTweetQuoted: Equatable {
     let mediaImages: [NSImage]
 }
 
+struct FetchedTweetProfile: Equatable {
+    let authorName: String
+    let authorHandle: String
+    let avatarImage: NSImage?
+    let verifiedType: String?
+}
+
 struct FetchedTweetCard: Equatable {
     let tweetID: String
     let sourceURL: String
@@ -101,6 +108,47 @@ struct FetchedTweetCard: Equatable {
     let bookmarks: Int?
     let mediaImages: [NSImage]
     let quoted: FetchedTweetQuoted?
+
+    static func manual(
+        sourceURL: String,
+        authorName: String,
+        authorHandle: String,
+        text: String,
+        avatarImage: NSImage? = nil,
+        verifiedType: String? = nil,
+        mediaImages: [NSImage] = []
+    ) -> FetchedTweetCard {
+        let trimmedURL = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsedID = TweetURLParser.extractTweetID(from: trimmedURL)
+        let cleanedHandle = authorHandle
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        let cleanedName = authorName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedHandle = cleanedHandle.isEmpty ? "x" : cleanedHandle
+        let resolvedName = cleanedName.isEmpty ? resolvedHandle : cleanedName
+        let resolvedURL: String = {
+            if !trimmedURL.isEmpty { return trimmedURL }
+            if let parsedID { return "https://x.com/\(resolvedHandle)/status/\(parsedID)" }
+            return "https://x.com/\(resolvedHandle)"
+        }()
+        return FetchedTweetCard(
+            tweetID: parsedID ?? "manual-\(UUID().uuidString.prefix(8))",
+            sourceURL: resolvedURL,
+            authorName: resolvedName,
+            authorHandle: resolvedHandle,
+            avatarImage: avatarImage,
+            verifiedType: verifiedType,
+            publishedAt: Date(),
+            text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            replies: 0,
+            retweets: 0,
+            likes: 0,
+            views: nil,
+            bookmarks: nil,
+            mediaImages: mediaImages,
+            quoted: nil
+        )
+    }
 }
 
 struct TweetCardAssetBundle {
@@ -152,6 +200,34 @@ enum TweetURLParser {
             if let found = parseURL(token) { return found }
         }
         return nil
+    }
+
+    /// Extracts the @handle (without leading @) from a pasted X/Twitter status URL when present.
+    static func extractHandle(from rawInput: String) -> String? {
+        let trimmed = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let direct = parseHandle(trimmed) { return direct }
+        for token in trimmed.components(separatedBy: .whitespacesAndNewlines) {
+            if let found = parseHandle(token) { return found }
+        }
+        return nil
+    }
+
+    private static let reservedPathSegments: Set<String> = ["i", "web", "intent", "home", "search", "explore", "status", "statuses"]
+
+    private static func parseHandle(_ candidate: String) -> String? {
+        let normalized = candidate.hasPrefix("http://") || candidate.hasPrefix("https://")
+            ? candidate
+            : "https://\(candidate)"
+        guard let url = URL(string: normalized),
+              let host = url.host?.lowercased(),
+              supportedHosts.contains(host) else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" && !$0.isEmpty }
+        guard let statusIdx = parts.firstIndex(where: { $0.lowercased() == "status" || $0.lowercased() == "statuses" }),
+              statusIdx >= 1 else { return nil }
+        let handle = parts[statusIdx - 1].trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard !handle.isEmpty, handle.count <= 30, !reservedPathSegments.contains(handle.lowercased()) else { return nil }
+        return handle
     }
 
     private static func parseURL(_ candidate: String) -> String? {
@@ -285,6 +361,53 @@ enum TweetCardFetcher {
         let quoted: ParsedQuotedData?
     }
 
+    // MARK: - Public profile lookup (works for protected accounts too)
+
+    struct ParsedProfileData: Equatable {
+        let authorName: String
+        let authorHandle: String
+        let avatarURL: String?
+        let verifiedType: String?
+    }
+
+    static func parseFxUserJSON(_ data: Data, fallbackHandle: String) -> ParsedProfileData? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let user = root["user"] as? [String: Any] else { return nil }
+        let handle = ((user["screen_name"] as? String) ?? fallbackHandle).trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = ((user["name"] as? String) ?? handle).trimmingCharacters(in: .whitespacesAndNewlines)
+        let avatarURL = upgradeAvatarURL(user["avatar_url"] as? String)
+        let verifiedType = extractVerification(from: user)
+        return ParsedProfileData(
+            authorName: name.isEmpty ? handle : name,
+            authorHandle: handle.isEmpty ? fallbackHandle : handle,
+            avatarURL: avatarURL,
+            verifiedType: verifiedType
+        )
+    }
+
+    static func fetchProfile(handle rawHandle: String) async -> FetchedTweetProfile? {
+        let cleaned = rawHandle
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard (1...30).contains(cleaned.count),
+              cleaned.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }),
+              let url = URL(string: "https://\(primaryHost)/\(cleaned)") else { return nil }
+        do {
+            let (data, response) = try await session.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let parsed = parseFxUserJSON(data, fallbackHandle: cleaned) else { return nil }
+            let avatar = await downloadImage(urlString: parsed.avatarURL)
+            return FetchedTweetProfile(
+                authorName: parsed.authorName,
+                authorHandle: parsed.authorHandle,
+                avatarImage: avatar,
+                verifiedType: parsed.verifiedType
+            )
+        } catch {
+            return nil
+        }
+    }
+
     // MARK: - Primary source: api.fxtwitter.com
 
     private static func fetchFromFxTwitter(tweetID: String) async throws -> ParsedTweetData {
@@ -406,7 +529,8 @@ enum TweetCardFetcher {
     private static func extractVerification(from author: [String: Any]) -> String? {
         if let v = author["verification"] as? [String: Any] {
             if (v["verified"] as? Bool) == true {
-                return (v["type"] as? String)?.lowercased() ?? "blue"
+                let raw = (v["type"] as? String)?.lowercased()
+                return (raw == nil || raw == "individual") ? "blue" : raw
             }
         }
         if let verified = author["verified"] as? Bool, verified {

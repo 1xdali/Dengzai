@@ -91,6 +91,56 @@ struct XBrandMark: Shape {
     }
 }
 
+/// X / Twitter 官方 8 瓣圆角蓝标外形（22×22 标准坐标系）
+struct XVerifiedSealShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 22
+        let sy = rect.height / 22
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
+        }
+        var p = Path()
+        p.move(to: pt(20.396, 11.0))
+        p.addCurve(to: pt(18.388, 7.938), control1: pt(20.378, 10.354), control2: pt(19.55, 8.212))
+        p.addCurve(to: pt(17.646, 4.354), control1: pt(18.611, 7.331), control2: pt(18.091, 4.823))
+        p.addCurve(to: pt(14.062, 3.612), control1: pt(17.176, 3.909), control2: pt(14.669, 3.389))
+        p.addCurve(to: pt(11.0, 1.604), control1: pt(13.789, 3.025), control2: pt(11.647, 1.62))
+        p.addCurve(to: pt(7.947, 3.612), control1: pt(10.354, 1.621), control2: pt(8.218, 3.026))
+        p.addCurve(to: pt(4.355, 4.354), control1: pt(7.339, 3.389), control2: pt(4.825, 3.908))
+        p.addCurve(to: pt(3.621, 7.938), control1: pt(3.91, 4.824), control2: pt(3.397, 7.332))
+        p.addCurve(to: pt(1.604, 11.0), control1: pt(3.034, 8.212), control2: pt(1.623, 10.353))
+        p.addCurve(to: pt(3.621, 14.062), control1: pt(1.624, 11.647), control2: pt(3.034, 13.789))
+        p.addCurve(to: pt(4.354, 17.646), control1: pt(3.397, 14.668), control2: pt(3.91, 17.176))
+        p.addCurve(to: pt(7.938, 18.388), control1: pt(4.824, 18.089), control2: pt(7.331, 18.608))
+        p.addCurve(to: pt(11.0, 20.396), control1: pt(8.212, 18.974), control2: pt(10.354, 20.378))
+        p.addCurve(to: pt(14.062, 18.389), control1: pt(11.647, 20.38), control2: pt(13.789, 18.975))
+        p.addCurve(to: pt(17.645, 17.646), control1: pt(14.666, 18.628), control2: pt(17.185, 18.106))
+        p.addCurve(to: pt(18.388, 14.062), control1: pt(18.105, 17.186), control2: pt(18.628, 14.666))
+        p.addCurve(to: pt(20.396, 11.0), control1: pt(18.974, 13.788), control2: pt(20.378, 11.646))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct XVerifiedCheckShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 22
+        let sy = rect.height / 22
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
+        }
+        var p = Path()
+        p.move(to: pt(9.662, 14.85))
+        p.addLine(to: pt(6.233, 11.422))
+        p.addLine(to: pt(7.526, 10.12))
+        p.addLine(to: pt(9.598, 12.192))
+        p.addLine(to: pt(13.998, 7.398))
+        p.addLine(to: pt(15.345, 8.644))
+        p.closeSubpath()
+        return p
+    }
+}
+
 // MARK: - 推文正文字体高亮（@提及 / #话题 / URL）
 
 enum TweetTextFormatter {
@@ -358,9 +408,12 @@ struct TweetCardView: View, Equatable {
         case "government", "gray", "grey": Color(hex: 0x829AAB)
         default: Color(hex: 0x1D9BF0)
         }
-        return Image(systemName: "checkmark.seal.fill")
-            .font(.system(size: size))
-            .foregroundStyle(tint)
+        let side = size * 1.16
+        return ZStack {
+            XVerifiedSealShape().fill(tint)
+            XVerifiedCheckShape().fill(Color.white)
+        }
+        .frame(width: side, height: side)
     }
 
     // MARK: - X 原生 1~4 图网格
