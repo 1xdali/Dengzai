@@ -626,22 +626,32 @@ struct PostageStampShape: Shape {
     let spacing: CGFloat
 
     func path(in rect: CGRect) -> Path {
-        var path = Rectangle().path(in: rect)
-        let r = perforationRadius
-        let hCount = max(6, Int(round(rect.width / spacing)))
-        let hStep = rect.width / CGFloat(hCount)
-        for i in 1..<hCount {
-            let x = rect.minX + CGFloat(i) * hStep
-            path.addEllipse(in: CGRect(x: x - r, y: rect.minY - r, width: r * 2, height: r * 2))
-            path.addEllipse(in: CGRect(x: x - r, y: rect.maxY - r, width: r * 2, height: r * 2))
+        // 顺时针沿纸边走，每个缺口只画内半圆，避免奇偶填充在纸外留下半圆。
+        var path = Path()
+        guard rect.width > 0, rect.height > 0, spacing > 0 else { return path }
+        let columns = max(6, Int(round(rect.width / spacing)))
+        let rows = max(8, Int(round(rect.height / spacing)))
+        let radius = min(perforationRadius, rect.width / CGFloat(columns) * 0.45,
+                         rect.height / CGFloat(rows) * 0.45)
+        func edge(from a: CGPoint, to b: CGPoint, count: Int, start: Double) {
+            for i in 1..<count {
+                let t = CGFloat(i) / CGFloat(count)
+                let center = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+                path.addRelativeArc(center: center, radius: radius,
+                                    startAngle: .degrees(start), delta: .degrees(-180))
+            }
+            path.addLine(to: b)
         }
-        let vCount = max(8, Int(round(rect.height / spacing)))
-        let vStep = rect.height / CGFloat(vCount)
-        for i in 1..<vCount {
-            let y = rect.minY + CGFloat(i) * vStep
-            path.addEllipse(in: CGRect(x: rect.minX - r, y: y - r, width: r * 2, height: r * 2))
-            path.addEllipse(in: CGRect(x: rect.maxX - r, y: y - r, width: r * 2, height: r * 2))
-        }
+        let tl = CGPoint(x: rect.minX, y: rect.minY)
+        let tr = CGPoint(x: rect.maxX, y: rect.minY)
+        let br = CGPoint(x: rect.maxX, y: rect.maxY)
+        let bl = CGPoint(x: rect.minX, y: rect.maxY)
+        path.move(to: tl)
+        edge(from: tl, to: tr, count: columns, start: 180)
+        edge(from: tr, to: br, count: rows, start: -90)
+        edge(from: br, to: bl, count: columns, start: 0)
+        edge(from: bl, to: tl, count: rows, start: 90)
+        path.closeSubpath()
         return path
     }
 }

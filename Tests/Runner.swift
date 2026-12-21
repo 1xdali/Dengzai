@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 class XCTestCase {
@@ -159,6 +160,22 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         let fuzz = PropertyFuzzTests()
         fuzz.testHealthRhythmEngineFuzzInvariants(); passed("Fuzz swarm: 2,500 random HealthRhythmEngine steps across 50 seeds")
         fuzz.testHealthRhythmEngineRecoversFromBackwardClockSkew(); passed("HealthRhythmEngine recovers cleanly from backward clock skew without softlock")
+        for spacing: CGFloat in [12, 16] {
+            let bounds = CGRect(x: 3, y: 5, width: spacing * 20, height: spacing * 28)
+            let stamp = PostageStampShape(perforationRadius: spacing == 12 ? 4 : 5.5, spacing: spacing).path(in: bounds)
+            XCTAssertTrue(bounds.insetBy(dx: -0.001, dy: -0.001).contains(stamp.boundingRect))
+            let width = Int(bounds.width), height = Int(bounds.height)
+            let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                   bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+            bitmap.translateBy(x: -bounds.minX, y: -bounds.minY)
+            bitmap.setFillColor(gray: 1, alpha: 1)
+            bitmap.addPath(stamp.cgPath)
+            bitmap.fillPath(using: .evenOdd)
+            let pixels = bitmap.data!.assumingMemoryBound(to: UInt8.self)
+            XCTAssertEqual(pixels[width + width / 2], 0)
+            XCTAssertEqual(pixels[width * (height / 2) + width / 2], 255)
+        }
+        passed("Stamp perforations stay inside preview and export bounds")
         fuzz.testCardPaginatorAndHighlighterFuzzInvariants(); passed("Fuzz swarm: 500 extreme Unicode CardPaginator & Highlighter round-trips")
         fuzz.testAppURLRouterFuzzSafety(); passed("Fuzz swarm: 1,000 mutated AppURLRouter inputs with zero crashes")
         fuzz.testMarketDataAndFormatFuzzInvariants(); passed("Fuzz swarm: 600 adversarial MarketData frames & MarketFormat non-finite guards")

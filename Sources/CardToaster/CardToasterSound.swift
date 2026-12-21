@@ -22,6 +22,7 @@ final class CardToasterSound: ObservableObject {
         if !muted { playRatchetNotch(step: 2) }
     }
 
+    func playKeyDown() { if !muted { playback.play { $0.keyBuffer } } }
     func playRatchetNotch(step: Int) { if !muted { playback.play { $0.notchBuffers.indices.contains(step) ? $0.notchBuffers[step] : nil } } }
     func playLatchClick() { if !muted { playback.play { $0.latchBuffer } } }
     func playSpringPop() { if !muted { playback.play { $0.popBuffer } } }
@@ -33,8 +34,11 @@ final class CardToasterSound: ObservableObject {
 private final class CardToasterAudioPlayback: @unchecked Sendable {
     private let queue = DispatchQueue(label: "Dengzai.CardToaster.Audio", qos: .userInitiated)
     private lazy var engine = AVAudioEngine()
-    private lazy var player = AVAudioPlayerNode()
+    // 短促的按键、棘轮、锁扣声可与弹簧尾音重叠，避免连续操作时排队。
+    private lazy var players = (0..<4).map { _ in AVAudioPlayerNode() }
+    private var nextPlayer = 0
     fileprivate var notchBuffers: [AVAudioPCMBuffer] = []
+    fileprivate var keyBuffer: AVAudioPCMBuffer?
     fileprivate var latchBuffer: AVAudioPCMBuffer?
     fileprivate var popBuffer: AVAudioPCMBuffer?
     fileprivate var insertBuffer: AVAudioPCMBuffer?
@@ -48,8 +52,10 @@ private final class CardToasterAudioPlayback: @unchecked Sendable {
         queue.async {
             guard self.ensureReady(), let buf = pick(self) else { return }
             if !self.engine.isRunning { do { try self.engine.start() } catch { return } }
-            if !self.player.isPlaying { self.player.play() }
-            self.player.scheduleBuffer(buf, completionHandler: nil)
+            let player = self.players[self.nextPlayer]
+            self.nextPlayer = (self.nextPlayer + 1) % self.players.count
+            player.scheduleBuffer(buf, completionHandler: nil)
+            if !player.isPlaying { player.play() }
             self.idleWork?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.stopEngine() }
             self.idleWork = work
@@ -61,7 +67,8 @@ private final class CardToasterAudioPlayback: @unchecked Sendable {
         idleWork?.cancel()
         idleWork = nil
         guard prepared, engine.isRunning else { return }
-        player.stop()
+        for player in players { player.stop() }
+        nextPlayer = 0
         engine.stop()
     }
 
@@ -75,6 +82,11 @@ private final class CardToasterAudioPlayback: @unchecked Sendable {
                 let harm = sin(2 * .pi * freq * 2.4 * t) * exp(-t * 260) * 0.35
                 return (click * 0.55 + harm + noise * 0.25) * 0.28
             }
+        }
+        keyBuffer = Self.synthesize(format: fmt, duration: 0.036, seed: 0xAC37_4162) { t, white in
+            let body = sin(2 * .pi * 410 * t) * exp(-t * 145)
+            let tap = sin(2 * .pi * 1930 * t) * exp(-t * 280)
+            return (body * 0.58 + tap * 0.25 + white * exp(-t * 350) * 0.30) * 0.24
         }
         latchBuffer = Self.synthesize(format: fmt, duration: 0.055, seed: 0x91E2_4B07) { t, white in
             let thud = sin(2 * .pi * 210 * t) * exp(-t * 85)
@@ -99,8 +111,10 @@ private final class CardToasterAudioPlayback: @unchecked Sendable {
             let settle = t >= 0.055 ? sin(2 * .pi * 240 * st) * exp(-st * 95) * 0.35 : 0
             return (insSmooth * exp(-t * 32) * 0.18 + settle) * 0.45
         }
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: fmt)
+        for player in players {
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: fmt)
+        }
         prepared = true
         return true
     }
@@ -114,7 +128,9 @@ private final class CardToasterAudioPlayback: @unchecked Sendable {
         for i in 0..<Int(count) {
             seed = seed &* 1664525 &+ 1013904223
             let white = Double(seed & 0xFFFF) / 32768.0 - 1.0
-            ptr[i] = Float(sample(Double(i) / sr, white))
+            // 约 0.2 ms 起音，最后 1 ms 收至零，避免缓冲区边界的突变。
+            let envelope = min(1, Double(i) / 9, Double(Int(count) - 1 - i) / 44)
+            ptr[i] = Float(sample(Double(i) / sr, white) * envelope)
         }
         return buf
     }

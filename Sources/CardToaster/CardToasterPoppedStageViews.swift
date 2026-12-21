@@ -139,17 +139,17 @@ struct PoppedCardStageView: View {
         .rotation3DEffect(
             .degrees(hoveringCard && !reduceMotion ? Double(-pointerNormalized.y) * 4.2 : 0),
             axis: (x: 1, y: 0, z: 0),
-            perspective: 0.48
+            anchor: .bottom, perspective: 0.32
         )
         .rotation3DEffect(
             .degrees(hoveringCard && !reduceMotion ? Double(pointerNormalized.x) * 4.5 : 0),
             axis: (x: 0, y: 1, z: 0),
-            perspective: 0.48
+            anchor: .bottom, perspective: 0.32
         )
-        .scaleEffect(hoveringCard ? 1.012 : 1, anchor: .bottom)
-        .offset(x: -21, y: cardVisible ? 3 : hiddenOffsetY)
+        .scaleEffect(hoveringCard && !reduceMotion ? 1.006 : 1, anchor: .bottom)
         .allowsHitTesting(cardVisible)
         .onContinuousHover(coordinateSpace: .local) { phase in
+            guard !reduceMotion && cardVisible else { return }
             switch phase {
             case .active(let location):
                 let nx = max(-1, min(1, (location.x / max(1, cardWidth) - 0.5) * 2))
@@ -165,8 +165,13 @@ struct PoppedCardStageView: View {
                 }
             }
         }
+        .offset(x: -21, y: cardVisible ? 3 : hiddenOffsetY)
         .onChange(of: cardVisible) { visible in
             if visible { triggerRevealShimmer() }
+            else { hoveringCard = false; pointerNormalized = .zero }
+        }
+        .onChange(of: reduceMotion) { reduced in
+            if reduced { hoveringCard = false; pointerNormalized = .zero }
         }
         .onChange(of: card.id) { _ in
             if cardVisible { triggerRevealShimmer() }
@@ -212,15 +217,40 @@ struct PoppedCardStageView: View {
 
 struct SideDockBackdrop: View, Equatable {
     var body: some View {
-        let shape = Capsule(style: .continuous)
-        shape
-            .fill(LinearGradient(stops: [.init(color: Color(hex: 0xEEEEEC), location: 0), .init(color: Color(hex: 0xD8DAD4), location: 0.55), .init(color: Color(hex: 0xC2C5BD), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(Image(nsImage: ClockMetalGrain.image).resizable().opacity(0.12).clipShape(shape))
-            .overlay(shape.inset(by: 0.5).strokeBorder(LinearGradient(colors: [.white.opacity(0.88), Color(hex: 0x7A7D75).opacity(0.45)], startPoint: .top, endPoint: .bottom), lineWidth: 0.9))
-            .shadow(color: .black.opacity(0.11), radius: 10, y: 5)
-            .padding(24)
-            .drawingGroup()
-            .padding(-24)
+        let front = Capsule(style: .continuous)
+        let inner = Capsule(style: .continuous)
+        GeometryReader { geo in
+            let dx: CGFloat = 2.6
+            let dy: CGFloat = 3.0
+            let hull = ExtrudedBoxHull(dx: dx, dy: dy, cornerRadius: geo.size.width * 0.5)
+            ZStack(alignment: .bottomLeading) {
+                // 超薄 3D 立体背壳：比主机更薄，保持一致的朝「右上角 (+dx, -dy)」延展
+                hull
+                    .fill(LinearGradient(stops: [
+                        .init(color: Color(hex: 0xEEEFF3), location: 0.0),
+                        .init(color: Color(hex: 0xCDD1D9), location: 0.24),
+                        .init(color: Color(hex: 0x999FA9), location: 0.65),
+                        .init(color: Color(hex: 0x6F7580), location: 1.0)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .overlay(Image(nsImage: BeadBlastedAluminumGrain.image).resizable(resizingMode: .tile).blendMode(.overlay).opacity(0.16).clipShape(hull))
+                    .overlay(hull.stroke(LinearGradient(colors: [.white.opacity(0.76), .white.opacity(0.22), Color(hex: 0x525862).opacity(0.55)], startPoint: .topTrailing, endPoint: .bottomLeading), lineWidth: 0.7))
+                    .frame(width: geo.size.width + dx, height: geo.size.height + dy)
+                    .shadow(color: .black.opacity(0.22), radius: 8, x: -3.5, y: 5)
+
+                // 正面喷砂铝合金面板（位于左下前景，右上亮 → 左下沉）
+                front
+                    .fill(LinearGradient(colors: [Color(hex: 0xEBEEF2), Color(hex: 0xB8BDC6), Color(hex: 0x858A94)], startPoint: .topTrailing, endPoint: .bottomLeading))
+                    .frame(width: geo.size.width, height: geo.size.height)
+                inner
+                    .fill(LinearGradient(colors: [ToasterMetalPalette.frontLit, ToasterMetalPalette.frontDeep], startPoint: .topTrailing, endPoint: .bottomLeading))
+                    .overlay(Image(nsImage: BeadBlastedAluminumGrain.image).resizable(resizingMode: .tile).blendMode(.overlay).opacity(0.16).clipShape(inner))
+                    .padding(1.1)
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
+        }
+        .padding(24)
+        .drawingGroup()
+        .padding(-24)
     }
 }
 
@@ -280,7 +310,7 @@ struct SideHardwareDockView: View {
             if !card.isTweetCard {
                 dockKey("pencil", tint: Color(hex: 0x3F3E3A), help: L("编辑这张小卡")) {
                     onEdit()
-                }.accessibilityLabel(L("编辑这张小卡")).disabled(exportBusy)
+                }.disabled(exportBusy)
             }
 
             dockKey(card.isTweetCard ? (card.tweet?.theme == .dark ? "sun.max.fill" : "moon.fill") : "shuffle",
@@ -354,7 +384,7 @@ struct SideHardwareDockView: View {
     private func dockKey(_ icon: String, tint: Color, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint).frame(width: 28, height: 28)
-        }.buttonStyle(TactileKeyStyle(compact: false)).help(help)
+        }.buttonStyle(TactileKeyStyle(compact: false, cornerRadius: 8)).accessibilityLabel(help).help(help)
     }
 }
 

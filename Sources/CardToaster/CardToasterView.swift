@@ -64,12 +64,12 @@ struct CardToasterView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let shellWidth: CGFloat = 316
-    private let shellHeight: CGFloat = 152
-    private let frontWidth: CGFloat = 270
-    private let frontHeight: CGFloat = 116
-    private let slotWidth: CGFloat = 248
-    private let slotFloorFromBottom: CGFloat = 130.5
+    private let frontWidth: CGFloat = 282
+    private let frontHeight: CGFloat = 118
+    private let boxDepthX: CGFloat = 6.5
+    private let boxDepthY: CGFloat = 7.5
+    private let slotWidth: CGFloat = 238
+    private let slotFloorFromBottom: CGFloat = 121.0
     private let poppedCardWidth: CGFloat = 234
     private let composeCardWidth: CGFloat = 264
     private let bottomShadowBleed: CGFloat = 52
@@ -96,19 +96,20 @@ struct CardToasterView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            ToasterChassisBackdrop(shellWidth: shellWidth, shellHeight: shellHeight, slotWidth: slotWidth)
-                .equatable().offset(x: -10, y: chassisBounce).zIndex(0)
+            ToasterChassisBackdrop(frontWidth: frontWidth, frontHeight: frontHeight, depthX: boxDepthX, depthY: boxDepthY, slotWidth: slotWidth)
+                .equatable().offset(x: -21, y: chassisBounce).zIndex(0)
 
             slotCardStage
                 .frame(width: stageWidth, height: max(0, fixedStageHeight - bottomShadowBleed - slotFloorFromBottom), alignment: .bottom)
                 .clipped().padding(.bottom, slotFloorFromBottom).zIndex(1)
 
-            toasterFrontPanel.offset(y: chassisBounce).zIndex(2)
+            toasterFrontPanel.offset(x: -21 - boxDepthX * 0.5, y: chassisBounce).zIndex(2)
 
             CardToasterLever(offset: leverOffset, onBegin: { leverTask?.cancel(); leverOffset = 0 },
                              onClick: animateLeverClickAndPop, onPull: { triggerPopAnimation(playSound: false) })
                 .allowsHitTesting(!savingAnimation)
-                .offset(x: shellWidth * 0.5 - 11, y: chassisBounce).zIndex(3)
+                // 右侧面中轴在 x = -21 + frontWidth/2 (= +120.0)；拨杆视图宽 44、轨道在局部 x = 5.5，故 center = +120 + (22 - 5.5) = +136.5
+                .offset(x: -21 + frontWidth * 0.5 + 16.5, y: chassisBounce - 2).zIndex(3)
         }
         .padding(.bottom, bottomShadowBleed)
         .frame(width: stageWidth, height: fixedStageHeight, alignment: .bottom)
@@ -191,22 +192,22 @@ struct CardToasterView: View {
         ZStack {
             ToasterFrontFaceBackdrop(frontWidth: frontWidth, frontHeight: frontHeight).equatable()
             VStack(spacing: 0) {
-                HStack(alignment: .center, spacing: 8) {
-                    microKey("power", tint: Color(hex: 0x5B5852), label: L("关闭吐卡机"), action: onClose)
+                HStack(alignment: .center, spacing: 7) {
+                    microKey("power", tint: ToasterMetalPalette.inkDark, label: L("关闭吐卡机"), action: onClose)
                     SoundToggleMicroKey()
-                    microKey("chevron.down", tint: stage == .idle ? Color(hex: 0xABA79E) : Color(hex: 0x3D3B37),
+                    microKey("chevron.down", tint: stage == .idle ? ToasterMetalPalette.inkMuted : ToasterMetalPalette.inkDark,
                              label: L("收起当前卡片"), action: retractCurrentCard)
                         .disabled(stage == .idle || savingAnimation)
-                    microKey("gearshape", tint: Color(hex: 0x3D3B37), label: L("设置"), action: onOpenSettings)
+                    microKey("gearshape", tint: ToasterMetalPalette.inkDark, label: L("设置"), action: onOpenSettings)
                     Spacer(minLength: 0)
                     AspectRatioMicroKey()
                     Circle()
-                        .fill(store.cards.isEmpty ? Color(hex: 0xC6C3BB) : SpecimenPalette.vermilion)
+                        .fill(store.cards.isEmpty ? Color(hex: 0xA8AEB8) : ToasterMetalPalette.orangeFaceTop)
                         .frame(width: 5, height: 5)
-                        .shadow(color: store.cards.isEmpty ? .clear : SpecimenPalette.vermilion.opacity(0.6), radius: 2.2)
-                        .overlay(Circle().strokeBorder(.black.opacity(0.22), lineWidth: 0.45))
-                        .padding(2)
-                        .background(Circle().fill(Color(hex: 0xD4D1C8)).overlay(Circle().strokeBorder(.white.opacity(0.85), lineWidth: 0.5)))
+                        .shadow(color: store.cards.isEmpty ? .clear : ToasterMetalPalette.orangeFaceTop.opacity(0.65), radius: 2)
+                        .overlay(Circle().strokeBorder(.black.opacity(0.25), lineWidth: 0.45))
+                        .padding(1.8)
+                        .background(Circle().fill(Color(hex: 0xC1C6CE)).overlay(Circle().strokeBorder(.white.opacity(0.85), lineWidth: 0.5)))
                 }
                 .padding(.top, 11).padding(.horizontal, 14)
 
@@ -216,6 +217,7 @@ struct CardToasterView: View {
                     Spacer(minLength: 0)
                     Button(action: toggleArchive) {
                         RecessedLEDCounterView(count: store.cards.count, ledPulse: ledPulse).equatable()
+                            .background(HardwareDragBlocker())
                     }
                     .buttonStyle(.plain)
                     .disabled(savingAnimation)
@@ -223,11 +225,11 @@ struct CardToasterView: View {
                     .help(stage == .archive ? L("收起卡包总览") : L("浏览全部小卡"))
                     Button(action: toggleCompose) {
                         Image(systemName: stage == .compose ? "minus" : "plus")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(stage == .compose ? SpecimenPalette.vermilion : Color(hex: 0x4A4843))
-                            .frame(width: 28, height: 28)
+                            .font(.system(size: 12.5, weight: .bold))
+                            .foregroundStyle(Color(hex: 0x1D110A))
+                            .frame(width: 34, height: 28)
                     }
-                    .buttonStyle(TactileKeyStyle(compact: false))
+                    .buttonStyle(TactileKeyStyle(compact: false, cornerRadius: 6.5, variant: .orange))
                     .disabled(savingAnimation)
                     .accessibilityLabel(stage == .compose ? L("收起写卡") : L("写一张新小卡"))
                     .help(stage == .compose ? L("收起写卡") : L("写一张新小卡"))
@@ -236,15 +238,13 @@ struct CardToasterView: View {
             }
         }
         .frame(width: frontWidth, height: frontHeight)
-        .shadow(color: .black.opacity(0.08), radius: 2.5, y: 1.5)
-        .padding(.bottom, 5).offset(x: -22)
     }
 
     private func microKey(_ icon: String, tint: Color, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 9.5, weight: .bold)).foregroundStyle(tint).frame(width: 22, height: 22)
         }
-        .buttonStyle(TactileKeyStyle(compact: true))
+        .buttonStyle(TactileKeyStyle(compact: true, cornerRadius: 5.5))
         .accessibilityLabel(label).help(label)
     }
 
