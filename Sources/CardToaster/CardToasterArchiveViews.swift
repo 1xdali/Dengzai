@@ -27,7 +27,7 @@ struct CardArchiveCardView: View {
 
     var body: some View {
         let items = filtered
-        let maxListHeight = min(max(200, maxViewportHeight - 144), 348)
+        let maxListHeight = min(max(44, maxViewportHeight - 144), 348)
         let estimatedListHeight = min(CGFloat(items.count) * 68 + 8, maxListHeight)
         ZStack {
             SpecimenPalette.paper

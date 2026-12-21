@@ -3,6 +3,27 @@ import Foundation
 
 @MainActor
 final class CardNoteTests: XCTestCase {
+    func testToasterPlacementKeepsChassisOnScreen() {
+        for area in [CGRect(x: 0, y: 30, width: 1920, height: 1010),
+                     CGRect(x: -1080, y: -395, width: 1080, height: 1920),
+                     CGRect(x: 0, y: 0, width: 1024, height: 650)] {
+            for y in stride(from: area.minY - 40, through: area.maxY + 40, by: 5) {
+                let anchor = CGPoint(x: area.midX, y: y)
+                let idle = ToasterPlacement(anchor: anchor, area: area, expanded: false)
+                let open = ToasterPlacement(anchor: anchor, area: area, expanded: true)
+                XCTAssertEqual(idle.frame.height, ToasterPlacement.folded)
+                XCTAssertEqual(idle.anchor, open.anchor)
+                XCTAssertTrue(area.contains(open.frame))
+                XCTAssertEqual(ToasterPlacement(anchor: open.anchor, area: area, expanded: false), idle)
+                if y >= area.maxY - ToasterPlacement.folded {
+                    XCTAssertEqual(idle.frame.maxY, area.maxY)
+                    XCTAssertTrue(open.below)
+                }
+                if y <= area.minY { XCTAssertFalse(open.below) }
+            }
+        }
+    }
+
     private func makeSampleImage(color: NSColor, size: NSSize = NSSize(width: 240, height: 180)) -> NSImage {
         let image = NSImage(size: size)
         image.lockFocus()

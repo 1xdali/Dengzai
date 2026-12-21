@@ -68,7 +68,9 @@ import SwiftUI
             store: NoteStore(directory: root.appendingPathComponent("notes"), readToken: { "" }),
             model: ClockModel(), market: nil, frameAutosaveName: nil
         )
-        let host = NSHostingView(rootView: CardToasterView(store: store, fixedStageHeight: 640, onClose: {},
+        let probeArea = CGRect(x: 0, y: 0, width: 456, height: 640)
+        let layout = ToasterLayout(ToasterPlacement(anchor: CGPoint(x: probeArea.midX, y: 0), area: probeArea, expanded: true))
+        let host = NSHostingView(rootView: CardToasterView(store: store, layout: layout, onClose: {},
                                                           onOpenSettings: { preferences.show(page: .card, level: .floating) }))
         host.sizingOptions = []
         let window = CardToasterPanel(contentRect: NSRect(x: 120, y: 75, width: 456, height: 640),

@@ -19,7 +19,13 @@ struct CardToasterView: View {
 
     @ObservedObject var store: CardNoteStore
     var initialStage: CardToasterStage = .idle
-    var fixedStageHeight: CGFloat = 760
+    @ObservedObject var layout: ToasterLayout
+    @State private var composerHeight: CGFloat = 480
+    private var below: Bool { layout.placement.below }
+    private var stageHeight: CGFloat {
+        below ? layout.placement.extensionHeight + bottomShadowBleed - 12
+              : layout.placement.frame.height - bottomShadowBleed - slotFloorFromBottom
+    }
     var onClose: () -> Void
     var onOpenSettings: () -> Void
 
@@ -73,12 +79,11 @@ struct CardToasterView: View {
     private let poppedCardWidth: CGFloat = 234
     private let composeCardWidth: CGFloat = 264
     private let bottomShadowBleed: CGFloat = 52
-    private let topShadowBleed: CGFloat = 46
-    private let stageWidth: CGFloat = 456
+    private let stageWidth = ToasterPlacement.width
 
-    init(store: CardNoteStore, initialStage: CardToasterStage = .idle, fixedStageHeight: CGFloat = 760,
+    init(store: CardNoteStore, initialStage: CardToasterStage = .idle, layout: ToasterLayout,
          onClose: @escaping () -> Void, onOpenSettings: @escaping () -> Void) {
-        self.store = store; self.initialStage = initialStage; self.fixedStageHeight = fixedStageHeight
+        self.store = store; self.initialStage = initialStage; self.layout = layout
         self.onClose = onClose; self.onOpenSettings = onOpenSettings
         _stage = State(initialValue: initialStage)
         _cardVisible = State(initialValue: initialStage != .idle)
@@ -91,7 +96,7 @@ struct CardToasterView: View {
     }
 
     private var maxCardViewportHeight: CGFloat {
-        max(360, fixedStageHeight - slotFloorFromBottom - bottomShadowBleed - topShadowBleed - 20)
+        stage == .idle ? 541 : max(1, min(541, stageHeight - 32))
     }
 
     var body: some View {
@@ -100,8 +105,10 @@ struct CardToasterView: View {
                 .equatable().offset(x: -21, y: chassisBounce).zIndex(0)
 
             slotCardStage
-                .frame(width: stageWidth, height: max(0, fixedStageHeight - bottomShadowBleed - slotFloorFromBottom), alignment: .bottom)
-                .clipped().padding(.bottom, slotFloorFromBottom).zIndex(1)
+                .frame(width: stageWidth, height: stageHeight, alignment: below ? .top : .bottom)
+                .clipped().contentShape(Rectangle())
+                .allowsHitTesting(stage != .idle)
+                .offset(y: below ? stageHeight + 12 : -slotFloorFromBottom).zIndex(1)
 
             toasterFrontPanel.offset(x: -21 - boxDepthX * 0.5, y: chassisBounce).zIndex(2)
 
@@ -111,8 +118,9 @@ struct CardToasterView: View {
                 // 右侧面中轴在 x = -21 + frontWidth/2 (= +120.0)；拨杆视图宽 44、轨道在局部 x = 5.5，故 center = +120 + (22 - 5.5) = +136.5
                 .offset(x: -21 + frontWidth * 0.5 + 16.5, y: chassisBounce - 2).zIndex(3)
         }
-        .padding(.bottom, bottomShadowBleed)
-        .frame(width: stageWidth, height: fixedStageHeight, alignment: .bottom)
+        .padding(.bottom, bottomShadowBleed + layout.placement.extensionHeight)
+        .frame(width: stageWidth, height: layout.placement.frame.height, alignment: .bottom)
+        .onChange(of: stage != .idle) { expanded in layout.expand(expanded) }
         .background(Color.clear)
         .onAppear {
             windowVisible = true
@@ -191,6 +199,7 @@ struct CardToasterView: View {
     private var toasterFrontPanel: some View {
         ZStack {
             ToasterFrontFaceBackdrop(frontWidth: frontWidth, frontHeight: frontHeight).equatable()
+                .overlay(ToasterDragSurface(layout: layout))
             VStack(spacing: 0) {
                 HStack(alignment: .center, spacing: 7) {
                     microKey("power", tint: ToasterMetalPalette.inkDark, label: L("关闭吐卡机"), action: onClose)
@@ -250,8 +259,13 @@ struct CardToasterView: View {
 
     // MARK: - 卡片舞台
 
+    private var dockOffset: CGFloat {
+        guard dockVisible else { return below ? -310 : 310 }
+        return below ? 10 : -min(36, max(8, stageHeight - 262))
+    }
+
     private var slotCardStage: some View {
-        ZStack(alignment: .bottom) {
+        ZStack(alignment: below ? .top : .bottom) {
             let popped = activeCard
             if let card = popped ?? store.cards.first(where: { $0.id == preview?.id }) {
                 let paperVisible = popped != nil && cardVisible
@@ -260,18 +274,26 @@ struct CardToasterView: View {
                                     images: preview?.id == card.id ? preview?.images ?? [] : [],
                                     tweetAssets: preview?.id == card.id ? preview?.tweetAssets ?? .empty : .empty,
                                     cardWidth: poppedCardWidth, maxHeight: maxCardViewportHeight,
-                                    cardVisible: paperVisible, reduceMotion: reduceMotion)
+                                    cardVisible: paperVisible, reduceMotion: reduceMotion, below: below)
                     .accessibilityHidden(!paperVisible)
                 SideHardwareDockView(card: card, store: store, onEdit: { openEditor(for: card) })
-                    .offset(x: 132, y: dockVisible ? -36 : 310)
+                    .scaleEffect(min(1, max(0.5, (stageHeight - 20) / 248)), anchor: below ? .top : .bottom)
+                    .offset(x: 132, y: dockOffset)
                     .opacity(dockVisible ? 1 : 0)
                     .allowsHitTesting(dockVisible)
                     .accessibilityHidden(!dockVisible)
             }
             if stage == .compose {
-                composerCardView
-                    .fixedSize(horizontal: false, vertical: true)
-                    .offset(x: -21, y: insertingCard ? insertPhaseOffset : (cardVisible ? -18 : 420))
+                ScrollView(.vertical, showsIndicators: false) {
+                    composerCardView
+                        .fixedSize(horizontal: false, vertical: true)
+                        .background(GeometryReader { proxy in
+                            Color.clear.preference(key: CardContentHeightKey.self, value: proxy.size.height)
+                        })
+                }
+                .onPreferenceChange(CardContentHeightKey.self) { if $0 > 0 { composerHeight = $0 } }
+                .frame(width: composeCardWidth + 40, height: min(maxCardViewportHeight, composerHeight))
+                .offset(x: -21, y: (below ? -1 : 1) * (insertingCard ? insertPhaseOffset : (cardVisible ? -18 : 560)))
                     .opacity(insertingCard || cardVisible ? 1 : 0)
             }
             if stage == .archive {
@@ -284,7 +306,7 @@ struct CardToasterView: View {
                     onEdit: { openEditor(for: $0) }
                 )
                 .fixedSize(horizontal: false, vertical: true)
-                .offset(x: -21, y: cardVisible ? -18 : 420)
+                .offset(x: -21, y: (below ? -1 : 1) * (cardVisible ? -18 : 560))
                 .opacity(cardVisible ? 1 : 0)
             }
         }

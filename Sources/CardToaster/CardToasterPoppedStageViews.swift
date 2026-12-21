@@ -15,6 +15,7 @@ struct PoppedCardStageView: View {
     let maxHeight: CGFloat
     let cardVisible: Bool
     let reduceMotion: Bool
+    let below: Bool
 
     @ObservedObject private var lexicon = SpecimenLexiconStore.shared
     @State private var hoveringCard = false
@@ -139,14 +140,14 @@ struct PoppedCardStageView: View {
         .rotation3DEffect(
             .degrees(hoveringCard && !reduceMotion ? Double(-pointerNormalized.y) * 4.2 : 0),
             axis: (x: 1, y: 0, z: 0),
-            anchor: .bottom, perspective: 0.32
+            anchor: below ? .top : .bottom, perspective: 0.32
         )
         .rotation3DEffect(
             .degrees(hoveringCard && !reduceMotion ? Double(pointerNormalized.x) * 4.5 : 0),
             axis: (x: 0, y: 1, z: 0),
-            anchor: .bottom, perspective: 0.32
+            anchor: below ? .top : .bottom, perspective: 0.32
         )
-        .scaleEffect(hoveringCard && !reduceMotion ? 1.006 : 1, anchor: .bottom)
+        .scaleEffect(hoveringCard && !reduceMotion ? 1.006 : 1, anchor: below ? .top : .bottom)
         .allowsHitTesting(cardVisible)
         .onContinuousHover(coordinateSpace: .local) { phase in
             guard !reduceMotion && cardVisible else { return }
@@ -165,7 +166,7 @@ struct PoppedCardStageView: View {
                 }
             }
         }
-        .offset(x: -21, y: cardVisible ? 3 : hiddenOffsetY)
+        .offset(x: -21, y: below ? (cardVisible ? 4 : -hiddenOffsetY) : (cardVisible ? 3 : hiddenOffsetY))
         .onChange(of: cardVisible) { visible in
             if visible { triggerRevealShimmer() }
             else { hoveringCard = false; pointerNormalized = .zero }

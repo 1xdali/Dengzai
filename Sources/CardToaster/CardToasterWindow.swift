@@ -24,6 +24,44 @@ final class CardToasterActionBus: ObservableObject {
     }
 }
 
+// The anchor is the bottom centre of the folded window, including its shadow.
+// It stays in screen coordinates even when the paper has to open below the machine.
+struct ToasterPlacement: Equatable {
+    static let folded: CGFloat = 196
+    static let width: CGFloat = 456
+    let frame: CGRect
+    let below: Bool
+    var extensionHeight: CGFloat { below ? frame.height - Self.folded : 0 }
+    var anchor: CGPoint { CGPoint(x: frame.midX, y: frame.minY + extensionHeight) }
+
+    init(anchor: CGPoint, area: CGRect, expanded: Bool) {
+        let x = min(max(area.minX, anchor.x - Self.width / 2), area.maxX - Self.width)
+        let y = min(max(area.minY, anchor.y), area.maxY - Self.folded)
+        let above = area.maxY - y - Self.folded
+        let under = y - area.minY
+        // Leave room for the six tool keys and the clearance above the slot.
+        below = expanded && above < 280 && under > above
+        let extra = expanded ? min(780 - Self.folded, below ? under : above) : 0
+        frame = CGRect(x: x, y: below ? y - extra : y, width: Self.width, height: Self.folded + extra)
+    }
+}
+
+@MainActor
+final class ToasterLayout: ObservableObject {
+    // Moving without resizing doesn't require a new SwiftUI layout.
+    var placement: ToasterPlacement {
+        willSet {
+            if newValue.frame.size != placement.frame.size || newValue.below != placement.below {
+                objectWillChange.send()
+            }
+        }
+    }
+    var expand: (Bool) -> Void = { _ in }
+    var move: (CGPoint) -> Void = { _ in }
+
+    init(_ placement: ToasterPlacement) { self.placement = placement }
+}
+
 @MainActor
 final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowControlling {
     static let shared = CardToasterWindow()
@@ -31,7 +69,9 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
     private var panel: CardToasterPanel?
     private let defaults = UserDefaults.standard
     private let originKey = "cardToaster.window.bottomCenter.v4"
-    private let windowWidth: CGFloat = 456
+    private var layout: ToasterLayout?
+    private var expanded = false
+    private var positioning = false
 
     var isKey: Bool { panel?.isKeyWindow == true }
     var isVisible: Bool { panel?.isVisible == true }
@@ -45,11 +85,20 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
 
     func show() {
         if panel == nil {
-            let area = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
-            let height = min(area.height - 24, 780)
-            let size = NSSize(width: windowWidth, height: height)
+            let fallback = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+            let center = defaults.string(forKey: originKey).map(NSPointFromString) ?? NSPoint(x: fallback.midX, y: fallback.minY + 100)
+            let area = screenArea(for: center) ?? fallback
+            expanded = false
+            let layout = ToasterLayout(ToasterPlacement(anchor: center, area: area, expanded: false))
+            self.layout = layout
+            layout.expand = { [weak self, weak layout] expanded in
+                guard let self, let layout, self.layout === layout else { return }
+                self.expanded = expanded
+                self.position(at: layout.placement.anchor)
+            }
+            layout.move = { [weak self] in self?.position(at: $0) }
 
-            let p = CardToasterPanel(contentRect: NSRect(origin: .zero, size: size),
+            let p = CardToasterPanel(contentRect: layout.placement.frame,
                                      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             p.title = L("吐卡机 · 灯仔")
             p.isReleasedWhenClosed = false
@@ -65,7 +114,7 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
 
             let host = NSHostingView(rootView: CardToasterView(
                 store: .shared,
-                fixedStageHeight: height,
+                layout: layout,
                 onClose: { [weak self] in self?.hide() },
                 onOpenSettings: { (NSApp.delegate as? AppDelegate)?.showPreferences(.card, level: .floating) }
             ))
@@ -76,10 +125,7 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
             host.layer?.backgroundColor = NSColor.clear.cgColor
             p.contentView = host
 
-            let center = defaults.string(forKey: originKey).map(NSPointFromString) ?? NSPoint(x: area.midX, y: area.minY + 100)
-            let x = max(area.minX, min(center.x - size.width * 0.5, area.maxX - size.width))
-            let y = max(area.minY, min(center.y, area.maxY - size.height))
-            p.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: false)
+            p.setFrame(layout.placement.frame, display: false)
             panel = p
         }
         CardToasterSound.shared.prepareIfNeeded()
@@ -94,6 +140,7 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
         existing.orderOut(nil)
         existing.contentView = nil
         panel = nil
+        layout = nil
         CardToasterSound.shared.suspend()
         CardNoteStore.shared.releasePreviewCache()
         SpecimenTextHighlighter.invalidateCache()
@@ -105,9 +152,31 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
         return true
     }
 
+    private func screenArea(for anchor: CGPoint) -> CGRect? {
+        let body = CGPoint(x: anchor.x, y: anchor.y + 110)
+        return NSScreen.screens.first { $0.frame.contains(body) }?.visibleFrame
+    }
+
+    private func position(at anchor: CGPoint) {
+        guard !positioning, let panel, let layout,
+              let area = screenArea(for: anchor) ?? panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame else { return }
+        positioning = true
+        defer { positioning = false }
+        let next = ToasterPlacement(anchor: anchor, area: area, expanded: expanded)
+        if next.anchor != layout.placement.anchor {
+            defaults.set(NSStringFromPoint(next.anchor), forKey: originKey)
+        }
+        if next != layout.placement { layout.placement = next }
+        if panel.frame != next.frame { panel.setFrame(next.frame, display: true) }
+    }
+
     func windowDidMove(_ notification: Notification) {
-        guard let panel else { return }
-        defaults.set(NSStringFromPoint(NSPoint(x: panel.frame.midX, y: panel.frame.minY)), forKey: originKey)
+        guard let panel, let layout, panel.frame != layout.placement.frame else { return }
+        position(at: CGPoint(x: panel.frame.midX, y: panel.frame.minY + layout.placement.extensionHeight))
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        if let layout { position(at: layout.placement.anchor) }
     }
 }
 
@@ -121,5 +190,29 @@ final class CardToasterPanel: ControlFloatingPanel {
             return
         }
         super.sendEvent(event)
+    }
+}
+
+// Native background dragging stops at the top of the paper. Track the chassis
+// in screen coordinates so changing the window height never changes the grab point.
+struct ToasterDragSurface: NSViewRepresentable {
+    let layout: ToasterLayout
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ view: DragView, context: Context) { view.layoutModel = layout }
+
+    final class DragView: NSView {
+        weak var layoutModel: ToasterLayout?
+        private var grab = CGPoint.zero
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            guard let anchor = layoutModel?.placement.anchor else { return }
+            let cursor = NSEvent.mouseLocation
+            grab = CGPoint(x: cursor.x - anchor.x, y: cursor.y - anchor.y)
+        }
+        override func mouseDragged(with event: NSEvent) {
+            let cursor = NSEvent.mouseLocation
+            layoutModel?.move(CGPoint(x: cursor.x - grab.x, y: cursor.y - grab.y))
+        }
     }
 }
