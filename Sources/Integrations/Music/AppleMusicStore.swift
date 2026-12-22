@@ -133,7 +133,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     private let appleMusicExecutor: any MusicExecuting
     private let spotifyExecutor: any MusicExecuting
     private let neteaseExecutor: any MusicExecuting
-    private let podcastsExecutor = AccessibilityMusicExecutor(provider: .podcasts)
+    private let podcastsExecutor: any MusicExecuting
     private let mygoExecutor: any MusicExecuting
     private var executor: any MusicExecuting { switch provider {
         case .appleMusic: return appleMusicExecutor
@@ -173,10 +173,12 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     init(executor: any MusicExecuting = SystemMusicExecutor(), openMusic: @escaping () -> Void = { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Music.app")) },
          defaults: UserDefaults? = nil, spotifyExecutor: any MusicExecuting = SpotifyMusicExecutor(),
          neteaseExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .neteaseMusic),
+         podcastsExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .podcasts),
          mygoExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .mygoMusic),
          openPlayer: @escaping (MusicProvider, Bool) async -> Bool = { await $0.open(activate: $1) }, requestAccessibilityAccess: @escaping @MainActor () -> Bool = { AccessibilityMusicExecutor.requestAccess() },
          installedURL: @escaping @MainActor (MusicProvider) -> URL? = { $0.installedURL() },
          spotifyCanAttach: (() async -> Bool)? = nil) { appleMusicExecutor = executor
+        self.podcastsExecutor = podcastsExecutor
         self.spotifyCanAttach = spotifyCanAttach
         self.spotifyExecutor = spotifyExecutor; self.neteaseExecutor = neteaseExecutor; self.openMusic = openMusic; self.mygoExecutor = mygoExecutor; self.openPlayer = openPlayer; self.requestAccessibilityAccess = requestAccessibilityAccess; self.defaults = defaults
         self.installedURL = installedURL; let applications = Self.installedApplications(using: installedURL); installedApplications = applications
@@ -320,6 +322,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                 schedulePolling()
             } catch { if !shuttingDown { fail(error) } } } }
     private static func isAuthorizationError(_ error: Error) -> Bool {
+        if (error as? MusicAccessibilityError) == .permission { return true }
         if (error as NSError).code == -1743 { return true }
         let text = error.localizedDescription
         return text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized")
@@ -337,7 +340,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                 if snapshot.running || attempt == attempts { return snapshot }
                 lastError = MusicAccessibilityError.controlsUnavailable
             } catch {
-                if Self.isAuthorizationError(error) || (error as? MusicAccessibilityError) == .permission { throw error }
+                if Self.isAuthorizationError(error) { throw error }
                 lastError = error
                 if attempt == attempts { throw error }
             }
@@ -383,12 +386,25 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
             } catch { if command.playbackOption { statusGeneration = UUID()
                     var updated = snapshot; updated.shuffle = confirmedShuffle; updated.repeatMode = confirmedRepeat; pendingOptions.forEach { $0.applyOption(to: &updated) }
                     if snapshot != updated { snapshot = updated } }
-                let detail = error.localizedDescription
-                if command.playbackOption && !detail.contains("1743") && !detail.localizedCaseInsensitiveContains("not authorized") { message = L("播放模式未更改，请重试。")
-                } else if provider == .spotify && !Self.isAuthorizationError(error) {
-                    // A timed-out command may already have taken effect. Only retry the status read.
+                if Self.isAuthorizationError(error) { fail(error); return }
+                if command.playbackOption {
+                    message = L("播放模式未更改，请重试。")
+                    return
+                }
+                switch command {
+                case .playPause, .pause, .next, .previous:
+                    // The player may have acted before the reply timed out. Never replay a toggle.
+                    guard connected, !shuttingDown else { return }
                     await refresh(fromPolling: true)
-                } else { fail(error) } } } }
+                    if provider == .mygoMusic, myGoTrackBeforeSkip != nil {
+                        myGoTrackBeforeSkip = nil
+                        refreshArtwork()
+                    }
+                default: fail(error)
+                }
+            }
+        }
+    }
     private func finishCommand() { busy = false
         reconcileProvider()
         if spotifySyncPending {

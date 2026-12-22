@@ -105,6 +105,49 @@ final class NotchTests: XCTestCase {
         music.setVisible(false)
     }
 
+    @MainActor func testPlaybackFailureRecovery() async throws {
+        for provider in MusicProvider.allCases {
+            let player = FakeSpotifyExecutor()
+            let store = AppleMusicStore(executor: player, openMusic: {}, spotifyExecutor: player,
+                                        neteaseExecutor: player, podcastsExecutor: player, mygoExecutor: player,
+                                        openPlayer: { _, _ in true }, requestAccessibilityAccess: { true },
+                                        installedURL: { _ in URL(fileURLWithPath: "/Applications/Test.app") })
+            func settle() async throws {
+                for _ in 0..<100 where store.busy { try await Task.sleep(for: .milliseconds(5)) }
+                XCTAssertFalse(store.busy)
+            }
+            store.selectProvider(provider)
+            store.connect()
+            try await settle()
+            XCTAssertTrue(store.connected && store.snapshot.playing)
+
+            // Simulate a player that handled the toggle but lost its reply.
+            await player.failToggle(NSError(domain: NSOSStatusErrorDomain, code: -1712))
+            store.perform(.playPause)
+            try await settle()
+            XCTAssertTrue(store.connected && !store.snapshot.playing)
+            XCTAssertEqual(await player.history().filter { $0 == .playPause }.count, 1)
+
+            await player.failToggle(MusicAccessibilityError.controlsUnavailable)
+            await player.queueStatusError(MusicAccessibilityError.controlsUnavailable)
+            store.perform(.playPause)
+            try await settle()
+            XCTAssertTrue(store.connected && !store.snapshot.title.isEmpty)
+            await store.pollStatusOnceForTesting()
+            XCTAssertTrue(store.connected && store.snapshot.playing)
+
+            if provider.playbackNotification == nil {
+                await player.failToggle(MusicAccessibilityError.permission)
+            } else {
+                await player.failToggle(NSError(domain: NSOSStatusErrorDomain, code: -1743))
+            }
+            store.perform(.playPause)
+            try await settle()
+            XCTAssertFalse(store.connected)
+            XCTAssertTrue(store.message != nil)
+        }
+    }
+
     @MainActor func testSpotifyPassiveAttachment() async throws {
         let spotify = FakeSpotifyExecutor()
         var authorized = false
@@ -243,13 +286,13 @@ final class NotchTests: XCTestCase {
         XCTAssertEqual(music.snapshot.title, "Test song")
         music.setVisible(false)
 
-        for command in [MusicCommand.artwork, .playPause, .pause, .previous, .next] {
-            let script = try XCTUnwrap(SpotifyMusicExecutor.script(for: command))
-            XCTAssertTrue(script.contains("Application('com.spotify.client')"))
-            XCTAssertFalse(script.contains("com.apple.Music"))
-        }
-        XCTAssertTrue(SpotifyMusicExecutor.script(for: .playlists) == nil)
-        XCTAssertTrue(SpotifyMusicExecutor.script(for: .status) == nil)
+        XCTAssertEqual(SpotifyMusicExecutor.eventID(for: .playPause), "PlPs")
+        XCTAssertEqual(SpotifyMusicExecutor.eventID(for: .pause), "Paus")
+        XCTAssertEqual(SpotifyMusicExecutor.eventID(for: .next), "Next")
+        XCTAssertEqual(SpotifyMusicExecutor.eventID(for: .previous), "Prev")
+        XCTAssertTrue(SpotifyMusicExecutor.eventID(for: .playlists) == nil)
+        XCTAssertTrue(SpotifyMusicExecutor.eventID(for: .status) == nil)
+        XCTAssertTrue(SpotifyMusicExecutor.eventID(for: .artwork) == nil)
         XCTAssertTrue(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co/image/cover")!))
         XCTAssertFalse(SpotifyMusicExecutor.isArtworkURL(URL(string: "https://i.scdn.co.example.com/cover")!))
 
@@ -293,6 +336,8 @@ private actor FakeSpotifyExecutor: MusicExecuting {
     private var coldStartNotRunning = 0
     private var coldStartTransientErrors = 0
     private var queuedStatusErrors: [Error] = []
+    private var toggleError: Error?
+    func failToggle(_ error: Error) { toggleError = error }
     func history() -> [MusicCommand] { commands }
     func quit() { running = false; playing = false }
     func configure(coldStartNotRunning: Int, coldStartTransientErrors: Int) {
@@ -318,7 +363,11 @@ private actor FakeSpotifyExecutor: MusicExecuting {
             }
             return try JSONEncoder().encode(MusicSnapshot(running: running, playing: playing, title: "Spotify song", artist: "Spotify artist"))
         }
-        if command == .playPause { playing.toggle() }
+        if command == .playlists { return Data("[]".utf8) }
+        if command == .playPause {
+            playing.toggle()
+            if let error = toggleError { toggleError = nil; throw error }
+        }
         if command == .artwork {
             return Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4GlP9HwAGYgKsCcIPNAAAAABJRU5ErkJggg==")!
         }
