@@ -811,14 +811,25 @@ struct CardToasterView: View {
     }
 
     private func composerTextEditor(dark: Bool, serif: Bool = false) -> some View {
-        TextField(L("卡片正文"), text: $draftText,
-                  prompt: Text(serif ? L("在墨水屏上写下这一刻…") : L("写下此刻的想法… 情绪词与交易词会自动高亮"))
-                    .foregroundColor((dark ? SpecimenPalette.telemetryMuted : (serif ? SpecimenPalette.einkMuted : SpecimenPalette.muted)).opacity(0.78)),
-                  axis: .vertical)
-            .textFieldStyle(.plain).lineLimit(6...9).disabled(savingAnimation)
-            .font(.system(size: 13, weight: serif ? .regular : .medium, design: serif ? .serif : .default))
-            .foregroundStyle(dark ? .white.opacity(0.92) : (serif ? SpecimenPalette.einkBody : SpecimenPalette.ink))
-            .frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
+        let font = NSFont.systemFont(ofSize: 13, weight: serif ? .regular : .medium)
+        let ink = dark ? Color.white.opacity(0.92) : (serif ? SpecimenPalette.einkBody : SpecimenPalette.ink)
+        return CardBodyEditor(
+            text: $draftText,
+            editable: !savingAnimation,
+            font: serif ? (font.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: 13) } ?? font) : font,
+            ink: NSColor(ink)
+        )
+        .frame(height: 146)
+        .overlay(alignment: .topLeading) {
+            if draftText.isEmpty {
+                Text(serif ? L("在墨水屏上写下这一刻…") : L("写下此刻的想法… 情绪词与交易词会自动高亮"))
+                    .font(.system(size: 13, weight: serif ? .regular : .medium, design: serif ? .serif : .default))
+                    .foregroundStyle((dark ? SpecimenPalette.telemetryMuted : (serif ? SpecimenPalette.einkMuted : SpecimenPalette.muted)).opacity(0.78))
+                    .padding(.top, 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 
     @ViewBuilder

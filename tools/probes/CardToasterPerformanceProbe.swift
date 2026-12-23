@@ -105,9 +105,9 @@ import SwiftUI
             typealias Press = @convention(c) (AnyObject, Selector) -> Bool
             precondition(unsafeBitCast(node.method(for: selector), to: Press.self)(node, selector))
         }
-        func field(in view: NSView) -> NSTextField? {
-            if let field = view as? NSTextField, field.isEditable { return field }
-            return view.subviews.lazy.compactMap { field(in: $0) }.first
+        func bodyEditor(in view: NSView) -> NSTextView? {
+            if let editor = view as? NSTextView, editor.accessibilityLabel() == L("卡片正文") { return editor }
+            return view.subviews.lazy.compactMap { bodyEditor(in: $0) }.first
         }
         func dragLever(distance: CGFloat) {
             let start = NSPoint(x: 376, y: 154)
@@ -172,9 +172,8 @@ import SwiftUI
         checkPaperBounds(nil)
         press("写一张新小卡")
         await wait(500)
-        let bodyField = field(in: host)!
-        precondition(window.makeFirstResponder(bodyField))
-        let textView = bodyField.currentEditor() as! NSTextView
+        let textView = bodyEditor(in: host)!
+        precondition(window.makeFirstResponder(textView))
         let startOfText = NSRange(location: 0, length: 0)
         let emptyCaret = textView.firstRect(forCharacterRange: startOfText, actualRange: nil)
         precondition(emptyCaret.height > 0 && textView.selectedRange() == startOfText)
@@ -186,7 +185,18 @@ import SwiftUI
         let wholeText = NSRange(location: 0, length: textView.string.utf16.count)
         textView.insertText("", replacementRange: wholeText)
         await wait(100)
-        precondition(textView.string.isEmpty && bodyField.currentEditor() === textView)
+        precondition(textView.string.isEmpty && window.firstResponder === textView)
+        let longDraft = (1...30).map { "Draft line \($0)" }.joined(separator: "\n")
+        textView.insertText(longDraft, replacementRange: startOfText)
+        await wait(100)
+        let bodyScroll = textView.enclosingScrollView!
+        precondition(textView.frame.height > bodyScroll.contentSize.height, "Long drafts must overflow the editor viewport")
+        textView.scrollRangeToVisible(NSRange(location: longDraft.utf16.count, length: 0))
+        precondition(bodyScroll.contentView.bounds.minY > 0)
+        textView.scrollRangeToVisible(startOfText)
+        precondition(bodyScroll.contentView.bounds.minY == 0)
+        textView.insertText("", replacementRange: NSRange(location: 0, length: longDraft.utf16.count))
+        await wait(100)
         func sendKey(_ keyCode: UInt16, _ characters: String, modifiers: NSEvent.ModifierFlags) {
             let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -205,7 +215,7 @@ import SwiftUI
         textView.insertText(secondLine, replacementRange: textView.selectedRange())
         sendKey(1, "s", modifiers: .command)
         await wait(500)
-        precondition(store.cards.count == 1 && bodyField.currentEditor() === textView,
+        precondition(store.cards.count == 1 && window.firstResponder === textView,
                      "Command + S must leave the unsaved draft open")
         press("保存")
         await wait(700)
@@ -260,9 +270,8 @@ import SwiftUI
         press("编辑这张小卡")
         await wait(550)
         precondition(labels().contains(CardNoteError.unreadableAttachments.localizedDescription), "\(labels())")
-        let editField = field(in: host)!
-        precondition(window.makeFirstResponder(editField))
-        let editor = editField.currentEditor() as! NSTextView
+        let editor = bodyEditor(in: host)!
+        precondition(window.makeFirstResponder(editor))
         editor.insertText("Changed text", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         await wait(100)
         precondition(value(button("保存"), "isAccessibilityEnabled") as? Bool == false)

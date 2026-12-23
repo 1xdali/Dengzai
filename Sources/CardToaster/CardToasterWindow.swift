@@ -57,7 +57,9 @@ final class ToasterLayout: ObservableObject {
         }
     }
     var expand: (Bool) -> Void = { _ in }
+    var beginMove: () -> Void = {}
     var move: (CGPoint) -> Void = { _ in }
+    var endMove: () -> Void = {}
 
     init(_ placement: ToasterPlacement) { self.placement = placement }
 }
@@ -72,6 +74,7 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
     private var layout: ToasterLayout?
     private var expanded = false
     private var positioning = false
+    private var draggingChassis = false
 
     var isKey: Bool { panel?.isKeyWindow == true }
     var isVisible: Bool { panel?.isVisible == true }
@@ -96,7 +99,9 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
                 self.expanded = expanded
                 self.position(at: layout.placement.anchor)
             }
-            layout.move = { [weak self] in self?.position(at: $0) }
+            layout.beginMove = { [weak self] in self?.draggingChassis = true }
+            layout.move = { [weak self] in self?.moveChassis(to: $0) }
+            layout.endMove = { [weak self] in self?.finishChassisMove() }
 
             let p = CardToasterPanel(contentRect: layout.placement.frame,
                                      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -141,6 +146,7 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
         existing.contentView = nil
         panel = nil
         layout = nil
+        draggingChassis = false
         CardToasterSound.shared.suspend()
         CardNoteStore.shared.releasePreviewCache()
         SpecimenTextHighlighter.invalidateCache()
@@ -158,7 +164,7 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
     }
 
     private func position(at anchor: CGPoint) {
-        guard !positioning, let panel, let layout,
+        guard !draggingChassis, !positioning, let panel, let layout,
               let area = screenArea(for: anchor) ?? panel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame else { return }
         positioning = true
         defer { positioning = false }
@@ -170,13 +176,28 @@ final class CardToasterWindow: NSObject, NSWindowDelegate, AuxiliaryWindowContro
         if panel.frame != next.frame { panel.setFrame(next.frame, display: true) }
     }
 
+    private func moveChassis(to anchor: CGPoint) {
+        guard draggingChassis, let panel, let layout else { return }
+        // Keep the existing content size and direction until the pointer is released.
+        panel.setFrameOrigin(CGPoint(x: anchor.x - panel.frame.width / 2,
+                                     y: anchor.y - layout.placement.extensionHeight))
+    }
+
+    private func finishChassisMove() {
+        guard draggingChassis else { return }
+        draggingChassis = false
+        guard let panel, let layout else { return }
+        position(at: CGPoint(x: panel.frame.midX,
+                             y: panel.frame.minY + layout.placement.extensionHeight))
+    }
+
     func windowDidMove(_ notification: Notification) {
-        guard let panel, let layout, panel.frame != layout.placement.frame else { return }
+        guard !draggingChassis, let panel, let layout, panel.frame != layout.placement.frame else { return }
         position(at: CGPoint(x: panel.frame.midX, y: panel.frame.minY + layout.placement.extensionHeight))
     }
 
     func windowDidChangeScreen(_ notification: Notification) {
-        if let layout { position(at: layout.placement.anchor) }
+        if !draggingChassis, let layout { position(at: layout.placement.anchor) }
     }
 }
 
@@ -209,10 +230,12 @@ struct ToasterDragSurface: NSViewRepresentable {
             guard let anchor = layoutModel?.placement.anchor else { return }
             let cursor = NSEvent.mouseLocation
             grab = CGPoint(x: cursor.x - anchor.x, y: cursor.y - anchor.y)
+            layoutModel?.beginMove()
         }
         override func mouseDragged(with event: NSEvent) {
             let cursor = NSEvent.mouseLocation
             layoutModel?.move(CGPoint(x: cursor.x - grab.x, y: cursor.y - grab.y))
         }
+        override func mouseUp(with event: NSEvent) { layoutModel?.endMove() }
     }
 }
