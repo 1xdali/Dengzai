@@ -39,7 +39,7 @@ final class GlintTests: XCTestCase {
         let model = ClockModel(defaults: defaults)
         let player = ProbeClockSound()
         var allocations = 0
-        let engine = GlintController(model: model, makePlayer: { allocations += 1; return player })
+        let engine = GlintController(model: model, makePlayer: { allocations += 1; return player }, isMicrophoneActive: { false })
         engine.soundAllowed = { true }
         let base = Date()
         engine.tick(at: base)
@@ -305,7 +305,9 @@ final class GlintTests: XCTestCase {
         XCTAssertEqual(L("纯黑"), "Pure Black")
         XCTAssertEqual(L("交易"), "Trading")
         XCTAssertEqual(L("推文卡片"), "Tweet Card")
-        XCTAssertEqual(L("一键 AirDrop"), "One-Click AirDrop")
+        XCTAssertEqual(L("一键 AirDrop"), "AirDrop")
+        XCTAssertEqual(PreferencesPage.card.localizedTitle, "Cards")
+        XCTAssertEqual(CardExportAspectRatio.auto.shortHardwareLabel, "Long")
         XCTAssertEqual(L("墨水"), "E-Ink")
         let enTable = AppLocalization.shared.table(for: "en")
         XCTAssertTrue(enTable.count >= 1000)

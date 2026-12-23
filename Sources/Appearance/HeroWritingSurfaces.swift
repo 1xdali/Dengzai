@@ -276,7 +276,7 @@ struct WukongTitleEmblem: View { let dark: Bool
         let cinnabar = Color(hex: 0xA6231B)
         let shape = WukongPlaqueShape(notch: 3.5)
         HStack(spacing: 4) { Circle().fill(dark ? gold : cinnabar).frame(width: 3.2, height: 3.2)
-            Text("大圣").font(.system(size: 11.5, weight: .semibold, design: .serif)).tracking(2).foregroundStyle(dark ? Color(hex: 0xFFD978) : cinnabar)
+            Text(L("大圣")).font(.system(size: 11.5, weight: .semibold, design: .serif)).tracking(2).foregroundStyle(dark ? Color(hex: 0xFFD978) : cinnabar)
             Circle().fill(dark ? gold : cinnabar).frame(width: 3.2, height: 3.2)
         }.padding(.horizontal, 9).padding(.vertical, 3).background { shape.fill(LinearGradient(colors: dark
                         ? [Color(hex: 0x2D2218), Color(hex: 0x1C150F)]

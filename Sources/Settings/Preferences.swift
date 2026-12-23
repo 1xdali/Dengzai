@@ -425,7 +425,7 @@ private struct PreferencesView: View {
             case .shortcuts: ShortcutsAutomationSettingsView(palette: palette)
             case .networkPrivacy: page(spacing: 18) { NetworkPrivacySettingsView(palette: palette, clearLocalData: clearLocalData) }
             case .creation: CreationSettingsView(palette: palette, store: store, openNotionForm: openNotionForm)
-            case .card: CardSettingsView(palette: palette)
+            case .card: CardSettingsView()
             case .companion: companionPage
             case .clock: ClockSettingsView(model: model, market: market, palette: palette, openAIUsage: { navigation.select(.aiUsage) })
             case .aiUsage: AIUsageSettingsPage(palette: palette, openPage: { navigation.select($0) })
@@ -471,7 +471,10 @@ private struct PreferencesView: View {
                 icon()
                 if !compact {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.system(size: 14, weight: selected ? .semibold : .regular)).foregroundStyle(SettingsMetrics.ink).lineLimit(1)
+                        Text(title)
+                            .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                            .foregroundStyle(SettingsMetrics.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                         if let subtitle {
                             Text(subtitle).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted).lineLimit(1)
                         }

@@ -80,7 +80,7 @@
 "一" = "1";
 "一个轻巧的桌面伙伴，陪你记想法、看时间、听音乐。" = "A lightweight desktop companion for quick notes, time, and music.";
 "一级标题" = "Heading 1";
-"一键 AirDrop" = "One-Click AirDrop";
+"一键 AirDrop" = "AirDrop";
 "一键 AirDrop 到手机" = "One-Click AirDrop to Phone";
 "三" = "3";
 "三级标题" = "Heading 3";
@@ -129,7 +129,7 @@
 "今天的一个想法" = "A thought from today";
 "今日 %@" = "Today %@";
 "今日健康节律" = "Today's Health Rhythm";
-"今日已喝 %d 次" = "%d sips today";
+"今日已喝 %d 次" = "Drinks logged today: %d";
 "今日已暂停" = "Paused Today";
 "今日暂停喝水" = "Pause Hydration Today";
 "今日暂无本地记录" = "No local activity today";
@@ -742,7 +742,7 @@
 "启动设置" = "Startup settings";
 "以后可以在「设置 → 通用」里更改。" = "Change these later in Settings → General.";
 "下班后，走那条能看见日落的路。" = "Take the long way home tonight to catch the sunset.";
-"歇口气，喝一口水" = "Take a brief pause and drink some water";
+"歇口气，喝一口水" = "Pause and sip some water.";
 "止盈" = "Take Profit";
 "正在上传图片…" = "Uploading image…";
 "正在使用" = "In Use";
@@ -913,7 +913,7 @@
 "粘贴推文链接后自动生成只读 X 卡片" = "Paste a tweet link to generate a read-only X card";
 "粘贴集成密钥（仅加密保存在本机）" = "Paste integration token (encrypted locally on this Mac)";
 "精确到时间" = "Include Time";
-"系统分享" = "System Share";
+"系统分享" = "Share Sheet";
 "系统尚未启用，请在登录项中检查。" = "Not enabled by the system yet. Check Login Items in System Settings.";
 "組合鍵" = "Shortcut";
 "結束" = "End";
@@ -940,7 +940,7 @@
 "缓存" = "Cached";
 "缓缓呼气…" = "Exhale slowly…";
 "编辑" = "Edit";
-"编辑内容自动存在本机，保存成功后清除副本" = "Edits are saved locally automatically and cleared once successfully saved";
+"编辑内容自动存在本机，保存成功后清除副本" = "Drafts stay on this Mac until you save them.";
 "编辑这张小卡" = "Edit This Card";
 "网址" = "URL";
 "网络" = "Network";
@@ -1199,15 +1199,15 @@
 "自定义试写预览文字" = "Edit custom preview text";
 "输入一句带情绪或交易词的话试试高亮…" = "Type a line with emotion or trading terms to test highlighting…";
 "卡片皮肤试色" = "Card Style Proofing";
-"手机导出画幅" = "Mobile Export Aspect";
+"手机导出画幅" = "Export Format";
 "超长自动语义分页" = "Auto-paginates long cards";
 "卡片印记与分享" = "Card Stamp & Share";
 "NO.042 编号" = "NO.042 Serial";
-"底部水印" = "Footer Watermark";
-"水印文字" = "Watermark";
+"底部水印" = "Watermark";
+"水印文字" = "Watermark Text";
 "开" = "ON";
 "关" = "OFF";
-"语义荧光笔词库" = "Semantic Highlighter Lexicon";
+"语义荧光笔词库" = "Highlight Dictionary";
 "按通道管理自动染色词条，修改后上方打样卡与吐卡机立即生效" = "Manage highlight channels; changes update the live proof card and Card Toaster immediately";
 "当前通道共 %d 个词，支持逗号、顿号或空格一次添加多个词；点击词条右侧 × 移除" = "%d terms in this channel. Separate multiple entries with commas or spaces; click × to remove";
 "恢复本类" = "Reset Channel";
@@ -1231,10 +1231,10 @@
 "复制" = "Copy";
 "100% 本地优先，零遥测；所有草稿、卡片与偏好仅保存在这台 Mac" = "100% local-first with zero telemetry; all drafts, cards and settings stay on this Mac";
 "本机存档占用 %@" = "Local storage used: %@";
-"快捷与自动化" = "Shortcuts & Automation";
+"快捷与自动化" = "Shortcuts";
 "隐私与数据" = "Privacy & Data";
 "语言、登录启动、Dock 与菜单栏、应用图标" = "Language, launch at login, Dock & menu bar, app icon";
-"全局快捷键、应用内快捷键与 URL Scheme / Raycast 协议" = "Global shortcuts, in-app keys & URL Scheme / Raycast";
+"全局快捷键、应用内快捷键与 URL Scheme / Raycast 协议" = "Global and in-app shortcuts, URL scheme automation, and Raycast";
 "实时打样、导出画幅、水印与语义高亮词库" = "Live proofing, export aspect ratios, watermark & highlight lexicon";
 "可直接用于 Raycast Quicklinks、Apple 快捷指令或终端 open 命令" = "Ready for Raycast Quicklinks, Apple Shortcuts or terminal open";
 "全部" = "All";
@@ -1322,7 +1322,7 @@
 "深呼吸，" = "breathe,";
 "触发时" = "using";
 
-"以纯文本和最多 3 张图片保存到本地吐卡机（自动去除 Markdown 格式，无需联网）" = "Save as plain text and up to 3 images to local CardToaster (strips Markdown, offline)";
+"以纯文本和最多 3 张图片保存到本地吐卡机（自动去除 Markdown 格式，无需联网）" = "Save plain text and up to 3 images in Card Toaster. Markdown formatting is removed.";
 "写入本地卡包 · 不联网" = "Writes to local card pack · Offline";
 "吐卡机每张卡片最多支持 %d 张图片，原稿已保留。" = "CardToaster supports up to %d images per card. Your draft is kept.";
 "无法读取本地图片，原稿已保留。" = "Could not read local image. Your draft is kept.";
@@ -1335,10 +1335,10 @@
 "邮票" = "Stamp";
 "已推迟" = "Snoozed";
 "今日喝水进度" = "Today's Hydration";
-"今日已喝" = "Drank Today";
-"次" = "sips";
+"今日已喝" = "Drinks Today";
+"次" = "drinks";
 "上次 %@" = "Last %@";
-"还没有记录" = "No sips yet";
+"还没有记录" = "No drinks logged";
 "收起上下两栏，移至边缘展开" = "Hides top & bottom bars until hovered";
 "防休眠（保持常亮）" = "Keep Awake";
 "开启后阻止屏幕熄屏与系统空闲休眠" = "Prevents display dimming and idle system sleep";
@@ -1401,7 +1401,7 @@
 "名称" = "Label";
 "时刻" = "Time";
 "今日已喝 %d 杯 · 点按记录喝水一次" = "%d cups today · Click to log a cup";
-"今日已喝 %d 杯" = "%d cups today";
+"今日已喝 %d 杯" = "Drinks logged today: %d";
 "股市与指数" = "Stocks & Indices";
 "实时汇率" = "FX Rates";
 "HTTPS GET · query1.finance.yahoo.com" = "HTTPS GET · query1.finance.yahoo.com";
@@ -1457,3 +1457,54 @@
 "粘贴剪贴板" = "Paste Clipboard";
 "返回" = "Back";
 "手动粘贴正文生成" = "Paste Text Manually";
+"卡片" = "Cards";
+"卡片打样" = "CARD PREVIEW";
+"固定画幅会自动分页" = "Fixed formats split long cards into pages.";
+"卡片编号" = "Serial No.";
+"分享方式" = "Share Method";
+"星航 · 灯仔" = "Star Voyage · Delight";
+"插针过程非常折磨，一度担心反弹；但严格执行计划、没有打到止损位反而打到止盈位，保持冷静这一单就是成功的。" = "The sudden price spike made me nervous, but I stuck to the plan. The trade reached my profit target without hitting the stop. Staying calm was the real win.";
+"早盘放量突破阻力位，忍住没有追高；回踩支撑位后从容入场，仓位克制、心态稳，这才是顺势而为的舒服节奏。" = "Price broke above resistance on strong volume. I waited for a pullback to support, entered with a small position, and felt in control.";
+"积极情绪" = "Positive";
+"消极情绪" = "Negative";
+"交易词" = "Trading Terms";
+"例如：从容、拿住了、顺势而为" = "e.g. calm, patient, disciplined";
+"例如：折磨、担心、上头" = "e.g. anxious, worried, impulsive";
+"例如：止损、止盈、插针、开空单" = "e.g. stop-loss, breakout, support";
+"创作模式" = "Write Mode";
+"提交表格（收好）" = "Submit Form";
+"收起子面板或设置" = "Close Panel or Settings";
+"表格模式" = "Form Mode";
+"表格与设置" = "Forms and Settings";
+"大圣" = "Wukong";
+"无法序列化 Notion 写入内容。" = "Couldn’t prepare the content for Notion.";
+"草稿编号无效，未写入 Obsidian。" = "The draft ID is invalid. Nothing was saved to Obsidian.";
+"Obsidian 目标中已有不同内容的同名文件，未覆盖。请核对文件后再试。" = "A file with this name already exists in Obsidian and contains different text. Review it before trying again.";
+"%@：附件 %d" = "%@: %d attached";
+
+"填写标题…" = "Enter a title…";
+
+"卡片样式" = "Card Style";
+
+"卡片印记" = "Card Marks";
+
+"重点词" = "Key Terms";
+
+"输入包含重点词的句子试试高亮…" = "Try a sentence with a key term…";
+
+"词库组" = "Dictionary Group";
+"恢复预设" = "Restore Preset";
+"早上散步时觉得很轻松，但想到截止日期还是有点焦虑。我把下一步写进待办，心里踏实了不少。" = "I felt calm on my morning walk, then anxious about the deadline. Writing down the next step made me feel relieved.";
+"会议结束后，我为自己的进步感到自豪。虽然有点疲惫，还是想留出时间休息，明天再整理计划。" = "After the meeting, I felt proud of my progress. I was tired, so I took a break and left the plan for tomorrow.";
+"日常组 · 中文" = "Everyday · Chinese";
+"日常组 · 英文" = "Everyday · English";
+"交易组 · 中文" = "Trading · Chinese";
+"交易组 · 英文" = "Trading · English";
+"%@（未命名）" = "%@ (Unsaved Group)";
+"另存为…" = "Save As…";
+"另存为自定义组" = "Save as Custom Group";
+"重命名词库组" = "Rename Group";
+"分组名称" = "Group Name";
+"这个分组名称已存在" = "A group with this name already exists.";
+"重命名" = "Rename";
+"自定义分组" = "Custom Groups";

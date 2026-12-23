@@ -68,15 +68,15 @@ struct CreationSettingsView: View {
 
                 // MARK: - 3. 静默本地草稿底栏
                 HStack(spacing: Spacing.xs) {
-                    Text(L("本地草稿"))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(SettingsMetrics.ink.opacity(0.75))
-                    Text("·")
-                        .foregroundStyle(SettingsMetrics.muted)
-                    Text(L("编辑内容自动存在本机，保存成功后清除副本"))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SettingsMetrics.muted)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L("本地草稿"))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(SettingsMetrics.ink)
+                        Text(L("编辑内容自动存在本机，保存成功后清除副本"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SettingsMetrics.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer(minLength: Spacing.xs)
                     Button(L("在访达中显示")) { NSWorkspace.shared.open(store.disk.directory) }
                         .buttonStyle(SettingsActionStyle(horizontalPadding: Spacing.sm))

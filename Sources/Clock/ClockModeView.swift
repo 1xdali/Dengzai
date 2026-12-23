@@ -84,15 +84,19 @@ struct ClockControlDeck: View {
     private static let controlSize: CGFloat = 22
     static let height = max(controlSize, keyHeight + captionGap + ClockEngravedText.height)
     @Environment(\.clockInstrumentStyle) private var style
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var muted = false
     var callActive = false
     var resting = false
     var actions: Actions? = nil
 
     var body: some View {
+        let english = languageStore.effective == .english
         HStack(spacing: ClockInstrumentLayout.keyGap) {
             modeKey(L("创作"), label: L("开始创作"), primary: true, action: actions?.write)
-            modeKey(L("陪伴"), label: L("切换到陪伴"), primary: false, action: actions?.companion)
+            modeKey(english ? "Notch" : L("陪伴"),
+                    label: english ? "Switch to Notch" : L("切换到陪伴"),
+                    primary: false, action: actions?.companion)
             Spacer(minLength: 4)
             HStack(spacing: ClockInstrumentLayout.controlGap) {
                 if let actions {

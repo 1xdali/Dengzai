@@ -31,7 +31,11 @@ struct CompanionItemGlyph: View {
         case .hydration: Image(systemName: "drop.fill").font(.system(size: size - 1.5, weight: .medium))
         case .nowPlaying: Image(systemName: "music.note").font(.system(size: size - 1))
         case .musicControls: PhosphorIcon("play", size: size)
-        case .time: Text("9:41").font(.system(size: size * 0.7, weight: .semibold, design: .monospaced)).fixedSize()
+        case .time:
+            Text("9:41")
+                .font(.system(size: size * 0.9, weight: .semibold, design: .monospaced))
+                .fixedSize()
+                .accessibilityHidden(true)
         case .sound: outline(muted ? "speaker-slash" : "speaker-high", extent: size - 1.5)
         case .keepAwake: CompanionKeepAwakeGlyph(size: size - 0.5, active: KeepAwakeController.shared.enabled, style: style)
         case .notionForm: CompanionNotionFormGlyph(size: size - 0.5)

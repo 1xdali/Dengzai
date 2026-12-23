@@ -35,45 +35,18 @@ struct AIUsageSettingsPage: View {
     // MARK: - Top Header Bar
 
     private var headerToolbar: some View {
-        HStack(alignment: .center, spacing: 10) {
-            HStack(spacing: 6) {
-                Text(L("显示周期"))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(SettingsMetrics.muted)
-                SettingsSegmentedControl(
-                    options: AIUsageWindowPreference.allCases,
-                    selection: $store.preferredWindow
-                ) { $0.title }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                windowControl
+                modeControl
+                Spacer(minLength: 8)
+                refreshButton
             }
-
-            Rectangle()
-                .fill(SettingsMetrics.divider)
-                .frame(width: 0.75, height: 18)
-
-            HStack(spacing: 6) {
-                Text(L("显示口径"))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(SettingsMetrics.muted)
-                SettingsSegmentedControl(
-                    options: AIUsageDisplayMode.allCases,
-                    selection: $store.displayMode
-                ) { $0.title }
+            VStack(alignment: .leading, spacing: 8) {
+                windowControl
+                modeControl
+                refreshButton
             }
-
-            Spacer(minLength: 6)
-
-            Button {
-                store.refresh(force: true)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 10.5, weight: .semibold))
-                    Text(store.isRefreshing ? L("刷新中…") : L("刷新"))
-                        .font(.system(size: 12, weight: .medium))
-                }
-            }
-            .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
-            .disabled(store.isRefreshing)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -83,6 +56,40 @@ struct AIUsageSettingsPage: View {
             RoundedRectangle(cornerRadius: SettingsMetrics.cardRadius, style: .continuous)
                 .strokeBorder(SettingsMetrics.border, lineWidth: 0.65)
         )
+    }
+
+    private var windowControl: some View {
+        headerControl(L("显示周期")) {
+            SettingsSegmentedControl(options: AIUsageWindowPreference.allCases, selection: $store.preferredWindow) { $0.title }
+        }
+    }
+
+    private var modeControl: some View {
+        headerControl(L("显示口径")) {
+            SettingsSegmentedControl(options: AIUsageDisplayMode.allCases, selection: $store.displayMode) { $0.title }
+        }
+    }
+
+    private func headerControl<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(SettingsMetrics.muted)
+                .fixedSize()
+            content()
+        }
+    }
+
+    private var refreshButton: some View {
+        Button {
+            store.refresh(force: true)
+        } label: {
+            Label(store.isRefreshing ? L("刷新中…") : L("刷新"), systemImage: "arrow.clockwise")
+                .font(.system(size: 12, weight: .medium))
+                .fixedSize()
+        }
+        .buttonStyle(SettingsActionStyle(horizontalPadding: 11))
+        .disabled(store.isRefreshing)
     }
 
     // MARK: - Per-Provider Quota & Account Card

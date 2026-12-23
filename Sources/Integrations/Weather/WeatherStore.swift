@@ -23,7 +23,10 @@ struct OpenMeteoWeather: WeatherProviding { static let geocodingHost = "geocodin
     static let forecastHost = "api.open-meteo.com"
     let session: URLSession; init(session: URLSession = .shared) { self.session = session }
     func search(_ name: String) async throws -> [WeatherCity] { struct Results: Decodable { let results: [WeatherCity]? }
-        let response: Results = try await fetch(host: Self.geocodingHost, path: "/v1/search", parameters: ["name": name, "count": "8", "language": "zh"])
+        let language = AppLocalization.shared.current == .english ? "en" : "zh"
+        let response: Results = try await fetch(host: Self.geocodingHost, path: "/v1/search", parameters: [
+            "name": name, "count": "8", "language": language
+        ])
         return (response.results ?? []).filter(\.isValid) }
     func current(_ city: WeatherCity) async throws -> WeatherReading { struct Result: Decodable { let current: WeatherReading }
         let response: Result = try await fetch(host: Self.forecastHost, path: "/v1/forecast", parameters: ["latitude": String(city.latitude), "longitude": String(city.longitude),

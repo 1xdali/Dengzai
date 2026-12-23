@@ -4,10 +4,54 @@ import SwiftUI
 enum SpecimenHighlightKind: Equatable { case normal, positiveEmotion, negativeEmotion, tradingTerm }
 struct SpecimenTextSegment: Equatable { let text: String; let kind: SpecimenHighlightKind }
 
-/// 可持久化的卡片语义高亮词库（积极情绪 / 消极情绪 / 交易词）。
+enum HighlightPreset: String, Codable {
+    case everydayChinese, everydayEnglish, tradingChinese, tradingEnglish
+
+    static let builtInGroups: [Self] = [.everydayChinese, .everydayEnglish, .tradingChinese, .tradingEnglish]
+
+    var title: String {
+        switch self {
+        case .everydayChinese: return L("日常组 · 中文")
+        case .everydayEnglish: return L("日常组 · 英文")
+        case .tradingChinese: return L("交易组 · 中文")
+        case .tradingEnglish: return L("交易组 · 英文")
+        }
+    }
+
+    var isEnglish: Bool { self == .everydayEnglish || self == .tradingEnglish }
+    var isTrading: Bool { self == .tradingChinese || self == .tradingEnglish }
+}
+
+private struct HighlightWords: Codable, Equatable {
+    var positive: [String]
+    var negative: [String]
+    var keywords: [String]
+
+    subscript(kind: SpecimenHighlightKind) -> [String] {
+        get {
+            switch kind {
+            case .positiveEmotion: return positive
+            case .negativeEmotion: return negative
+            case .tradingTerm: return keywords
+            case .normal: return []
+            }
+        }
+        set {
+            switch kind {
+            case .positiveEmotion: positive = newValue
+            case .negativeEmotion: negative = newValue
+            case .tradingTerm: keywords = newValue
+            case .normal: break
+            }
+        }
+    }
+}
+
+/// Each preset can keep its own edited copy while the other groups stay available.
 @MainActor
 final class SpecimenLexiconStore: ObservableObject {
     static let shared = SpecimenLexiconStore()
+    private static let categories: [SpecimenHighlightKind] = [.positiveEmotion, .negativeEmotion, .tradingTerm]
 
     static let defaultPositiveTerms = [
         "执行到位", "严格执行", "保持冷静", "心态稳", "方向没错", "没有错", "拿住了", "拿住", "看对了", "做对了", "顺势而为",
@@ -31,87 +75,235 @@ final class SpecimenLexiconStore: ObservableObject {
     ]
 
     private enum Keys {
+        static let library = "Dengzai.Card.HighlightLibrary.v1"
         static let positive = "Dengzai.Card.PositiveTerms"
         static let negative = "Dengzai.Card.NegativeTerms"
         static let trading = "Dengzai.Card.TradingTerms"
     }
 
+    struct SavedGroup: Codable, Equatable, Identifiable {
+        let id: UUID
+        var name: String
+        fileprivate let preset: HighlightPreset
+        fileprivate var words: HighlightWords
+    }
+
+    enum Selection: Hashable {
+        case preset(HighlightPreset)
+        case saved(UUID)
+    }
+
+    private struct Library: Codable, Equatable {
+        var preset: HighlightPreset
+        var custom: [HighlightPreset: HighlightWords] = [:]
+        var savedGroups: [SavedGroup]?
+        var selectedGroupID: UUID?
+
+        var selectedGroup: SavedGroup? {
+            guard let selectedGroupID else { return nil }
+            return savedGroups?.first { $0.id == selectedGroupID }
+        }
+    }
+
     private let defaults: UserDefaults
-    @Published private(set) var positiveTerms: [String]
-    @Published private(set) var negativeTerms: [String]
-    @Published private(set) var tradingTerms: [String]
-    @Published private(set) var revision: Int = 0
+    @Published private var library: Library
+    private(set) var revision: Int = 0
+
+    var preset: HighlightPreset { library.preset }
+    var savedGroups: [SavedGroup] { library.savedGroups ?? [] }
+    var selectedGroup: SavedGroup? { library.selectedGroup }
+    var selection: Selection { selectedGroup.map { .saved($0.id) } ?? .preset(preset) }
+    var isCustom: Bool { selectedGroup != nil || library.custom[preset] != nil }
+    private var activeWords: HighlightWords { Self.words(in: library) }
+    var positiveTerms: [String] { activeWords.positive }
+    var negativeTerms: [String] { activeWords.negative }
+    var tradingTerms: [String] { activeWords.keywords }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        positiveTerms = defaults.stringArray(forKey: Keys.positive) ?? Self.defaultPositiveTerms
-        negativeTerms = defaults.stringArray(forKey: Keys.negative) ?? Self.defaultNegativeTerms
-        tradingTerms = defaults.stringArray(forKey: Keys.trading) ?? Self.defaultTradingTerms
+        if let data = defaults.data(forKey: Keys.library),
+           let saved = try? JSONDecoder().decode(Library.self, from: data) {
+            library = saved
+        } else {
+            let positive = defaults.stringArray(forKey: Keys.positive)
+            let negative = defaults.stringArray(forKey: Keys.negative)
+            let keywords = defaults.stringArray(forKey: Keys.trading)
+            if positive != nil || negative != nil || keywords != nil {
+                let baseline = Self.words(for: .tradingChinese)
+                let saved = HighlightWords(positive: positive ?? baseline.positive,
+                                           negative: negative ?? baseline.negative,
+                                           keywords: keywords ?? baseline.keywords)
+                var migrated = Library(preset: .tradingChinese)
+                if saved != baseline { migrated.custom[.tradingChinese] = saved }
+                library = migrated
+            } else {
+                library = Library(preset: AppLocalization.shared.current == .english ? .everydayEnglish : .everydayChinese)
+            }
+            persist()
+        }
     }
 
-    func terms(for kind: SpecimenHighlightKind) -> [String] {
-        switch kind {
-        case .positiveEmotion: return positiveTerms
-        case .negativeEmotion: return negativeTerms
-        case .tradingTerm: return tradingTerms
-        case .normal: return []
+    func select(_ preset: HighlightPreset) {
+        select(.preset(preset))
+    }
+
+    func select(_ selection: Selection) {
+        var next = library
+        switch selection {
+        case .preset(let preset):
+            next.preset = preset
+            next.selectedGroupID = nil
+        case .saved(let id):
+            guard let group = savedGroups.first(where: { $0.id == id }) else { return }
+            next.preset = group.preset
+            next.selectedGroupID = id
+        }
+        update(next)
+    }
+
+    func presetTitle(_ preset: HighlightPreset) -> String {
+        library.custom[preset] == nil ? preset.title : LF("%@（未命名）", preset.title)
+    }
+
+    func isValidGroupName(_ name: String, excluding id: UUID? = nil) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && !savedGroups.contains {
+            $0.id != id && $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame
         }
     }
 
     @discardableResult
+    func saveGroup(named name: String) -> Bool {
+        guard isValidGroupName(name) else { return false }
+        let group = SavedGroup(id: UUID(), name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                               preset: preset, words: activeWords)
+        var next = library
+        next.savedGroups = savedGroups + [group]
+        next.selectedGroupID = group.id
+        if selectedGroup == nil { next.custom[preset] = nil }
+        update(next)
+        return true
+    }
+
+    @discardableResult
+    func renameGroup(_ id: UUID, to name: String) -> Bool {
+        guard isValidGroupName(name, excluding: id),
+              let index = savedGroups.firstIndex(where: { $0.id == id }) else { return false }
+        var next = library
+        next.savedGroups?[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        update(next)
+        return true
+    }
+
+    func terms(for kind: SpecimenHighlightKind) -> [String] { activeWords[kind] }
+
+    @discardableResult
     func addTerms(from rawInput: String, to kind: SpecimenHighlightKind) -> Int {
         guard kind != .normal else { return 0 }
-        let parsed = rawInput.components(separatedBy: CharacterSet(charactersIn: ",，、;；\n\r\t "))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        guard !parsed.isEmpty else { return 0 }
+        var separators = CharacterSet(charactersIn: ",，、;；").union(.newlines)
+        if !preset.isEnglish { separators.formUnion(.whitespaces) }
+        let parsed = rawInput.components(separatedBy: separators)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        var words = activeWords
+        let previous = words
         var added = 0
         for word in parsed {
-            if kind != .positiveEmotion { positiveTerms.removeAll { $0 == word } }
-            if kind != .negativeEmotion { negativeTerms.removeAll { $0 == word } }
-            if kind != .tradingTerm { tradingTerms.removeAll { $0 == word } }
-            switch kind {
-            case .positiveEmotion where !positiveTerms.contains(word): positiveTerms.insert(word, at: 0); added += 1
-            case .negativeEmotion where !negativeTerms.contains(word): negativeTerms.insert(word, at: 0); added += 1
-            case .tradingTerm where !tradingTerms.contains(word): tradingTerms.insert(word, at: 0); added += 1
-            default: break
+            for other in Self.categories where other != kind {
+                words[other].removeAll { $0.caseInsensitiveCompare(word) == .orderedSame }
+            }
+            if !words[kind].contains(where: { $0.caseInsensitiveCompare(word) == .orderedSame }) {
+                words[kind].insert(word, at: 0)
+                added += 1
             }
         }
-        persistAndNotify()
+        if words != previous { save(words) }
         return added
     }
 
     func removeTerm(_ word: String, from kind: SpecimenHighlightKind) {
-        switch kind {
-        case .positiveEmotion: positiveTerms.removeAll { $0 == word }
-        case .negativeEmotion: negativeTerms.removeAll { $0 == word }
-        case .tradingTerm: tradingTerms.removeAll { $0 == word }
-        case .normal: return
-        }
-        persistAndNotify()
+        var words = activeWords
+        guard words[kind].contains(word) else { return }
+        words[kind].removeAll { $0 == word }
+        save(words)
     }
 
     func resetToDefaults(kind: SpecimenHighlightKind? = nil) {
-        if kind == nil || kind == .normal || kind == .positiveEmotion { positiveTerms = Self.defaultPositiveTerms }
-        if kind == nil || kind == .normal || kind == .negativeEmotion { negativeTerms = Self.defaultNegativeTerms }
-        if kind == nil || kind == .normal || kind == .tradingTerm { tradingTerms = Self.defaultTradingTerms }
-        persistAndNotify()
+        let baseline = Self.words(for: preset)
+        guard let kind, kind != .normal else { save(baseline); return }
+        var words = activeWords
+        words[kind] = baseline[kind]
+        let restored = Set(baseline[kind].map { $0.lowercased() })
+        for other in Self.categories where other != kind {
+            words[other].removeAll { restored.contains($0.lowercased()) }
+        }
+        save(words)
     }
 
     func isDefault(for kind: SpecimenHighlightKind) -> Bool {
-        switch kind {
-        case .positiveEmotion: return positiveTerms == Self.defaultPositiveTerms
-        case .negativeEmotion: return negativeTerms == Self.defaultNegativeTerms
-        case .tradingTerm: return tradingTerms == Self.defaultTradingTerms
-        case .normal: return true
-        }
+        activeWords[kind] == Self.words(for: preset)[kind]
     }
 
-    private func persistAndNotify() {
-        defaults.set(positiveTerms, forKey: Keys.positive)
-        defaults.set(negativeTerms, forKey: Keys.negative)
-        defaults.set(tradingTerms, forKey: Keys.trading)
-        revision &+= 1
-        SpecimenTextHighlighter.invalidateCache()
+    private func save(_ words: HighlightWords) {
+        var next = library
+        if let id = selectedGroup?.id, let index = savedGroups.firstIndex(where: { $0.id == id }) {
+            next.savedGroups?[index].words = words
+        } else {
+            next.custom[preset] = words == Self.words(for: preset) ? nil : words
+        }
+        update(next)
+    }
+
+    private func update(_ next: Library) {
+        guard next != library else { return }
+        if Self.words(in: next) != activeWords {
+            revision &+= 1
+            SpecimenTextHighlighter.invalidateCache()
+        }
+        library = next
+        persist()
+    }
+
+    private static func words(in library: Library) -> HighlightWords {
+        library.selectedGroup?.words ?? library.custom[library.preset] ?? words(for: library.preset)
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(library) { defaults.set(data, forKey: Keys.library) }
+    }
+
+    private static let tradingChineseWords = HighlightWords(
+        positive: defaultPositiveTerms,
+        negative: defaultNegativeTerms,
+        keywords: defaultTradingTerms
+    )
+
+    private static let tradingEnglishWords = HighlightWords(
+        positive: ["stuck to the plan", "stayed calm", "well executed", "disciplined", "patient", "confident", "composed", "in control", "focused", "satisfied", "relieved", "clear-headed", "steady", "consistent"],
+        negative: ["revenge trading", "panic selling", "chasing the move", "fear of missing out", "FOMO", "anxious", "worried", "frustrated", "impulsive", "greedy", "hesitant", "regret", "overconfident", "tilted", "overwhelmed"],
+        keywords: ["stop-loss", "stop loss", "take profit", "profit target", "risk-reward", "position size", "entry", "exit", "support", "resistance", "trend", "breakout", "false breakout", "pullback", "retest", "drawdown", "margin", "leverage", "liquidity", "volatility", "volume", "long position", "short position", "limit order", "market order", "moving average", "range", "watchlist"]
+    )
+
+    private static let everydayChineseWords = HighlightWords(
+        positive: ["开心", "快乐", "高兴", "欣慰", "轻松", "踏实", "安心", "感激", "期待", "满足", "自豪", "从容", "平静", "充实", "惊喜", "温暖", "有信心", "松了一口气"],
+        negative: ["焦虑", "担心", "难过", "失落", "沮丧", "烦躁", "生气", "后悔", "内疚", "害怕", "疲惫", "紧张", "不安", "孤独", "委屈", "失望", "压力大", "心烦"],
+        keywords: ["待办", "计划", "目标", "优先事项", "下一步", "截止日期", "提醒", "复盘", "决定", "会议", "承诺", "进度", "习惯", "睡眠", "运动", "散步", "休息", "学习", "家人", "朋友", "预算", "预约", "截止时间", "重要", "灵感"]
+    )
+
+    private static let everydayEnglishWords = HighlightWords(
+        positive: ["happy", "excited", "grateful", "calm", "relieved", "proud", "hopeful", "relaxed", "content", "confident", "inspired", "energized", "cheerful", "encouraged", "at peace", "looking forward"],
+        negative: ["anxious", "worried", "sad", "upset", "frustrated", "angry", "tired", "stressed", "overwhelmed", "lonely", "disappointed", "nervous", "guilty", "exhausted", "discouraged", "worn out"],
+        keywords: ["to-do", "next step", "priority", "deadline", "reminder", "plan", "goal", "meeting", "appointment", "decision", "progress", "habit", "sleep", "exercise", "walk", "break", "study", "family", "friend", "budget", "follow up", "reflection", "idea"]
+    )
+
+    private static func words(for preset: HighlightPreset) -> HighlightWords {
+        switch preset {
+        case .everydayChinese: return everydayChineseWords
+        case .everydayEnglish: return everydayEnglishWords
+        case .tradingChinese: return tradingChineseWords
+        case .tradingEnglish: return tradingEnglishWords
+        }
     }
 }
 
@@ -129,7 +321,37 @@ enum SpecimenTextHighlighter {
     @MainActor static var negativeTerms: [String] { SpecimenLexiconStore.shared.negativeTerms }
     @MainActor static var tradingTerms: [String] { SpecimenLexiconStore.shared.tradingTerms }
 
-    private struct TermRule { let word: String; let kind: SpecimenHighlightKind }
+    private struct TermRule {
+        let word: String
+        let kind: SpecimenHighlightKind
+        let length: Int
+        let usesCaseFolding: Bool
+        let requiresLeadingBoundary: Bool
+        let requiresTrailingBoundary: Bool
+
+        init(word: String, kind: SpecimenHighlightKind) {
+            self.word = word
+            self.kind = kind
+            length = word.count
+            usesCaseFolding = word.unicodeScalars.contains { $0.properties.isCased }
+            requiresLeadingBoundary = word.first.map(Self.isWordCharacter) ?? false
+            requiresTrailingBoundary = word.last.map(Self.isWordCharacter) ?? false
+        }
+
+        static func isWordCharacter(_ character: Character) -> Bool {
+            character.isASCII && (character.isLetter || character.isNumber || character == "_")
+        }
+
+        func matchEnd(in text: String, at start: String.Index) -> String.Index? {
+            if !usesCaseFolding {
+                guard text[start...].hasPrefix(word) else { return nil }
+            }
+            guard let end = text.index(start, offsetBy: length, limitedBy: text.endIndex) else { return nil }
+            if requiresLeadingBoundary && start > text.startIndex && Self.isWordCharacter(text[text.index(before: start)]) { return nil }
+            if requiresTrailingBoundary && end < text.endIndex && Self.isWordCharacter(text[end]) { return nil }
+            return !usesCaseFolding || text[start..<end].caseInsensitiveCompare(word) == .orderedSame ? end : nil
+        }
+    }
     private struct CacheKey: Hashable { let text: String; let fontSizeTenths: Int; let revision: Int; let darkSurface: Bool }
 
     @MainActor private static var cachedRulesRevision = -1
@@ -142,19 +364,24 @@ enum SpecimenTextHighlighter {
         attributedCache.removeAll(keepingCapacity: true)
     }
 
+    private static func ruleKey(for character: Character) -> Character {
+        guard character.unicodeScalars.first?.properties.isUppercase == true else { return character }
+        return character.lowercased().first ?? character
+    }
+
     private static func buildRules(positive: [String], negative: [String], trading: [String]) -> [Character: [TermRule]] {
         var all = negative.map { TermRule(word: $0, kind: .negativeEmotion) }
             + positive.map { TermRule(word: $0, kind: .positiveEmotion) }
             + trading.map { TermRule(word: $0, kind: .tradingTerm) }
-        all.sort { $0.word.count != $1.word.count ? $0.word.count > $1.word.count : $0.word < $1.word }
+        all.sort { $0.length != $1.length ? $0.length > $1.length : $0.word < $1.word }
         var grouped: [Character: [TermRule]] = [:]
-        for rule in all { if let first = rule.word.first { grouped[first, default: []].append(rule) } }
+        for rule in all { if let first = rule.word.first { grouped[ruleKey(for: first), default: []].append(rule) } }
         return grouped
     }
 
     @MainActor private static func activeRules(from store: SpecimenLexiconStore) -> [Character: [TermRule]] {
         if store === SpecimenLexiconStore.shared {
-            if cachedRulesRevision == store.revision && !cachedRulesByFirstChar.isEmpty { return cachedRulesByFirstChar }
+            if cachedRulesRevision == store.revision { return cachedRulesByFirstChar }
             let rules = buildRules(positive: store.positiveTerms, negative: store.negativeTerms, trading: store.tradingTerms)
             cachedRulesByFirstChar = rules
             cachedRulesRevision = store.revision
@@ -173,17 +400,20 @@ enum SpecimenTextHighlighter {
         var cursor = text.startIndex
 
         while cursor < text.endIndex {
-            let remaining = text[cursor...]
-            if let rule = rulesByFirstChar[text[cursor]]?.first(where: { remaining.hasPrefix($0.word) }) {
+            let matches = rulesByFirstChar[ruleKey(for: text[cursor])] ?? []
+            var matched = false
+            for rule in matches {
+                guard let end = rule.matchEnd(in: text, at: cursor) else { continue }
                 if normalStart < cursor {
                     result.append(SpecimenTextSegment(text: String(text[normalStart..<cursor]), kind: .normal))
                 }
-                result.append(SpecimenTextSegment(text: rule.word, kind: rule.kind))
-                cursor = text.index(cursor, offsetBy: rule.word.count)
-                normalStart = cursor
-            } else {
-                cursor = text.index(after: cursor)
+                result.append(SpecimenTextSegment(text: String(text[cursor..<end]), kind: rule.kind))
+                cursor = end
+                normalStart = end
+                matched = true
+                break
             }
+            if !matched { cursor = text.index(after: cursor) }
         }
         if normalStart < cursor {
             result.append(SpecimenTextSegment(text: String(text[normalStart..<cursor]), kind: .normal))

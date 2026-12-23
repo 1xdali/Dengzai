@@ -643,6 +643,7 @@ struct SoundToggleMicroKey: View {
 }
 
 struct AspectRatioMicroKey: View {
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     @ObservedObject private var exportPrefs = CardExportPreferences.shared
 
     var body: some View {
@@ -657,7 +658,7 @@ struct AspectRatioMicroKey: View {
                 Image(systemName: "aspectratio")
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(exportPrefs.aspectRatio == .auto ? Color(hex: 0x525862) : ToasterMetalPalette.orangeFaceBottom)
-                Text(exportPrefs.aspectRatio.shortHardwareLabel)
+                Text(exportPrefs.aspectRatio.shortHardwareLabel(for: languageStore.effective))
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(ToasterMetalPalette.inkDark)

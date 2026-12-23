@@ -1060,7 +1060,7 @@ private struct CompanionHardwareTrayPiece: View {
             HStack(spacing: 6) {
                 trayGlyph(size: 14, style: style)
                     .foregroundStyle(moduleInk)
-                    .frame(width: 16, height: 16)
+                    .frame(width: item == .time ? nil : 16, height: 16)
 
                 Text(L(item.title))
                     .font(.system(size: 11.5, weight: .medium))
@@ -1076,7 +1076,7 @@ private struct CompanionHardwareTrayPiece: View {
         HStack(spacing: 5.5) {
             trayGlyph(size: 13, style: .classic)
                 .foregroundStyle(palette.ink.opacity(hovering ? 0.56 : 0.36))
-                .frame(width: 15, height: 15)
+                .frame(width: item == .time ? nil : 15, height: 15)
 
             Text(L(item.title))
                 .font(.system(size: 11, weight: .regular))

@@ -3,7 +3,14 @@ protocol ClockSoundPlaying: AnyObject { func clearPending()
     func play(forSecond second: Int)
     func playChime(times: Int) }
 final class GlintController { let model: ClockModel
-    init(model: ClockModel = ClockModel(), makePlayer: @escaping () -> any ClockSoundPlaying = { TickPlayer() }) { self.model = model; self.makePlayer = makePlayer }; var soundAllowed: () -> Bool = { false }
+    init(model: ClockModel = ClockModel(), makePlayer: @escaping () -> any ClockSoundPlaying = { TickPlayer() },
+         isMicrophoneActive: @escaping () -> Bool = MicMonitor.isInputActive) {
+        self.model = model
+        self.makePlayer = makePlayer
+        self.isMicrophoneActive = isMicrophoneActive
+    }
+    var soundAllowed: () -> Bool = { false }
+    private let isMicrophoneActive: () -> Bool
     var postureReminder: () -> Void = {}
     private let makePlayer: () -> any ClockSoundPlaying
     private var audioPlayer: (any ClockSoundPlaying)?
@@ -25,7 +32,7 @@ final class GlintController { let model: ClockModel
         model.updateElapsed(at: date)
         let soundEligible = !model.muted && soundAllowed()
         if soundEligible {
-            let callActive = MicMonitor.isInputActive()
+            let callActive = isMicrophoneActive()
             if model.callActive != callActive { model.callActive = callActive }
         } else if model.callActive {
             model.callActive = false

@@ -370,6 +370,11 @@ struct HealthSettingsPage: View {
                 }
             }
 
+            let labelFont = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+            let labelWidth = EdgeLightScene.allCases.map { scene in
+                ceil((scene.title as NSString).size(withAttributes: [.font: labelFont]).width) + 12
+            }.max() ?? 48
+
             // 4-track daily timeline: single Canvas for all rails, ~75 dots, and time needle (zero per-dot shadows / GeometryReaders)
             VStack(spacing: 7) {
                 HStack(alignment: .center, spacing: 8) {
@@ -386,7 +391,7 @@ struct HealthSettingsPage: View {
                                     .foregroundStyle(enabled ? Color.white.opacity(0.86) : Color.white.opacity(0.34))
                                     .lineLimit(1)
                             }
-                            .frame(width: 48, height: 18, alignment: .leading)
+                            .frame(width: labelWidth, height: 18, alignment: .leading)
                         }
                     }
 
@@ -420,7 +425,7 @@ struct HealthSettingsPage: View {
                 }
 
                 HStack(spacing: 8) {
-                    Color.clear.frame(width: 48, height: 1)
+                    Color.clear.frame(width: labelWidth, height: 1)
                     HStack {
                         ForEach(["06:00", "10:00", "14:00", "18:00", "23:00"], id: \.self) { tick in
                             Text(tick)
@@ -521,7 +526,7 @@ struct HealthSettingsPage: View {
                     .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(Color.white.opacity(0.96))
                     .contentTransition(.numericText())
-                Text(L("次"))
+                Text(drinkCount == 1 && languageStore.effective == .english ? "drink" : L("次"))
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.54))
             }

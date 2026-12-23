@@ -18,6 +18,7 @@ struct CardToasterView: View {
     }
 
     @ObservedObject var store: CardNoteStore
+    @ObservedObject private var languageStore = AppLanguageStore.shared
     var initialStage: CardToasterStage = .idle
     @ObservedObject var layout: ToasterLayout
     @State private var composerHeight: CGFloat = 480
@@ -122,6 +123,7 @@ struct CardToasterView: View {
         .frame(width: stageWidth, height: layout.placement.frame.height, alignment: .bottom)
         .onChange(of: stage != .idle) { expanded in layout.expand(expanded) }
         .background(Color.clear)
+        .environment(\.locale, languageStore.locale)
         .onAppear {
             windowVisible = true
             installKeyMonitor()
@@ -386,7 +388,7 @@ struct CardToasterView: View {
                         Text(mode.label).font(.system(size: 10.5, weight: selected ? .semibold : .medium))
                     }
                     .foregroundStyle(selected ? .white : SpecimenPalette.ink.opacity(0.74))
-                    .frame(maxWidth: .infinity).padding(.vertical, 5.5)
+                    .frame(maxWidth: .infinity, minHeight: 25)
                     .background(selected ? SpecimenPalette.ink : .clear,
                                 in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
                     .contentShape(Rectangle())
@@ -848,31 +850,14 @@ struct CardToasterView: View {
     }
 
     private var composerStylePicker: some View {
-        HStack(spacing: 2) {
-            ForEach(CardStyle.allCases) { style in
-                let selected = (draftStyle == style)
-                Button {
-                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84)) {
-                        draftStyle = style; CardStyle.lastSelected = style
-                    }
-                } label: {
-                    HStack(spacing: 2.5) {
-                        Circle().fill(style.swatchColor).frame(width: 4.8, height: 4.8)
-                            .overlay(Circle().strokeBorder(.black.opacity(0.20), lineWidth: 0.4))
-                        Text(style.shortTitle).font(.system(size: 9, weight: selected ? .semibold : .medium)).lineLimit(1)
-                    }
-                    .foregroundStyle(selected ? .white : SpecimenPalette.ink.opacity(0.72))
-                    .frame(maxWidth: .infinity).padding(.vertical, 5.5)
-                    .background(selected ? SpecimenPalette.ink : .clear,
-                                in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                    .contentShape(Rectangle())
-                }.buttonStyle(.plain).disabled(savingAnimation)
+        CardStyleStrip(selection: draftStyle) { style in
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                draftStyle = style
+                CardStyle.lastSelected = style
             }
         }
-        .padding(3)
-        .background(SpecimenPalette.paper.opacity(0.96), in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9.5, style: .continuous).strokeBorder(SpecimenPalette.ink.opacity(0.12), lineWidth: 0.75))
+        .disabled(savingAnimation)
     }
 
     @ViewBuilder

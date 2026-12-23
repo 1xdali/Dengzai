@@ -123,8 +123,15 @@ final class CardNoteTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         }
 
+        let suiteName = "dengzai.card.lexicon.test.\(UUID().uuidString)"
+        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        addTeardownBlock { testDefaults.removePersistentDomain(forName: suiteName) }
+
+        let lexicon = SpecimenLexiconStore(defaults: testDefaults)
+        lexicon.select(.tradingChinese)
+
         // 语义高亮测试：消极红、积极绿、交易词黑
-        let segments = SpecimenTextHighlighter.segments(for: "过程非常折磨，一直担心反弹，但没有打到止损位反而打到止盈位，插针后觉得这一单是成功的。")
+        let segments = SpecimenTextHighlighter.segments(for: "过程非常折磨，一直担心反弹，但没有打到止损位反而打到止盈位，插针后觉得这一单是成功的。", store: lexicon)
         XCTAssertTrue(segments.contains { $0.text == "折磨" && $0.kind == .negativeEmotion })
         XCTAssertTrue(segments.contains { $0.text == "担心" && $0.kind == .negativeEmotion })
         XCTAssertTrue(segments.contains { $0.text == "成功" && $0.kind == .positiveEmotion })
@@ -132,12 +139,6 @@ final class CardNoteTests: XCTestCase {
         XCTAssertTrue(segments.contains { $0.text == "止盈位" && $0.kind == .tradingTerm })
         XCTAssertTrue(segments.contains { $0.text == "插针" && $0.kind == .tradingTerm })
 
-        // 自定义情绪词与交易词词库持久化与跨分类唯一性测试
-        let suiteName = "dengzai.card.lexicon.test.\(UUID().uuidString)"
-        let testDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        addTeardownBlock { testDefaults.removePersistentDomain(forName: suiteName) }
-
-        let lexicon = SpecimenLexiconStore(defaults: testDefaults)
         XCTAssertEqual(lexicon.addTerms(from: "超稳、心流", to: .positiveEmotion), 2)
         XCTAssertEqual(lexicon.addTerms(from: "抓狂, FOMO", to: .negativeEmotion), 2)
         XCTAssertEqual(lexicon.addTerms(from: "二探 流动性扫荡", to: .tradingTerm), 2)
@@ -161,6 +162,79 @@ final class CardNoteTests: XCTestCase {
         XCTAssertTrue(reloadedLexicon.isDefault(for: .positiveEmotion))
         XCTAssertTrue(reloadedLexicon.isDefault(for: .negativeEmotion))
         XCTAssertTrue(reloadedLexicon.isDefault(for: .tradingTerm))
+    }
+
+    func testHighlightPresetsPreserveEditsAndMatchEnglishWords() throws {
+        let domain = "dengzai.highlight.presets.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        defaults.set(["旧词条"], forKey: "Dengzai.Card.PositiveTerms")
+        let store = SpecimenLexiconStore(defaults: defaults)
+        XCTAssertEqual(store.preset, .tradingChinese)
+        XCTAssertTrue(store.isCustom)
+        XCTAssertEqual(store.positiveTerms, ["旧词条"])
+        XCTAssertTrue(store.tradingTerms.contains("止损"))
+
+        store.select(.everydayEnglish)
+        XCTAssertFalse(store.isCustom)
+        XCTAssertTrue(store.positiveTerms.contains("calm"))
+        XCTAssertFalse(store.tradingTerms.contains("breakout"))
+        XCTAssertEqual(store.addTerms(from: "Deep Work, TEAM kickoff", to: .tradingTerm), 2)
+        XCTAssertEqual(store.addTerms(from: "deep work", to: .tradingTerm), 0)
+        XCTAssertTrue(store.isCustom)
+        let segments = SpecimenTextHighlighter.segments(for: "A CALM start. Deep WORK, TEAM kickoff; uncalm and planner.", store: store)
+        XCTAssertEqual(segments.filter { $0.kind != .normal }.map(\.text), ["CALM", "Deep WORK", "TEAM kickoff"])
+        XCTAssertEqual(segments.map(\.text).joined(), "A CALM start. Deep WORK, TEAM kickoff; uncalm and planner.")
+
+        store.select(.tradingEnglish)
+        XCTAssertFalse(store.isCustom)
+        XCTAssertTrue(store.tradingTerms.contains("stop loss"))
+        let reloaded = SpecimenLexiconStore(defaults: defaults)
+        XCTAssertEqual(reloaded.preset, .tradingEnglish)
+        reloaded.select(.everydayEnglish)
+        XCTAssertTrue(reloaded.isCustom)
+        XCTAssertTrue(reloaded.tradingTerms.contains("Deep Work"))
+        reloaded.resetToDefaults()
+        XCTAssertFalse(reloaded.isCustom)
+        reloaded.select(.tradingChinese)
+        XCTAssertEqual(reloaded.positiveTerms, ["旧词条"])
+    }
+
+    func testNamedHighlightGroupsAreIndependent() throws {
+        let domain = "dengzai.highlight.named.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        let store = SpecimenLexiconStore(defaults: defaults)
+        store.select(.everydayEnglish)
+        store.addTerms(from: "morning pages", to: .tradingTerm)
+        let editedRevision = store.revision
+        XCTAssertTrue(store.saveGroup(named: " Journal "))
+        let journal = try XCTUnwrap(store.selectedGroup?.id)
+        XCTAssertEqual(store.selectedGroup?.name, "Journal")
+        XCTAssertEqual(store.revision, editedRevision)
+        XCTAssertFalse(store.saveGroup(named: "journal"))
+        XCTAssertTrue(store.renameGroup(journal, to: "My Journal"))
+        XCTAssertEqual(store.revision, editedRevision)
+        XCTAssertTrue(store.saveGroup(named: "Work"))
+        let work = try XCTUnwrap(store.selectedGroup?.id)
+        XCTAssertNotEqual(journal, work)
+        XCTAssertFalse(store.renameGroup(work, to: "My Journal"))
+        store.addTerms(from: "weekly review", to: .tradingTerm)
+
+        store.select(.everydayEnglish)
+        XCTAssertFalse(store.isCustom)
+        XCTAssertFalse(store.tradingTerms.contains("morning pages"))
+        store.select(.saved(journal))
+        XCTAssertTrue(store.tradingTerms.contains("morning pages"))
+        XCTAssertFalse(store.tradingTerms.contains("weekly review"))
+
+        let reloaded = SpecimenLexiconStore(defaults: defaults)
+        XCTAssertEqual(reloaded.selectedGroup?.name, "My Journal")
+        reloaded.select(.saved(work))
+        XCTAssertEqual(reloaded.selectedGroup?.name, "Work")
+        XCTAssertTrue(reloaded.tradingTerms.contains("weekly review"))
     }
 
     func testDraftDownsamplingPrefetchAndCacheRelease() async throws {

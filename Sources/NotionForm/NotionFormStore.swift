@@ -798,7 +798,7 @@ enum NotionFormPayload {
                 case .multiSelect(let arr): return "\(field.name): \(arr.joined(separator: ", "))"
                 case .date(let d, _): return d.map { "\(field.name): \($0.formatted(date: .numeric, time: .omitted))" }
                 case .checkbox(let b): return b ? field.name : nil
-                case .files(let arr): return "\(field.name): \(arr.count) 个附件"
+                case .files(let arr): return LF("%@：附件 %d", field.name, arr.count)
                 }
             }
             let storedValues = draft.values.mapValues { val -> NotionFieldValue in

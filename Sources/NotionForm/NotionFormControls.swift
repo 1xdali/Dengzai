@@ -10,12 +10,8 @@ struct TactileDateControl: View {
     @State private var showingPopover = false
     @State private var hoveredSeg: Int?
 
-    private static let dateDisplay: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy.MM.dd"; return f
-    }()
-    private static let weekdayDisplay: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "EEE"; return f
-    }()
+    @ObservedObject private var languageStore = AppLanguageStore.shared
+
     private static let timeDisplay: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm"; return f
     }()
@@ -25,14 +21,14 @@ struct TactileDateControl: View {
             if let date = value.date {
                 Button { showingPopover.toggle() } label: {
                     HStack(spacing: 4) {
-                        Text(Self.dateDisplay.string(from: date))
+                        Text(date.formatted(.dateTime.year().month(.abbreviated).day().locale(languageStore.locale)))
                             .font(.system(size: value.includeTime ? 11.5 : 12, weight: .semibold, design: .monospaced))
                             .monospacedDigit()
                             .foregroundStyle(palette.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                         if !value.includeTime {
-                            Text(Self.weekdayDisplay.string(from: date))
+                            Text(date.formatted(.dateTime.weekday(.abbreviated).locale(languageStore.locale)))
                                 .font(.system(size: 11))
                                 .foregroundStyle(palette.inkMuted)
                                 .lineLimit(1)
@@ -74,14 +70,13 @@ struct TactileDateControl: View {
                         if value.date == nil { value = (Date(), false) }
                         showingPopover = true
                     } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 10))
-                                .foregroundStyle(hoveredSeg == 2 ? palette.coral : palette.inkMuted)
-                            Text(L("日历"))
+                        ViewThatFits(in: .horizontal) {
+                            Label(L("日历"), systemImage: "calendar")
                                 .font(.system(size: 12, weight: hoveredSeg == 2 ? .medium : .regular))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                                .fixedSize()
+                            Image(systemName: "calendar")
+                                .font(.system(size: 12))
+                                .frame(minWidth: 16)
                         }
                         .foregroundStyle(hoveredSeg == 2 ? palette.ink : palette.inkSecondary)
                         .padding(.horizontal, 6.5).frame(height: 24)
@@ -93,6 +88,8 @@ struct TactileDateControl: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(L("日历"))
+                    .help(L("日历"))
                     .onHover { over in
                         withAnimation(.easeInOut(duration: 0.14)) {
                             hoveredSeg = over ? 2 : (hoveredSeg == 2 ? nil : hoveredSeg)
@@ -145,10 +142,15 @@ private struct TactileCalendarPopover: View {
     private static let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian); c.firstWeekday = 2; return c
     }()
-    private static let monthTitleFormatter: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年 M月"; return f
-    }()
-    private static let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
+    @ObservedObject private var languageStore = AppLanguageStore.shared
+
+    private var weekdays: [String] {
+        var calendar = Self.calendar
+        calendar.locale = languageStore.locale
+        let symbols = calendar.shortStandaloneWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        return Array(symbols[first...] + symbols[..<first])
+    }
 
     init(value: Binding<(date: Date?, includeTime: Bool)>, palette: TactileMonoPalette, close: @escaping () -> Void) {
         self._value = value
@@ -161,7 +163,7 @@ private struct TactileCalendarPopover: View {
     private var selectedDate: Date { value.date ?? Date() }
 
     private var monthTitle: String {
-        Self.monthTitleFormatter.string(from: displayMonth)
+        displayMonth.formatted(.dateTime.year().month(.wide).locale(languageStore.locale))
     }
 
     private var monthGrid: [Int?] {
@@ -203,8 +205,8 @@ private struct TactileCalendarPopover: View {
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 4) {
-                ForEach(Self.weekdays, id: \.self) { w in
-                    Text(w).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.inkMuted).frame(height: 18)
+                ForEach(Array(weekdays.enumerated()), id: \.offset) { _, weekday in
+                    Text(weekday).font(.system(size: 11, weight: .medium)).foregroundStyle(palette.inkMuted).frame(height: 18)
                 }
                 ForEach(Array(monthGrid.enumerated()), id: \.offset) { _, day in
                     if let day {

@@ -200,7 +200,8 @@ struct HealthToastSubtitleDotRow: View {
             Text(text)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(HealthReminderToastShell<EmptyView, EmptyView, EmptyView>.warmIvory.opacity(0.54))
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

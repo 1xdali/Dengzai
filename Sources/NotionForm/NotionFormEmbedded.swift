@@ -284,8 +284,8 @@ struct NotionFormSheet: View {
                     .font(.system(size: 12, weight: isTitle || isFilled || isFocused ? .medium : .regular))
                     .foregroundStyle(isTitle || isFilled || isFocused ? p.ink : p.inkSecondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
                     .truncationMode(.tail)
+                    .help(field.name)
                     .padding(.top, topAligned ? 3 : 0)
             }
             .frame(width: 90, alignment: topAligned ? .topLeading : .leading)
@@ -326,7 +326,7 @@ struct NotionFormSheet: View {
     private func fieldControl(_ field: NotionFieldSchema) -> some View {
         switch field.type {
         case .title:
-            TextField(LF("输入 %@…", field.name), text: textBinding(field.name))
+            TextField(field.name, text: textBinding(field.name), prompt: Text(L("填写标题…")))
                 .textFieldStyle(.plain)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(p.ink)

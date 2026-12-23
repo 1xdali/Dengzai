@@ -18,9 +18,11 @@ enum CardExportAspectRatio: String, CaseIterable, Identifiable, Equatable {
         }
     }
 
-    var shortHardwareLabel: String {
+    var shortHardwareLabel: String { shortHardwareLabel(for: AppLocalization.shared.current) }
+
+    func shortHardwareLabel(for language: AppLanguage) -> String {
         switch self {
-        case .auto: return L("长图")
+        case .auto: return language == .english ? "Long" : L("长图")
         case .portrait3x4: return "3:4"
         case .story9x16: return "9:16"
         case .square1x1: return "1:1"
