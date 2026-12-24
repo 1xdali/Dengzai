@@ -201,6 +201,23 @@ final class CardNoteTests: XCTestCase {
         XCTAssertEqual(reloaded.positiveTerms, ["旧词条"])
     }
 
+    func testPaperStylesHighlightWithDistinctPalettes() {
+        let domain = "dengzai.highlights.\(UUID())"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let store = SpecimenLexiconStore(defaults: defaults)
+        store.select(.tradingChinese)
+        let text = "折磨、冷静、止损"
+        let eink = SpecimenTextHighlighter.attributedString(for: text, fontSize: 13, appearance: .eink, store: store)
+        let stamp = SpecimenTextHighlighter.attributedString(for: text, fontSize: 13, appearance: .stamp, store: store)
+        XCTAssertEqual(String(eink.characters), text)
+        XCTAssertEqual(String(stamp.characters), text)
+        XCTAssertTrue(eink.runs.first?.underlineStyle == .single)
+        XCTAssertTrue(stamp.runs.first?.underlineStyle == nil)
+        XCTAssertEqual(eink.runs.first?.foregroundColor, SpecimenTextHighlighter.Appearance.eink.ink(for: .negativeEmotion))
+        XCTAssertEqual(stamp.runs.first?.foregroundColor, SpecimenTextHighlighter.Appearance.stamp.ink(for: .negativeEmotion))
+    }
+
     func testNamedHighlightGroupsAreIndependent() throws {
         let domain = "dengzai.highlight.named.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))

@@ -48,7 +48,7 @@ struct CardSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 proofingStudioCard
-                HighlightDictionarySection()
+                HighlightDictionarySection(previewStyle: previewStyle)
             }
             .padding(.horizontal, SettingsMetrics.pageInset)
             .padding(.top, 8)
@@ -382,6 +382,7 @@ struct CardSettingsView: View {
 }
 
 private struct HighlightDictionarySection: View {
+    let previewStyle: CardStyle
     @ObservedObject private var lexicon = SpecimenLexiconStore.shared
     @State private var selectedLexiconKind: SpecimenHighlightKind = .positiveEmotion
     @State private var lexiconInput = ""
@@ -463,7 +464,8 @@ private struct HighlightDictionarySection: View {
                             let removeLabel = LF("移除「%@」", word)
                             HStack(spacing: 4) {
                                 Text(word)
-                                    .font(.system(size: 12, weight: selectedLexiconKind == .tradingTerm ? .semibold : .medium))
+                                    .font(lexiconWordFont)
+                                    .underline(previewStyle == .eink && selectedLexiconKind == .negativeEmotion)
                                     .foregroundStyle(meta.tint)
                                     .lineLimit(1)
                                     .help(word)
@@ -726,27 +728,28 @@ private struct HighlightDictionarySection: View {
         AppLocalization.shared.current == .traditionalChinese ? AppLocalization.shared.convertToTraditional(text) : text
     }
 
-    private func lexiconMeta(for kind: SpecimenHighlightKind) -> (title: String, tint: Color, chipFill: Color) {
-        switch kind {
-        case .positiveEmotion:
-            return (
-                "积极情绪",
-                SpecimenTextHighlighter.positiveGreen,
-                SpecimenTextHighlighter.positiveGreen.opacity(0.11)
-            )
-        case .negativeEmotion:
-            return (
-                "消极情绪",
-                SpecimenTextHighlighter.negativeRed,
-                SpecimenTextHighlighter.negativeRed.opacity(0.10)
-            )
-        case .tradingTerm, .normal:
-            return (
-                "重点词",
-                SpecimenTextHighlighter.tradingBlack,
-                Color.black.opacity(0.08)
-            )
+    private var lexiconWordFont: Font {
+        if previewStyle == .eink {
+            let font = Font.system(size: 12, weight: selectedLexiconKind == .tradingTerm ? .bold : .regular, design: .serif)
+            return selectedLexiconKind == .positiveEmotion ? font.italic() : font
         }
+        return .system(size: 12, weight: selectedLexiconKind == .tradingTerm ? .semibold : .medium,
+                       design: previewStyle == .stamp ? .serif : .default)
+    }
+
+    private func lexiconMeta(for kind: SpecimenHighlightKind) -> (title: String, tint: Color, chipFill: Color) {
+        let appearance: SpecimenTextHighlighter.Appearance = switch previewStyle {
+        case .eink: .eink
+        case .stamp: .stamp
+        default: .standard
+        }
+        let title = switch kind {
+        case .positiveEmotion: "积极情绪"
+        case .negativeEmotion: "消极情绪"
+        case .normal, .tradingTerm: "重点词"
+        }
+        let ink = appearance.ink(for: kind)
+        return (title, ink, ink.opacity(kind == .tradingTerm ? 0.08 : 0.11))
     }
 
     private func commitLexiconInput() {

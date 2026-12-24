@@ -1313,13 +1313,15 @@ struct CardToasterView: View {
             do {
                 if let editID {
                     let updated = try await store.updateCard(id: editID, text: text, images: images, style: style)
-                    editingCardID = nil; draftText = ""; draftImages = []; savingAnimation = false
-                    preview = nil
-                    popSpecificCard(updated, playSound: true)
+                    completeCardSave(updated)
                 } else {
-                    try await store.createCard(text: text, images: images, style: style)
+                    let created = try await store.createCard(text: text, images: images, style: style)
                     insertingCard = true
-                    if windowVisible { startInsertion() } else { finishInsertionIfNeeded() }
+                    if windowVisible {
+                        startInsertion(revealing: created)
+                    } else {
+                        finishInsertionIfNeeded()
+                    }
                 }
             } catch {
                 savingAnimation = false; composerError = error.localizedDescription
@@ -1327,8 +1329,22 @@ struct CardToasterView: View {
         }
     }
 
-    private func startInsertion() {
-        if reduceMotion { CardToasterSound.shared.playCardInsert(); finishInsertionIfNeeded(); return }
+    private func completeCardSave(_ card: CardNoteRecord) {
+        editingCardID = nil
+        draftText = ""
+        draftImages = []
+        savingAnimation = false
+        guard windowVisible else { return }
+        preview = nil
+        popSpecificCard(card)
+    }
+
+    private func startInsertion(revealing card: CardNoteRecord) {
+        if reduceMotion {
+            CardToasterSound.shared.playCardInsert()
+            finishInsertionIfNeeded(revealing: card)
+            return
+        }
         insertPhaseOffset = -18
         withAnimation(.easeOut(duration: 0.085)) { insertPhaseOffset = -30 }
         popTask?.cancel()
@@ -1345,14 +1361,25 @@ struct CardToasterView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.spring(response: 0.26, dampingFraction: 0.56)) { chassisBounce = 0 }
             withAnimation(.easeOut(duration: 0.28)) { ledPulse = false }
-            finishInsertionIfNeeded()
+            finishInsertionIfNeeded(revealing: card)
         }
     }
 
-    private func finishInsertionIfNeeded() {
+    private func finishInsertionIfNeeded(revealing card: CardNoteRecord? = nil) {
         guard insertingCard else { return }
-        draftText = ""; draftImages = []; insertingCard = false; insertPhaseOffset = -18
-        chassisBounce = 0; ledPulse = false; cardVisible = false; savingAnimation = false; stage = .idle
+        insertingCard = false
+        insertPhaseOffset = -18
+        chassisBounce = 0
+        ledPulse = false
+        cardVisible = false
+        if let card, windowVisible {
+            completeCardSave(card)
+        } else {
+            draftText = ""
+            draftImages = []
+            savingAnimation = false
+            stage = .idle
+        }
     }
 
     // MARK: - 图片选择、拖放与粘贴

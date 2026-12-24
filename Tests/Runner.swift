@@ -135,6 +135,7 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         testCreationZenModePolicy(); passed("Creation Zen mode: cropped window and independent edge reveals")
         try testNotionFormSchemaAndPayload(); passed("NotionForm: schema parsing, option extraction, validation and page payload building")
         try await testNotionFormSubmissionRecovery(); passed("NotionForm locks drafts, restores pending writes and safely handles rejection")
+        CardNoteTests().testPaperStylesHighlightWithDistinctPalettes(); passed("E-Ink and stamp cards use distinct highlight styles")
         try CardNoteTests().testNamedHighlightGroupsAreIndependent(); passed("Named highlight groups save, rename, and reload independently")
         try CardNoteTests().testHighlightPresetsPreserveEditsAndMatchEnglishWords(); passed("Highlight presets migrate legacy words, preserve custom groups, and match English phrases")
         try await CardNoteTests().testCreateMultiImageCardsExportPNGAndReload(); passed("CardToaster: 1-3 image Specimen cards, mobile PNG export, persistence, random pop and delete")

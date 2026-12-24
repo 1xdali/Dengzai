@@ -321,6 +321,31 @@ enum SpecimenTextHighlighter {
     @MainActor static var negativeTerms: [String] { SpecimenLexiconStore.shared.negativeTerms }
     @MainActor static var tradingTerms: [String] { SpecimenLexiconStore.shared.tradingTerms }
 
+    enum Appearance: Hashable {
+        case standard, dark, eink, stamp
+
+        func ink(for kind: SpecimenHighlightKind) -> Color {
+            switch (self, kind) {
+            case (.eink, .normal): return SpecimenPalette.einkBody
+            case (.eink, .positiveEmotion): return Color(hex: 0x454742)
+            case (.eink, .negativeEmotion): return Color(hex: 0x50514D)
+            case (.eink, .tradingTerm): return SpecimenPalette.einkInk
+            case (.stamp, .normal): return Color(hex: 0x26211D)
+            case (.stamp, .positiveEmotion): return Color(hex: 0x126045)
+            case (.stamp, .negativeEmotion): return Color(hex: 0xB32B21)
+            case (.stamp, .tradingTerm): return Color(hex: 0x8C480F)
+            case (.dark, .normal): return darkNormalBody
+            case (.dark, .positiveEmotion): return darkPositiveGreen
+            case (.dark, .negativeEmotion): return darkNegativeRed
+            case (.dark, .tradingTerm): return darkTradingInk
+            case (.standard, .normal): return normalBody
+            case (.standard, .positiveEmotion): return positiveGreen
+            case (.standard, .negativeEmotion): return negativeRed
+            case (.standard, .tradingTerm): return tradingBlack
+            }
+        }
+    }
+
     private struct TermRule {
         let word: String
         let kind: SpecimenHighlightKind
@@ -352,7 +377,7 @@ enum SpecimenTextHighlighter {
             return !usesCaseFolding || text[start..<end].caseInsensitiveCompare(word) == .orderedSame ? end : nil
         }
     }
-    private struct CacheKey: Hashable { let text: String; let fontSizeTenths: Int; let revision: Int; let darkSurface: Bool }
+    private struct CacheKey: Hashable { let text: String; let fontSizeTenths: Int; let revision: Int; let appearance: Appearance }
 
     @MainActor private static var cachedRulesRevision = -1
     @MainActor private static var cachedRulesByFirstChar: [Character: [TermRule]] = [:]
@@ -423,26 +448,30 @@ enum SpecimenTextHighlighter {
 
     @MainActor
     static func attributedString(for text: String, fontSize: CGFloat, darkSurface: Bool = false, store: SpecimenLexiconStore? = nil) -> AttributedString {
+        attributedString(for: text, fontSize: fontSize, appearance: darkSurface ? .dark : .standard, store: store)
+    }
+
+    @MainActor
+    static func attributedString(for text: String, fontSize: CGFloat, appearance: Appearance, store: SpecimenLexiconStore? = nil) -> AttributedString {
         let store = store ?? .shared
         let useShared = (store === SpecimenLexiconStore.shared)
-        let key = CacheKey(text: text, fontSizeTenths: Int((fontSize * 10).rounded()), revision: store.revision, darkSurface: darkSurface)
+        let key = CacheKey(text: text, fontSizeTenths: Int((fontSize * 10).rounded()), revision: store.revision, appearance: appearance)
         if useShared, let cached = attributedCache[key] { return cached }
         var output = AttributedString()
         for segment in segments(for: text, store: store) {
             var part = AttributedString(segment.text)
+            part.foregroundColor = appearance.ink(for: segment.kind)
+            let weight: Font.Weight
             switch segment.kind {
-            case .normal:
-                part.foregroundColor = darkSurface ? darkNormalBody : normalBody
-                part.font = .system(size: fontSize, weight: .regular)
-            case .positiveEmotion:
-                part.foregroundColor = darkSurface ? darkPositiveGreen : positiveGreen
-                part.font = .system(size: fontSize, weight: .semibold)
-            case .negativeEmotion:
-                part.foregroundColor = darkSurface ? darkNegativeRed : negativeRed
-                part.font = .system(size: fontSize, weight: .semibold)
-            case .tradingTerm:
-                part.foregroundColor = darkSurface ? darkTradingInk : tradingBlack
-                part.font = .system(size: fontSize, weight: .bold)
+            case .normal: weight = .regular
+            case .positiveEmotion, .negativeEmotion: weight = appearance == .eink ? .regular : .semibold
+            case .tradingTerm: weight = .bold
+            }
+            let design: Font.Design = appearance == .eink || appearance == .stamp ? .serif : .default
+            let font = Font.system(size: fontSize, weight: weight, design: design)
+            part.font = appearance == .eink && segment.kind == .positiveEmotion ? font.italic() : font
+            if appearance == .eink && segment.kind == .negativeEmotion {
+                part.underlineStyle = .single
             }
             output.append(part)
         }

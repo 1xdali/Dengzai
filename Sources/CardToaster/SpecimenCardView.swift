@@ -333,7 +333,6 @@ struct SpecimenCardView: View, Equatable {
         let p = paragraphs
         let paper = Color(hex: 0xF7F2E8)
         let stampRed = Color(hex: 0xD84323)
-        let stampInk = Color(hex: 0x26211D)
         let stampMuted = Color(hex: 0x7A6F64)
         let outerPad: CGFloat = isExport ? 16 : 11
         let innerPad: CGFloat = isExport ? 18 : 12
@@ -392,9 +391,8 @@ struct SpecimenCardView: View, Equatable {
                 if !p.isEmpty {
                     VStack(alignment: .leading, spacing: isExport ? 10 : 7) {
                         ForEach(Array(p.enumerated()), id: \.offset) { _, para in
-                            Text(para)
-                                .font(.system(size: isExport ? 16.5 : 12.2, weight: .regular, design: .serif))
-                                .foregroundStyle(stampInk)
+                            Text(SpecimenTextHighlighter.attributedString(for: para, fontSize: isExport ? 16.5 : 12.2, appearance: .stamp))
+                                .accessibilityLabel(Text(verbatim: para))
                                 .lineSpacing(isExport ? 6.5 : 4.2)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -493,9 +491,8 @@ struct SpecimenCardView: View, Equatable {
                 if !p.isEmpty {
                     VStack(alignment: .leading, spacing: isExport ? 13 : 9) {
                         ForEach(Array(p.enumerated()), id: \.offset) { _, para in
-                            Text(para)
-                                .font(.system(size: isExport ? 16.5 : 12.5, weight: .regular, design: .serif))
-                                .foregroundStyle(SpecimenPalette.einkBody)
+                            Text(SpecimenTextHighlighter.attributedString(for: para, fontSize: isExport ? 16.5 : 12.5, appearance: .eink))
+                                .accessibilityLabel(Text(verbatim: para))
                                 .lineSpacing(isExport ? 6.5 : 4.5)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)

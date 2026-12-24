@@ -220,7 +220,23 @@ import SwiftUI
         press("保存")
         await wait(700)
         precondition(store.cards.count == 2 && store.cards.first?.text == composedText)
-        precondition(labels().contains(L("写一张新小卡")))
+        let savedCard = store.cards.first!
+        let savedLabel = "SPECIMEN // \(savedCard.formattedSerial)"
+        precondition(labels().contains(savedLabel), "Saving a new card must reveal that card")
+
+        press("编辑这张小卡")
+        await wait(550)
+        let savedEditor = bodyEditor(in: host)!
+        let editedText = composedText + "\n保存后预览同一张卡"
+        savedEditor.insertText(editedText, replacementRange: NSRange(location: 0, length: savedEditor.string.utf16.count))
+        await wait(100)
+        press("保存")
+        await wait(750)
+        precondition(store.cards.count == 2 && store.cards.first(where: { $0.id == savedCard.id })?.text == editedText)
+        precondition(labels().contains(savedLabel) && labels().contains("保存后预览同一张卡"),
+                     "Saving edits must reveal the updated card and its new text")
+        press("收起当前卡片")
+        await wait(450)
         await measureMotion("Short drag", duration: 550) { dragLever(distance: 10) }
         precondition(!labels().contains(where: { $0.contains("SPECIMEN // NO.") }), "Short drag must not pop: \(labels())")
         await measureMotion("Pop after composing", duration: 750) { dragLever(distance: 49) }
