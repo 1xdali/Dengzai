@@ -615,10 +615,9 @@ struct HealthReminderCopy: Equatable, Sendable {
                 )
             }
             if scenes.contains(.hydration) && scenes.contains(.lookFar) {
-                let headlines = [L("喝口水，让眼睛也歇一歇"), L("润润喉，顺便看看远处")]
                 return HealthReminderCopy(
-                    headline: headlines[idx % headlines.count],
-                    detail: L("喝一口水，眺望远处放松眼睛"),
+                    headline: L("喝水，顺便远眺"),
+                    detail: L("看远处 20 秒"),
                     doneHeadline: L("已喝水并护眼"),
                     doneDetail: L("继续保持好状态"),
                     actionTitle: L("喝了")

@@ -55,7 +55,7 @@ struct HealthReminderToastShell<Orb: View, Subtitle: View, Actions: View>: View 
                     .clipShape(capsule)
                 )
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 ZStack {
                     Circle()
                         .strokeBorder(activeAccent.opacity(rippleOpacity), lineWidth: 1.5)
@@ -72,13 +72,14 @@ struct HealthReminderToastShell<Orb: View, Subtitle: View, Actions: View>: View 
                         .tracking(-0.2)
                         .foregroundStyle(Self.warmIvory)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.9)
 
                     subtitle()
                 }
-
-                Spacer(minLength: 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 actions()
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.leading, 14)
             .padding(.trailing, 12)

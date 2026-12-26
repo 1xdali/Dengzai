@@ -47,6 +47,7 @@ import Combine
     private var clearDataOnQuit = false
     private var storesStopped = false
     var noteFrame: NSRect?
+    var noteFrameSaveWorkItem: DispatchWorkItem?
     var noteSize = NSSize(width: 360, height: 420)
     let noteChrome = CreationChromeState()
     var changingNoteChrome = false
@@ -573,7 +574,7 @@ import Combine
         store?.flush()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { stopLocalStores() }
+    func applicationWillTerminate(_ notification: Notification) { flushNotebookFrame(); stopLocalStores() }
     func applicationWillResignActive(_ notification: Notification) { store?.flush() }
     func applicationDidHide(_ notification: Notification) { companionAutoHide.stop(); companionFullscreen.stop(); feedbackToast.hide(); glint.silence(); updateDataVisibility() }
     func applicationDidUnhide(_ notification: Notification) {

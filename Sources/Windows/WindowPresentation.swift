@@ -31,7 +31,7 @@ struct ClockSurfaceLayout: Equatable {
         returnToClock()
         return false
     }
-    func windowWillClose(_ notification: Notification) { store.flush(); glint.silence() }
+    func windowWillClose(_ notification: Notification) { flushNotebookFrame(); store.flush(); glint.silence() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func windowDidBecomeKey(_ notification: Notification) {
         store.refreshDefaultDate()
@@ -46,7 +46,7 @@ struct ClockSurfaceLayout: Equatable {
     }
     func windowDidResize(_ notification: Notification) {
         recordNotebookFrame()
-        if !changingNoteChrome { hideWindowControls(window) }
+        if !changingNoteChrome, NSEvent.pressedMouseButtons == 0 { hideWindowControls(window) }
         if let window, !modeTransitioning { feedbackToast.reposition(below: window) }
     }
 
@@ -55,7 +55,23 @@ struct ClockSurfaceLayout: Equatable {
         let fullFrame = noteChrome.insets.fullFrame(from: window.frame)
         noteFrame = fullFrame
         noteSize = fullFrame.size
-        UserDefaults.standard.set(NSStringFromRect(fullFrame), forKey: CreationZenPreferences.windowFrameKey)
+        noteFrameSaveWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let frame = self.noteFrame else { return }
+            UserDefaults.standard.set(NSStringFromRect(frame), forKey: CreationZenPreferences.windowFrameKey)
+            self.noteFrameSaveWorkItem = nil
+        }
+        noteFrameSaveWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    func flushNotebookFrame() {
+        guard let work = noteFrameSaveWorkItem else { return }
+        work.cancel()
+        noteFrameSaveWorkItem = nil
+        if let frame = noteFrame {
+            UserDefaults.standard.set(NSStringFromRect(frame), forKey: CreationZenPreferences.windowFrameKey)
+        }
     }
 
     func setCreationChrome(_ visible: CreationChrome) {

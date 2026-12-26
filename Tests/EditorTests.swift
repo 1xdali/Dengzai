@@ -333,4 +333,116 @@ import AppKit
         prefixedDivider.insertNewline(nil)
         XCTAssertEqual(prefixedDivider.string, "1. 第一条\n---\n")
     }
+
+    func testOrderedListIndentOutdentAndRenumbering() {
+        // 1. Typing `1. A` + Return (`2. `) + Tab turns it into sub-list `  1. `
+        let nested = editor("1. 建立隔离区")
+        nested.insertNewline(nil)
+        XCTAssertEqual(nested.string, "1. 建立隔离区\n2. ")
+        nested.insertTab(nil)
+        XCTAssertEqual(nested.string, "1. 建立隔离区\n  1. ")
+        XCTAssertEqual(nested.selectedRange(), NSRange(location: (nested.string as NSString).length, length: 0))
+        nested.insertText("规定时段", replacementRange: nested.selectedRange())
+        nested.insertNewline(nil)
+        XCTAssertEqual(nested.string, "1. 建立隔离区\n  1. 规定时段\n  2. ")
+
+        // 2. Selecting multiple sibling items and pressing Tab restarts sub-list from 1.
+        let batch = editor("1. 父项\n2. 子一\n3. 子二\n4. 子三\n5. 父二")
+        let batchNS = batch.string as NSString
+        let selStart = batchNS.range(of: "2. 子一").location
+        let selEnd = NSMaxRange(batchNS.range(of: "4. 子三"))
+        batch.setSelectedRange(NSRange(location: selStart, length: selEnd - selStart))
+        batch.insertTab(nil)
+        XCTAssertEqual(batch.string, "1. 父项\n  1. 子一\n  2. 子二\n  3. 子三\n2. 父二")
+
+        // 3. Outdenting middle child item splits child list and renumbers parent + remaining children
+        let midLoc = (batch.string as NSString).range(of: "2. 子二").location
+        batch.setSelectedRange(NSRange(location: midLoc, length: 0))
+        batch.insertBacktab(nil)
+        XCTAssertEqual(batch.string, "1. 父项\n  1. 子一\n2. 子二\n  1. 子三\n3. 父二")
+
+        // 4. Smart Backspace on indented empty ordered item outdents and renumbers
+        let bs = editor("1. 父项\n  1. ")
+        bs.deleteBackward(nil)
+        XCTAssertEqual(bs.string, "1. 父项\n2. ")
+        XCTAssertEqual(bs.selectedRange(), NSRange(location: (bs.string as NSString).length, length: 0))
+
+        // 5. Pressing Return in the middle of an ordered list renumbers following items
+        let midEnter = editor("1. 第一\n2. 第二\n3. 第三")
+        midEnter.setSelectedRange(NSRange(location: 5, length: 0))
+        midEnter.insertNewline(nil)
+        XCTAssertEqual(midEnter.string, "1. 第一\n2. \n3. 第二\n4. 第三")
+        XCTAssertEqual(midEnter.selectedRange(), NSRange(location: 9, length: 0))
+
+        // 6. Multi-digit marker shrinking preserves cursor at exact end
+        let multiDigit = editor("1. A\n10. B")
+        multiDigit.insertTab(nil)
+        XCTAssertEqual(multiDigit.string, "1. A\n  1. B")
+        XCTAssertEqual(multiDigit.selectedRange(), NSRange(location: (multiDigit.string as NSString).length, length: 0))
+
+        // 7. Mixed ordered + unordered list keeps parent numbering when child is unordered,
+        // and resets when unordered item is outdented to parent level
+        let mixed = editor("1. 父项\n  - 子无序\n2. 父二")
+        let bulletLoc = (mixed.string as NSString).range(of: "- 子无序").location
+        mixed.setSelectedRange(NSRange(location: bulletLoc, length: 0))
+        mixed.insertBacktab(nil)
+        XCTAssertEqual(mixed.string, "1. 父项\n- 子无序\n1. 父二")
+
+        // 8. List items (ordered, unordered, bullet, todo) get hanging headIndent
+        let styled = editor("1. 有序\n  1. 子有序\n- 无序\n• 圆点\n- [ ] 待办")
+        let styledNS = styled.string as NSString
+        for sample in ["1. 有序", "  1. 子有序", "- 无序", "• 圆点", "- [ ] 待办"] {
+            let loc = styledNS.range(of: sample).location
+            let p = styled.textStorage?.attribute(.paragraphStyle, at: loc, effectiveRange: nil) as? NSParagraphStyle
+            XCTAssertTrue((p?.headIndent ?? 0) > 0)
+        }
+    }
+
+    func testEditorResizeCursorsUseWindowResizeNotSplitOrCrosshair() {
+        let edgesList: [EditorResizeGrip.Edges] = [
+            .top, .bottom, .left, .right,
+            [.top, .left], [.top, .right], [.bottom, .left], [.bottom, .right]
+        ]
+        for edges in edgesList {
+            let cursor = EditorResizeGrip.resizeCursor(for: edges)
+            XCTAssertNotEqual(cursor, NSCursor.resizeUpDown)
+            XCTAssertNotEqual(cursor, NSCursor.resizeLeftRight)
+            XCTAssertNotEqual(cursor, NSCursor.crosshair)
+            XCTAssertNotEqual(cursor, NSCursor.arrow)
+        }
+
+        // Hit zones stay slim along edges (7pt) and comfortable at corners (15pt), leaving interior buttons untouched
+        let grip = EditorResizeGrip(minimumSize: NSSize(width: 280, height: 380))
+        grip.frame = NSRect(x: 0, y: 0, width: 360, height: 420)
+        XCTAssertEqual(grip.edges(at: NSPoint(x: 3, y: 200)), .left)
+        XCTAssertEqual(grip.edges(at: NSPoint(x: 10, y: 200)), [])
+        XCTAssertEqual(grip.edges(at: NSPoint(x: 180, y: 416)), .top)
+        XCTAssertEqual(grip.edges(at: NSPoint(x: 180, y: 410)), [])
+        XCTAssertEqual(grip.edges(at: NSPoint(x: 12, y: 12)), [.bottom, .left])
+        XCTAssertEqual(grip.edges(at: NSPoint(x: 348, y: 408)), [.top, .right])
+        XCTAssertEqual(grip.edges(at: NSPoint(x: 20, y: 20)), [])
+
+        // Frame math: left/bottom keep opposite edge pinned, minSize clamped, Option resizes symmetrically, top respects menu bar
+        let original = NSRect(x: 200, y: 200, width: 360, height: 420)
+        let minS = NSSize(width: 280, height: 380)
+        let unlimited = NSSize(width: 10_000, height: 10_000)
+
+        let leftShrink = EditorResizeGrip.computeFrame(original: original, edges: .left, delta: NSPoint(x: 200, y: 0), minSize: minS, maxSize: unlimited)
+        XCTAssertEqual(leftShrink.maxX, original.maxX)
+        XCTAssertEqual(leftShrink.width, 280)
+
+        let bottomGrow = EditorResizeGrip.computeFrame(original: original, edges: .bottom, delta: NSPoint(x: 0, y: -50.4), minSize: minS, maxSize: unlimited)
+        XCTAssertEqual(bottomGrow.maxY, original.maxY)
+        XCTAssertEqual(bottomGrow.height, 470)
+
+        let topClamped = EditorResizeGrip.computeFrame(original: original, edges: .top, delta: NSPoint(x: 0, y: 300), minSize: minS, maxSize: unlimited, maxTopY: 700)
+        XCTAssertEqual(topClamped.minY, original.minY)
+        XCTAssertEqual(topClamped.maxY, 700)
+
+        let symCorner = EditorResizeGrip.computeFrame(original: original, edges: [.top, .right], delta: NSPoint(x: 30, y: 20), minSize: minS, maxSize: unlimited, symmetric: true)
+        XCTAssertEqual(symCorner.width, 420)
+        XCTAssertEqual(symCorner.height, 460)
+        XCTAssertEqual(symCorner.midX, original.midX)
+        XCTAssertEqual(symCorner.midY, original.midY)
+    }
 }

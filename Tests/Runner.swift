@@ -59,6 +59,8 @@ func XCTAssertThrowsError<T>(_ expression: @autoclosure () throws -> T) { do { _
         editor.testMarkdownToggleWrapAndSmartPairs(); passed("Markdown toggle wrap, smart pair wrap and URL paste")
         editor.testMarkdownListIndentSmartBackspaceQuoteAndCodeFence(); passed("Markdown list indent, smart backspace, quote continuation and code fence auto-close")
         editor.testTodoToggleAndSlashCommands(); passed("Markdown todo checkbox toggle and / slash commands")
+        editor.testOrderedListIndentOutdentAndRenumbering(); passed("Ordered list indent, outdent, smart backspace, mid-list return renumbering and hanging indent")
+        editor.testEditorResizeCursorsUseWindowResizeNotSplitOrCrosshair(); passed("Editor resize edges use native window-resize cursors instead of split-view or crosshair")
 
         try GlintTests().testClockPreferencesAndTimerBoundaries(); passed("Glint preferences, sleep deadline and stopwatch boundaries")
         try GlintTests().testModesPreserveDraft(); passed("mode switching preserves the draft")

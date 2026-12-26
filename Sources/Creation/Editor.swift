@@ -53,7 +53,7 @@ enum PaperStyle { static let body = NSFont.systemFont(ofSize: 16)
     fileprivate static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\(([^)\n]+)\)"#)
     fileprivate static let heading = try! NSRegularExpression(pattern: #"^(#{1,3}) "#)
     fileprivate static let quote = try! NSRegularExpression(pattern: #"^\s*> ?"#)
-    fileprivate static let listMarker = try! NSRegularExpression(pattern: #"^\s*([-*+]|[0-9]+[.)]) (\[[ xX]\] )?"#)
+    fileprivate static let listMarker = try! NSRegularExpression(pattern: #"^[ \t]*([-*+•]|[0-9]+[.)])[ \t]+(\[[ xX]\][ \t]+)?"#)
     fileprivate static let flomoTag = try! NSRegularExpression(pattern: #"(?<!\S)#[\p{L}\p{M}\p{N}_-]+(?:/[\p{L}\p{M}\p{N}_-]+)*"#)
     fileprivate static let flomoTagTint = NSColor(srgbRed: 0.29, green: 0.44, blue: 0.87, alpha: 1) }
 final class PaperLayoutDelegate: NSObject, NSLayoutManagerDelegate { func layoutManager(_ layoutManager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
@@ -326,7 +326,10 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
                         apply([.foregroundColor: NSColor.clear, .paperQuote: true], local(m.range))
                         apply([.foregroundColor: ink.withAlphaComponent(0.72)], local(NSRange(location: m.range.length, length: whole.length - m.range.length)))
                         textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
-                    } else if (first == 0x2D || first == 0x2A || first == 0x2B || first == 0x20 || first == 0x09 || (first >= 0x30 && first <= 0x39)), let m = PaperStyle.listMarker.firstMatch(in: text, range: whole) {
+                    } else if (first == 0x2D || first == 0x2A || first == 0x2B || first == 0x2022 || first == 0x20 || first == 0x09 || (first >= 0x30 && first <= 0x39)), let m = PaperStyle.listMarker.firstMatch(in: text, range: whole) {
+                        let prefix = (text as NSString).substring(with: m.range)
+                        let indent = min(160, ceil((prefix as NSString).size(withAttributes: [.font: PaperStyle.body]).width))
+                        apply([.paragraphStyle: PaperStyle.quoteParagraph(indent: indent)], lineRange)
                         apply([.foregroundColor: ink.withAlphaComponent(0.5)], local(m.range))
                         textRange = NSRange(location: m.range.length, length: whole.length - m.range.length)
                         if m.range(at: 2).location != NSNotFound { let taskToken = (text as NSString).substring(with: m.range(at: 2))
@@ -477,7 +480,14 @@ final class PaperTextView: NSTextView, NSTextStorageDelegate { var showsNotebook
         let marker = prefix.substring(with: m.range(at: 2))
         let next = Int(marker.dropLast()).map { String($0 + 1) + marker.suffix(1) } ?? marker
         let task = m.range(at: 3).location == NSNotFound ? "" : "[ ] "
-        insertText("\n" + prefix.substring(with: m.range(at: 1)) + next + " " + task, replacementRange: selectedRange()) }
+        let insertion = "\n" + prefix.substring(with: m.range(at: 1)) + next + " " + task
+        let sel = selectedRange()
+        if Int(marker.dropLast()) != nil {
+            let base = MarkdownEditing.EditResult(replaceRange: sel, replacement: insertion, newSelection: NSRange(location: sel.location + insertion.utf16.count, length: 0))
+            applyEdit(MarkdownEditing.renumberOrderedLists(originalText: string, baseEdit: base, mutateFromLocation: sel.location + 1))
+        } else {
+            insertText(insertion, replacementRange: sel)
+        } }
     override func insertTab(_ sender: Any?) { if slashMenu.isVisible, let command = slashMenu.currentCommand { applySlashCommand(command)
             return }
         guard isEditable, !hasMarkedText() else { super.insertTab(sender); return }
@@ -621,8 +631,8 @@ struct PaperEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSScrollView { let scroll = NSScrollView()
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
+        scroll.hasVerticalScroller = false
+        scroll.hasHorizontalScroller = false
         let editor = PaperTextView.make()
         editor.baseDirectory = mediaDirectory.deletingLastPathComponent()
         editor.drawsBackground = false

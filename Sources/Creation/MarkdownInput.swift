@@ -53,6 +53,152 @@ enum MarkdownEditing { private static let listIndentRegex = try! NSRegularExpres
         case "~": return ("~", "~")
         case "[": return ("[", "]")
         default: return nil } }
+    private struct ParsedListLine {
+        let indentWidth: Int
+        let marker: String
+        let markerRange: NSRange
+        let ordered: (number: Int, delimiter: Character)?
+    }
+    private static func parseListLine(_ line: String) -> ParsedListLine? {
+        let ns = line as NSString
+        guard let m = listIndentRegex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let indent = ns.substring(with: m.range(at: 1))
+        var width = 0
+        for scalar in indent.unicodeScalars { width += (scalar == "\t" ? 2 : 1) }
+        let markerRange = m.range(at: 2)
+        let marker = ns.substring(with: markerRange)
+        let ordered: (Int, Character)?
+        if let last = marker.last, (last == "." || last == ")"), let number = Int(marker.dropLast()) {
+            ordered = (number, last)
+        } else {
+            ordered = nil
+        }
+        return ParsedListLine(indentWidth: width, marker: marker, markerRange: markerRange, ordered: ordered)
+    }
+    static func renumberOrderedLists(originalText: String, baseEdit: EditResult, mutateFromLocation: Int? = nil) -> EditResult {
+        let origNS = originalText as NSString
+        let intermediate = origNS.replacingCharacters(in: baseEdit.replaceRange, with: baseEdit.replacement)
+        let interNS = intermediate as NSString
+        guard interNS.length > 0 else { return baseEdit }
+        let interChanged = NSRange(location: baseEdit.replaceRange.location, length: (baseEdit.replacement as NSString).length)
+        let clampedLoc = min(interChanged.location, interNS.length)
+        let clampedLen = min(interChanged.length, interNS.length - clampedLoc)
+        let initialSpan = interNS.lineRange(for: NSRange(location: clampedLoc, length: clampedLen))
+        var blockStart = initialSpan.location
+        while blockStart > 0 {
+            let prev = interNS.lineRange(for: NSRange(location: blockStart - 1, length: 0))
+            let prevText = interNS.substring(with: prev).trimmingCharacters(in: .newlines)
+            guard parseListLine(prevText) != nil else { break }
+            blockStart = prev.location
+        }
+        var blockEnd = NSMaxRange(initialSpan)
+        while blockEnd < interNS.length {
+            let next = interNS.lineRange(for: NSRange(location: blockEnd, length: 0))
+            let nextText = interNS.substring(with: next).trimmingCharacters(in: .newlines)
+            guard parseListLine(nextText) != nil else { break }
+            blockEnd = NSMaxRange(next)
+        }
+        var stack: [(indent: Int, isOrdered: Bool, delimiter: Character, count: Int)] = []
+        var inRun = false
+        var changed = false
+        var output = ""
+        let selStart = baseEdit.newSelection.location
+        let selEnd = NSMaxRange(baseEdit.newSelection)
+        var oldOffset = blockStart
+        var newOffset = blockStart
+        func mapPosition(_ pos: Int, oldLineStart: Int, oldMarkerStart: Int, oldMarkerEnd: Int, newLineStart: Int, newMarkerEnd: Int, lineDelta: Int) -> Int {
+            guard pos >= oldLineStart else { return pos }
+            if pos >= oldLineStart + oldMarkerEnd { return pos + lineDelta }
+            if pos <= oldLineStart + oldMarkerStart { return newLineStart + (pos - oldLineStart) }
+            return newLineStart + min(newMarkerEnd, pos - oldLineStart)
+        }
+        var mappedStart = selStart
+        var mappedEnd = selEnd
+        var mappedStartDone = selStart < blockStart
+        var mappedEndDone = selEnd < blockStart
+        var cursor = blockStart
+        while cursor < blockEnd {
+            let lineRange = interNS.lineRange(for: NSRange(location: cursor, length: 0))
+            var contentLen = lineRange.length
+            while contentLen > 0 {
+                let ch = interNS.character(at: lineRange.location + contentLen - 1)
+                if ch == 10 || ch == 13 { contentLen -= 1 } else { break }
+            }
+            let content = interNS.substring(with: NSRange(location: lineRange.location, length: contentLen))
+            let newline = interNS.substring(with: NSRange(location: lineRange.location + contentLen, length: lineRange.length - contentLen))
+            var newContent = content
+            var markerStart = 0
+            var markerEnd = 0
+            var newMarkerEnd = 0
+            let canMutate = mutateFromLocation.map { lineRange.location >= $0 } ?? true
+            if let parsed = parseListLine(content) {
+                while let last = stack.last, last.indent > parsed.indentWidth { stack.removeLast() }
+                if let ordered = parsed.ordered {
+                    if !canMutate {
+                        if let last = stack.last, last.indent == parsed.indentWidth {
+                            stack[stack.count - 1] = (parsed.indentWidth, true, ordered.delimiter, max(1, ordered.number))
+                        } else {
+                            stack.append((parsed.indentWidth, true, ordered.delimiter, max(1, ordered.number)))
+                        }
+                    } else {
+                        if let last = stack.last, last.indent == parsed.indentWidth {
+                            if last.isOrdered && last.delimiter == ordered.delimiter {
+                                stack[stack.count - 1].count += 1
+                            } else {
+                                stack[stack.count - 1] = (parsed.indentWidth, true, ordered.delimiter, 1)
+                            }
+                        } else {
+                            let startNumber = (!inRun && parsed.indentWidth == 0) ? max(1, ordered.number) : 1
+                            stack.append((parsed.indentWidth, true, ordered.delimiter, startNumber))
+                        }
+                        let target = "\(stack[stack.count - 1].count)\(ordered.delimiter)"
+                        if target != parsed.marker {
+                            newContent = (content as NSString).replacingCharacters(in: parsed.markerRange, with: target)
+                            markerStart = parsed.markerRange.location
+                            markerEnd = NSMaxRange(parsed.markerRange)
+                            newMarkerEnd = parsed.markerRange.location + (target as NSString).length
+                            changed = true
+                        }
+                    }
+                } else {
+                    if let last = stack.last, last.indent == parsed.indentWidth {
+                        stack[stack.count - 1] = (parsed.indentWidth, false, "-", 0)
+                    } else {
+                        stack.append((parsed.indentWidth, false, "-", 0))
+                    }
+                }
+                inRun = true
+            } else {
+                stack.removeAll()
+                inRun = false
+            }
+            let newLineText = newContent + newline
+            let newLineLen = (newLineText as NSString).length
+            let oldLineEnd = NSMaxRange(lineRange)
+            let cumulativeDelta = (newOffset + newLineLen) - oldLineEnd
+            if !mappedStartDone && (selStart < oldLineEnd || (selStart == oldLineEnd && oldLineEnd == blockEnd)) {
+                mappedStart = mapPosition(selStart, oldLineStart: oldOffset, oldMarkerStart: markerStart, oldMarkerEnd: markerEnd, newLineStart: newOffset, newMarkerEnd: newMarkerEnd, lineDelta: cumulativeDelta)
+                mappedStartDone = true
+            }
+            if !mappedEndDone && (selEnd < oldLineEnd || (selEnd == oldLineEnd && oldLineEnd == blockEnd)) {
+                mappedEnd = mapPosition(selEnd, oldLineStart: oldOffset, oldMarkerStart: markerStart, oldMarkerEnd: markerEnd, newLineStart: newOffset, newMarkerEnd: newMarkerEnd, lineDelta: cumulativeDelta)
+                mappedEndDone = true
+            }
+            output += newLineText
+            oldOffset = oldLineEnd
+            newOffset += newLineLen
+            cursor = oldLineEnd
+        }
+        guard changed else { return baseEdit }
+        let totalDelta = newOffset - blockEnd
+        if !mappedStartDone { mappedStart = selStart + totalDelta }
+        if !mappedEndDone { mappedEnd = selEnd + totalDelta }
+        let baseDelta = (baseEdit.replacement as NSString).length - baseEdit.replaceRange.length
+        let origBlockRange = NSRange(location: blockStart, length: blockEnd - blockStart - baseDelta)
+        let finalStart = max(0, mappedStart)
+        let finalLen = max(0, mappedEnd - finalStart)
+        return EditResult(replaceRange: origBlockRange, replacement: output, newSelection: NSRange(location: finalStart, length: finalLen))
+    }
     static func indentList(in text: String, selection: NSRange, outdent: Bool) -> EditResult? { let ns = text as NSString
         guard selection.location <= ns.length else { return nil }
         let lineSpan = ns.lineRange(for: selection)
@@ -86,7 +232,8 @@ enum MarkdownEditing { private static let listIndentRegex = try! NSRegularExpres
         let replacement = updated.joined(separator: "\n")
         let newLoc = max(lineSpan.location, selection.location + firstDelta)
         let newLen = max(0, selection.length + (totalDelta - firstDelta))
-        return EditResult(replaceRange: lineSpan, replacement: replacement, newSelection: NSRange(location: newLoc, length: newLen)) }
+        let base = EditResult(replaceRange: lineSpan, replacement: replacement, newSelection: NSRange(location: newLoc, length: newLen))
+        return renumberOrderedLists(originalText: text, baseEdit: base) }
     static func smartBackspace(in text: String, cursor: Int) -> EditResult? { let ns = text as NSString
         guard cursor > 0, cursor <= ns.length else { return nil }
         let line = ns.lineRange(for: NSRange(location: cursor, length: 0))
@@ -96,9 +243,11 @@ enum MarkdownEditing { private static let listIndentRegex = try! NSRegularExpres
         guard let match = smartPrefixRegex.firstMatch(in: prefix, range: NSRange(location: 0, length: (prefix as NSString).length)) else { return nil }
         let indentRange = match.range(at: 1)
         if indentRange.length >= 2 { let remove = NSRange(location: line.location, length: 2)
-            return EditResult(replaceRange: remove, replacement: "", newSelection: NSRange(location: cursor - 2, length: 0)) }
+            let base = EditResult(replaceRange: remove, replacement: "", newSelection: NSRange(location: cursor - 2, length: 0))
+            return renumberOrderedLists(originalText: text, baseEdit: base) }
         if indentRange.length == 1 { let remove = NSRange(location: line.location, length: 1)
-            return EditResult(replaceRange: remove, replacement: "", newSelection: NSRange(location: cursor - 1, length: 0)) }
+            let base = EditResult(replaceRange: remove, replacement: "", newSelection: NSRange(location: cursor - 1, length: 0))
+            return renumberOrderedLists(originalText: text, baseEdit: base) }
         return EditResult(replaceRange: prefixRange, replacement: "", newSelection: NSRange(location: line.location, length: 0)) }
     static func quoteNewline(in text: String, cursor: Int) -> EditResult? { let ns = text as NSString
         guard cursor <= ns.length else { return nil }
