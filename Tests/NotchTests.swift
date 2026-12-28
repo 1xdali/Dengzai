@@ -323,6 +323,42 @@ final class NotchTests: XCTestCase {
         await resilientMusic.pollStatusOnceForTesting()
         XCTAssertFalse(resilientMusic.connected)
         XCTAssertTrue(resilientMusic.message?.contains("自动化") == true)
+
+        // Explicit connect relaunches once when Spotify exits right as Connect is pressed, and surfaces -1743 immediately.
+        let relaunchSpotify = FakeSpotifyExecutor()
+        await relaunchSpotify.configure(coldStartNotRunning: 3, coldStartTransientErrors: 0)
+        var relaunchCount = 0
+        var permissionAttempts = 0
+        let relaunchMusic = AppleMusicStore(executor: apple, openMusic: {}, defaults: nil,
+                                            spotifyExecutor: relaunchSpotify, openPlayer: { _, _ in
+            relaunchCount += 1; return true
+        }, installedURL: installedURL, spotifyRequestPermission: {
+            permissionAttempts += 1
+            return permissionAttempts == 1 ? OSStatus(-600) : noErr
+        })
+        relaunchMusic.selectProvider(.spotify)
+        relaunchMusic.connect()
+        for _ in 0..<250 {
+            if !relaunchMusic.busy { break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(relaunchMusic.connected)
+        XCTAssertEqual(relaunchCount, 2)
+        XCTAssertEqual(permissionAttempts, 2)
+
+        let deniedSpotify = FakeSpotifyExecutor()
+        let deniedMusic = AppleMusicStore(executor: apple, openMusic: {}, defaults: nil,
+                                          spotifyExecutor: deniedSpotify, openPlayer: { _, _ in true },
+                                          installedURL: installedURL, spotifyRequestPermission: { OSStatus(-1743) })
+        deniedMusic.selectProvider(.spotify)
+        deniedMusic.connect()
+        for _ in 0..<100 {
+            if !deniedMusic.busy { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertFalse(deniedMusic.connected)
+        XCTAssertTrue(deniedMusic.message?.contains("自动化") == true)
+        XCTAssertTrue(await deniedSpotify.history().isEmpty)
     }
 }
 

@@ -9,7 +9,7 @@ private final class CompanionPopoverPanel: NSPanel {
 }
 
 @MainActor
-private final class CompanionFloatingPopoverController {
+final class CompanionFloatingPopoverController {
     static let shared = CompanionFloatingPopoverController()
 
     private lazy var panel: CompanionPopoverPanel = {
@@ -25,10 +25,21 @@ private final class CompanionFloatingPopoverController {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var activeID: String?
+    private var lastAnchorRect: NSRect = .zero
+    private var lastScreenFrame: NSRect = NSRect(x: 0, y: 0, width: 1440, height: 900)
 
     func toggle<Content: View>(id: String, anchorView: NSView, @ViewBuilder content: () -> Content) {
         if activeID == id, panel.isVisible { dismiss(); return }
         show(id: id, anchorView: anchorView, content: content())
+    }
+
+    func resizeToFitIfVisible() {
+        guard panel.isVisible, let hosting = panel.contentView else { return }
+        let size = hosting.fittingSize
+        guard size.width > 0, size.height > 0 else { return }
+        let x = min(max(lastScreenFrame.minX + 8, lastAnchorRect.midX - size.width * 0.5), lastScreenFrame.maxX - size.width - 8)
+        let y = lastAnchorRect.minY - size.height - 6
+        panel.setFrame(NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height), display: true)
     }
 
     private func show<Content: View>(id: String, anchorView: NSView, content: Content) {
@@ -46,6 +57,8 @@ private final class CompanionFloatingPopoverController {
 
         let rectOnScreen = anchorWindow.convertToScreen(anchorView.convert(anchorView.bounds, to: nil))
         let screenFrame = (anchorWindow.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        lastAnchorRect = rectOnScreen
+        lastScreenFrame = screenFrame
         let x = min(max(screenFrame.minX + 8, rectOnScreen.midX - size.width * 0.5), screenFrame.maxX - size.width - 8)
         let y = rectOnScreen.minY - size.height - 6
 
@@ -74,7 +87,7 @@ private final class CompanionFloatingPopoverController {
     }
 }
 
-private struct CompanionAnchorButtonOverlay: NSViewRepresentable {
+struct CompanionAnchorButtonOverlay: NSViewRepresentable {
     var onLeftClick: ((NSView) -> Void)? = nil
     var onRightClick: ((NSView) -> Void)? = nil
 
@@ -99,7 +112,7 @@ private struct CompanionAnchorButtonOverlay: NSViewRepresentable {
     }
 }
 
-private enum CompanionPopoverTheme {
+enum CompanionPopoverTheme {
     static let surface = Color(hex: 0x18191B)
     static let raised = Color.white.opacity(0.065)
     static let hover = Color.white.opacity(0.095)
@@ -258,7 +271,19 @@ private enum CompanionPixelSprites {
     static let droplet = ["0001000", "0001000", "0011100", "0111110", "1111111", "1111111", "1111111", "0111110", "0011100"]
 
     static func weather(for symbol: String) -> [String] {
-        if symbol.contains("moon") { return ["000111000", "001100000", "011000000", "011000000", "011000000", "011000010", "001100110", "000111100", "000000000"] }
+        if symbol.contains("moon") {
+            return [
+                "000110000",
+                "001100000",
+                "011000100",
+                "011001110",
+                "011000100",
+                "011000000",
+                "011100010",
+                "001111110",
+                "000111100"
+            ]
+        }
         if symbol.contains("sun.max") { return ["000010000", "010000010", "000111000", "001111100", "101111101", "001111100", "000111000", "010000010", "000010000"] }
         if symbol.contains("cloud.sun") { return ["000100000", "010001000", "001110000", "001111100", "011111110", "111111111", "111111111", "011111110", "000000000"] }
         if symbol.contains("bolt") { return ["001111000", "011111100", "111111111", "011111110", "000011000", "000110000", "000111000", "000010000", "000100000"] }
@@ -302,7 +327,9 @@ struct CompanionWeatherLabel: View, Equatable {
     var body: some View {
         let color: Color = style == .braunCharcoal
             ? (symbol.contains("sun") ? Color(hex: 0xF59E0B) : Color(hex: 0xF2F0E8).opacity(0.90))
-            : (symbol.contains("sun") ? Color(hex: 0xFBBF24) : (symbol.contains("rain") || symbol.contains("drizzle") ? Color(hex: 0x60A5FA) : .white.opacity(0.92)))
+            : (symbol.contains("sun") ? Color(hex: 0xFBBF24)
+                : (symbol.contains("moon") ? Color(hex: 0xFDE68A)
+                    : (symbol.contains("rain") || symbol.contains("drizzle") ? Color(hex: 0x60A5FA) : .white.opacity(0.92))))
         HStack(spacing: style == .obsidianGlass ? 5 : 5.5) {
             if style == .obsidianGlass {
                 Image(systemName: symbol).symbolRenderingMode(.hierarchical).font(.system(size: 13, weight: .semibold))
@@ -674,7 +701,7 @@ private struct CompanionCountdownPopover: View {
     private func commitDate() { if let d = CompanionCountdownStore.parseDateInput(draftDate) { applyDate(d) } else { inputInvalid = true; draftDate = Self.dayFormatter.string(from: targetDate) } }
 }
 
-// MARK: - 5. Today's Hydration Companion Widget (Display-Only)
+// MARK: - 5. Today's Hydration Companion Widget
 
 struct NotchHydrationView: View {
     let style: CompanionAppearanceStyle
@@ -682,10 +709,19 @@ struct NotchHydrationView: View {
 
     var body: some View {
         let count = prefs.todayDrinkCount
-        CompanionHydrationLabel(count: count, style: style).equatable()
-            .help(LF("今日已喝 %d 杯", count))
-            .accessibilityLabel(LF("今日已喝 %d 杯", count))
-            .onAppear { prefs.refreshDayIfNeeded() }
+        let help = LF("今日已喝 %d 杯 · 点按记录喝水一次", count)
+        Button {
+            prefs.recordDrink()
+            HealthRhythmCoordinator.shared.recordDrink()
+            HydrationReminderToastController.shared.hide()
+        } label: {
+            CompanionHydrationLabel(count: count, style: style).equatable()
+        }
+        .buttonStyle(CompanionPressStyle())
+        .help(help)
+        .accessibilityLabel(LF("今日已喝 %d 杯", count))
+        .accessibilityHint(L("点击记录已喝水"))
+        .onAppear { prefs.refreshDayIfNeeded() }
     }
 }
 

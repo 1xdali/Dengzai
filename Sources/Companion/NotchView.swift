@@ -237,6 +237,8 @@ struct CompanionItemView: View {
             }
         case .time:
             NotchTimeButton(model: model, alignment: timeLeading ? .leading : .trailing, style: preferences.appearanceStyle).fixedSize(horizontal: true, vertical: false)
+        case .audioOutput:
+            CompanionAudioOutputButton(context: context, style: preferences.appearanceStyle)
         case .sound:
             iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
         case .keepAwake:

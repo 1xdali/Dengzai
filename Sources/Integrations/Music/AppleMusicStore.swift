@@ -117,7 +117,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                         continuation.resume(returning: size <= 16 * 1024 * 1024 ? (try Data(contentsOf: artworkURL)) : Data())
                     } else { continuation.resume(returning: data) }
                 } catch { continuation.resume(throwing: error) } } } } }
-@MainActor final class AppleMusicStore: ObservableObject { static let shared = AppleMusicStore(defaults: .standard, spotifyCanAttach: SpotifyMusicExecutor.canAttach)
+@MainActor final class AppleMusicStore: ObservableObject { static let shared = AppleMusicStore(defaults: .standard, spotifyCanAttach: SpotifyMusicExecutor.canAttach, spotifyRequestPermission: SpotifyMusicExecutor.requestPermission)
     @Published private(set) var provider: MusicProvider
     @Published private(set) var installedApplications: [MusicProvider: URL]
     @Published private(set) var snapshot = MusicSnapshot()
@@ -147,6 +147,7 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
     private let openPlayer: (MusicProvider, Bool) async -> Bool
     private let requestAccessibilityAccess: @MainActor () -> Bool
     private let spotifyCanAttach: (() async -> Bool)?
+    private let spotifyRequestPermission: (() async -> OSStatus)?
     private var spotifyLifecycle: AnyCancellable?
     private var spotifyAttachment: Task<Void, Never>?
     private var spotifyAttachedAutomatically = false
@@ -177,9 +178,11 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
          mygoExecutor: any MusicExecuting = AccessibilityMusicExecutor(provider: .mygoMusic),
          openPlayer: @escaping (MusicProvider, Bool) async -> Bool = { await $0.open(activate: $1) }, requestAccessibilityAccess: @escaping @MainActor () -> Bool = { AccessibilityMusicExecutor.requestAccess() },
          installedURL: @escaping @MainActor (MusicProvider) -> URL? = { $0.installedURL() },
-         spotifyCanAttach: (() async -> Bool)? = nil) { appleMusicExecutor = executor
+         spotifyCanAttach: (() async -> Bool)? = nil,
+         spotifyRequestPermission: (() async -> OSStatus)? = nil) { appleMusicExecutor = executor
         self.podcastsExecutor = podcastsExecutor
         self.spotifyCanAttach = spotifyCanAttach
+        self.spotifyRequestPermission = spotifyRequestPermission
         self.spotifyExecutor = spotifyExecutor; self.neteaseExecutor = neteaseExecutor; self.openMusic = openMusic; self.mygoExecutor = mygoExecutor; self.openPlayer = openPlayer; self.requestAccessibilityAccess = requestAccessibilityAccess; self.defaults = defaults
         self.installedURL = installedURL; let applications = Self.installedApplications(using: installedURL); installedApplications = applications
         let preferred = defaults?.string(forKey: "musicProvider").flatMap(MusicProvider.init(rawValue:)) ?? .appleMusic
@@ -313,34 +316,69 @@ struct SystemMusicExecutor: MusicExecuting { private static let optionsQueue = D
                         if !shuttingDown { message = LF("请先安装 %@，再连接。", provider.name) }
                         return }
                     guard !shuttingDown else { return }
-                    let next = try await readConnectionStatus()
+                    let next = try await readConnectionStatus(explicitLaunch: true)
                     guard !shuttingDown else { return }
                     guard next.running else { throw MusicAccessibilityError.controlsUnavailable }
                     acceptConnection(next)
                 }
                 guard !shuttingDown else { return }
                 schedulePolling()
-            } catch { if !shuttingDown { fail(error) } } } }
+            } catch {
+                if !shuttingDown {
+                    fail(error)
+                    if provider == .spotify, !Self.isAuthorizationError(error) { spotifySyncPending = true }
+                }
+            } } }
     private static func isAuthorizationError(_ error: Error) -> Bool {
         if (error as? MusicAccessibilityError) == .permission { return true }
         if (error as NSError).code == -1743 { return true }
         let text = error.localizedDescription
         return text.contains("1743") || text.localizedCaseInsensitiveContains("not authorized")
     }
-    private func readConnectionStatus() async throws -> MusicSnapshot { let statusExecutor = executor
+    private func readConnectionStatus(explicitLaunch: Bool = false) async throws -> MusicSnapshot { let statusExecutor = executor
         let spotify = provider == .spotify
-        let attempts = spotify ? 24 : (provider.playbackNotification == nil ? 6 : 10)
+        let attempts = spotify ? (explicitLaunch ? 48 : 20) : (provider.playbackNotification == nil ? 6 : 10)
         var delayNanos: UInt64 = spotify ? 100_000_000 : (provider.playbackNotification == nil ? 300_000_000 : 350_000_000)
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(spotify ? (explicitLaunch ? 20 : 8) : 10)
         var lastError: Error?
+        var permissionChecked = !(explicitLaunch && spotify && spotifyRequestPermission != nil)
+        var consecutiveNotRunning = 0
+        var relaunched = false
         for attempt in 1...attempts {
             guard !shuttingDown, !Task.isCancelled else { throw CancellationError() }
+            if !permissionChecked, let requestPermission = spotifyRequestPermission {
+                let status = await requestPermission()
+                guard !shuttingDown, !Task.isCancelled else { throw CancellationError() }
+                if status == noErr {
+                    permissionChecked = true
+                } else if status == OSStatus(errAEEventNotPermitted) {
+                    throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+                } else {
+                    consecutiveNotRunning += 1
+                    lastError = NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+                    if !relaunched, consecutiveNotRunning >= 3 {
+                        relaunched = true
+                        _ = await openPlayer(.spotify, false)
+                    }
+                    if ContinuousClock.now >= deadline || attempt == attempts { break }
+                    try await Task.sleep(nanoseconds: delayNanos)
+                    delayNanos = min(delayNanos * 2, 500_000_000)
+                    continue
+                }
+            }
             do {
                 let snapshot = try JSONDecoder().decode(MusicSnapshot.self, from: await statusExecutor.execute(.status))
-                if snapshot.running || attempt == attempts { return snapshot }
+                if snapshot.running { return snapshot }
+                consecutiveNotRunning += 1
                 lastError = MusicAccessibilityError.controlsUnavailable
+                if explicitLaunch && spotify && !relaunched && consecutiveNotRunning >= 3 {
+                    relaunched = true
+                    _ = await openPlayer(.spotify, false)
+                }
+                if attempt == attempts { return snapshot }
             } catch {
                 if Self.isAuthorizationError(error) { throw error }
+                consecutiveNotRunning = 0
                 lastError = error
                 if attempt == attempts { throw error }
             }

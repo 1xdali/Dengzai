@@ -36,6 +36,7 @@ struct CompanionItemGlyph: View {
                 .font(.system(size: size * 0.9, weight: .semibold, design: .monospaced))
                 .fixedSize()
                 .accessibilityHidden(true)
+        case .audioOutput: CompanionAudioOutputGlyph(size: size - 0.5, multiActive: CompanionAudioOutputStore.shared.isMultiOutputActive, style: style)
         case .sound: outline(muted ? "speaker-slash" : "speaker-high", extent: size - 1.5)
         case .keepAwake: CompanionKeepAwakeGlyph(size: size - 0.5, active: KeepAwakeController.shared.enabled, style: style)
         case .notionForm: CompanionNotionFormGlyph(size: size - 0.5)

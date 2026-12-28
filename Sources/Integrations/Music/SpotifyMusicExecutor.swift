@@ -44,10 +44,24 @@ struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(d
         }
     }
 
+    static func requestPermission() async -> OSStatus {
+        await withCheckedContinuation { continuation in
+            eventQueue.async {
+                guard let target = runningTarget() else { return continuation.resume(returning: OSStatus(procNotFound)) }
+                let result = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, true)
+                continuation.resume(returning: result)
+            }
+        }
+    }
+
     // Target the running PID so a read cannot relaunch Spotify after the user quits it.
     private static func runningTarget() -> NSAppleEventDescriptor? {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: MusicProvider.spotify.bundleID)
-        guard let app = apps.first(where: { !$0.isTerminated }) else { return nil }
+            .filter { !$0.isTerminated }
+        let app = apps.first(where: { $0.activationPolicy == .regular && $0.isFinishedLaunching })
+            ?? apps.first(where: { $0.activationPolicy == .regular })
+            ?? apps.last
+        guard let app else { return nil }
         return NSAppleEventDescriptor(processIdentifier: app.processIdentifier)
     }
 
@@ -67,11 +81,11 @@ struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(d
 
     // Use the same process and running Spotify instance for both queries and controls.
     private static func send(to target: NSAppleEventDescriptor, suite: String, id: String,
-                             property: NSAppleEventDescriptor? = nil) throws -> NSAppleEventDescriptor {
+                             property: NSAppleEventDescriptor? = nil, timeout: TimeInterval = 3) throws -> NSAppleEventDescriptor {
         let event = NSAppleEventDescriptor(eventClass: code(suite), eventID: code(id),
                                            targetDescriptor: target, returnID: -1, transactionID: 0)
         if let property { event.setParam(property, forKeyword: code("----")) }
-        let reply = try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: 1)
+        let reply = try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: timeout)
         if let error = reply.paramDescriptor(forKeyword: code("errn")), error.int32Value != 0 {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(error.int32Value))
         }
@@ -93,8 +107,10 @@ struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(d
         do {
             snapshot.title = try read(property("pnam", of: track), from: target).stringValue ?? ""
             snapshot.artist = try read(property("pArt", of: track), from: target).stringValue ?? ""
-        } catch let error as NSError where error.code == -1728 || error.code == -10000 {
-            // A newly opened player can have no current track yet.
+        } catch let error as NSError where error.code == -1743 || error.code == -600 || error.code == -609 {
+            throw error
+        } catch {
+            // A newly opened or busy player can fail track metadata queries even after playerState succeeds.
         }
         return snapshot
     }

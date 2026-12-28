@@ -18,13 +18,13 @@ enum CompanionItemGroup: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, aiUsage, weather, stock, fx, countdown, hydration, nowPlaying, musicControls, time, sound, keepAwake, notionForm, cardToaster, settings, clock, write
+    case market, aiUsage, weather, stock, fx, countdown, hydration, nowPlaying, musicControls, time, audioOutput, sound, keepAwake, notionForm, cardToaster, settings, clock, write
     var id: String { rawValue }
     var group: CompanionItemGroup {
         switch self {
         case .market, .aiUsage, .weather, .stock, .fx, .countdown, .hydration, .nowPlaying, .time:
             return .info
-        case .musicControls, .sound, .keepAwake, .notionForm, .cardToaster, .settings, .clock, .write:
+        case .musicControls, .audioOutput, .sound, .keepAwake, .notionForm, .cardToaster, .settings, .clock, .write:
             return .control
         }
     }
@@ -43,6 +43,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .nowPlaying: return L("正在播放")
         case .musicControls: return L("播放控制")
         case .time: return L("时间")
+        case .audioOutput: return L("音频输出")
         case .sound: return L("时钟声音")
         case .keepAwake: return L("防休眠")
         case .notionForm: return L("表格速记")
@@ -60,10 +61,11 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .stock: return L("美股、黄金与大盘指数，点按轮换标的")
         case .fx: return L("美元、港币、欧元、英镑与日元兑人民币汇率，点按轮换")
         case .countdown: return L("每日下班倒计时或重要倒数日，点按可快捷设置")
-        case .hydration: return L("展示今日喝水杯数")
+        case .hydration: return L("展示今日喝水杯数，点按记录一次")
         case .nowPlaying: return L("封面与曲名，未连接时显示连接按钮")
         case .musicControls: return L("上一首、播放／暂停、下一首与歌单")
         case .time: return L("点按时间切换 12／24 小时制")
+        case .audioOutput: return L("多设备同时播放，并独立调节各设备音量")
         case .sound: return L("开关时钟声音")
         case .keepAwake: return L("点按开关屏幕常亮，阻止空闲休眠")
         case .notionForm: return L("打开表格速记")
@@ -85,7 +87,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
-        case .sound, .keepAwake, .settings, .clock, .write, .notionForm, .cardToaster: return 24
+        case .audioOutput, .sound, .keepAwake, .settings, .clock, .write, .notionForm, .cardToaster: return 24
         }
     }
     var isMusic: Bool { self == .nowPlaying || self == .musicControls }
