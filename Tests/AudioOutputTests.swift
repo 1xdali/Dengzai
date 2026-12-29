@@ -171,11 +171,11 @@ func testCompanionAudioOutputMultiDeviceAndPerDeviceVolume() throws {
     XCTAssertEqual(store.devices.first(where: { $0.id == btSpeaker.uid })?.isMuted, false)
     XCTAssertTrue(abs((store.devices.first(where: { $0.id == btSpeaker.uid })?.volume ?? 0) - 0.90) < 0.001)
 
-    // 5. Linked Master Volume preserves relative balance (0.40 & 0.90 -> avg 0.65; shift to 0.55 -> -0.10 each -> 0.30 & 0.80)
+    // 5. Linked Master Volume aligns all active controllable devices to the exact target volume
     XCTAssertTrue(abs(store.masterVolume - 0.65) < 0.001)
     store.setMasterVolume(0.55)
-    XCTAssertTrue(abs((store.devices.first(where: { $0.id == builtIn.uid })?.volume ?? 0) - 0.30) < 0.001)
-    XCTAssertTrue(abs((store.devices.first(where: { $0.id == btSpeaker.uid })?.volume ?? 0) - 0.80) < 0.001)
+    XCTAssertTrue(abs((store.devices.first(where: { $0.id == builtIn.uid })?.volume ?? 0) - 0.55) < 0.001)
+    XCTAssertTrue(abs((store.devices.first(where: { $0.id == btSpeaker.uid })?.volume ?? 0) - 0.55) < 0.001)
 
     // Master mute toggles all active outputs together and restores them
     XCTAssertFalse(store.isAllActiveMuted)

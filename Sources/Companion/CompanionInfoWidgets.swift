@@ -497,31 +497,36 @@ struct CompanionFXLabel: View, Equatable {
 
 struct NotchCountdownView: View {
     let style: CompanionAppearanceStyle
+    @Environment(\.notchExpansion) private var notchExpansion
     @ObservedObject private var store = CompanionCountdownStore.shared
     @State private var now = Date()
     @State private var hovering = false
 
+    private var isOpen: Bool { notchExpansion?.mode == .countdown }
+
     var body: some View {
         let info = store.readout(at: now)
-        let toggle: (NSView) -> Void = { anchor in
-            CompanionFloatingPopoverController.shared.toggle(id: "countdown", anchorView: anchor) {
-                CompanionCountdownPopover(store: store)
+        Button {
+            notchExpansion?.toggleCountdown()
+        } label: {
+            CompanionCountdownLabel(title: info.title, value: info.value, reached: info.reached, style: style).equatable()
+                .background(
+                    RoundedRectangle(cornerRadius: style == .classic ? 4 : 6, style: .continuous)
+                        .fill(Color.white.opacity(isOpen ? 0.16 : (hovering ? 0.12 : 0)))
+                )
+        }
+        .buttonStyle(CompanionPressStyle())
+        .onHover { hovering = $0 }
+        .help("\(info.title) \(info.value) · \(L("点按快捷设置"))")
+        .accessibilityLabel("\(info.title) \(info.value)")
+        .task {
+            now = Date()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                guard !Task.isCancelled else { return }
+                now = Date()
             }
         }
-        CompanionCountdownLabel(title: info.title, value: info.value, reached: info.reached, style: style).equatable()
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(hovering ? 0.12 : 0)))
-            .overlay { CompanionAnchorButtonOverlay(onLeftClick: toggle, onRightClick: toggle) }
-            .onHover { hovering = $0 }
-            .help("\(info.title) \(info.value) · \(L("点按快捷设置"))")
-            .accessibilityLabel("\(info.title) \(info.value)")
-            .task {
-                now = Date()
-                while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 30_000_000_000)
-                    guard !Task.isCancelled else { return }
-                    now = Date()
-                }
-            }
     }
 }
 
@@ -541,8 +546,12 @@ struct CompanionCountdownLabel: View, Equatable {
     }
 }
 
-private struct CompanionCountdownPopover: View {
+struct CompanionCountdownDrawer: View {
     let store: CompanionCountdownStore
+    let style: CompanionAppearanceStyle
+    let width: CGFloat
+    let onMeasureHeight: (CGFloat) -> Void
+
     @State private var direction: CompanionCountdownDirection
     @State private var mode: CompanionCountdownMode
     @State private var draftLabel: String
@@ -556,8 +565,11 @@ private struct CompanionCountdownPopover: View {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
     }()
 
-    init(store: CompanionCountdownStore) {
+    init(store: CompanionCountdownStore, style: CompanionAppearanceStyle, width: CGFloat, onMeasureHeight: @escaping (CGFloat) -> Void) {
         self.store = store
+        self.style = style
+        self.width = width
+        self.onMeasureHeight = onMeasureHeight
         _direction = State(initialValue: store.direction); _mode = State(initialValue: store.mode)
         _draftLabel = State(initialValue: store.label); _dailyMinutes = State(initialValue: store.dailyMinutes)
         _targetDate = State(initialValue: store.targetDate)
@@ -567,131 +579,203 @@ private struct CompanionCountdownPopover: View {
 
     private static func fmtTime(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
 
-    var body: some View {
-        let quickLabels = direction == .countdown ? ["下班", "发薪", "假期"] : ["上班", "坚持", "纪念"]
-        let timePresets = direction == .countdown
-            ? [("17:30", 1050), ("18:00", 1080), ("18:30", 1110), ("19:00", 1140)]
-            : [("09:00", 540), ("09:30", 570), ("10:00", 600), ("14:00", 840)]
-        let dateOffsets = direction == .countdown ? [3, 7, 30, 90] : [0, -7, -30, -100]
-
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                compactSegment(CompanionCountdownDirection.allCases, selection: Binding(get: { direction }, set: { direction = $0; store.direction = $0 })) { $0.title }
-                compactSegment(CompanionCountdownMode.allCases, selection: Binding(get: { mode }, set: { mode = $0; inputInvalid = false; store.mode = $0 })) { $0.title }
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Image(systemName: "tag").font(.system(size: 9.5, weight: .medium)).foregroundStyle(CompanionPopoverTheme.muted)
-                    TextField(L(direction == .countdown ? "下班" : "上班"), text: $draftLabel)
-                        .textFieldStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(CompanionPopoverTheme.ink)
-                        .onSubmit { if store.label != draftLabel { store.label = draftLabel } }
-                }
-                .padding(.horizontal, 8).frame(height: 25)
-                .background(CompanionPopoverTheme.raised, in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6.5, style: .continuous).strokeBorder(CompanionPopoverTheme.border, lineWidth: 0.5))
-
-                HStack(spacing: 4) {
-                    ForEach(quickLabels, id: \.self) { raw in
-                        let title = L(raw), active = draftLabel == title
-                        Button { draftLabel = title; store.label = title } label: {
-                            Text(title).font(.system(size: 10, weight: active ? .semibold : .medium))
-                                .foregroundStyle(active ? CompanionPopoverTheme.ink : CompanionPopoverTheme.muted)
-                                .padding(.horizontal, 7).frame(height: 19)
-                                .background(active ? CompanionPopoverTheme.accent.opacity(0.26) : CompanionPopoverTheme.raised, in: Capsule())
-                                .overlay(Capsule().strokeBorder(active ? CompanionPopoverTheme.accent.opacity(0.55) : CompanionPopoverTheme.border, lineWidth: 0.5))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer(minLength: 0)
-                }
-            }
-
-            Rectangle().fill(CompanionPopoverTheme.border).frame(height: 0.5)
-
-            if mode == .dailyTime {
-                VStack(spacing: 6) {
-                    dialRow(placeholder: "18:00", text: $draftTime, fontSize: 14.5,
-                            onMinus: { applyMinutes(max(0, dailyMinutes - 15)) },
-                            onPlus: { applyMinutes(min(23 * 60 + 45, dailyMinutes + 15)) },
-                            onSubmit: commitTime)
-                    HStack(spacing: 4) {
-                        ForEach(timePresets, id: \.1) { title, mins in
-                            presetChip(title, selected: dailyMinutes == mins) { applyMinutes(mins) }
-                        }
-                    }
-                }
-            } else {
-                VStack(spacing: 6) {
-                    dialRow(placeholder: "2026-12-31", text: $draftDate, fontSize: 12.5,
-                            onMinus: { applyDate(Calendar.current.date(byAdding: .day, value: -1, to: targetDate) ?? targetDate) },
-                            onPlus: { applyDate(Calendar.current.date(byAdding: .day, value: 1, to: targetDate) ?? targetDate) },
-                            onSubmit: commitDate)
-                    HStack(spacing: 4) {
-                        ForEach(dateOffsets, id: \.self) { offset in
-                            presetChip(offset == 0 ? L("今天") : (offset > 0 ? "+\(offset)d" : "\(offset)d"), selected: false) {
-                                applyDate(Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date())
-                            }
-                        }
-                    }
-                }
-            }
+    private var accent: Color {
+        switch style {
+        case .classic: return Color.white
+        case .braunCharcoal: return Color(hex: 0xFF9F43)
+        case .obsidianGlass: return Color(hex: 0x7DD3FC)
         }
-        .padding(9).frame(width: 212).background(CompanionPopoverTheme.surface).preferredColorScheme(.dark)
+    }
+
+    private var cardRadius: CGFloat { style == .classic ? 4 : 8.5 }
+    private var controlRadius: CGFloat { style == .classic ? 3 : 6 }
+
+    var body: some View {
+        let outer = CompanionLayout.outerPadding(for: style)
+        HStack(alignment: .top, spacing: 10) {
+            leftColumn
+            rightColumn(width: max(224, min(260, (width - outer * 2) * 0.48)))
+        }
+        .companionDrawerShell(style: style, width: width, onMeasureHeight: onMeasureHeight)
         .onDisappear {
             if store.label != draftLabel { store.label = draftLabel }
             mode == .dailyTime ? commitTime() : commitDate()
         }
     }
 
+    private var leftColumn: some View {
+        let quickLabels = direction == .countdown ? ["下班", "发薪", "假期"] : ["上班", "坚持", "纪念"]
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                compactSegment(CompanionCountdownDirection.allCases, selection: Binding(get: { direction }, set: { direction = $0; store.direction = $0 })) { $0.title }
+                compactSegment(CompanionCountdownMode.allCases, selection: Binding(get: { mode }, set: { mode = $0; inputInvalid = false; store.mode = $0 })) { $0.title }
+            }
+            .frame(height: 24)
+
+            HStack(spacing: 5) {
+                labelField
+                HStack(spacing: 3.5) {
+                    ForEach(quickLabels, id: \.self) { raw in
+                        quickLabelChip(L(raw))
+                    }
+                }
+            }
+            .frame(height: 22)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(Color.white.opacity(0.075), in: RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6))
+    }
+
+    private var labelField: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "tag")
+                .font(.system(size: 8.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.5))
+            TextField(L(direction == .countdown ? "下班" : "上班"), text: $draftLabel)
+                .textFieldStyle(.plain)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.95))
+                .onSubmit { if store.label != draftLabel { store.label = draftLabel } }
+        }
+        .padding(.horizontal, 7)
+        .frame(maxWidth: .infinity)
+        .frame(height: 22)
+        .background(Color.black.opacity(0.26), in: RoundedRectangle(cornerRadius: controlRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: controlRadius, style: .continuous).strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6))
+    }
+
+    private func quickLabelChip(_ title: String) -> some View {
+        let active = draftLabel == title
+        let chipRadius: CGFloat = style == .classic ? 3 : 5.5
+        let fg: Color = active ? (style == .classic ? .black : .white) : .white.opacity(0.62)
+        let bg: Color = active ? (style == .classic ? .white : accent.opacity(0.24)) : .white.opacity(0.07)
+        let border: Color = active ? accent.opacity(0.6) : .white.opacity(0.10)
+        return Button { draftLabel = title; store.label = title } label: {
+            Text(title)
+                .font(.system(size: 9.5, weight: active ? .semibold : .medium))
+                .foregroundStyle(fg)
+                .padding(.horizontal, 6.5)
+                .frame(height: 22)
+                .background(bg, in: RoundedRectangle(cornerRadius: chipRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: chipRadius, style: .continuous)
+                        .strokeBorder(border, lineWidth: 0.5)
+                )
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+
+    private func rightColumn(width colWidth: CGFloat) -> some View {
+        let timePresets = direction == .countdown
+            ? [("17:30", 1050), ("18:00", 1080), ("18:30", 1110), ("19:00", 1140)]
+            : [("09:00", 540), ("09:30", 570), ("10:00", 600), ("14:00", 840)]
+        let dateOffsets = direction == .countdown ? [3, 7, 30, 90] : [0, -7, -30, -100]
+        return VStack(alignment: .leading, spacing: 6) {
+            if mode == .dailyTime {
+                dialRow(placeholder: "18:00", text: $draftTime, fontSize: 13.5,
+                        onMinus: { applyMinutes(max(0, dailyMinutes - 15)) },
+                        onPlus: { applyMinutes(min(23 * 60 + 45, dailyMinutes + 15)) },
+                        onSubmit: commitTime)
+                HStack(spacing: 4) {
+                    ForEach(timePresets, id: \.1) { title, mins in
+                        presetChip(title, selected: dailyMinutes == mins) { applyMinutes(mins) }
+                    }
+                }
+            } else {
+                dialRow(placeholder: "2026-12-31", text: $draftDate, fontSize: 12,
+                        onMinus: { applyDate(Calendar.current.date(byAdding: .day, value: -1, to: targetDate) ?? targetDate) },
+                        onPlus: { applyDate(Calendar.current.date(byAdding: .day, value: 1, to: targetDate) ?? targetDate) },
+                        onSubmit: commitDate)
+                HStack(spacing: 4) {
+                    ForEach(dateOffsets, id: \.self) { offset in
+                        presetChip(offset == 0 ? L("今天") : (offset > 0 ? "+\(offset)d" : "\(offset)d"), selected: false) {
+                            applyDate(Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date())
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .frame(width: colWidth, alignment: .topLeading)
+        .background(Color.white.opacity(0.075), in: RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6))
+    }
+
     private func dialRow(placeholder: String, text: Binding<String>, fontSize: CGFloat, onMinus: @escaping () -> Void, onPlus: @escaping () -> Void, onSubmit: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
             stepButton("minus", action: onMinus)
             TextField(placeholder, text: text)
-                .textFieldStyle(.plain).multilineTextAlignment(.center)
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.center)
                 .font(.system(size: fontSize, weight: .semibold, design: .monospaced).monospacedDigit())
-                .foregroundStyle(CompanionPopoverTheme.ink).frame(maxWidth: .infinity).frame(height: 26)
-                .background(CompanionPopoverTheme.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(inputInvalid ? CompanionPopoverTheme.coral : CompanionPopoverTheme.border, lineWidth: 0.6))
+                .foregroundStyle(Color.white.opacity(0.95))
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
+                .background(Color.black.opacity(0.26), in: RoundedRectangle(cornerRadius: controlRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: controlRadius, style: .continuous).strokeBorder(inputInvalid ? Color(hex: 0xF87171) : Color.white.opacity(0.11), lineWidth: 0.6))
                 .onSubmit(onSubmit)
             stepButton("plus", action: onPlus)
         }
     }
 
     private func presetChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 9.5, weight: selected ? .semibold : .medium, design: .monospaced))
-                .foregroundStyle(selected ? CompanionPopoverTheme.ink : CompanionPopoverTheme.muted)
-                .lineLimit(1).frame(maxWidth: .infinity).frame(height: 20)
-                .background(selected ? CompanionPopoverTheme.hover : CompanionPopoverTheme.raised, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(selected ? CompanionPopoverTheme.accent.opacity(0.6) : .clear, lineWidth: 0.6))
+        let fg: Color = selected ? (style == .classic ? .black : .white) : .white.opacity(0.62)
+        let bg: Color = selected ? (style == .classic ? .white : accent.opacity(0.24)) : .white.opacity(0.07)
+        let border: Color = selected ? accent.opacity(0.6) : .white.opacity(0.09)
+        return Button(action: action) {
+            Text(title)
+                .font(.system(size: 9.5, weight: selected ? .semibold : .medium, design: .monospaced))
+                .foregroundStyle(fg)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
+                .background(bg, in: RoundedRectangle(cornerRadius: controlRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: controlRadius, style: .continuous)
+                        .strokeBorder(border, lineWidth: 0.5)
+                )
         }
         .buttonStyle(.plain)
     }
 
     private func compactSegment<O: Hashable & Identifiable>(_ options: [O], selection: Binding<O>, title: @escaping (O) -> String) -> some View {
-        HStack(spacing: 1.5) {
+        let segRadius: CGFloat = style == .classic ? 2.5 : 9.5
+        let trackRadius: CGFloat = style == .classic ? 3.5 : 11
+        return HStack(spacing: 1.5) {
             ForEach(options) { opt in
                 let selected = selection.wrappedValue == opt
+                let fg: Color = selected ? (style == .classic ? .black : .white) : .white.opacity(0.58)
+                let bg: Color = selected ? (style == .classic ? .white : .white.opacity(0.18)) : .clear
                 Button { selection.wrappedValue = opt } label: {
-                    Text(title(opt)).font(.system(size: 10, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? CompanionPopoverTheme.ink : CompanionPopoverTheme.muted)
-                        .lineLimit(1).frame(maxWidth: .infinity).frame(height: 20)
-                        .background(selected ? CompanionPopoverTheme.hover : .clear, in: Capsule(style: .continuous))
-                        .overlay(Capsule(style: .continuous).strokeBorder(selected ? CompanionPopoverTheme.border : .clear, lineWidth: 0.5))
-                        .contentShape(Capsule())
+                    Text(title(opt))
+                        .font(.system(size: 9.5, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(fg)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 19)
+                        .background(bg, in: RoundedRectangle(cornerRadius: segRadius, style: .continuous))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(2).background(Color.black.opacity(0.32), in: Capsule(style: .continuous))
+        .padding(2)
+        .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: trackRadius, style: .continuous))
     }
 
     private func stepButton(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 10, weight: .semibold)).foregroundStyle(CompanionPopoverTheme.ink)
-                .frame(width: 24, height: 24).background(CompanionPopoverTheme.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(CompanionPopoverTheme.border, lineWidth: 0.5))
+            Image(systemName: icon)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.9))
+                .frame(width: 24, height: 24)
+                .background(Color.black.opacity(0.26), in: RoundedRectangle(cornerRadius: controlRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: controlRadius, style: .continuous).strokeBorder(Color.white.opacity(0.11), lineWidth: 0.6))
         }
         .buttonStyle(.plain)
     }

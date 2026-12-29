@@ -181,15 +181,41 @@ import Combine
         }.store(in: &modeSubscriptions)
 
         notchExpansion.objectWillChange.sink { [weak self] _ in self?.scheduleModeUpdate(clockOnly: true) }.store(in: &modeSubscriptions)
+        Publishers.Merge(
+            CompanionAudioOutputStore.shared.$activeDeviceUIDs.dropFirst().map { _ in () },
+            CompanionAudioOutputStore.shared.$devices.dropFirst().map { _ in () }
+        ).sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, self.notchExpansion.mode == .audio else { return }
+                self.notchExpansion.updateAudioDrawerHeight(CompanionAudioOutputDrawer.estimatedHeight(for: .shared))
+                self.scheduleModeUpdate(clockOnly: true)
+            }
+        }.store(in: &modeSubscriptions)
         NotchPreferences.shared.compactWidth.$fraction.dropFirst().sink { [weak self] _ in
             self?.scheduleCompactBarResize()
         }.store(in: &modeSubscriptions)
+        var lastNotchWindowPrefs = (
+            enabled: NotchPreferences.shared.enabled,
+            layout: NotchPreferences.shared.layout,
+            autoHide: NotchPreferences.shared.autoHide,
+            hideInFullscreen: NotchPreferences.shared.hideInFullscreen,
+            style: NotchPreferences.shared.appearanceStyle
+        )
         NotchPreferences.shared.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self else { return }
-                let layout = NotchPreferences.shared.layout
-                self.market?.companionAsset = NotchPreferences.shared.marketAsset
-                if self.notchExpansion.mode == .tray && !layout.expandable { self.notchExpansion.collapse() }
+                let prefs = NotchPreferences.shared
+                self.market?.companionAsset = prefs.marketAsset
+                let next = (
+                    enabled: prefs.enabled,
+                    layout: prefs.layout,
+                    autoHide: prefs.autoHide,
+                    hideInFullscreen: prefs.hideInFullscreen,
+                    style: prefs.appearanceStyle
+                )
+                guard next != lastNotchWindowPrefs else { return }
+                lastNotchWindowPrefs = next
+                if self.notchExpansion.mode == .tray && !next.layout.expandable { self.notchExpansion.collapse() }
                 self.scheduleModeUpdate(clockOnly: true)
             }
         }.store(in: &modeSubscriptions)

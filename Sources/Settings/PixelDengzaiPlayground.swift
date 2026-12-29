@@ -4,6 +4,7 @@ import SwiftUI
 /// 像小台灯一样蹦跳来回移动、眨眼张望、开心跳起冒星星；仅在视图可见时运行，离开自动停止。
 struct PixelDengzaiPlaygroundView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var visibility = WindowVisibilityState()
 
     @State private var xFraction: CGFloat = 0.28
     @State private var facingRight = true
@@ -100,8 +101,10 @@ struct PixelDengzaiPlaygroundView: View {
         .frame(height: 40)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .task(id: reduceMotion) {
-            guard !reduceMotion else {
+        .background(WindowVisibilityReader(state: visibility).allowsHitTesting(false))
+        .onDisappear { visibility.setVisible(false) }
+        .task(id: reduceMotion || !visibility.visible) {
+            guard !reduceMotion, visibility.visible else {
                 xFraction = 0.68
                 facingRight = false
                 jumpOffset = 0

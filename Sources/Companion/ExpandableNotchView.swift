@@ -4,10 +4,15 @@ import AppKit
 enum NotchExpansionMode: Equatable {
     case collapsed
     case tray
+    case audio
+    case countdown
 }
 
 final class NotchExpansionState: ObservableObject {
     @Published var mode: NotchExpansionMode = .collapsed
+    @Published var audioDrawerHeight: CGFloat = 176
+    @Published var countdownDrawerHeight: CGFloat = 88
+    private var returnToTray = false
     var expanded: Bool {
         get { mode != .collapsed }
         set { mode = newValue ? .tray : .collapsed }
@@ -15,7 +20,50 @@ final class NotchExpansionState: ObservableObject {
     @MainActor func toggleTray() {
         mode = mode == .tray ? .collapsed : .tray
     }
-    func collapse() { mode = .collapsed }
+    @MainActor func toggleAudio() {
+        toggleDrawer(.audio) {
+            self.audioDrawerHeight = CompanionAudioOutputDrawer.estimatedHeight(for: .shared)
+        }
+    }
+    @MainActor func toggleCountdown() {
+        toggleDrawer(.countdown)
+    }
+    @MainActor private func toggleDrawer(_ target: NotchExpansionMode, prepare: () -> Void = {}) {
+        if mode == target {
+            mode = returnToTray ? .tray : .collapsed
+        } else {
+            if mode == .tray || mode == .collapsed { returnToTray = (mode == .tray) }
+            prepare()
+            mode = target
+        }
+    }
+    @MainActor func updateAudioDrawerHeight(_ height: CGFloat) {
+        let clamped = min(340, max(100, ceil(height)))
+        if abs(audioDrawerHeight - clamped) > 1 {
+            audioDrawerHeight = clamped
+        }
+    }
+    @MainActor func updateCountdownDrawerHeight(_ height: CGFloat) {
+        let clamped = min(180, max(72, ceil(height)))
+        if abs(countdownDrawerHeight - clamped) > 1 {
+            countdownDrawerHeight = clamped
+        }
+    }
+    func collapse() {
+        returnToTray = false
+        mode = .collapsed
+    }
+}
+
+private struct NotchExpansionKey: EnvironmentKey {
+    static let defaultValue: NotchExpansionState? = nil
+}
+
+extension EnvironmentValues {
+    var notchExpansion: NotchExpansionState? {
+        get { self[NotchExpansionKey.self] }
+        set { self[NotchExpansionKey.self] = newValue }
+    }
 }
 
 struct NotchPresentationView: View {
@@ -49,11 +97,13 @@ struct NotchPresentationView: View {
                     music: music,
                     market: market,
                     geometry: geometry,
+                    expansion: expansion,
                     write: write,
                     settings: settings
                 )
             }
         }
+        .environment(\.notchExpansion, expansion)
         .offset(y: autoHide.retracted ? -geometry.size.height : 0)
         .clipped()
         .accessibilityHidden(autoHide.retracted)
@@ -111,6 +161,14 @@ struct ExpandableNotchView: View {
                     close: { expansion.collapse() }
                 )
             }
+
+            if geometry.expansionHeight > 32 {
+                CompanionActiveDrawer(
+                    expansion: expansion,
+                    style: preferences.appearanceStyle,
+                    width: geometry.size.width
+                )
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
@@ -142,21 +200,8 @@ struct NotchExpandedPanel: View {
             trayWing(.trayRight, layout: layout, width: width - divider, style: style)
         }
         .overlay(alignment: .top) {
-            if style == .braunCharcoal {
-                VStack(spacing: 0) {
-                    Rectangle().fill(Color.black.opacity(0.45)).frame(height: 0.6)
-                    Rectangle().fill(Color(hex: 0xF2F0E8).opacity(0.075)).frame(height: 0.5)
-                }
-                .padding(.horizontal, 16)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            } else if style == .obsidianGlass {
-                Rectangle()
-                    .fill(Color.white.opacity(0.14))
-                    .frame(height: 0.5)
-                    .padding(.horizontal, 14)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+            if style != .classic {
+                CompanionDrawerTopSeparator(style: style, inset: style == .braunCharcoal ? 16 : 14)
             }
         }
         .overlay(alignment: .leading) {
@@ -186,6 +231,92 @@ struct NotchExpandedPanel: View {
                 close: close
             )
         }
+    }
+}
+
+struct CompanionActiveDrawer: View {
+    @ObservedObject var expansion: NotchExpansionState
+    let style: CompanionAppearanceStyle
+    let width: CGFloat
+
+    var body: some View {
+        switch expansion.mode {
+        case .audio:
+            CompanionAudioOutputDrawer(
+                store: CompanionAudioOutputStore.shared,
+                style: style,
+                width: width,
+                onMeasureHeight: { expansion.updateAudioDrawerHeight($0) }
+            )
+            .transition(.opacity)
+        case .countdown:
+            CompanionCountdownDrawer(
+                store: CompanionCountdownStore.shared,
+                style: style,
+                width: width,
+                onMeasureHeight: { expansion.updateCountdownDrawerHeight($0) }
+            )
+            .transition(.opacity)
+        case .collapsed, .tray:
+            EmptyView()
+        }
+    }
+}
+
+struct CompanionDrawerTopSeparator: View {
+    let style: CompanionAppearanceStyle
+    let inset: CGFloat
+
+    var body: some View {
+        Group {
+            if style == .braunCharcoal {
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.black.opacity(0.42)).frame(height: 0.6)
+                    Rectangle().fill(Color(hex: 0xF2F0E8).opacity(0.075)).frame(height: 0.5)
+                }
+            } else {
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(height: 0.5)
+            }
+        }
+        .padding(.horizontal, inset)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct CompanionDrawerHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        let next = nextValue()
+        if next > 0 { value = next }
+    }
+}
+
+extension View {
+    func companionDrawerShell(
+        style: CompanionAppearanceStyle,
+        width: CGFloat,
+        onMeasureHeight: @escaping (CGFloat) -> Void
+    ) -> some View {
+        let outer = CompanionLayout.outerPadding(for: style)
+        return self
+            .padding(.horizontal, outer)
+            .padding(.top, 9)
+            .padding(.bottom, 12)
+            .frame(width: width, alignment: .topLeading)
+            .overlay(alignment: .top) { CompanionDrawerTopSeparator(style: style, inset: outer) }
+            .background(style == .classic ? Color.black : Color.clear)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: CompanionDrawerHeightKey.self, value: proxy.size.height)
+                }
+            )
+            .onPreferenceChange(CompanionDrawerHeightKey.self) { height in
+                DispatchQueue.main.async { onMeasureHeight(height) }
+            }
+            .preferredColorScheme(.dark)
     }
 }
 

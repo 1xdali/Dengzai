@@ -105,12 +105,20 @@ protocol AudioOutputBackend: AnyObject, Sendable {
     func destroyAggregateDevice(_ deviceID: AudioDeviceID) -> Bool
     func startMonitoring(onChange: @escaping @Sendable () -> Void)
     func stopMonitoring()
+    func updateVolumeMonitoring(deviceIDs: [AudioDeviceID])
+}
+
+extension AudioOutputBackend {
+    func updateVolumeMonitoring(deviceIDs: [AudioDeviceID]) {}
 }
 
 final class CoreAudioOutputBackend: AudioOutputBackend, @unchecked Sendable {
     private let listenerQueue = DispatchQueue(label: "local.dali.dengzai.audio-output.listener")
     private var devicesListener: AudioObjectPropertyListenerBlock?
     private var defaultListener: AudioObjectPropertyListenerBlock?
+    private var onChangeCallback: (@Sendable () -> Void)?
+    private var monitoredDeviceIDs: [AudioDeviceID] = []
+    private var volumeListeners: [(AudioDeviceID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
     deinit {
         stopMonitoring()
@@ -288,6 +296,9 @@ final class CoreAudioOutputBackend: AudioOutputBackend, @unchecked Sendable {
 
     func startMonitoring(onChange: @escaping @Sendable () -> Void) {
         stopMonitoring()
+        listenerQueue.sync {
+            onChangeCallback = onChange
+        }
         let sys = AudioObjectID(kAudioObjectSystemObject)
         let block: AudioObjectPropertyListenerBlock = { _, _ in onChange() }
 
@@ -310,7 +321,57 @@ final class CoreAudioOutputBackend: AudioOutputBackend, @unchecked Sendable {
         }
     }
 
+    func updateVolumeMonitoring(deviceIDs: [AudioDeviceID]) {
+        let unique = Array(Set(deviceIDs)).sorted()
+        listenerQueue.async { [weak self] in
+            guard let self, unique != self.monitoredDeviceIDs else { return }
+            self.removeVolumeListenersLocked()
+            self.monitoredDeviceIDs = unique
+            guard let onChange = self.onChangeCallback else { return }
+            let block: AudioObjectPropertyListenerBlock = { _, _ in onChange() }
+
+            for deviceID in unique {
+                var candidates: [AudioObjectPropertyAddress] = [
+                    AudioObjectPropertyAddress(
+                        mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                        mScope: kAudioDevicePropertyScopeOutput,
+                        mElement: kAudioObjectPropertyElementMain
+                    )
+                ]
+                for ch: UInt32 in [0, 1, 2] {
+                    candidates.append(AudioObjectPropertyAddress(
+                        mSelector: kAudioDevicePropertyVolumeScalar,
+                        mScope: kAudioDevicePropertyScopeOutput,
+                        mElement: ch
+                    ))
+                    candidates.append(AudioObjectPropertyAddress(
+                        mSelector: kAudioDevicePropertyMute,
+                        mScope: kAudioDevicePropertyScopeOutput,
+                        mElement: ch
+                    ))
+                }
+                for var addr in candidates where AudioObjectHasProperty(deviceID, &addr) {
+                    if AudioObjectAddPropertyListenerBlock(deviceID, &addr, self.listenerQueue, block) == noErr {
+                        self.volumeListeners.append((deviceID, addr, block))
+                    }
+                }
+            }
+        }
+    }
+
+    private func removeVolumeListenersLocked() {
+        for (deviceID, var addr, block) in volumeListeners {
+            AudioObjectRemovePropertyListenerBlock(deviceID, &addr, listenerQueue, block)
+        }
+        volumeListeners.removeAll()
+        monitoredDeviceIDs.removeAll()
+    }
+
     func stopMonitoring() {
+        listenerQueue.sync {
+            removeVolumeListenersLocked()
+            onChangeCallback = nil
+        }
         let sys = AudioObjectID(kAudioObjectSystemObject)
         if let block = devicesListener {
             var addr = AudioObjectPropertyAddress(
@@ -595,16 +656,31 @@ final class CompanionAudioOutputStore: ObservableObject {
         }
     }
 
+    private var lastLocalVolumeWriteAt: Date = .distantPast
+    private var coalescedRefreshWork: DispatchWorkItem?
+
     func startIfNeeded() {
         guard !monitoring else { return }
         monitoring = true
         backend.startMonitoring { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, !self.isRouting else { return }
-                self.refresh()
+                self?.scheduleCoalescedRefresh()
             }
         }
         refresh()
+    }
+
+    private func scheduleCoalescedRefresh() {
+        guard !isRouting else { return }
+        if Date().timeIntervalSince(lastLocalVolumeWriteAt) < 0.14 { return }
+        coalescedRefreshWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.isRouting else { return }
+            self.coalescedRefreshWork = nil
+            self.refresh()
+        }
+        coalescedRefreshWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.035, execute: work)
     }
 
     func isDriftCorrectionEnabled(for uid: String) -> Bool {
@@ -692,15 +768,18 @@ final class CompanionAudioOutputStore: ObservableObject {
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
 
-        devices = mapped
-        activeDeviceUIDs = activeUIDs
-        isMultiOutputActive = multiActive
-        masterClockUID = multiActive ? resolveMasterUID(in: activeUIDs, devices: mapped) : nil
+        let nextMaster = multiActive ? resolveMasterUID(in: activeUIDs, devices: mapped) : nil
+        if devices != mapped { devices = mapped }
+        if activeDeviceUIDs != activeUIDs { activeDeviceUIDs = activeUIDs }
+        if isMultiOutputActive != multiActive { isMultiOutputActive = multiActive }
+        if masterClockUID != nextMaster { masterClockUID = nextMaster }
         syncVolumeKeyInterceptor()
 
         if let fallbackUID = shouldAutoHealToUID, let orphanedID = autoHealSourceID {
             lastAutoHealedAggregateID = orphanedID
             applySelection([fallbackUID])
+        } else if monitoring {
+            backend.updateVolumeMonitoring(deviceIDs: devices.filter(\.isSelected).map(\.deviceID))
         }
     }
 
@@ -855,29 +934,13 @@ final class CompanionAudioOutputStore: ObservableObject {
         let clampedTarget = max(0, min(1, target))
         let controllable = activeControllableDevices
         guard !controllable.isEmpty else { return }
-
-        if clampedTarget <= 0.001 {
-            for device in controllable {
-                setVolume(0, for: device.id)
-            }
-            return
-        }
-        if clampedTarget >= 0.999 {
-            for device in controllable {
-                setVolume(1, for: device.id)
-            }
-            return
-        }
-
-        let current = masterVolume
-        let delta = clampedTarget - current
         for device in controllable {
-            let base = device.isMuted ? 0 : device.volume
-            setVolume(max(0, min(1, base + delta)), for: device.id)
+            setVolume(clampedTarget, for: device.id)
         }
     }
 
     private func dispatchVolume(_ volume: Float, for deviceID: AudioDeviceID) {
+        lastLocalVolumeWriteAt = Date()
         if runSynchronously {
             _ = backend.setVolume(volume, for: deviceID)
         } else {
@@ -886,6 +949,7 @@ final class CompanionAudioOutputStore: ObservableObject {
     }
 
     private func dispatchMute(_ muted: Bool, for deviceID: AudioDeviceID) {
+        lastLocalVolumeWriteAt = Date()
         if runSynchronously {
             _ = backend.setMute(muted, for: deviceID)
         } else {

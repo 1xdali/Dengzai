@@ -55,6 +55,37 @@ struct NotchDisplaySettingsCard: View {
                     detail: "陪伴栏所在屏幕进入全屏时隐藏，退出全屏后恢复",
                     value: $preferences.hideInFullscreen
                 )
+                SettingsRow(title: "临时收起时长", detail: "点按陪伴栏「临时收起」后自动恢复的秒数") {
+                    HStack(spacing: 6) {
+                        HStack(spacing: 3) {
+                            ForEach([3, 5, 10, 30], id: \.self) { sec in
+                                let selected = preferences.temporaryHideDuration == sec
+                                Button {
+                                    preferences.temporaryHideDuration = sec
+                                } label: {
+                                    Text("\(sec)s")
+                                        .font(.system(size: 11, weight: selected ? .semibold : .medium, design: .monospaced))
+                                        .foregroundStyle(selected ? palette.onAccent : palette.muted)
+                                        .padding(.horizontal, 7)
+                                        .frame(height: 22)
+                                        .background(selected ? palette.accent : palette.ink.opacity(0.06), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        Stepper(
+                            "",
+                            value: $preferences.temporaryHideDuration,
+                            in: 1...60
+                        )
+                        .labelsHidden()
+                        .controlSize(.small)
+                        Text(LF("%d 秒", preferences.temporaryHideDuration))
+                            .font(.system(size: 11.5, weight: .medium, design: .monospaced).monospacedDigit())
+                            .foregroundStyle(palette.ink)
+                            .frame(minWidth: 34, alignment: .trailing)
+                    }
+                }
             }
 
             SettingsSection(

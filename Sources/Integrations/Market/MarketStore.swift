@@ -37,7 +37,17 @@ enum MarketConnection: Equatable {
     private(set) var awaySuspended = false
     private var task: Task<Void, Never>?
     private var freshnessTask: Task<Void, Never>?
+    private var quoteFlushTask: Task<Void, Never>?
+    private var pendingQuotes: [MarketAsset: MarketQuote] = [:]
+    private var lastQuotePublishAt: [MarketAsset: Date] = [:]
     private var generation = UUID()
+    private static var quotePublishInterval: TimeInterval {
+        #if UNIT_TEST
+        return 0
+        #else
+        return 1.5
+        #endif
+    }
     private var streamGeneration = UUID()
     private var artworkTasks: [MarketAsset: (id: UUID, task: Task<Void, Never>)] = [:]
     private var artworkAttempted: Set<MarketAsset> = []
@@ -134,6 +144,8 @@ enum MarketConnection: Equatable {
         return clockAssets.contains(asset) ? asset : clockAssets[0] }
     private func restart() { task?.cancel(); task = nil
         freshnessTask?.cancel(); freshnessTask = nil
+        quoteFlushTask?.cancel(); quoteFlushTask = nil
+        pendingQuotes.removeAll()
         generation = UUID(); streamGeneration = UUID(); guard networkAllowed && visible && !awaySuspended && (enabled || overrideEnabled) else { connection = .paused; return }; connection = limitedUntil > Date() ? .limited : .connecting
         let token = generation, provider = provider, subscribed = visibleAssets
         task = Task { [weak self] in
@@ -175,13 +187,48 @@ enum MarketConnection: Equatable {
         guard connection == .live || connection == .delayed else { return }; let fresh = received[focusedAsset] != nil && !delayed.contains(focusedAsset); let state: MarketConnection = fresh ? .live : .delayed
         if connection != state { connection = state } }
     private func receive(_ asset: MarketAsset, _ next: MarketQuote) { guard next.price.isFinite, next.price > 0, next.changePercent.isFinite else { return }
-        guard quotes[asset] == nil || next.time >= quotes[asset]!.time else { return }
-        let previous = quotes[asset]
-        let visuallyChanged = previous == nil || previous?.price != next.price || previous?.changePercent != next.changePercent
-        if visuallyChanged { quotes[asset] = next }
-        received[asset] = Date()
+        let latest = pendingQuotes[asset] ?? quotes[asset]
+        guard latest == nil || next.time >= latest!.time else { return }
+        let now = Date()
+        received[asset] = now
         if delayedAssets.contains(asset) { delayedAssets.remove(asset) }
-        if asset == self.asset && (quote == nil || quote?.price != next.price || quote?.changePercent != next.changePercent) { quote = next }
         let focusedFresh = received[focusedAsset] != nil && !delayedAssets.contains(focusedAsset)
         let state: MarketConnection = focusedFresh ? .live : (connection == .connecting ? .connecting : .delayed)
-        if connection != state { connection = state } } }
+        if connection != state { connection = state }
+
+        let interval = Self.quotePublishInterval
+        let lastPublished = lastQuotePublishAt[asset] ?? .distantPast
+        if interval <= 0 || quotes[asset] == nil || now.timeIntervalSince(lastPublished) >= interval {
+            pendingQuotes.removeValue(forKey: asset)
+            publishQuote(asset, next, at: now)
+        } else {
+            pendingQuotes[asset] = next
+            schedulePendingQuoteFlush(after: max(0.1, interval - now.timeIntervalSince(lastPublished)))
+        }
+    }
+
+    private func publishQuote(_ asset: MarketAsset, _ next: MarketQuote, at now: Date) {
+        let previous = quotes[asset]
+        let visuallyChanged = previous == nil
+            || MarketFormat.price(previous!.price, asset: asset) != MarketFormat.price(next.price, asset: asset)
+            || previous?.changePercent != next.changePercent
+        lastQuotePublishAt[asset] = now
+        if visuallyChanged { quotes[asset] = next }
+        if asset == self.asset && (quote == nil || visuallyChanged) { quote = next }
+    }
+
+    private func schedulePendingQuoteFlush(after delay: TimeInterval) {
+        guard quoteFlushTask == nil else { return }
+        let token = generation
+        quoteFlushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self, !Task.isCancelled, self.generation == token else { return }
+            self.quoteFlushTask = nil
+            let batch = self.pendingQuotes
+            self.pendingQuotes.removeAll()
+            let now = Date()
+            for (asset, quote) in batch {
+                self.publishQuote(asset, quote, at: now)
+            }
+        }
+    } }

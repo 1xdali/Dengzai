@@ -115,13 +115,13 @@ import CoreGraphics
         }
         // A same-Space fullscreen change can come from a shortcut, a script, or the app itself.
         // Run in .default mode (never .common) so it never interrupts live scroll or drag tracking.
-        let timer = Timer(timeInterval: 3.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 8.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.settleWork == nil else { return }
                 self.evaluateAsync(allowRestore: true)
             }
         }
-        timer.tolerance = 0.5
+        timer.tolerance = 2.0
         RunLoop.main.add(timer, forMode: .default)
         fallbackTimer = timer
     }

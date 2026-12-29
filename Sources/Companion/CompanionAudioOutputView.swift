@@ -78,29 +78,37 @@ struct CompanionAudioOutputGlyph: View {
 struct CompanionAudioOutputButton: View {
     let context: CompanionItemView.Context
     var style: CompanionAppearanceStyle = .classic
+    @Environment(\.notchExpansion) private var notchExpansion
     @ObservedObject private var store = CompanionAudioOutputStore.shared
     @State private var hovering = false
 
+    private var isOpen: Bool { notchExpansion?.mode == .audio }
+
     var body: some View {
         let iconSize: CGFloat = context == .bar ? 16.5 : 15
-        let toggle: (NSView) -> Void = { anchor in
+        let toggle: () -> Void = {
             store.refresh()
-            CompanionFloatingPopoverController.shared.toggle(id: "audioOutput", anchorView: anchor) {
-                CompanionAudioOutputPopover(store: store, style: style)
+            if let notchExpansion {
+                notchExpansion.toggleAudio()
             }
         }
 
-        CompanionAudioOutputGlyph(size: iconSize, multiActive: store.isMultiOutputActive, style: style)
-            .trayInk()
-            .frame(width: CompanionItem.audioOutput.slotWidth(), height: context == .bar ? 24 : 26)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(hovering ? 0.12 : 0)))
-            .contentShape(Rectangle())
-            .overlay { CompanionAnchorButtonOverlay(onLeftClick: toggle, onRightClick: toggle) }
-            .onHover { hovering = $0 }
-            .onAppear { store.startIfNeeded() }
-            .accessibilityLabel(L("音频输出"))
-            .accessibilityValue(activeSummary)
-            .help(tooltipText)
+        Button(action: toggle) {
+            CompanionAudioOutputGlyph(size: iconSize, multiActive: store.isMultiOutputActive, style: style)
+                .trayInk()
+                .frame(width: CompanionItem.audioOutput.slotWidth(), height: context == .bar ? 24 : 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.white.opacity(isOpen ? 0.18 : (hovering ? 0.12 : 0)))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CompanionPressStyle())
+        .onHover { hovering = $0 }
+        .onAppear { store.startIfNeeded() }
+        .accessibilityLabel(L("音频输出"))
+        .accessibilityValue(activeSummary)
+        .help(tooltipText)
     }
 
     private var activeSummary: String {
@@ -117,16 +125,15 @@ struct CompanionAudioOutputButton: View {
     }
 }
 
-// MARK: - Precision Audio Instrument Deck Popover
+// MARK: - Precision Audio Instrument Deck (Unified Companion Drawer)
 
 private enum AudioDeckPalette {
-    static let chassis = Color(hex: 0x0C0D10)
-    static let module = Color(hex: 0x14161B)
-    static let trough = Color(hex: 0x08090C)
-    static let ink = Color(hex: 0xF4F2EC)
-    static let muted = Color(hex: 0x8E929B)
-    static let hairline = Color.white.opacity(0.075)
-    static let catchlight = Color.white.opacity(0.14)
+    static let module = Color.white.opacity(0.08)
+    static let trough = Color.black.opacity(0.26)
+    static let ink = Color.white.opacity(0.95)
+    static let muted = Color.white.opacity(0.56)
+    static let hairline = Color.white.opacity(0.11)
+    static let catchlight = Color.white.opacity(0.20)
     static let emberStart = Color(hex: 0xFF9F43)
     static let emberEnd = Color(hex: 0xF04A1A)
     static let cyanStart = Color(hex: 0x7DD3FC)
@@ -134,208 +141,260 @@ private enum AudioDeckPalette {
     static let coral = Color(hex: 0xF87171)
 }
 
-private struct CompanionAudioOutputPopover: View {
+struct CompanionAudioOutputDrawer: View {
     @ObservedObject var store: CompanionAudioOutputStore
     let style: CompanionAppearanceStyle
+    let width: CGFloat
+    let onMeasureHeight: (CGFloat) -> Void
+
     @State private var refreshHover = false
     @State private var refreshSpinCount = 0
+
+    @MainActor static func estimatedHeight(for store: CompanionAudioOutputStore) -> CGFloat {
+        if store.devices.isEmpty { return 78 }
+        let activeCount = max(1, store.devices.filter(\.isSelected).count)
+        let inactiveCount = store.devices.filter { !$0.isSelected }.count
+        let visibleActive = min(2, activeCount)
+        let activeHeight = CGFloat(visibleActive) * 58 + CGFloat(max(0, visibleActive - 1)) * 6
+        let showsMaster = store.isMultiOutputActive && store.activeControllableDevices.count >= 2
+        let twoColumn = inactiveCount > 0 || showsMaster
+        let leftHeight: CGFloat = 18 + 6 + activeHeight + (twoColumn ? 0 : (showsMaster ? 58 : 0))
+        let maxInactiveRows = showsMaster ? 3 : 4
+        let visibleInactive = min(maxInactiveRows, inactiveCount)
+        let inactiveHeight: CGFloat = visibleInactive > 0
+            ? (CGFloat(visibleInactive) * 23 + CGFloat(max(0, visibleInactive - 1)) * 2 + 6)
+            : 0
+        let rightContentHeight: CGFloat = (showsMaster ? 52 : 0) + (showsMaster && inactiveHeight > 0 ? 6 : 0) + inactiveHeight
+        let rightHeight: CGFloat = rightContentHeight > 0 ? (18 + 6 + rightContentHeight) : 0
+        let errorHeight: CGFloat = store.lastError != nil ? 34 : 0
+        return min(320, max(100, ceil(max(leftHeight, rightHeight) + errorHeight + 22)))
+    }
 
     private var activeDevices: [AudioOutputDevice] { store.devices.filter(\.isSelected) }
     private var inactiveDevices: [AudioOutputDevice] { store.devices.filter { !$0.isSelected } }
 
     private var signalColors: (start: Color, end: Color) {
-        style == .obsidianGlass
-            ? (AudioDeckPalette.cyanStart, AudioDeckPalette.cyanEnd)
-            : (AudioDeckPalette.emberStart, AudioDeckPalette.emberEnd)
+        switch style {
+        case .classic:
+            return (Color.white, Color.white.opacity(0.72))
+        case .obsidianGlass:
+            return (AudioDeckPalette.cyanStart, AudioDeckPalette.cyanEnd)
+        case .braunCharcoal:
+            return (AudioDeckPalette.emberStart, AudioDeckPalette.emberEnd)
+        }
     }
+
+    private var cardRadius: CGFloat { style == .classic ? 4 : 8.5 }
 
     var body: some View {
         let multi = store.isMultiOutputActive
+        let outer = CompanionLayout.outerPadding(for: style)
+        let showsMaster = multi && store.activeControllableDevices.count >= 2
+        let twoColumn = !store.devices.isEmpty && (!inactiveDevices.isEmpty || showsMaster) && width >= 460
 
-        VStack(alignment: .leading, spacing: 10) {
-            // Minimal Instrument Header
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(multi ? signalColors.end : Color(hex: 0x34D399))
-                        .frame(width: 5.5, height: 5.5)
-                        .opacity(store.isRouting ? 0.45 : 1)
-                        .shadow(color: (multi ? signalColors.end : Color(hex: 0x34D399)).opacity(0.8), radius: 3.5)
-                        .animation(store.isRouting ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: store.isRouting)
-                    Text(L("音频输出"))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .tracking(0.2)
-                        .foregroundStyle(AudioDeckPalette.ink)
-                }
-
-                if multi {
-                    Text(LF("%d 台同时播放", activeDevices.count))
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced).monospacedDigit())
-                        .foregroundStyle(signalColors.start)
-                        .padding(.horizontal, 6.5)
-                        .padding(.vertical, 2)
-                        .background(signalColors.end.opacity(0.16), in: Capsule())
-                        .overlay(Capsule().strokeBorder(signalColors.start.opacity(0.28), lineWidth: 0.5))
-                }
-
-                Spacer(minLength: 6)
-
-                Button {
-                    refreshSpinCount += 1
-                    store.refresh()
-                } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(refreshHover ? AudioDeckPalette.ink : AudioDeckPalette.muted)
-                        .rotationEffect(.degrees(Double(refreshSpinCount) * 180))
-                        .animation(.easeInOut(duration: 0.36), value: refreshSpinCount)
-                        .frame(width: 22, height: 22)
-                        .background(
-                            Circle().fill(refreshHover ? Color.white.opacity(0.09) : AudioDeckPalette.module)
-                        )
-                        .overlay(Circle().strokeBorder(refreshHover ? AudioDeckPalette.catchlight : AudioDeckPalette.hairline, lineWidth: 0.6))
-                }
-                .buttonStyle(CompanionPressStyle())
-                .clipShape(Circle())
-                .onHover { refreshHover = $0 }
-                .help(L("立即刷新"))
-            }
-            .padding(.horizontal, 2)
-
+        VStack(alignment: .leading, spacing: 7) {
             if store.devices.isEmpty {
-                VStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: "speaker.slash")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(AudioDeckPalette.muted.opacity(0.55))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(AudioDeckPalette.muted)
                     Text(L("未检测到可用的音频输出设备"))
                         .font(.system(size: 11))
                         .foregroundStyle(AudioDeckPalette.muted)
+                    Spacer()
+                    refreshButton
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 22)
-                .background(AudioDeckPalette.module, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            } else {
-                // Active Instrument Channels
-                VStack(spacing: 7) {
-                    ForEach(activeDevices) { device in
-                        InstrumentChannelModule(
-                            device: device,
-                            signalStart: signalColors.start,
-                            signalEnd: signalColors.end,
-                            isMulti: multi,
-                            isMasterClock: multi && store.masterClockUID == device.id,
-                            driftCorrectionOn: store.isDriftCorrectionEnabled(for: device.id),
-                            onSolo: { store.selectSingleDevice(device.id) },
-                            onRemove: { store.toggleDevice(device.id) },
-                            onToggleDrift: { store.toggleDriftCorrection(for: device.id) },
-                            onVolumeChange: { store.setVolume($0, for: device.id) },
-                            onToggleMute: { store.toggleMute(for: device.id) }
-                        )
-                    }
-
-                    // Precision Master Ruler when 2+ controllable devices are active
-                    if multi && store.activeControllableDevices.count >= 2 {
-                        MasterRulerModule(
-                            volume: Binding(
-                                get: { store.masterVolume },
-                                set: { store.setMasterVolume($0) }
-                            ),
-                            isAllMuted: store.isAllActiveMuted,
-                            volumeKeyActive: store.volumeKeyTapActive,
-                            volumeKeyNeedsPermission: store.volumeKeyNeedsPermission,
-                            signalStart: signalColors.start,
-                            signalEnd: signalColors.end,
-                            onToggleAllMute: { store.toggleMasterMute() },
-                            onEnableVolumeKeys: { store.requestVolumeKeyPermission() }
-                        )
-                    }
-                }
-
-                // Compact Dock for Other Outputs
-                if !inactiveDevices.isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 6) {
-                            Text(L("添加同时播放"))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 14)
+                .background(AudioDeckPalette.module, in: RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+            } else if twoColumn {
+                HStack(alignment: .top, spacing: 10) {
+                    // Left: Active Output Channel(s)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(multi ? signalColors.end : Color(hex: 0x34D399))
+                                .frame(width: 4.5, height: 4.5)
+                                .opacity(store.isRouting ? 0.45 : 1)
+                                .shadow(color: (multi ? signalColors.end : Color(hex: 0x34D399)).opacity(0.75), radius: 2.5)
+                                .animation(store.isRouting ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: store.isRouting)
+                            Text(multi ? LF("%d 台同时播放", activeDevices.count) : L("音频输出"))
                                 .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(AudioDeckPalette.muted.opacity(0.8))
-                            Rectangle()
-                                .fill(AudioDeckPalette.hairline)
-                                .frame(height: 0.5)
+                                .foregroundStyle(multi ? signalColors.start : AudioDeckPalette.muted)
+                            Spacer(minLength: 0)
                         }
+                        .frame(height: 18)
                         .padding(.horizontal, 2)
-                        .padding(.top, 2)
 
-                        inactiveDock
+                        activeChannelsStack(multi: multi, includeMaster: false)
                     }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+
+                    // Right: Master Linked Volume (top) + Inactive Outputs (below)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 5) {
+                            Text(showsMaster ? L("联动总控") : L("添加同时播放"))
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(AudioDeckPalette.muted)
+                            Spacer(minLength: 4)
+                            refreshButton
+                        }
+                        .frame(height: 18)
+                        .padding(.horizontal, 2)
+
+                        if showsMaster {
+                            masterRulerView
+                        }
+
+                        if !inactiveDevices.isEmpty {
+                            inactiveDock(maxVisibleRows: showsMaster ? 3 : 4)
+                        }
+                    }
+                    .frame(width: max(204, min(244, (width - outer * 2) * 0.44)), alignment: .topLeading)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(multi ? signalColors.end : Color(hex: 0x34D399))
+                            .frame(width: 4.5, height: 4.5)
+                            .shadow(color: (multi ? signalColors.end : Color(hex: 0x34D399)).opacity(0.75), radius: 2.5)
+                        Text(multi ? LF("%d 台同时播放", activeDevices.count) : L("音频输出"))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(multi ? signalColors.start : AudioDeckPalette.muted)
+                        Spacer()
+                        refreshButton
+                    }
+                    .frame(height: 18)
+                    .padding(.horizontal, 2)
+
+                    activeChannelsStack(multi: multi, includeMaster: showsMaster)
                 }
             }
 
             if let error = store.lastError {
                 HStack(spacing: 5) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 9))
                     Text(error)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 9.5, weight: .medium))
                         .lineLimit(2)
                 }
                 .foregroundStyle(AudioDeckPalette.coral)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AudioDeckPalette.coral.opacity(0.11), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(AudioDeckPalette.coral.opacity(0.24), lineWidth: 0.5))
+                .background(AudioDeckPalette.coral.opacity(0.14), in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7.5, style: .continuous).strokeBorder(AudioDeckPalette.coral.opacity(0.28), lineWidth: 0.5))
             }
         }
-        .padding(12)
-        .frame(width: 298)
-        .background(
-            ZStack {
-                AudioDeckPalette.chassis
-                LinearGradient(
-                    colors: [Color.white.opacity(0.04), Color.clear],
-                    startPoint: .top,
-                    endPoint: UnitPoint(x: 0.5, y: 0.35)
-                )
-            }
-        )
-        .preferredColorScheme(.dark)
-        .animation(.spring(response: 0.28, dampingFraction: 0.85), value: store.activeDeviceUIDs)
+        .companionDrawerShell(style: style, width: width, onMeasureHeight: onMeasureHeight)
+        .animation(.spring(response: 0.26, dampingFraction: 0.86), value: store.activeDeviceUIDs)
         .onAppear { store.refresh() }
-        .onChange(of: store.devices.count) { _ in resizePopover() }
-        .onChange(of: store.activeDeviceUIDs) { _ in resizePopover() }
-        .onChange(of: store.lastError) { _ in resizePopover() }
+    }
+
+    private var refreshButton: some View {
+        Button {
+            refreshSpinCount += 1
+            store.refresh()
+        } label: {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(refreshHover ? AudioDeckPalette.ink : AudioDeckPalette.muted)
+                .rotationEffect(.degrees(Double(refreshSpinCount) * 180))
+                .animation(.easeInOut(duration: 0.36), value: refreshSpinCount)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(Color.white.opacity(refreshHover ? 0.14 : 0)))
+        }
+        .buttonStyle(CompanionPressStyle())
+        .clipShape(Circle())
+        .onHover { refreshHover = $0 }
+        .help(L("立即刷新"))
+    }
+
+    private var masterRulerView: some View {
+        MasterRulerModule(
+            volume: Binding(
+                get: { store.masterVolume },
+                set: { store.setMasterVolume($0) }
+            ),
+            isAllMuted: store.isAllActiveMuted,
+            volumeKeyActive: store.volumeKeyTapActive,
+            volumeKeyNeedsPermission: store.volumeKeyNeedsPermission,
+            style: style,
+            signalStart: signalColors.start,
+            signalEnd: signalColors.end,
+            onToggleAllMute: { store.toggleMasterMute() },
+            onEnableVolumeKeys: { store.requestVolumeKeyPermission() }
+        )
     }
 
     @ViewBuilder
-    private var inactiveDock: some View {
+    private func activeChannelsStack(multi: Bool, includeMaster: Bool) -> some View {
+        let channels = VStack(spacing: 6) {
+            ForEach(activeDevices) { device in
+                InstrumentChannelModule(
+                    device: device,
+                    style: style,
+                    signalStart: signalColors.start,
+                    signalEnd: signalColors.end,
+                    isMulti: multi,
+                    isMasterClock: multi && store.masterClockUID == device.id,
+                    driftCorrectionOn: store.isDriftCorrectionEnabled(for: device.id),
+                    onSolo: { store.selectSingleDevice(device.id) },
+                    onRemove: { store.toggleDevice(device.id) },
+                    onToggleDrift: { store.toggleDriftCorrection(for: device.id) },
+                    onVolumeChange: { store.setVolume($0, for: device.id) },
+                    onToggleMute: { store.toggleMute(for: device.id) }
+                )
+            }
+        }
+
+        VStack(spacing: 6) {
+            if activeDevices.count > 2 {
+                ScrollView(.vertical, showsIndicators: false) {
+                    channels
+                }
+                .frame(height: 122)
+            } else {
+                channels
+            }
+
+            if includeMaster {
+                masterRulerView
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func inactiveDock(maxVisibleRows: Int) -> some View {
         let rows = VStack(spacing: 2) {
             ForEach(inactiveDevices) { device in
                 InactiveOutputDockRow(
                     device: device,
+                    style: style,
                     accent: signalColors.start,
                     onAddToMulti: { store.toggleDevice(device.id) },
                     onSwitchOnly: { store.selectSingleDevice(device.id) }
                 )
             }
         }
-        .padding(4)
-        .background(AudioDeckPalette.module.opacity(0.65), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(AudioDeckPalette.hairline, lineWidth: 0.6))
 
-        if inactiveDevices.count > 4 {
-            ScrollView(.vertical, showsIndicators: true) {
+        let scrollHeight = CGFloat(maxVisibleRows) * 23 + CGFloat(max(0, maxVisibleRows - 1)) * 2
+        Group {
+            if inactiveDevices.count > maxVisibleRows {
+                ScrollView(.vertical, showsIndicators: false) {
+                    rows
+                }
+                .frame(height: scrollHeight)
+            } else {
                 rows
             }
-            .frame(maxHeight: 158)
-        } else {
-            rows
         }
-    }
-
-    private func resizePopover() {
-        DispatchQueue.main.async {
-            CompanionFloatingPopoverController.shared.resizeToFitIfVisible()
-        }
+        .padding(3)
+        .background(AudioDeckPalette.module.opacity(0.85), in: RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: cardRadius, style: .continuous).strokeBorder(AudioDeckPalette.hairline, lineWidth: 0.6))
     }
 }
 
@@ -343,6 +402,7 @@ private struct CompanionAudioOutputPopover: View {
 
 private struct InstrumentChannelModule: View {
     let device: AudioOutputDevice
+    let style: CompanionAppearanceStyle
     let signalStart: Color
     let signalEnd: Color
     let isMulti: Bool
@@ -364,16 +424,16 @@ private struct InstrumentChannelModule: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            // Top Row: Device Identity + Hero Monospaced Readout
-            HStack(alignment: .center, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6.5) {
+            // Top Row: Device Identity + Compact Monospaced Readout
+            HStack(alignment: .center, spacing: 6) {
                 Image(systemName: device.transport.symbolName)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(device.isMuted ? AudioDeckPalette.muted : signalStart)
-                    .frame(width: 16)
+                    .frame(width: 14)
 
                 Text(device.name)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(device.isMuted ? AudioDeckPalette.muted : AudioDeckPalette.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -381,24 +441,24 @@ private struct InstrumentChannelModule: View {
                 if isMulti {
                     if isMasterClock {
                         Text(L("主时钟"))
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(AudioDeckPalette.muted)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1)
                             .background(Color.white.opacity(0.06), in: Capsule())
                             .fixedSize()
                     } else {
                         Button(action: onToggleDrift) {
-                            HStack(spacing: 3) {
+                            HStack(spacing: 2.5) {
                                 Circle()
                                     .fill(driftCorrectionOn ? signalStart : AudioDeckPalette.muted.opacity(0.45))
-                                    .frame(width: 4, height: 4)
+                                    .frame(width: 3.5, height: 3.5)
                                 Text(L("漂移校正"))
-                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .font(.system(size: 8, weight: .semibold))
                             }
                             .foregroundStyle(driftCorrectionOn ? signalStart : AudioDeckPalette.muted.opacity(0.7))
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 1.5)
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1)
                             .background(
                                 (driftCorrectionOn ? signalEnd.opacity(0.14) : Color.white.opacity(0.05)),
                                 in: Capsule()
@@ -419,13 +479,13 @@ private struct InstrumentChannelModule: View {
                 Spacer(minLength: 4)
 
                 if isMulti && hovering {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3.5) {
                         Button(action: onSolo) {
                             Text(L("仅此"))
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.system(size: 9, weight: .semibold))
                                 .foregroundStyle(AudioDeckPalette.ink.opacity(0.85))
-                                .padding(.horizontal, 6.5)
-                                .frame(height: 19)
+                                .padding(.horizontal, 5.5)
+                                .frame(height: 17)
                                 .background(Color.white.opacity(0.09), in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -433,9 +493,9 @@ private struct InstrumentChannelModule: View {
 
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
-                                .font(.system(size: 8.5, weight: .bold))
+                                .font(.system(size: 8, weight: .bold))
                                 .foregroundStyle(AudioDeckPalette.muted)
-                                .frame(width: 19, height: 19)
+                                .frame(width: 17, height: 17)
                                 .background(Color.white.opacity(0.08), in: Circle())
                         }
                         .buttonStyle(.plain)
@@ -445,36 +505,35 @@ private struct InstrumentChannelModule: View {
                 } else if device.canControlVolume {
                     if device.isMuted {
                         Text(L("已静音"))
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(AudioDeckPalette.coral)
                     } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 1) {
-                            Text("\(device.volumePercent)")
-                                .font(.system(size: 14, weight: .semibold, design: .monospaced).monospacedDigit())
-                                .foregroundStyle(AudioDeckPalette.ink)
-                            Text("%")
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(AudioDeckPalette.muted)
-                        }
+                        CompanionThemedMetricText(
+                            text: "\(device.volumePercent)%",
+                            style: style,
+                            glassSize: 12,
+                            pixelSize: style == .braunCharcoal ? 1.45 : 1.35
+                        )
                     }
                 }
             }
 
-            // Bottom Row: Tactile Mute Keycap + 28-Tick Precision Meter Fader
+            // Bottom Row: Compact Mute Keycap + 28-Tick Precision Meter Fader
+            let innerRadius: CGFloat = style == .classic ? 3 : 5.5
             if device.canControlVolume {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     Button(action: onToggleMute) {
                         Image(systemName: speakerSymbol)
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(device.isMuted ? AudioDeckPalette.coral : AudioDeckPalette.ink.opacity(0.85))
-                            .frame(width: 28, height: 28)
+                            .frame(width: 22, height: 22)
                             .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
                                     .fill(device.isMuted ? AudioDeckPalette.coral.opacity(0.14) : AudioDeckPalette.trough)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .strokeBorder(device.isMuted ? AudioDeckPalette.coral.opacity(0.35) : AudioDeckPalette.hairline, lineWidth: 0.65)
+                                RoundedRectangle(cornerRadius: innerRadius, style: .continuous)
+                                    .strokeBorder(device.isMuted ? AudioDeckPalette.coral.opacity(0.35) : AudioDeckPalette.hairline, lineWidth: 0.6)
                             )
                     }
                     .buttonStyle(.plain)
@@ -487,39 +546,41 @@ private struct InstrumentChannelModule: View {
                             set: { onVolumeChange($0) }
                         ),
                         isMuted: device.isMuted,
+                        style: style,
                         signalStart: signalStart,
                         signalEnd: signalEnd
                     )
                 }
             } else {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: "lock.fill")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 9))
                     Text(L("由设备端控制音量"))
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                 }
                 .foregroundStyle(AudioDeckPalette.muted.opacity(0.8))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .frame(height: 28)
-                .background(AudioDeckPalette.trough, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(AudioDeckPalette.hairline, lineWidth: 0.6))
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(AudioDeckPalette.trough, in: RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: innerRadius, style: .continuous).strokeBorder(AudioDeckPalette.hairline, lineWidth: 0.6))
             }
         }
-        .padding(10)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7.5)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: style == .classic ? 4 : 8.5, style: .continuous)
                 .fill(AudioDeckPalette.module)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: style == .classic ? 4 : 8.5, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
                         colors: [AudioDeckPalette.catchlight, AudioDeckPalette.hairline],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 0.65
+                    lineWidth: 0.6
                 )
         )
         .onHover { hovering = $0 }
@@ -532,6 +593,7 @@ private struct InstrumentChannelModule: View {
 private struct InstrumentTickFader: View {
     @Binding var value: Float
     let isMuted: Bool
+    let style: CompanionAppearanceStyle
     let signalStart: Color
     let signalEnd: Color
 
@@ -539,6 +601,8 @@ private struct InstrumentTickFader: View {
     private let tickCount = 28
 
     var body: some View {
+        let isClassic = style == .classic
+        let troughRadius: CGFloat = isClassic ? 3 : 5.5
         GeometryReader { geo in
             let width = max(1, geo.size.width)
             let horizontalInset: CGFloat = 7
@@ -549,12 +613,12 @@ private struct InstrumentTickFader: View {
 
             ZStack(alignment: .leading) {
                 // Deep recessed instrument trough
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: troughRadius, style: .continuous)
                     .fill(AudioDeckPalette.trough)
 
                 // Subtle ambient glow under active ticks
-                if ratio > 0.01 && !isMuted {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                if ratio > 0.01 && !isMuted && !isClassic {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [signalEnd.opacity(0.14), signalStart.opacity(0.20)],
@@ -562,24 +626,31 @@ private struct InstrumentTickFader: View {
                                 endPoint: .trailing
                             )
                         )
-                        .frame(width: max(10, horizontalInset + innerWidth * ratio), height: 24)
-                        .blur(radius: 4)
+                        .frame(width: max(8, horizontalInset + innerWidth * ratio), height: 18)
+                        .blur(radius: 3.5)
                         .padding(.leading, 2)
                 }
 
-                // Precision vertical tick bars
+                // Precision vertical tick bars (crisp pixel bars in .classic, smooth capsules otherwise)
                 HStack(spacing: 0) {
                     ForEach(0..<tickCount, id: \.self) { index in
                         let progress = CGFloat(index) / CGFloat(max(1, tickCount - 1))
                         let isLit = !isMuted && index < activeIndex
                         let isCursor = !isMuted && activeIndex > 0 && index == min(tickCount - 1, activeIndex - 1)
                         let isMajor = index % 7 == 0 || index == tickCount - 1
-                        let barHeight: CGFloat = isCursor ? 16 : (isLit ? 13 : (isMajor ? 11 : 8.5))
+                        let barHeight: CGFloat = isCursor ? 13 : (isLit ? 10.5 : (isMajor ? 8.5 : 6.5))
 
-                        Capsule(style: .continuous)
-                            .fill(tickColor(progress: progress, isLit: isLit, isCursor: isCursor, isMajor: isMajor))
-                            .frame(width: isCursor ? 2.6 : 2.0, height: barHeight)
-                            .shadow(color: isCursor ? signalStart.opacity(0.75) : .clear, radius: isCursor ? 3 : 0)
+                        Group {
+                            if isClassic {
+                                Rectangle()
+                                    .fill(tickColor(progress: progress, isLit: isLit, isCursor: isCursor, isMajor: isMajor))
+                            } else {
+                                Capsule(style: .continuous)
+                                    .fill(tickColor(progress: progress, isLit: isLit, isCursor: isCursor, isMajor: isMajor))
+                            }
+                        }
+                        .frame(width: isCursor ? 2.2 : 1.7, height: barHeight)
+                        .shadow(color: isCursor ? signalStart.opacity(isClassic ? 0.45 : 0.75) : .clear, radius: isCursor ? 2.5 : 0)
 
                         if index < tickCount - 1 {
                             Spacer(minLength: 0)
@@ -590,13 +661,13 @@ private struct InstrumentTickFader: View {
                 .allowsHitTesting(false)
 
                 // Hairline inner bezel
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: troughRadius, style: .continuous)
                     .strokeBorder(
                         dragging ? signalStart.opacity(0.42) : AudioDeckPalette.hairline,
-                        lineWidth: 0.65
+                        lineWidth: 0.6
                     )
             }
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: troughRadius, style: .continuous))
             .overlay {
                 ScrollWheelOverlay { delta in
                     let step: Float = delta > 0 ? 0.04 : -0.04
@@ -605,7 +676,7 @@ private struct InstrumentTickFader: View {
                 }
                 .allowsHitTesting(false)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: troughRadius, style: .continuous))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { gesture in
@@ -620,7 +691,7 @@ private struct InstrumentTickFader: View {
                     }
             )
         }
-        .frame(height: 28)
+        .frame(height: 22)
     }
 
     private func tickColor(progress: CGFloat, isLit: Bool, isCursor: Bool, isMajor: Bool) -> Color {
@@ -643,6 +714,7 @@ private struct MasterRulerModule: View {
     let isAllMuted: Bool
     let volumeKeyActive: Bool
     let volumeKeyNeedsPermission: Bool
+    let style: CompanionAppearanceStyle
     let signalStart: Color
     let signalEnd: Color
     let onToggleAllMute: () -> Void
@@ -652,6 +724,9 @@ private struct MasterRulerModule: View {
     private let rulerTicks = 33
 
     var body: some View {
+        let isClassic = style == .classic
+        let cardRadius: CGFloat = isClassic ? 4 : 8.5
+        let troughRadius: CGFloat = isClassic ? 3 : 5.5
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Button(action: onToggleAllMute) {
@@ -691,9 +766,19 @@ private struct MasterRulerModule: View {
 
                 Spacer(minLength: 4)
 
-                Text(isAllMuted ? L("已静音") : "\(Int((max(0, min(1, volume)) * 100).rounded()))%")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced).monospacedDigit())
-                    .foregroundStyle(isAllMuted ? AudioDeckPalette.coral : signalStart)
+                if isAllMuted {
+                    Text(L("已静音"))
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(AudioDeckPalette.coral)
+                } else {
+                    CompanionThemedMetricText(
+                        text: "\(Int((max(0, min(1, volume)) * 100).rounded()))%",
+                        style: style,
+                        color: signalStart,
+                        glassSize: 11,
+                        pixelSize: style == .braunCharcoal ? 1.35 : 1.3
+                    )
+                }
             }
 
             GeometryReader { geo in
@@ -704,7 +789,7 @@ private struct MasterRulerModule: View {
                 let thumbX = inset + innerWidth * ratio
 
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: troughRadius, style: .continuous)
                         .fill(AudioDeckPalette.trough)
 
                     // Precision horizontal ruler ticks
@@ -728,14 +813,19 @@ private struct MasterRulerModule: View {
                     .allowsHitTesting(false)
 
                     // Tactile glowing dial thumb
-                    Capsule(style: .continuous)
-                        .fill(isAllMuted ? AudioDeckPalette.coral : AudioDeckPalette.ink)
-                        .frame(width: dragging ? 6 : 5, height: 15)
-                        .shadow(color: (isAllMuted ? AudioDeckPalette.coral : signalStart).opacity(0.75), radius: 3.5)
-                        .position(x: thumbX, y: 11)
-                        .allowsHitTesting(false)
+                    Group {
+                        if isClassic {
+                            Rectangle().fill(isAllMuted ? AudioDeckPalette.coral : AudioDeckPalette.ink)
+                        } else {
+                            Capsule(style: .continuous).fill(isAllMuted ? AudioDeckPalette.coral : AudioDeckPalette.ink)
+                        }
+                    }
+                    .frame(width: dragging ? 5 : 4, height: 12)
+                    .shadow(color: (isAllMuted ? AudioDeckPalette.coral : signalStart).opacity(isClassic ? 0.45 : 0.75), radius: 3)
+                    .position(x: thumbX, y: 9)
+                    .allowsHitTesting(false)
 
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: troughRadius, style: .continuous)
                         .strokeBorder(dragging ? signalStart.opacity(0.45) : AudioDeckPalette.hairline, lineWidth: 0.6)
                 }
                 .overlay {
@@ -746,7 +836,7 @@ private struct MasterRulerModule: View {
                     }
                     .allowsHitTesting(false)
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: troughRadius, style: .continuous))
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { gesture in
@@ -759,17 +849,17 @@ private struct MasterRulerModule: View {
                         }
                 )
             }
-            .frame(height: 22)
+            .frame(height: 18)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6.5)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
                 .fill(AudioDeckPalette.module.opacity(0.85))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .strokeBorder(signalEnd.opacity(0.22), lineWidth: 0.65)
+            RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+                .strokeBorder(signalEnd.opacity(0.24), lineWidth: 0.6)
         )
     }
 }
@@ -778,6 +868,7 @@ private struct MasterRulerModule: View {
 
 private struct InactiveOutputDockRow: View {
     let device: AudioOutputDevice
+    let style: CompanionAppearanceStyle
     let accent: Color
     let onAddToMulti: () -> Void
     let onSwitchOnly: () -> Void
@@ -787,35 +878,40 @@ private struct InactiveOutputDockRow: View {
     var body: some View {
         HStack(spacing: 7) {
             Button(action: onAddToMulti) {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     Image(systemName: device.transport.symbolName)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(hovering ? AudioDeckPalette.ink : AudioDeckPalette.muted)
-                        .frame(width: 16)
+                        .frame(width: 14)
 
                     Text(device.name)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(hovering ? AudioDeckPalette.ink : AudioDeckPalette.ink.opacity(0.8))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(hovering ? AudioDeckPalette.ink : AudioDeckPalette.ink.opacity(0.84))
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     Spacer(minLength: 4)
 
                     if hovering {
-                        HStack(spacing: 2.5) {
+                        HStack(spacing: 2) {
                             Image(systemName: "plus")
-                                .font(.system(size: 8.5, weight: .bold))
+                                .font(.system(size: 8, weight: .bold))
                             Text(L("同时播放"))
-                                .font(.system(size: 9.5, weight: .semibold))
+                                .font(.system(size: 9, weight: .semibold))
                         }
                         .foregroundStyle(accent)
-                        .padding(.horizontal, 6.5)
-                        .frame(height: 19)
-                        .background(accent.opacity(0.15), in: Capsule())
+                        .padding(.horizontal, 5.5)
+                        .frame(height: 17)
+                        .background(accent.opacity(0.18), in: Capsule())
                     } else {
-                        Text(device.transport.label)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(AudioDeckPalette.muted.opacity(0.65))
+                        HStack(spacing: 4) {
+                            Text(device.transport.label)
+                                .font(.system(size: 9))
+                                .foregroundStyle(AudioDeckPalette.muted.opacity(0.8))
+                            Image(systemName: "plus.circle")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(AudioDeckPalette.muted.opacity(0.65))
+                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -826,20 +922,20 @@ private struct InactiveOutputDockRow: View {
             if hovering {
                 Button(action: onSwitchOnly) {
                     Image(systemName: "arrow.right.circle")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(AudioDeckPalette.muted)
-                        .frame(width: 19, height: 19)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(AudioDeckPalette.ink.opacity(0.8))
+                        .frame(width: 17, height: 17)
                 }
                 .buttonStyle(.plain)
                 .help(L("切换为此设备"))
                 .transition(.opacity)
             }
         }
-        .padding(.horizontal, 7)
-        .frame(height: 30)
+        .padding(.horizontal, 6)
+        .frame(height: 23)
         .background(
             RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                .fill(hovering ? Color.white.opacity(0.065) : Color.clear)
+                .fill(hovering ? Color.white.opacity(0.10) : Color.clear)
         )
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.13), value: hovering)

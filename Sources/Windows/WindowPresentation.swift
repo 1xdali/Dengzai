@@ -164,6 +164,12 @@ struct ClockSurfaceLayout: Equatable {
         switch notchExpansion.mode {
         case .collapsed: return base
         case .tray: return base.expanded(layout.expandable, layout: layout, panelHeight: 32)
+        case .audio:
+            let trayHeight: CGFloat = layout.expandable ? 32 : 0
+            return base.expanded(true, layout: layout, panelHeight: trayHeight + notchExpansion.audioDrawerHeight)
+        case .countdown:
+            let trayHeight: CGFloat = layout.expandable ? 32 : 0
+            return base.expanded(true, layout: layout, panelHeight: trayHeight + notchExpansion.countdownDrawerHeight)
         }
     }
 
@@ -223,6 +229,25 @@ struct ClockSurfaceLayout: Equatable {
         )
     }
 
+    func temporarilyHideCompanion() {
+        guard let window, modes.mode == .clock, NotchPreferences.shared.enabled,
+              !companionFullscreen.isFullscreen, !NSApp.isHidden else { return }
+        notchExpansion.collapse()
+        let seconds = TimeInterval(NotchPreferences.shared.temporaryHideDuration)
+        companionAutoHide.temporarilyHide(
+            window: window,
+            duration: seconds,
+            shouldRestore: { [weak self] in
+                guard let self else { return false }
+                return self.modes.mode == .clock && NotchPreferences.shared.enabled
+                    && !self.companionFullscreen.isFullscreen && !NSApp.isHidden
+            },
+            visibilityChanged: { [weak self] in
+                self?.updateDataVisibility()
+            }
+        )
+    }
+
     private func hideCompanionForFullscreen() {
         if notchExpansion.expanded { notchExpansion.collapse() }
         companionAutoHide.stop()
@@ -255,7 +280,7 @@ struct ClockSurfaceLayout: Equatable {
         let autoHide = notch && NotchPreferences.shared.autoHide
         let notchScreen = notch ? companionScreen : nil
         companionDisplayID = notchScreen?.companionDisplayID
-        if !autoHide { companionAutoHide.stop() }
+        if !notch || (!autoHide && !companionAutoHide.isTemporarilyHidden) { companionAutoHide.stop() }
         if notch && NotchPreferences.shared.hideInFullscreen && !NSApp.isHidden {
             companionFullscreen.start(on: notchScreen) { [weak self] fullscreen in
                 guard let self, self.modes.mode == .clock, NotchPreferences.shared.enabled,

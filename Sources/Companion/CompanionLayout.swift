@@ -18,13 +18,13 @@ enum CompanionItemGroup: String, CaseIterable, Identifiable, Sendable {
 }
 
 enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
-    case market, aiUsage, weather, stock, fx, countdown, hydration, nowPlaying, musicControls, time, audioOutput, sound, keepAwake, notionForm, cardToaster, settings, clock, write
+    case market, aiUsage, weather, stock, fx, countdown, hydration, nowPlaying, musicControls, time, audioOutput, sound, keepAwake, temporaryHide, notionForm, cardToaster, settings, clock, write
     var id: String { rawValue }
     var group: CompanionItemGroup {
         switch self {
         case .market, .aiUsage, .weather, .stock, .fx, .countdown, .hydration, .nowPlaying, .time:
             return .info
-        case .musicControls, .audioOutput, .sound, .keepAwake, .notionForm, .cardToaster, .settings, .clock, .write:
+        case .musicControls, .audioOutput, .sound, .keepAwake, .temporaryHide, .notionForm, .cardToaster, .settings, .clock, .write:
             return .control
         }
     }
@@ -46,6 +46,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .audioOutput: return L("音频输出")
         case .sound: return L("时钟声音")
         case .keepAwake: return L("防休眠")
+        case .temporaryHide: return L("临时收起")
         case .notionForm: return L("表格速记")
         case .cardToaster: return L("吐卡机")
         case .settings: return L("设置")
@@ -68,6 +69,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .audioOutput: return L("多设备同时播放，并独立调节各设备音量")
         case .sound: return L("开关时钟声音")
         case .keepAwake: return L("点按开关屏幕常亮，阻止空闲休眠")
+        case .temporaryHide: return L("点按临时收起陪伴栏，数秒后自动恢复显示")
         case .notionForm: return L("打开表格速记")
         case .cardToaster: return L("打开吐卡机")
         case .settings: return L("打开设置")
@@ -87,7 +89,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
-        case .audioOutput, .sound, .keepAwake, .settings, .clock, .write, .notionForm, .cardToaster: return 24
+        case .audioOutput, .sound, .keepAwake, .temporaryHide, .settings, .clock, .write, .notionForm, .cardToaster: return 24
         }
     }
     var isMusic: Bool { self == .nowPlaying || self == .musicControls }

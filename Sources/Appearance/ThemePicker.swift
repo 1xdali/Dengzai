@@ -4,8 +4,7 @@ let titlebarHeight: CGFloat = 40
 let titlebarHit: CGFloat = 22
 private enum ThemePickerLayout { static let width: CGFloat = 296
     static let inset: CGFloat = 12
-    static let columnGap: CGFloat = 10
-    static let colorWidth = (width - inset * 2 - columnGap) / 2 }
+    static let columnGap: CGFloat = 10 }
 enum ThemePresetGroup: String, CaseIterable {
     case presets = "预设", custom = "定制", collaborations = "联名"
     var localizedTitle: String { L(rawValue) }
@@ -356,20 +355,10 @@ struct ArcPolarField: View {
             let center = CGPoint(x: size.width / 2, y: (safeTop + safeBottom) / 2)
             let maxR = max(20, min((size.width / 2) - 22, (safeBottom - safeTop) / 2 - 15))
             ZStack {
-                // Dotted pad background
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(ink.opacity(palette.isDark ? 0.055 : 0.038))
-                Canvas { ctx, s in
-                    var path = Path()
-                    for x in stride(from: 4.5, to: s.width - 2, by: 5) {
-                        for y in stride(from: 4.5, to: s.height - 2, by: 5) {
-                            path.addEllipse(in: CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1))
-                        }
-                    }
-                    ctx.fill(path, with: .color(ink.opacity(palette.isDark ? 0.14 : 0.11)))
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .allowsHitTesting(false)
+                // Cached dotted pad background (Equatable so 120fps knob drags don't redraw ~1,800 dots)
+                DottedPadGrid(ink: ink, isDark: palette.isDark)
+                    .equatable()
+                    .allowsHitTesting(false)
 
                 // Interactive drag surface (sits underneath top/bottom controls)
                 Color.clear
@@ -542,6 +531,29 @@ struct ArcPolarField: View {
                 Handle(point: pt(theme.hue + sp), color: theme.colors[2], isPrimary: false)
             ]
         }
+    }
+}
+
+private struct DottedPadGrid: View, Equatable {
+    let ink: Color
+    let isDark: Bool
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(ink.opacity(isDark ? 0.055 : 0.038))
+            Canvas { ctx, s in
+                var path = Path()
+                for x in stride(from: 4.5, to: s.width - 2, by: 5) {
+                    for y in stride(from: 4.5, to: s.height - 2, by: 5) {
+                        path.addEllipse(in: CGRect(x: x - 0.5, y: y - 0.5, width: 1, height: 1))
+                    }
+                }
+                ctx.fill(path, with: .color(ink.opacity(isDark ? 0.14 : 0.11)))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .drawingGroup()
     }
 }
 

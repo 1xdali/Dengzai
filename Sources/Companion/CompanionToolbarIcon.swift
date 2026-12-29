@@ -39,6 +39,7 @@ struct CompanionItemGlyph: View {
         case .audioOutput: CompanionAudioOutputGlyph(size: size - 0.5, multiActive: CompanionAudioOutputStore.shared.isMultiOutputActive, style: style)
         case .sound: outline(muted ? "speaker-slash" : "speaker-high", extent: size - 1.5)
         case .keepAwake: CompanionKeepAwakeGlyph(size: size - 0.5, active: KeepAwakeController.shared.enabled, style: style)
+        case .temporaryHide: CompanionTemporaryHideGlyph(size: size - 0.5, style: style)
         case .notionForm: CompanionNotionFormGlyph(size: size - 0.5)
         case .cardToaster: CompanionCardToasterGlyph(size: size - 0.5)
         case .settings: outline("gear", extent: size - 0.5)
@@ -250,5 +251,72 @@ struct CompanionKeepAwakeButton: View {
         .accessibilityLabel(L("防休眠"))
         .accessibilityValue(active ? L("开") : L("关"))
         .help(tooltip)
+    }
+}
+
+struct CompanionTemporaryHideGlyph: View {
+    let size: CGFloat
+    var style: CompanionAppearanceStyle = .classic
+
+    // Cute sleepy closed-eye with 3 tiny lashes (compact 9×5, lighter than keepAwake)
+    private static let rows: [String] = [
+        "100000001",
+        "011000110",
+        "000111000",
+        "001010100",
+        "010010010"
+    ]
+
+    var body: some View {
+        let w = size * 0.76
+        let h = size * 0.50
+        Group {
+            switch style {
+            case .classic:
+                PixelMatrixShape(rows: Self.rows, dotMatrix: false)
+                    .fill(Color.primary)
+                    .frame(width: w, height: h)
+            case .braunCharcoal:
+                PixelMatrixShape(rows: Self.rows, dotMatrix: true)
+                    .fill(Color(hex: 0xF2F0E8).opacity(0.92))
+                    .frame(width: w, height: h)
+            case .obsidianGlass:
+                SleepyEyelidShape()
+                    .stroke(
+                        Color.white.opacity(0.92),
+                        style: StrokeStyle(lineWidth: max(1.25, size * 0.088), lineCap: .round, lineJoin: .round)
+                    )
+                    .frame(width: w, height: size * 0.54)
+                    .shadow(color: .black.opacity(0.38), radius: 1.4, y: 0.5)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SleepyEyelidShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let left = CGPoint(x: rect.minX + 0.5, y: rect.minY + rect.height * 0.14)
+        let right = CGPoint(x: rect.maxX - 0.5, y: rect.minY + rect.height * 0.14)
+        let control = CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.92)
+        path.move(to: left)
+        path.addQuadCurve(to: right, control: control)
+
+        // 3 tiny cute lashes along the lower curve
+        let lashLen = rect.height * 0.34
+        let midBottom = CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.56)
+        path.move(to: midBottom)
+        path.addLine(to: CGPoint(x: midBottom.x, y: min(rect.maxY, midBottom.y + lashLen)))
+
+        let leftLashStart = CGPoint(x: rect.minX + rect.width * 0.25, y: rect.minY + rect.height * 0.44)
+        path.move(to: leftLashStart)
+        path.addLine(to: CGPoint(x: leftLashStart.x - rect.width * 0.09, y: min(rect.maxY, leftLashStart.y + lashLen * 0.85)))
+
+        let rightLashStart = CGPoint(x: rect.maxX - rect.width * 0.25, y: rect.minY + rect.height * 0.44)
+        path.move(to: rightLashStart)
+        path.addLine(to: CGPoint(x: rightLashStart.x + rect.width * 0.09, y: min(rect.maxY, rightLashStart.y + lashLen * 0.85)))
+        return path
     }
 }

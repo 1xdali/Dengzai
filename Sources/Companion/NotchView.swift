@@ -64,27 +64,44 @@ struct NotchView: View {
     let music: AppleMusicStore
     let market: MarketStore?
     let geometry: NotchGeometry
+    var expansion: NotchExpansionState? = nil
     let write: () -> Void
     let settings: () -> Void
     @ObservedObject private var languageStore = AppLanguageStore.shared
 
     var body: some View {
         let _ = languageStore.effective
-        CompanionBarContent(
-            model: model,
-            preferences: preferences,
-            music: music,
-            market: market,
-            geometry: geometry,
-            layout: preferences.layout,
-            write: write,
-            settings: settings,
-            close: {}
-        )
-        .frame(width: geometry.size.width, height: geometry.height)
+        VStack(spacing: 0) {
+            CompanionBarContent(
+                model: model,
+                preferences: preferences,
+                music: music,
+                market: market,
+                geometry: geometry,
+                layout: preferences.layout,
+                write: { expansion?.collapse(); write() },
+                settings: { expansion?.collapse(); settings() },
+                close: { expansion?.collapse() }
+            )
+            .frame(height: geometry.height)
+
+            if geometry.expansionHeight > 0, let expansion {
+                CompanionActiveDrawer(
+                    expansion: expansion,
+                    style: preferences.appearanceStyle,
+                    width: geometry.size.width
+                )
+            }
+        }
+        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         .foregroundStyle(preferences.appearanceStyle.barForegroundColor(expandable: false))
         .companionSilhouette(style: preferences.appearanceStyle, barHeight: geometry.height)
         .preferredColorScheme(.dark)
+        .background {
+            if let expansion {
+                NotchOutsideDismiss(expansion: expansion)
+            }
+        }
     }
 }
 
@@ -243,6 +260,8 @@ struct CompanionItemView: View {
             iconButton(muted: model.soundSuppressed) { music.toggleClockSound(model) }
         case .keepAwake:
             CompanionKeepAwakeButton(context: context, style: preferences.appearanceStyle)
+        case .temporaryHide:
+            iconButton { close(); (NSApp.delegate as? AppDelegate)?.temporarilyHideCompanion() }
         case .notionForm:
             iconButton { close(); (NSApp.delegate as? AppDelegate)?.showNotionForm() }
         case .cardToaster:
