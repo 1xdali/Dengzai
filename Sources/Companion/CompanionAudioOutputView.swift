@@ -87,7 +87,6 @@ struct CompanionAudioOutputButton: View {
     var body: some View {
         let iconSize: CGFloat = context == .bar ? 16.5 : 15
         let toggle: () -> Void = {
-            store.refresh()
             if let notchExpansion {
                 notchExpansion.toggleAudio()
             }
@@ -616,48 +615,58 @@ private struct InstrumentTickFader: View {
                 RoundedRectangle(cornerRadius: troughRadius, style: .continuous)
                     .fill(AudioDeckPalette.trough)
 
-                // Subtle ambient glow under active ticks
-                if ratio > 0.01 && !isMuted && !isClassic {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [signalEnd.opacity(0.14), signalStart.opacity(0.20)],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                // Single-pass Canvas for ambient glow + 28 precision vertical tick bars
+                Canvas(opaque: false, rendersAsynchronously: false) { context, size in
+                    let inset = horizontalInset
+                    let usableWidth = max(1, size.width - inset * 2)
+                    let midY = size.height * 0.5
+
+                    if ratio > 0.01 && !isMuted && !isClassic {
+                        let glowRect = CGRect(
+                            x: 2,
+                            y: 2,
+                            width: max(8, inset + usableWidth * ratio),
+                            height: size.height - 4
+                        )
+                        context.fill(
+                            Path(roundedRect: glowRect, cornerRadius: 5),
+                            with: .linearGradient(
+                                Gradient(colors: [signalEnd.opacity(0.11), signalStart.opacity(0.17), .clear]),
+                                startPoint: CGPoint(x: glowRect.minX, y: midY),
+                                endPoint: CGPoint(x: glowRect.maxX + 6, y: midY)
                             )
                         )
-                        .frame(width: max(8, horizontalInset + innerWidth * ratio), height: 18)
-                        .blur(radius: 3.5)
-                        .padding(.leading, 2)
-                }
+                    }
 
-                // Precision vertical tick bars (crisp pixel bars in .classic, smooth capsules otherwise)
-                HStack(spacing: 0) {
-                    ForEach(0..<tickCount, id: \.self) { index in
+                    let step = tickCount > 1 ? usableWidth / CGFloat(tickCount - 1) : 0
+                    for index in 0..<tickCount {
                         let progress = CGFloat(index) / CGFloat(max(1, tickCount - 1))
                         let isLit = !isMuted && index < activeIndex
                         let isCursor = !isMuted && activeIndex > 0 && index == min(tickCount - 1, activeIndex - 1)
                         let isMajor = index % 7 == 0 || index == tickCount - 1
+                        let barWidth: CGFloat = isCursor ? 2.2 : 1.7
                         let barHeight: CGFloat = isCursor ? 13 : (isLit ? 10.5 : (isMajor ? 8.5 : 6.5))
-
-                        Group {
-                            if isClassic {
-                                Rectangle()
-                                    .fill(tickColor(progress: progress, isLit: isLit, isCursor: isCursor, isMajor: isMajor))
-                            } else {
-                                Capsule(style: .continuous)
-                                    .fill(tickColor(progress: progress, isLit: isLit, isCursor: isCursor, isMajor: isMajor))
-                            }
+                        let centerX = inset + CGFloat(index) * step
+                        let rect = CGRect(
+                            x: centerX - barWidth * 0.5,
+                            y: midY - barHeight * 0.5,
+                            width: barWidth,
+                            height: barHeight
+                        )
+                        let color = tickColor(progress: progress, isLit: isLit, isCursor: isCursor, isMajor: isMajor)
+                        if isCursor {
+                            let haloRect = rect.insetBy(dx: -1.8, dy: -1.2)
+                            context.fill(
+                                Path(roundedRect: haloRect, cornerRadius: isClassic ? 1 : haloRect.width * 0.5),
+                                with: .color(signalStart.opacity(isClassic ? 0.24 : 0.34))
+                            )
                         }
-                        .frame(width: isCursor ? 2.2 : 1.7, height: barHeight)
-                        .shadow(color: isCursor ? signalStart.opacity(isClassic ? 0.45 : 0.75) : .clear, radius: isCursor ? 2.5 : 0)
-
-                        if index < tickCount - 1 {
-                            Spacer(minLength: 0)
-                        }
+                        let path = isClassic
+                            ? Path(rect)
+                            : Path(roundedRect: rect, cornerRadius: barWidth * 0.5)
+                        context.fill(path, with: .color(color))
                     }
                 }
-                .padding(.horizontal, horizontalInset)
                 .allowsHitTesting(false)
 
                 // Hairline inner bezel
@@ -792,37 +801,44 @@ private struct MasterRulerModule: View {
                     RoundedRectangle(cornerRadius: troughRadius, style: .continuous)
                         .fill(AudioDeckPalette.trough)
 
-                    // Precision horizontal ruler ticks
-                    HStack(spacing: 0) {
-                        ForEach(0..<rulerTicks, id: \.self) { i in
+                    // Single-pass Canvas for 33 ruler ticks + tactile glowing dial thumb
+                    Canvas(opaque: false, rendersAsynchronously: false) { context, size in
+                        let usableWidth = max(1, size.width - inset * 2)
+                        let midY = size.height * 0.5
+                        let step = rulerTicks > 1 ? usableWidth / CGFloat(rulerTicks - 1) : 0
+                        for i in 0..<rulerTicks {
                             let isMajor = i % 8 == 0
                             let isMid = i % 4 == 0
                             let tickRatio = CGFloat(i) / CGFloat(rulerTicks - 1)
                             let passed = !isAllMuted && tickRatio <= ratio + 0.001
-                            Rectangle()
-                                .fill(
-                                    passed
-                                        ? signalStart.opacity(isMajor ? 0.85 : 0.45)
-                                        : Color.white.opacity(isMajor ? 0.22 : (isMid ? 0.13 : 0.07))
-                                )
-                                .frame(width: isMajor ? 1.3 : 1.0, height: isMajor ? 10 : (isMid ? 7 : 4.5))
-                            if i < rulerTicks - 1 { Spacer(minLength: 0) }
+                            let w: CGFloat = isMajor ? 1.3 : 1.0
+                            let h: CGFloat = isMajor ? 10 : (isMid ? 7 : 4.5)
+                            let x = inset + CGFloat(i) * step - w * 0.5
+                            let color = passed
+                                ? signalStart.opacity(isMajor ? 0.85 : 0.45)
+                                : Color.white.opacity(isMajor ? 0.22 : (isMid ? 0.13 : 0.07))
+                            context.fill(Path(CGRect(x: x, y: midY - h * 0.5, width: w, height: h)), with: .color(color))
                         }
-                    }
-                    .padding(.horizontal, inset)
-                    .allowsHitTesting(false)
 
-                    // Tactile glowing dial thumb
-                    Group {
-                        if isClassic {
-                            Rectangle().fill(isAllMuted ? AudioDeckPalette.coral : AudioDeckPalette.ink)
-                        } else {
-                            Capsule(style: .continuous).fill(isAllMuted ? AudioDeckPalette.coral : AudioDeckPalette.ink)
-                        }
+                        let thumbW: CGFloat = dragging ? 5 : 4
+                        let thumbH: CGFloat = 12
+                        let thumbRect = CGRect(
+                            x: thumbX - thumbW * 0.5,
+                            y: midY - thumbH * 0.5,
+                            width: thumbW,
+                            height: thumbH
+                        )
+                        let haloColor = (isAllMuted ? AudioDeckPalette.coral : signalStart).opacity(isClassic ? 0.24 : 0.36)
+                        let haloRect = thumbRect.insetBy(dx: -2, dy: -1.5)
+                        context.fill(
+                            Path(roundedRect: haloRect, cornerRadius: isClassic ? 1 : haloRect.width * 0.5),
+                            with: .color(haloColor)
+                        )
+                        let thumbPath = isClassic
+                            ? Path(thumbRect)
+                            : Path(roundedRect: thumbRect, cornerRadius: thumbW * 0.5)
+                        context.fill(thumbPath, with: .color(isAllMuted ? AudioDeckPalette.coral : AudioDeckPalette.ink))
                     }
-                    .frame(width: dragging ? 5 : 4, height: 12)
-                    .shadow(color: (isAllMuted ? AudioDeckPalette.coral : signalStart).opacity(isClassic ? 0.45 : 0.75), radius: 3)
-                    .position(x: thumbX, y: 9)
                     .allowsHitTesting(false)
 
                     RoundedRectangle(cornerRadius: troughRadius, style: .continuous)

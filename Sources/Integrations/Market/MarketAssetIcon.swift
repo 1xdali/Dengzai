@@ -34,17 +34,77 @@ private enum MarketIconImages {
         return rendered
     }
 }
-struct MarketAssetIcon: View { let asset: MarketAsset
+struct MarketAssetIcon: View {
+    let asset: MarketAsset
     var size: CGFloat = 15
     var artwork: CGImage? = nil
-    var body: some View { Group {
+
+    private static let monochromeBrandColors: [String: UInt] = [
+        "BNB": 0xE5AA14,
+        "NVDA": 0x76B900,
+        "XRP": 0x23292F,
+        "DOGE": 0xC2A633,
+        "ADA": 0x0033AD,
+        "LINK": 0x375BD2,
+        "DOT": 0xE6007A,
+        "LTC": 0x345D9D
+    ]
+
+    private static let fallbackPalette: [UInt] = [
+        0x4A6B8A, 0x5B6E8C, 0x4E7A6B, 0x7A6489, 0x8A6652, 0x527488
+    ]
+
+    private var fallbackColor: Color {
+        let hash = asset.rawValue.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        let hex = Self.fallbackPalette[abs(hash) % Self.fallbackPalette.count]
+        return Color(hex: hex)
+    }
+
+    var body: some View {
+        Group {
             if let artwork {
-                Image(decorative: artwork, scale: 1).resizable().interpolation(.high).scaledToFill().clipShape(Circle())
-            } else if asset == .xau { ZStack { Circle().fill(Color(hex: 0xC99B20))
-                    GoldBars().fill(Color(hex: 0xFFF2B5)).padding(size * 0.16) }
-            } else if let image = MarketIconImages.image(for: asset) { Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-            } else { Circle().fill(Color(hex: 0x526989)).overlay(Text(asset.iconLabel).font(.system(size: size * 0.6, weight: .bold)).foregroundStyle(.white)) }
-        }.frame(width: size, height: size).accessibilityHidden(true) } }
+                Image(decorative: artwork, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .clipShape(Circle())
+            } else if asset == .xau {
+                ZStack {
+                    Circle().fill(Color(hex: 0xC99B20))
+                    GoldBars().fill(Color(hex: 0xFFF2B5)).padding(size * 0.16)
+                }
+            } else if let brandHex = Self.monochromeBrandColors[asset.rawValue],
+                      let image = MarketIconImages.image(for: asset) {
+                ZStack {
+                    Circle().fill(Color(hex: brandHex))
+                    Image(nsImage: image)
+                        .renderingMode(.template)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .foregroundStyle(.white)
+                        .padding(size * 0.21)
+                }
+            } else if let image = MarketIconImages.image(for: asset) {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(Circle())
+            } else {
+                Circle()
+                    .fill(fallbackColor)
+                    .overlay(
+                        Text(asset.iconLabel)
+                            .font(.system(size: size * 0.52, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                    )
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
 struct MonochromeMarketAssetIcon: View { let asset: MarketAsset
     let tint: Color
     @MainActor var body: some View { Group { if let image = Self.symbols[asset] { Image(decorative: image, scale: 3).renderingMode(.template).foregroundStyle(tint)

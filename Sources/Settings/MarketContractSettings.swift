@@ -92,23 +92,96 @@ private struct ContractCapsuleLayout: Layout { private let gap: CGFloat = 6
             row = max(row, size.height)
             x += size.width + gap }
         return (CGSize(width: widest, height: y + row), frames) } }
-private struct ContractLabel: View { let asset: MarketAsset
-    var artwork: CGImage? = nil
-    var body: some View { HStack(spacing: 6) { if artwork != nil || NotchPixelAssetIcon.hasArtwork(for: asset) { NotchPixelAssetIcon(asset: asset, size: 15, artwork: artwork) }
-            Text(asset.symbol).lineLimit(1) } } }
-private struct PickerRow: View { static let height: CGFloat = 31
+private struct ContractLabel: View {
     let asset: MarketAsset
-    let alignsMarks: Bool
+    var artwork: CGImage? = nil
+
+    var body: some View {
+        HStack(spacing: 6) {
+            MarketAssetIcon(asset: asset, size: 16, artwork: artwork)
+            Text(asset.symbol).lineLimit(1)
+        }
+    }
+}
+
+private struct PickerRow: View {
+    static let height: CGFloat = 36
+
+    private static let friendlyNames: [String: String] = [
+        "BTC": "Bitcoin",
+        "ETH": "Ethereum",
+        "SOL": "Solana",
+        "HYPE": "Hyperliquid",
+        "XAU": "黄金",
+        "BNB": "BNB Chain",
+        "XRP": "Ripple",
+        "DOGE": "Dogecoin",
+        "NVDA": "英伟达",
+        "QQQ": "纳指 100",
+        "ADA": "Cardano",
+        "LINK": "Chainlink",
+        "DOT": "Polkadot",
+        "LTC": "Litecoin"
+    ]
+
+    let asset: MarketAsset
+    let artwork: CGImage?
+    let selected: Bool
     let action: () -> Void
     @State private var hovering = false
-    var body: some View { Button(action: action) { HStack(spacing: 7) { if MarketAsset.catalogShortcuts.contains(asset) { NotchPixelAssetIcon(asset: asset, size: 15).frame(width: 17, height: 17)
-                } else if alignsMarks { Color.clear.frame(width: 17, height: 17).accessibilityHidden(true) }
-                Text(asset.rawValue).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(SettingsMetrics.muted).opacity(hovering ? 1 : 0).accessibilityHidden(true)
-            }.padding(.horizontal, 8).frame(height: Self.height).background(hovering ? SettingsMetrics.selection : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous)).contentShape(Rectangle())
-        }.buttonStyle(.plain).onHover { hovering = $0 }.accessibilityLabel(asset.symbol) } }
-struct MarketContractPicker: View { let store: MarketStore
+
+    private var active: Bool { hovering || selected }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                MarketAssetIcon(asset: asset, size: 20, artwork: artwork)
+
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(asset.rawValue)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(SettingsMetrics.ink)
+                        .lineLimit(1)
+
+                    if let subtitle = Self.friendlyNames[asset.rawValue] {
+                        Text(subtitle)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(SettingsMetrics.muted)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Text(asset.symbol)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(SettingsMetrics.muted.opacity(active ? 0.9 : 0.65))
+                    .lineLimit(1)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.muted.opacity(0.85))
+                    .opacity(active ? 1 : 0)
+                    .frame(width: 8)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: Self.height)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(active ? SettingsMetrics.raised : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: active)
+        .accessibilityLabel(asset.symbol)
+    }
+}
+
+struct MarketContractPicker: View {
+    let store: MarketStore
     let excluding: Set<MarketAsset>
     let select: (MarketAsset) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -120,70 +193,263 @@ struct MarketContractPicker: View { let store: MarketStore
     @State private var status: String?
     @State private var attempt = 0
     @State private var networkAllowed = true
+    @State private var selectedIndex: Int?
+    @State private var closeHover = false
+
     private static let popular = MarketAsset.catalogShortcuts + ["BNB", "XRP", "DOGE", "NVDA", "QQQ"].compactMap(MarketAsset.init(rawValue:))
-    private static let searchAliases = ["英伟达": "NVDA", "纳斯达克100": "QQQ", "纳指100": "QQQ"]
-    private var search: String { let normalized = query.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().replacingOccurrences(of: "/", with: "").replacingOccurrences(of: "-", with: "")
-        return Self.searchAliases[normalized] ?? normalized }
-    private var manualContract: MarketAsset? { guard !hasCatalog, !isLoading, let asset = MarketAsset(symbol: search), !excluding.contains(asset), !contracts.contains(asset) else { return nil }
-        return asset }
-    private var matching: [MarketAsset] { let available = contracts.filter { !excluding.contains($0) }
+    private static let searchAliases = ["英伟达": "NVDA", "纳斯达克100": "QQQ", "纳指100": "QQQ", "黄金": "XAU"]
+
+    private var search: String {
+        let normalized = query
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+            .replacingOccurrences(of: "/", with: "")
+            .replacingOccurrences(of: "-", with: "")
+        return Self.searchAliases[normalized] ?? normalized
+    }
+
+    private var manualContract: MarketAsset? {
+        guard !hasCatalog, !isLoading,
+              let asset = MarketAsset(symbol: search),
+              !excluding.contains(asset),
+              !contracts.contains(asset) else { return nil }
+        return asset
+    }
+
+    private var matching: [MarketAsset] {
+        let available = contracts.filter { !excluding.contains($0) }
         let term = search
-        if term.isEmpty { let symbols = Set(available)
-            return Self.popular.filter(symbols.contains) }
-        var exact: [MarketAsset] = [], partial: [MarketAsset] = []
-        for asset in available { if asset.rawValue == term || asset.symbol == term { exact.append(asset) } else if asset.symbol.contains(term) { partial.append(asset) } }
-        return exact + partial }
-    var body: some View { let results = matching
-        let alignsMarks = results.contains { MarketAsset.catalogShortcuts.contains($0) }
-        VStack(alignment: .leading, spacing: 11) { header
+        if term.isEmpty {
+            let symbols = Set(available)
+            return Self.popular.filter(symbols.contains)
+        }
+        var exact: [MarketAsset] = []
+        var partial: [MarketAsset] = []
+        for asset in available {
+            if asset.rawValue == term || asset.symbol == term {
+                exact.append(asset)
+            } else if asset.symbol.contains(term) {
+                partial.append(asset)
+            }
+        }
+        return exact + partial
+    }
+
+    var body: some View {
+        let results = matching
+        VStack(alignment: .leading, spacing: 12) {
+            header
             searchField(results)
-            VStack(alignment: .leading, spacing: 0) { if let status { HStack { Text(status).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
+            VStack(alignment: .leading, spacing: 0) {
+                if let status {
+                    HStack(spacing: 8) {
+                        Text(status)
+                            .font(SettingsMetrics.caption)
+                            .foregroundStyle(SettingsMetrics.muted)
                         Spacer()
                         if networkAllowed {
                             Button(L("重试")) { attempt += 1 }.buttonStyle(SettingsActionStyle())
                         } else {
                             Button(L("恢复行情联网")) { store.networkAllowed = true }.buttonStyle(SettingsActionStyle())
                         }
-                    }.padding(.horizontal, 12).padding(.vertical, 5)
-                } else if !isLoading { HStack(spacing: 5) { Image(systemName: search.isEmpty ? "chart.line.uptrend.xyaxis" : "line.3.horizontal.decrease").accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                } else if !isLoading {
+                    HStack(spacing: 5) {
+                        Image(systemName: search.isEmpty ? "chart.line.uptrend.xyaxis" : "line.3.horizontal.decrease")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .accessibilityHidden(true)
                         Text(search.isEmpty ? L("热门交易对") : LF("%d 个匹配结果", results.count))
-                    }.font(.system(size: 11, weight: .medium)).foregroundStyle(SettingsMetrics.muted).padding(.horizontal, 12).frame(height: 27) }
-                ScrollView(showsIndicators: false) { LazyVStack(spacing: 0) { ForEach(results) { asset in PickerRow(asset: asset, alignsMarks: alignsMarks) { choose(asset) } }
-                        if let manualContract { Button(LF("使用 %@", manualContract.symbol)) { choose(manualContract) }.buttonStyle(SettingsActionStyle()).padding(.vertical, 16)
-                        } else if results.isEmpty && !isLoading { Text(hasCatalog ? L("没有匹配的交易对") : L("输入完整交易对，例如 SOLUSDT")).font(SettingsMetrics.caption).foregroundStyle(SettingsMetrics.muted)
-                                .frame(maxWidth: .infinity).padding(.vertical, 28) }
-                    }.padding(4)
-                }.background(alignment: .top) { if !isLoading { Rectangle().fill(SettingsMetrics.divider).frame(height: 0.5).padding(.horizontal, 12) } }
-            }.background(.white, in: RoundedRectangle(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(SettingsMetrics.divider))
-        }.padding(14).frame(width: 318, height: 337).font(SettingsMetrics.body).foregroundStyle(SettingsMetrics.ink).background(SettingsMetrics.page)
-            .onAppear { focused = true }.onReceive(store.$networkAllowed.removeDuplicates()) { networkAllowed = $0 }.task(id: "\(attempt)-\(networkAllowed)") { await load() } }
-    private var header: some View { HStack(spacing: 9) { BinanceMark().fill(Color(hex: 0x9E6C03)).frame(width: 17, height: 17).frame(width: 34, height: 34)
-                .background(Color(hex: 0xFFF1D3), in: RoundedRectangle(cornerRadius: 10)).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) { Text(L("选择交易对")).font(.system(size: 15, weight: .semibold))
-                Text(L("币安 · USDT 永续合约")).font(.system(size: 11)).foregroundStyle(SettingsMetrics.muted) }
+                        Spacer()
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(SettingsMetrics.muted)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                }
+
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        LazyVStack(spacing: 2) {
+                            ForEach(Array(results.enumerated()), id: \.element.id) { index, asset in
+                                PickerRow(
+                                    asset: asset,
+                                    artwork: store.artworks[asset],
+                                    selected: selectedIndex == index
+                                ) {
+                                    choose(asset)
+                                }
+                                .id(asset.id)
+                            }
+                            if let manualContract {
+                                Button(LF("使用 %@", manualContract.symbol)) { choose(manualContract) }
+                                    .buttonStyle(SettingsActionStyle())
+                                    .padding(.vertical, 16)
+                            } else if results.isEmpty && !isLoading {
+                                Text(hasCatalog ? L("没有匹配的交易对") : L("输入完整交易对，例如 SOLUSDT"))
+                                    .font(SettingsMetrics.caption)
+                                    .foregroundStyle(SettingsMetrics.muted)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 32)
+                            }
+                        }
+                        .padding(6)
+                    }
+                    .onChange(of: selectedIndex) { next in
+                        guard let next, results.indices.contains(next) else { return }
+                        withAnimation(.easeOut(duration: 0.12)) {
+                            proxy.scrollTo(results[next].id, anchor: .center)
+                        }
+                    }
+                }
+                .background(alignment: .top) {
+                    if !isLoading {
+                        Rectangle()
+                            .fill(SettingsMetrics.divider)
+                            .frame(height: 0.5)
+                            .padding(.horizontal, 12)
+                    }
+                }
+            }
+            .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(SettingsMetrics.border, lineWidth: 0.8))
+        }
+        .padding(16)
+        .frame(width: 344, height: 400)
+        .font(SettingsMetrics.body)
+        .foregroundStyle(SettingsMetrics.ink)
+        .background(SettingsMetrics.page)
+        .onAppear { focused = true }
+        .onChange(of: query) { _ in selectedIndex = nil }
+        .modifier(PickerArrowNavigation(count: results.count, selectedIndex: $selectedIndex))
+        .onReceive(store.$networkAllowed.removeDuplicates()) { networkAllowed = $0 }
+        .task(id: "\(attempt)-\(networkAllowed)") { await load() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            BinanceMark()
+                .fill(Color(hex: 0x9E6C03))
+                .frame(width: 16, height: 16)
+                .frame(width: 32, height: 32)
+                .background(Color(hex: 0xFFF1D3), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color(hex: 0x9E6C03).opacity(0.12), lineWidth: 0.6))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("选择交易对"))
+                    .font(.system(size: 14.5, weight: .semibold))
+                Text(L("币安 · USDT 永续合约"))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsMetrics.muted)
+            }
             Spacer()
-            Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(SettingsMetrics.muted).frame(width: 26, height: 26)
-                    .background(SettingsMetrics.selection, in: Circle()).contentShape(Circle())
-            }.buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel(L("取消")).help(L("取消")) } }
-    private func searchField(_ results: [MarketAsset]) -> some View { HStack(spacing: 7) { Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(SettingsMetrics.muted).accessibilityHidden(true)
-            TextField(L("搜索 SOL、QQQ 或英伟达"), text: $query).textFieldStyle(.plain).focused($focused).onSubmit {
-                    if !search.isEmpty, results.count == 1, let asset = results.first { choose(asset) } else if let manualContract { choose(manualContract) } }
-            if isLoading { ProgressView().controlSize(.small).accessibilityLabel(L("正在加载币安交易对")) } else if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain).accessibilityLabel(L("清除搜索")) }
-        }.padding(.horizontal, 10).frame(height: 33).background(.white, in: RoundedRectangle(cornerRadius: 9)).overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? Color(hex: 0xC29546).opacity(0.65) : SettingsMetrics.divider)) }
-    private func choose(_ asset: MarketAsset) { select(asset)
-        dismiss() }
-    @MainActor private func load() async { guard store.networkAllowed else { contracts = MarketAsset.catalogShortcuts
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(closeHover ? SettingsMetrics.ink : SettingsMetrics.muted)
+                    .frame(width: 26, height: 26)
+                    .background(closeHover ? SettingsMetrics.raised : SettingsMetrics.card.opacity(0.85), in: Circle())
+                    .overlay(Circle().strokeBorder(SettingsMetrics.border, lineWidth: 0.6))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { closeHover = $0 }
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel(L("取消"))
+            .help(L("取消"))
+        }
+    }
+
+    private func searchField(_ results: [MarketAsset]) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(focused ? SettingsMetrics.accent : SettingsMetrics.muted)
+                .accessibilityHidden(true)
+            TextField(L("搜索 SOL、QQQ 或英伟达"), text: $query)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onSubmit {
+                    if let idx = selectedIndex, results.indices.contains(idx) {
+                        choose(results[idx])
+                    } else if !search.isEmpty, results.count == 1, let asset = results.first {
+                        choose(asset)
+                    } else if let manualContract {
+                        choose(manualContract)
+                    }
+                }
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel(L("正在加载币安交易对"))
+            } else if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("清除搜索"))
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+        .background(SettingsMetrics.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(focused ? SettingsMetrics.accent.opacity(0.55) : SettingsMetrics.border, lineWidth: focused ? 1.2 : 0.8)
+        )
+    }
+
+    private func choose(_ asset: MarketAsset) {
+        select(asset)
+        dismiss()
+    }
+
+    @MainActor private func load() async {
+        guard store.networkAllowed else {
+            contracts = MarketAsset.catalogShortcuts
             hasCatalog = false
             status = L("合约行情联网已关闭。")
             isLoading = false
-            return }
+            return
+        }
         isLoading = true
         status = nil
-        do { let loaded = try await store.loadContracts()
+        do {
+            let loaded = try await store.loadContracts()
             guard !Task.isCancelled else { return }
             contracts = loaded
             hasCatalog = true
-        } catch { guard !Task.isCancelled else { return }
-            status = L("币安目录暂不可用；可选常用交易对或输入完整符号。") }
-        isLoading = false } }
+        } catch {
+            guard !Task.isCancelled else { return }
+            status = L("币安目录暂不可用；可选常用交易对或输入完整符号。")
+        }
+        isLoading = false
+    }
+}
+
+private struct PickerArrowNavigation: ViewModifier {
+    let count: Int
+    @Binding var selectedIndex: Int?
+
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content
+                .onKeyPress(.downArrow) {
+                    guard count > 0 else { return .ignored }
+                    selectedIndex = selectedIndex.map { min($0 + 1, count - 1) } ?? 0
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    guard count > 0 else { return .ignored }
+                    if let current = selectedIndex {
+                        selectedIndex = current > 0 ? current - 1 : nil
+                    }
+                    return .handled
+                }
+        } else {
+            content
+        }
+    }
+}

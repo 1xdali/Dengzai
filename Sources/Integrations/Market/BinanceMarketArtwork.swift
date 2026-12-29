@@ -16,9 +16,10 @@ enum BinanceMarketArtwork { static let host = "bin.bnbstatic.com"
             guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url?.host == host, response.expectedContentLength <= limit else { return nil }; var data = Data()
             for try await byte in bytes { guard data.count < limit else { return nil }
                 data.append(byte) }
-            return pixelImage(data)
+            return decodeImage(data)
         } catch { return nil } }
-    static func pixelImage(_ data: Data) -> CGImage? { guard let source = CGImageSourceCreateWithData(data as CFData, nil), let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+    static func decodeImage(_ data: Data) -> CGImage? { guard let source = CGImageSourceCreateWithData(data as CFData, nil), let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = metadata[kCGImagePropertyPixelWidth] as? Int, (1...1024).contains(width), let height = metadata[kCGImagePropertyPixelHeight] as? Int, (1...1024).contains(height),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        return MarketPixelArt.pixelate(image) } }
+        return image }
+    static func pixelImage(_ data: Data) -> CGImage? { decodeImage(data).flatMap { MarketPixelArt.pixelate($0) } } }

@@ -181,16 +181,6 @@ import Combine
         }.store(in: &modeSubscriptions)
 
         notchExpansion.objectWillChange.sink { [weak self] _ in self?.scheduleModeUpdate(clockOnly: true) }.store(in: &modeSubscriptions)
-        Publishers.Merge(
-            CompanionAudioOutputStore.shared.$activeDeviceUIDs.dropFirst().map { _ in () },
-            CompanionAudioOutputStore.shared.$devices.dropFirst().map { _ in () }
-        ).sink { [weak self] _ in
-            DispatchQueue.main.async {
-                guard let self, self.notchExpansion.mode == .audio else { return }
-                self.notchExpansion.updateAudioDrawerHeight(CompanionAudioOutputDrawer.estimatedHeight(for: .shared))
-                self.scheduleModeUpdate(clockOnly: true)
-            }
-        }.store(in: &modeSubscriptions)
         NotchPreferences.shared.compactWidth.$fraction.dropFirst().sink { [weak self] _ in
             self?.scheduleCompactBarResize()
         }.store(in: &modeSubscriptions)

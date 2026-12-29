@@ -5,7 +5,7 @@ enum TradingViewMarketArtwork { static let searchHost = "symbol-search.tradingvi
     private static let limit = 256 * 1024
     static func load(_ asset: MarketAsset, session: URLSession) async -> CGImage? { guard let id = await logoID(for: asset, session: session), !Task.isCancelled, let url = logoURL(id),
               let data = await fetch(url, host: logoHost, session: session), !Task.isCancelled else { return nil }
-        return await MainActor.run { rasterize(data) }.flatMap { MarketPixelArt.pixelate($0) } }
+        return await MainActor.run { rasterize(data) } }
     static func searchURL(for asset: MarketAsset) -> URL? { var components = URLComponents()
         components.scheme = "https"; components.host = searchHost; components.path = "/symbol_search/v3/"
         components.queryItems = [.init(name: "text", value: searchText(for: asset)), .init(name: "exchange", value: "BINANCE"), .init(name: "domain", value: "production"), .init(name: "lang", value: "en")]
