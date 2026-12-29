@@ -28,15 +28,15 @@ enum NotionFieldType: String, Codable, Equatable, Sendable {
         case .title: return "pencil.line"
         case .richText: return "text.alignleft"
         case .number: return "number"
-        case .select: return "chevron.down.circle.fill"
-        case .multiSelect: return "tag.fill"
-        case .status: return "circle.inset.filled"
+        case .select: return "chevron.down"
+        case .multiSelect: return "tag"
+        case .status: return "record.circle"
         case .date: return "calendar"
-        case .checkbox: return "checkmark.circle.fill"
+        case .checkbox: return "checkmark"
         case .url: return "link"
-        case .email: return "envelope.fill"
-        case .phoneNumber: return "phone.fill"
-        case .files: return "photo.stack.fill"
+        case .email: return "envelope"
+        case .phoneNumber: return "phone"
+        case .files: return "photo"
         }
     }
 }
@@ -358,12 +358,19 @@ enum NotionFormPayload {
         return titleFields + otherFields
     }
 
-    var filledFieldCount: Int {
+    var explicitFilledFieldCount: Int {
         formFields.filter { !(values[$0.name]?.isEmpty ?? true) }.count
     }
 
+    var filledFieldCount: Int {
+        guard hasAnyInput else { return 0 }
+        return formFields.filter { field in
+            field.type == .checkbox || !(values[field.name]?.isEmpty ?? true)
+        }.count
+    }
+
     var hasAnyInput: Bool {
-        filledFieldCount > 0 || bodyMarkdown.contains(where: { !$0.isWhitespace })
+        explicitFilledFieldCount > 0 || bodyMarkdown.contains(where: { !$0.isWhitespace })
     }
 
     var hiddenFieldCount: Int {

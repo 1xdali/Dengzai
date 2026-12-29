@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum NotionFormSubPane: Equatable {
     case write, fields, tables, history
@@ -125,29 +126,163 @@ struct NotionFormSheet: View {
     var onEdit: () -> Void = {}
 
     @State private var hoveredRow: String?
+    @State private var activeField: String?
+    @State private var openedPopoverField: String?
+    @State private var keyMonitor: Any?
     @FocusState private var focusedField: String?
 
     private var p: TactileMonoPalette { TactileMonoPalette(theme: palette) }
 
     private var fields: [NotionFieldSchema] { store.formFields }
 
-    private var textFocusableFieldNames: [String] {
-        fields.compactMap { field in
+    private func isTextEditable(_ type: NotionFieldType) -> Bool {
+        switch type {
+        case .title, .richText, .number, .url, .email, .phoneNumber: return true
+        default: return false
+        }
+    }
+
+    private func activateField(_ name: String, openPopover: Bool) {
+        guard let field = fields.first(where: { $0.name == name }) else { return }
+        activeField = name
+        if isTextEditable(field.type) {
+            openedPopoverField = nil
+            focusedField = name
+        } else {
+            focusedField = nil
+            NSApp.keyWindow?.makeFirstResponder(nil)
             switch field.type {
-            case .title, .richText, .number, .url, .email, .phoneNumber: return field.name
-            default: return nil
+            case .select, .status, .multiSelect, .date:
+                openedPopoverField = openPopover ? name : nil
+            default:
+                openedPopoverField = nil
             }
         }
     }
 
-    private func advanceFocus(from currentName: String) {
-        let list = textFocusableFieldNames
-        guard let idx = list.firstIndex(of: currentName) else { return }
-        let nextIdx = idx + 1
-        if list.indices.contains(nextIdx) {
-            focusedField = list[nextIdx]
+    private func stepField(direction: Int) {
+        let names = fields.map(\.name)
+        guard !names.isEmpty else { return }
+        let current = focusedField ?? activeField
+        let nextIndex: Int
+        if let current, let idx = names.firstIndex(of: current) {
+            nextIndex = (idx + direction + names.count) % names.count
         } else {
-            focusedField = nil
+            nextIndex = direction >= 0 ? 0 : names.count - 1
+        }
+        activateField(names[nextIndex], openPopover: true)
+    }
+
+    private func advanceFocus(from currentName: String) {
+        activeField = currentName
+        stepField(direction: 1)
+    }
+
+    private func popoverBinding(for name: String) -> Binding<Bool> {
+        Binding(
+            get: { openedPopoverField == name },
+            set: { open in
+                if open {
+                    activeField = name
+                    focusedField = nil
+                    openedPopoverField = name
+                } else if openedPopoverField == name {
+                    openedPopoverField = nil
+                }
+            }
+        )
+    }
+
+    private func triggerActiveNonTextAction() {
+        guard let name = activeField, let field = fields.first(where: { $0.name == name }) else { return }
+        switch field.type {
+        case .checkbox:
+            onEdit()
+            let current: Bool = {
+                if case .checkbox(let b) = store.values[name] { return b }
+                return false
+            }()
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) {
+                store.setValue(.checkbox(!current), for: name)
+            }
+        case .select, .status, .multiSelect, .date:
+            openedPopoverField = (openedPopoverField == name) ? nil : name
+        case .files:
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = true
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowedContentTypes = [.image, .pdf, .data]
+            if panel.runModal() == .OK {
+                for url in panel.urls {
+                    store.addLocalFile(url: url, to: name)
+                }
+            }
+        default:
+            break
+        }
+    }
+
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard pane == .write, store.canEditForm, !fields.isEmpty else { return false }
+                if let editor = event.window?.firstResponder as? NSTextView, editor.hasMarkedText() {
+                    return false
+                }
+                let inFormTextField = focusedField != nil
+                let hasOpenPopover = openedPopoverField != nil
+                let isEditingExternalText = !inFormTextField && !hasOpenPopover && (event.window?.firstResponder is NSTextView)
+
+                // Tab / Shift+Tab: step strictly through formFields in display order
+                if event.keyCode == 48 && (mods.isEmpty || mods == .shift) {
+                    guard !isEditingExternalText else { return false }
+                    guard inFormTextField || hasOpenPopover || activeField != nil else { return false }
+                    let direction = mods == .shift ? -1 : 1
+                    stepField(direction: direction)
+                    return true
+                }
+
+                // Escape closes open popover or clears non-text row selection
+                if event.keyCode == 53 && mods.isEmpty {
+                    if openedPopoverField != nil {
+                        openedPopoverField = nil
+                        return true
+                    }
+                    if !inFormTextField && activeField != nil {
+                        activeField = nil
+                        return true
+                    }
+                    return false
+                }
+
+                // Space / Return activates focused non-text row when no popover is open
+                if !inFormTextField && !hasOpenPopover && !isEditingExternalText, activeField != nil {
+                    if (event.keyCode == 49 || event.keyCode == 36) && mods.isEmpty {
+                        triggerActiveNonTextAction()
+                        return true
+                    }
+                    // Cmd+V pastes attachment when active row is a files field
+                    if event.keyCode == 9 && mods == .command,
+                       let name = activeField,
+                       fields.first(where: { $0.name == name })?.type == .files {
+                        onEdit()
+                        store.pasteAttachment(to: name)
+                        return true
+                    }
+                }
+                return false
+            }
+            return handled ? nil : event
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
         }
     }
 
@@ -246,37 +381,44 @@ struct NotionFormSheet: View {
                 .stroke(p.border, lineWidth: 0.85)
         )
         .disabled(!store.canEditForm)
+        .onAppear { installKeyMonitor() }
+        .onDisappear { removeKeyMonitor() }
+        .onChange(of: focusedField) { next in
+            if let next {
+                activeField = next
+                openedPopoverField = nil
+            }
+        }
+        .onChange(of: pane) { next in
+            if next != .write {
+                openedPopoverField = nil
+            }
+        }
     }
 
     private func formRow(_ field: NotionFieldSchema, isFirst: Bool, isLast: Bool) -> some View {
         let isTitle = field.type == .title
-        let topAligned = field.type == .multiSelect || field.type == .files
         let isHovered = hoveredRow == field.id
-        let isFocused = focusedField == field.name
+        let isFocused = focusedField == field.name || activeField == field.name
         let isFilled = !(store.values[field.name]?.isEmpty ?? true)
+        let topAligned = (field.type == .multiSelect || field.type == .files) && isFilled
         let tint = p.fieldTint(field.type)
-        let isTextEditable: Bool = {
-            switch field.type {
-            case .title, .richText, .number, .url, .email, .phoneNumber: return true
-            default: return false
-            }
-        }()
 
         return HStack(alignment: topAligned ? .top : .center, spacing: 0) {
             // Left structured label column
             HStack(alignment: topAligned ? .top : .center, spacing: 6) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(tint.opacity(isFilled || isFocused ? (p.dark ? 0.22 : 0.14) : (p.dark ? 0.09 : 0.065)))
+                        .fill(tint.opacity(isFilled || isFocused ? (p.dark ? 0.18 : 0.11) : (p.dark ? 0.09 : 0.065)))
                         .frame(width: 19, height: 19)
                         .overlay(
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .stroke(tint.opacity(isFilled || isFocused ? 0.30 : 0.10), lineWidth: 0.5)
+                                .stroke(tint.opacity(isFilled || isFocused ? 0.22 : 0.10), lineWidth: 0.5)
                         )
                     Image(systemName: field.type.symbolName)
-                        .symbolRenderingMode(.hierarchical)
+                        .symbolRenderingMode(.monochrome)
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(isFilled || isFocused ? tint : (isHovered ? tint.opacity(0.88) : p.inkMuted))
+                        .foregroundStyle(isFilled || isFocused ? tint : (isHovered ? p.inkSecondary : p.inkMuted))
                 }
                 .padding(.top, topAligned ? 2 : 0)
 
@@ -294,12 +436,11 @@ struct NotionFormSheet: View {
             .frame(maxHeight: .infinity, alignment: topAligned ? .topLeading : .leading)
             .background(isFocused ? p.accent.opacity(p.dark ? 0.08 : 0.05) : p.labelColumnBg)
 
-            // Crisp vertical column divider (highlights with accent when row is focused)
+            // Crisp continuous vertical column divider
             Rectangle()
-                .fill(isFocused ? p.accent.opacity(0.75) : p.gridLine)
-                .frame(width: isFocused ? 1.5 : 0.5)
+                .fill(p.gridLine)
+                .frame(width: 0.5)
                 .frame(maxHeight: .infinity)
-                .animation(.easeOut(duration: 0.14), value: isFocused)
 
             // Right fillable value cell
             fieldControl(field)
@@ -313,7 +454,7 @@ struct NotionFormSheet: View {
                 )
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if isTextEditable { focusedField = field.name }
+                    activateField(field.name, openPopover: false)
                 }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -356,6 +497,8 @@ struct NotionFormSheet: View {
         case .checkbox:
             let binding = checkboxBinding(field.name)
             Button {
+                activeField = field.name
+                focusedField = nil
                 onEdit()
                 withAnimation(.spring(response: 0.24, dampingFraction: 0.78)) { binding.wrappedValue.toggle() }
             } label: {
@@ -377,19 +520,36 @@ struct NotionFormSheet: View {
             .buttonStyle(.plain)
             .accessibilityLabel(field.name)
         case .select, .status:
-            TactileSingleSelect(field: field, selection: selectBinding(field.name), palette: p)
+            TactileSingleSelect(
+                field: field,
+                selection: selectBinding(field.name),
+                palette: p,
+                showingPopover: popoverBinding(for: field.name)
+            )
         case .multiSelect:
-            TactileMultiSelect(field: field, selections: multiSelectBinding(field.name), palette: p)
+            TactileMultiSelect(
+                field: field,
+                selections: multiSelectBinding(field.name),
+                palette: p,
+                showingPopover: popoverBinding(for: field.name)
+            )
         case .date:
             TactileDateControl(
                 value: Binding(
                     get: { datePair(field.name) },
                     set: { onEdit(); store.setValue(.date($0.date, includeTime: $0.includeTime), for: field.name) }
                 ),
-                palette: p
+                palette: p,
+                showingPopover: popoverBinding(for: field.name),
+                onInteract: { activeField = field.name; focusedField = nil }
             )
         case .files:
-            TactileFilesControl(field: field, store: store, palette: p)
+            TactileFilesControl(
+                field: field,
+                store: store,
+                palette: p,
+                onInteract: { activeField = field.name; focusedField = nil }
+            )
         }
     }
 
@@ -542,7 +702,7 @@ struct NotionFormSubPaneContent: View {
                                     .fill(tint.opacity(hidden ? 0.05 : (p.dark ? 0.2 : 0.12)))
                                     .frame(width: 20, height: 20)
                                 Image(systemName: field.type.symbolName)
-                                    .symbolRenderingMode(.hierarchical)
+                                    .symbolRenderingMode(.monochrome)
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(hidden ? p.inkFaint : tint)
                             }

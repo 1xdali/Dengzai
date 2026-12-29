@@ -165,7 +165,7 @@ struct CompanionItemView: View {
     var body: some View {
         switch item {
         case .market:
-            if let market { NotchMarketView(store: market) } else { Color.clear.frame(width: 0) }
+            if let market { NotchMarketView(store: market, close: close) } else { Color.clear.frame(width: 0) }
         case .aiUsage:
             NotchAIUsageView(preferences: preferences)
         case .weather:
@@ -356,12 +356,22 @@ struct UnevenNotchShape: Shape {
 struct NotchMarketView: View {
     @ObservedObject var store: MarketStore
     var open: () async -> String? = { await TradingViewLauncher.open() }
+    var close: () -> Void = {}
     @ObservedObject private var preferences = NotchPreferences.shared
     @State private var notice: String?
+    @State private var hovering = false
+
     var body: some View {
-        Button { Task { notice = await open() } } label: {
-            CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price, artwork: store.artworks[preferences.marketAsset], style: preferences.appearanceStyle)
-        }.buttonStyle(CompanionPressStyle())
+        let trigger: (NSView) -> Void = { _ in
+            close()
+            Task { @MainActor in
+                notice = await open()
+            }
+        }
+        CompanionMarketLabel(asset: preferences.marketAsset, price: store.quotes[preferences.marketAsset]?.price, artwork: store.artworks[preferences.marketAsset], style: preferences.appearanceStyle)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white.opacity(hovering ? 0.12 : 0)))
+            .overlay { CompanionAnchorButtonOverlay(onLeftClick: trigger) }
+            .onHover { hovering = $0 }
             .help(CompanionItem.market.detail)
             .accessibilityValue(store.quotes[preferences.marketAsset].map { MarketFormat.price($0.price, asset: preferences.marketAsset) } ?? "—")
             .accessibilityLabel(LF("%@ 价格，来源 Binance 币安 USDT 永续合约，打开 TradingView", preferences.marketAsset.name))

@@ -16,19 +16,19 @@ struct CollaborationCardShell<Background: View, Artwork: View>: View { let name:
     @ViewBuilder let artwork: () -> Artwork
     var body: some View { let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         ZStack(alignment: .trailing) { background().allowsHitTesting(false)
-            HStack(spacing: 8) { VStack(alignment: .leading, spacing: 5) { HStack(spacing: 6) { Text(name).font(nameFont ?? .system(size: 15.5, weight: .bold, design: .rounded)).foregroundStyle(palette.ink).lineLimit(1)
+            HStack(spacing: 6) { VStack(alignment: .leading, spacing: 5) { HStack(spacing: 6) { Text(name).font(nameFont ?? .system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(palette.ink).lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                         Text(badge).font(.system(size: 9.5, weight: .semibold, design: .rounded)).foregroundStyle(badgeInk).lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false).padding(.horizontal, 6.5).padding(.vertical, 2).background(Capsule().fill(badgeFill)) }
+                            .fixedSize(horizontal: true, vertical: false).padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(badgeFill)) }
                     HStack(spacing: 5) { ForEach(Array(dotColors.enumerated()), id: \.offset) { _, dot in
                             Circle().fill(dot).frame(width: 6.5, height: 6.5).overlay(Circle().stroke(palette.ink.opacity(0.20), lineWidth: 0.6)) }
                         Text(subtitle).font(.system(size: 10.5, weight: .medium)).foregroundStyle(palette.muted).lineLimit(1).fixedSize(horizontal: true, vertical: false).padding(.leading, 2) }
                 }.layoutPriority(1)
                 Spacer(minLength: 4)
-                artwork().frame(width: 78, height: 60, alignment: .center).allowsHitTesting(false)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.system(size: 16, weight: .semibold)).foregroundStyle(selected ? palette.accent : palette.muted.opacity(0.65))
-            }.padding(.leading, 16).padding(.trailing, 12).frame(maxHeight: .infinity)
-        }.frame(height: 74).overlay(alignment: .leading) { VStack(spacing: 0) { ForEach(Array(spineColors.enumerated()), id: \.offset) { _, color in
+                artwork().frame(width: 64, height: 54, alignment: .center).allowsHitTesting(false)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.system(size: 15.5, weight: .semibold)).foregroundStyle(selected ? palette.accent : palette.muted.opacity(0.65))
+            }.padding(.leading, 14).padding(.trailing, 10).frame(maxHeight: .infinity)
+        }.frame(maxWidth: .infinity).frame(height: 70).overlay(alignment: .leading) { VStack(spacing: 0) { ForEach(Array(spineColors.enumerated()), id: \.offset) { _, color in
                     color }
             }.frame(width: 4.5)
         }.clipShape(shape).overlay(shape.strokeBorder(selected ? palette.accent : palette.ink.opacity(palette.isDark ? 0.22 : 0.16), lineWidth: selected ? 1.8 : 1.0)).shadow(

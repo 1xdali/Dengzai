@@ -36,6 +36,7 @@ struct ClockSoundSwitchArtwork: View {
                 cell.drawCap(in: bounds) } } } }
 final class ClockSoundSlider: NSSlider { var changed: ((Bool) -> Void)?
     var tracking = false
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self)
         tracking = true
         defer { tracking = false }

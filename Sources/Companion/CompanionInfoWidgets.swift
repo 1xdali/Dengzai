@@ -101,6 +101,7 @@ struct CompanionAnchorButtonOverlay: NSViewRepresentable {
     final class AnchorClickNSView: NSView {
         var onLeftClick: ((NSView) -> Void)?
         var onRightClick: ((NSView) -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? {
             guard bounds.contains(convert(point, from: superview)), let type = NSApp.currentEvent?.type else { return nil }
             if (type == .rightMouseDown || type == .rightMouseUp), onRightClick != nil { return self }

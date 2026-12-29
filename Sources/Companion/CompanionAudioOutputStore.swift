@@ -392,6 +392,27 @@ final class CoreAudioOutputBackend: AudioOutputBackend, @unchecked Sendable {
     }
 
     private func copySubDeviceUIDs(aggregateID: AudioDeviceID) -> [String] {
+        var activeAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioAggregateDevicePropertyActiveSubDeviceList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var size: UInt32 = 0
+        if AudioObjectHasProperty(aggregateID, &activeAddr),
+           AudioObjectGetPropertyDataSize(aggregateID, &activeAddr, 0, nil, &size) == noErr,
+           size > 0 {
+            let count = Int(size) / MemoryLayout<AudioDeviceID>.size
+            var ids = [AudioDeviceID](repeating: 0, count: count)
+            if AudioObjectGetPropertyData(aggregateID, &activeAddr, 0, nil, &size, &ids) == noErr {
+                let uids = ids
+                    .filter { isDeviceAlive($0) }
+                    .compactMap { copyStringProperty(objectID: $0, selector: kAudioDevicePropertyDeviceUID) }
+                if !uids.isEmpty {
+                    return uids
+                }
+            }
+        }
+
         var fullAddr = AudioObjectPropertyAddress(
             mSelector: kAudioAggregateDevicePropertyFullSubDeviceList,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -399,26 +420,13 @@ final class CoreAudioOutputBackend: AudioOutputBackend, @unchecked Sendable {
         )
         if AudioObjectHasProperty(aggregateID, &fullAddr) {
             var value: Unmanaged<CFArray>?
-            var size = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
-            if AudioObjectGetPropertyData(aggregateID, &fullAddr, 0, nil, &size, &value) == noErr,
+            var fullSize = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
+            if AudioObjectGetPropertyData(aggregateID, &fullAddr, 0, nil, &fullSize, &value) == noErr,
                let list = value?.takeRetainedValue() as? [String], !list.isEmpty {
                 return list
             }
         }
-
-        var activeAddr = AudioObjectPropertyAddress(
-            mSelector: kAudioAggregateDevicePropertyActiveSubDeviceList,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size: UInt32 = 0
-        guard AudioObjectHasProperty(aggregateID, &activeAddr),
-              AudioObjectGetPropertyDataSize(aggregateID, &activeAddr, 0, nil, &size) == noErr,
-              size > 0 else { return [] }
-        let count = Int(size) / MemoryLayout<AudioDeviceID>.size
-        var ids = [AudioDeviceID](repeating: 0, count: count)
-        guard AudioObjectGetPropertyData(aggregateID, &activeAddr, 0, nil, &size, &ids) == noErr else { return [] }
-        return ids.compactMap { copyStringProperty(objectID: $0, selector: kAudioDevicePropertyDeviceUID) }
+        return []
     }
 
     private func readOutputVolume(deviceID: AudioDeviceID) -> (Float, Bool) {
@@ -568,6 +576,7 @@ final class CompanionAudioOutputStore: ObservableObject {
     private let enableVolumeKeyInterceptor: Bool
     private var volumeKeyInterceptor: CompanionVolumeKeyInterceptor?
     private var managedAggregateID: AudioDeviceID?
+    private var lastAutoHealedAggregateID: AudioDeviceID?
     private var preMuteVolumes: [String: Float] = [:]
     private var monitoring = false
     private var operationGeneration: UInt64 = 0
@@ -641,10 +650,18 @@ final class CompanionAudioOutputStore: ObservableObject {
 
         var activeUIDs: [String] = []
         var multiActive = false
+        var shouldAutoHealToUID: String?
+        var autoHealSourceID: AudioDeviceID?
 
         if let defaultID, let defaultRaw = rawDevices.first(where: { $0.deviceID == defaultID }) {
-            if defaultRaw.uid == Self.managedAggregateUID || (defaultRaw.isAggregate && !defaultRaw.subDeviceUIDs.isEmpty) {
+            if defaultRaw.uid == Self.managedAggregateUID || defaultRaw.isAggregate {
                 activeUIDs = defaultRaw.subDeviceUIDs.filter { rawByUID[$0] != nil }
+                if activeUIDs.count < 2, !isRouting, lastAutoHealedAggregateID != defaultRaw.deviceID {
+                    shouldAutoHealToUID = activeUIDs.first
+                        ?? selectableRaw.first(where: { $0.transport == .builtIn && !$0.isAggregate })?.uid
+                        ?? selectableRaw.first(where: { !$0.isAggregate })?.uid
+                    autoHealSourceID = defaultRaw.deviceID
+                }
                 multiActive = activeUIDs.count >= 2
             } else if rawByUID[defaultRaw.uid] != nil {
                 activeUIDs = [defaultRaw.uid]
@@ -680,6 +697,11 @@ final class CompanionAudioOutputStore: ObservableObject {
         isMultiOutputActive = multiActive
         masterClockUID = multiActive ? resolveMasterUID(in: activeUIDs, devices: mapped) : nil
         syncVolumeKeyInterceptor()
+
+        if let fallbackUID = shouldAutoHealToUID, let orphanedID = autoHealSourceID {
+            lastAutoHealedAggregateID = orphanedID
+            applySelection([fallbackUID])
+        }
     }
 
     func syncVolumeKeyInterceptor() {
@@ -958,6 +980,7 @@ final class CompanionAudioOutputStore: ObservableObject {
         if runSynchronously {
             let (newID, err, raw, def) = executeRouting()
             managedAggregateID = newID
+            if newID != nil { lastAutoHealedAggregateID = nil }
             lastError = err
             isRouting = false
             applySnapshot(rawDevices: raw, defaultID: def)
@@ -969,6 +992,7 @@ final class CompanionAudioOutputStore: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self, self.operationGeneration == generation else { return }
                 self.managedAggregateID = newID
+                if newID != nil { self.lastAutoHealedAggregateID = nil }
                 self.lastError = err
                 self.isRouting = false
                 self.applySnapshot(rawDevices: raw, defaultID: def)

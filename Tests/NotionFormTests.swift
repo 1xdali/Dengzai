@@ -150,6 +150,26 @@ func testNotionFormSchemaAndPayload() throws {
     store.clearForm()
     XCTAssertEqual(store.bodyMarkdown, "")
     XCTAssertFalse(store.hasAnyInput)
+
+    // Checkbox fields count as filled (whether on or off) once the user starts filling the form.
+    let checkboxSchema = NotionDatabaseSchema(id: "db-cb", name: "复盘表", url: nil,
+                                              fields: [
+                                                NotionFieldSchema(id: "t", name: "标的", type: .title),
+                                                NotionFieldSchema(id: "c", name: "上头 (纪律)", type: .checkbox)
+                                              ])
+    store.schema = checkboxSchema
+    XCTAssertEqual(store.filledFieldCount, 0)
+    XCTAssertFalse(store.hasAnyInput)
+    store.setValue(.text("BTC"), for: "标的")
+    XCTAssertEqual(store.filledFieldCount, 2)
+    store.setValue(.checkbox(true), for: "上头 (纪律)")
+    XCTAssertEqual(store.filledFieldCount, 2)
+    store.setValue(.checkbox(false), for: "上头 (纪律)")
+    XCTAssertEqual(store.filledFieldCount, 2)
+    store.clearForm()
+    XCTAssertEqual(store.filledFieldCount, 0)
+    XCTAssertFalse(store.hasAnyInput)
+    store.schema = schema
     // Applying a record initializes the field values through the store's normal draft API.
     store.applyRecordTemplate(NotionFormRecord(id: UUID(), databaseID: schema.id, databaseName: schema.name,
                                                title: "初稿", summary: "", pageURL: "", createdAt: Date(),

@@ -27,6 +27,9 @@ enum MusicProvider: String, CaseIterable {
             return true
         }
         let configuration = NSWorkspace.OpenConfiguration(); configuration.activates = activate
+        var cleanEnv = ProcessInfo.processInfo.environment
+        cleanEnv.removeValue(forKey: "ELECTRON_RUN_AS_NODE")
+        configuration.environment = cleanEnv
         return (try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)) != nil } }
 struct SpotifyMusicExecutor: MusicExecuting { static let unavailable = NSError(domain: "SpotifyMusic", code: 1)
     private static let artworkSession: URLSession = { let configuration = URLSessionConfiguration.ephemeral

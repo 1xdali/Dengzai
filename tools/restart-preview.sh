@@ -14,4 +14,4 @@ if application id "local.dali.dengzai" is running then
     error "灯仔未正常退出，停止启动新版；未强制终止。"
 end if
 APPLESCRIPT
-open "$APP"
+env -u ELECTRON_RUN_AS_NODE open "$APP"

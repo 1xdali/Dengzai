@@ -7,7 +7,8 @@ import UniformTypeIdentifiers
 struct TactileDateControl: View {
     @Binding var value: (date: Date?, includeTime: Bool)
     let palette: TactileMonoPalette
-    @State private var showingPopover = false
+    @Binding var showingPopover: Bool
+    var onInteract: () -> Void = {}
     @State private var hoveredSeg: Int?
 
     @ObservedObject private var languageStore = AppLanguageStore.shared
@@ -64,9 +65,10 @@ struct TactileDateControl: View {
                 .help(L("清空日期"))
             } else {
                 HStack(spacing: 2) {
-                    trackPill(index: 0, title: L("今天")) { value = (Date(), false) }
-                    trackPill(index: 1, title: L("此刻")) { value = (Date(), true) }
+                    trackPill(index: 0, title: L("今天")) { onInteract(); value = (Date(), false) }
+                    trackPill(index: 1, title: L("此刻")) { onInteract(); value = (Date(), true) }
                     Button {
+                        onInteract()
                         if value.date == nil { value = (Date(), false) }
                         showingPopover = true
                     } label: {
@@ -359,7 +361,7 @@ struct TactileSingleSelect: View {
     let field: NotionFieldSchema
     @Binding var selection: String?
     let palette: TactileMonoPalette
-    @State private var showingPopover = false
+    @Binding var showingPopover: Bool
     @State private var query = ""
     @State private var hoveredID: String?
 
@@ -392,7 +394,12 @@ struct TactileSingleSelect: View {
         .buttonStyle(.plain)
         .popover(isPresented: $showingPopover, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
-                popoverSearchBar(placeholder: L("搜索选项…"), query: $query, palette: palette)
+                popoverSearchBar(placeholder: L("搜索选项…"), query: $query, palette: palette) {
+                    if let first = filtered.first {
+                        selection = first.name
+                        showingPopover = false
+                    }
+                }
 
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 2) {
@@ -447,7 +454,7 @@ struct TactileMultiSelect: View {
     let field: NotionFieldSchema
     @Binding var selections: [String]
     let palette: TactileMonoPalette
-    @State private var showingPopover = false
+    @Binding var showingPopover: Bool
     @State private var query = ""
     @State private var hoveredID: String?
 
@@ -555,10 +562,13 @@ struct TactileMultiSelect: View {
     }
 }
 
-private func popoverSearchBar(placeholder: String, query: Binding<String>, palette: TactileMonoPalette) -> some View {
+private func popoverSearchBar(placeholder: String, query: Binding<String>, palette: TactileMonoPalette, onSubmit: @escaping () -> Void = {}) -> some View {
     HStack(spacing: 7) {
         Image(systemName: "magnifyingglass").font(.system(size: 11.5)).foregroundStyle(palette.inkMuted)
-        TextField(placeholder, text: query).textFieldStyle(.plain).font(.system(size: 13.5))
+        TextField(placeholder, text: query)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13.5))
+            .onSubmit(onSubmit)
     }
     .padding(.horizontal, 10).padding(.vertical, 7.5)
     .background(palette.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -571,6 +581,7 @@ struct TactileFilesControl: View {
     let field: NotionFieldSchema
     @ObservedObject var store: NotionFormStore
     let palette: TactileMonoPalette
+    var onInteract: () -> Void = {}
     @State private var showingURLPopover = false
     @State private var urlDraft = ""
     @State private var isDropTargeted = false
@@ -592,6 +603,7 @@ struct TactileFilesControl: View {
             }
             HStack(spacing: 1) {
                 segmentPill(index: 0, symbol: "link", hierarchical: false, title: L("外链")) {
+                    onInteract()
                     urlDraft = ""
                     showingURLPopover = true
                 }
@@ -617,10 +629,12 @@ struct TactileFilesControl: View {
                 }
 
                 segmentPill(index: 1, symbol: "photo.fill", hierarchical: true, title: L("文件")) {
+                    onInteract()
                     pickLocalFiles()
                 }
 
                 segmentPill(index: 2, symbol: "doc.on.clipboard.fill", hierarchical: true, title: L("粘贴")) {
+                    onInteract()
                     store.pasteAttachment(to: field.name)
                 }
             }

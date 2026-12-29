@@ -1,16 +1,68 @@
 import SwiftUI
-struct NotchModeIcon: View { var size: CGFloat = 22
-    var body: some View { ZStack(alignment: .top) { RoundedRectangle(cornerRadius: 3).strokeBorder(lineWidth: 1.5)
-            UnevenNotchShape().fill().frame(width: size * 0.42, height: size * 0.15).padding(.top, 0.7)
-        }.frame(width: size * 0.82, height: size * 0.68).accessibilityHidden(true) } }
-struct FloatingClockIcon: View { var size: CGFloat = 18
-    var body: some View { VStack(spacing: 0) { ZStack { RoundedRectangle(cornerRadius: 3).strokeBorder(lineWidth: 1.4)
-                HStack(spacing: 2) { RoundedRectangle(cornerRadius: 0.5).strokeBorder(lineWidth: 1.1).frame(width: size * 0.18, height: size * 0.24)
-                    VStack(spacing: 2) { Circle().frame(width: 1.3, height: 1.3); Circle().frame(width: 1.3, height: 1.3) }
-                    RoundedRectangle(cornerRadius: 0.5).strokeBorder(lineWidth: 1.1).frame(width: size * 0.18, height: size * 0.24) }
-            }.frame(width: size, height: size * 0.65)
-            HStack { Rectangle().frame(width: 2, height: 2); Spacer(); Rectangle().frame(width: 2, height: 2) }.frame(width: size * 0.62)
-        }.accessibilityHidden(true) } }
+struct NotchModeIcon: View {
+    var size: CGFloat = 22
+    var hovered: Bool = false
+    var body: some View {
+        ZStack(alignment: .top) {
+            RoundedRectangle(cornerRadius: 3).strokeBorder(lineWidth: 1.5)
+            UnevenNotchShape()
+                .fill()
+                .frame(
+                    width: size * (hovered ? 0.52 : 0.42),
+                    height: size * (hovered ? 0.19 : 0.15)
+                )
+                .padding(.top, 0.7)
+        }
+        .frame(width: size * 0.82, height: size * 0.68)
+        .accessibilityHidden(true)
+    }
+}
+
+struct FloatingClockIcon: View {
+    var size: CGFloat = 18
+    var hovered: Bool = false
+    var body: some View {
+        let digitW = size * 0.18
+        let digitH = size * 0.24
+        VStack(spacing: 0) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 3).strokeBorder(lineWidth: 1.4)
+                HStack(spacing: 2) {
+                    digitSlot(width: digitW, height: digitH)
+                    VStack(spacing: 2) {
+                        Circle().frame(width: 1.3, height: 1.3)
+                        Circle().frame(width: 1.3, height: 1.3)
+                    }
+                    digitSlot(width: digitW, height: digitH)
+                }
+            }
+            .frame(width: size, height: size * 0.65)
+            HStack {
+                Rectangle().frame(width: 2, height: 2)
+                Spacer()
+                Rectangle().frame(width: 2, height: 2)
+            }
+            .frame(width: size * 0.62)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func digitSlot(width: CGFloat, height: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 0.5).strokeBorder(lineWidth: 1.1)
+                .frame(width: width, height: height)
+                .offset(y: hovered ? -height - 1 : 0)
+                .opacity(hovered ? 0 : 1)
+            Capsule()
+                .frame(width: 1.25, height: height)
+                .offset(y: hovered ? 0 : height + 1)
+                .opacity(hovered ? 1 : 0)
+        }
+        .frame(width: width, height: height + 1)
+        .clipped()
+    }
+}
+
 struct ModeJumpControl: View {
     @Environment(\.siliconePalette) private var silicone
     @Environment(\.blueprintPalette) private var blueprint
@@ -24,28 +76,43 @@ struct ModeJumpControl: View {
     let notch: () -> Void
     @State private var hoveringClock = false
     @State private var hoveringNotch = false
-    var body: some View { HStack(spacing: 3) { Button { ClockClick.perform(clock) } label: { FloatingClockIcon(size: 18)
-                .scaleEffect(hoveringClock && !reduceMotion ? 1.07 : 1)
-                .offset(y: hoveringClock && !reduceMotion ? -0.5 : 0)
-                .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: hoveringClock)
-                .frame(width: 26, height: 26).contentShape(Rectangle()) }
-                .onHover { hoveringClock = $0 }
-                .accessibilityLabel(L("切换到时钟"))
+    var body: some View {
+        HStack(spacing: 3) {
+            Button { ClockClick.perform(clock) } label: {
+                FloatingClockIcon(size: 18, hovered: hoveringClock && !reduceMotion)
+                    .foregroundStyle(ink.opacity(hoveringClock ? 0.98 : 0.78))
+                    .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.64), value: hoveringClock)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .onHover { hoveringClock = $0 }
+            .accessibilityLabel(L("切换到时钟"))
+
             modeDivider
-            Button { ClockClick.perform(notch) } label: { NotchModeIcon(size: 20)
-                .scaleEffect(hoveringNotch && !reduceMotion ? 1.07 : 1)
-                .offset(y: hoveringNotch && !reduceMotion ? -0.5 : 0)
-                .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: hoveringNotch)
-                .frame(width: 26, height: 26).contentShape(Rectangle()) }
-                .onHover { hoveringNotch = $0 }
-                .accessibilityLabel(L("切换到陪伴"))
-        }.buttonStyle(SiliconeIconButtonStyle(verticalInset: 2)).padding(.horizontal, 5).foregroundStyle(ink).background { if let silicone { SiliconeKeySurface(palette: silicone, radius: 13)
-                } else if let pixel { PixelControlSurface(palette: pixel)
-                } else if let blueprint { BlueprintControlSurface(palette: blueprint)
-                } else if let shinchan { ShinchanControlSurface(palette: shinchan, radius: 13)
-                } else if let tiga { TigaControlSurface(palette: tiga, radius: 13)
-                } else if let hero, let skin = hero.heroSkin { HeroControlSurface(skin: skin, palette: hero, radius: 13)
-                } else { Capsule().fill(ink.opacity(0.055)).overlay(Capsule().strokeBorder(ink.opacity(0.06), lineWidth: 0.5)) } } }
+
+            Button { ClockClick.perform(notch) } label: {
+                NotchModeIcon(size: 20, hovered: hoveringNotch && !reduceMotion)
+                    .foregroundStyle(ink.opacity(hoveringNotch ? 0.98 : 0.78))
+                    .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.66), value: hoveringNotch)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .onHover { hoveringNotch = $0 }
+            .accessibilityLabel(L("切换到陪伴"))
+        }
+        .buttonStyle(SiliconeIconButtonStyle(verticalInset: 2))
+        .padding(.horizontal, 5)
+        .foregroundStyle(ink)
+        .background {
+            if let silicone { SiliconeKeySurface(palette: silicone, radius: 13)
+            } else if let pixel { PixelControlSurface(palette: pixel)
+            } else if let blueprint { BlueprintControlSurface(palette: blueprint)
+            } else if let shinchan { ShinchanControlSurface(palette: shinchan, radius: 13)
+            } else if let tiga { TigaControlSurface(palette: tiga, radius: 13)
+            } else if let hero, let skin = hero.heroSkin { HeroControlSurface(skin: skin, palette: hero, radius: 13)
+            } else { Capsule().fill(ink.opacity(0.055)).overlay(Capsule().strokeBorder(ink.opacity(0.06), lineWidth: 0.5)) }
+        }
+    }
     @ViewBuilder
     private var modeDivider: some View { if let tiga { ZStack { Rectangle().fill(TigaColors.gold.opacity(0.45)).frame(width: 0.75, height: 12)
                 TigaDiamondGlyph(size: 5, color: tiga.isDark ? TigaColors.cyan : TigaColors.gold, glow: TigaColors.cyan) }
@@ -75,17 +142,18 @@ struct CreationSubmodeButton: View {
     var body: some View {
         Button { ClockClick.perform(toggle) } label: {
             ZStack {
-                CompanionPencilGlyph(extent: 15.5)
-                    .scaleEffect(submode == .note ? (hovering && !reduceMotion ? 1.07 : 1) : 0.45)
-                    .rotationEffect(.degrees(submode == .note ? (hovering && !reduceMotion ? -9 : 0) : -90))
+                CompanionPencilGlyph(extent: 15.5, hovered: hovering && !reduceMotion)
+                    .scaleEffect(submode == .note ? 1 : 0.45)
+                    .rotationEffect(.degrees(submode == .note ? 0 : -90))
                     .opacity(submode == .note ? 1 : 0)
-                CompanionNotionFormGlyph(size: 15)
-                    .scaleEffect(submode == .table ? (hovering && !reduceMotion ? 1.07 : 1) : 0.45)
+                CompanionNotionFormGlyph(size: 15, hovered: hovering && !reduceMotion)
+                    .scaleEffect(submode == .table ? 1 : 0.45)
                     .rotationEffect(.degrees(submode == .table ? 0 : 90))
                     .opacity(submode == .table ? 1 : 0)
             }
+            .foregroundStyle(ink.opacity(hovering ? 0.98 : 0.78))
             .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: submode)
-            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: hovering)
+            .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.66), value: hovering)
             .frame(width: 26, height: 26)
             .contentShape(Rectangle())
         }

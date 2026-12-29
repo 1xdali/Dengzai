@@ -50,7 +50,19 @@ struct CompanionItemGlyph: View {
 
 struct CompanionPencilGlyph: View {
     let extent: CGFloat
-    var body: some View { outline("pencil-simple", extent: extent) }
+    var hovered: Bool = false
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Capsule()
+                .frame(width: hovered ? extent * 0.42 : 0, height: 1.25)
+                .opacity(hovered ? 0.9 : 0)
+                .offset(x: 0.6, y: 0.5)
+            outline("pencil-simple", extent: extent)
+                .rotationEffect(.degrees(hovered ? -6 : 0), anchor: .bottomLeading)
+                .offset(x: hovered ? 2.2 : 0, y: hovered ? -0.5 : 0)
+        }
+        .frame(width: extent, height: extent, alignment: .bottomLeading)
+    }
 }
 
 private func outline(_ name: String, extent: CGFloat) -> some View {
@@ -67,6 +79,7 @@ private func outline(_ name: String, extent: CGFloat) -> some View {
 
 struct CompanionNotionFormGlyph: View {
     let size: CGFloat
+    var hovered: Bool = false
     var body: some View {
         let side = size * 0.94
         let radius = side * 0.22
@@ -74,12 +87,17 @@ struct CompanionNotionFormGlyph: View {
         let inner = max(0.95, side * 0.068)
         let headerY = side * 0.34
         let colX = side * 0.38
+        let rightSpan = side - colX
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(.primary.opacity(0.18)).frame(width: side, height: headerY)
+            Rectangle().fill(.primary.opacity(hovered ? 0.28 : 0.18)).frame(width: side, height: headerY)
             Rectangle().frame(width: side - stroke * 1.4, height: inner).offset(x: stroke * 0.7, y: headerY)
             Rectangle().frame(width: inner, height: side - headerY - stroke * 0.9).offset(x: colX, y: headerY)
-            Capsule().frame(width: (side - colX) * 0.54, height: inner).offset(x: colX + (side - colX) * 0.22, y: headerY + (side - headerY) * 0.33)
-            Capsule().frame(width: (side - colX) * 0.38, height: inner).offset(x: colX + (side - colX) * 0.22, y: headerY + (side - headerY) * 0.65)
+            Capsule()
+                .frame(width: rightSpan * (hovered ? 0.66 : 0.48), height: inner)
+                .offset(x: colX + rightSpan * 0.17, y: headerY + (side - headerY) * 0.33)
+            Capsule()
+                .frame(width: rightSpan * (hovered ? 0.56 : 0.34), height: inner)
+                .offset(x: colX + rightSpan * 0.17, y: headerY + (side - headerY) * 0.65)
             RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(lineWidth: stroke)
         }
         .frame(width: side, height: side)

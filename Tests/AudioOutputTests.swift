@@ -223,7 +223,34 @@ func testCompanionAudioOutputMultiDeviceAndPerDeviceVolume() throws {
     XCTAssertEqual(backend.defaultID, btSpeaker.deviceID)
     XCTAssertTrue(backend.destroyedAggregateIDs.contains(try XCTUnwrap(latestAggregateID)))
 
-    // 8. CompanionLayout integration
+    // 8. Auto-heal when Bluetooth speaker powers off while Multi-Output is active
+    store.toggleDevice(builtIn.uid)
+    XCTAssertTrue(store.isMultiOutputActive)
+    let activeMultiID = try XCTUnwrap(backend.defaultID)
+    // Simulate Bluetooth speaker disconnecting while macOS still keeps Multi-Output as default
+    backend.rawDevices.removeAll { $0.uid == btSpeaker.uid }
+    store.refresh()
+    XCTAssertFalse(store.isMultiOutputActive)
+    XCTAssertEqual(store.activeDeviceUIDs, [builtIn.uid])
+    XCTAssertEqual(backend.defaultID, builtIn.deviceID)
+    XCTAssertTrue(backend.destroyedAggregateIDs.contains(activeMultiID))
+
+    // 8b. Auto-heal when a system Audio MIDI Setup Multi-Output Device loses its Bluetooth sub-device
+    // (switches default back to Built-In WITHOUT destroying the user's own aggregate)
+    let systemMulti = RawAudioOutputDevice(
+        uid: "~:AMS2_StackedOutput:0", deviceID: 140, name: "多输出设备", transport: .aggregate,
+        isAggregate: true, subDeviceUIDs: [builtIn.uid], volume: 1.0, isMuted: false,
+        canControlVolume: false, canHardwareMute: false
+    )
+    backend.rawDevices.append(systemMulti)
+    backend.defaultID = systemMulti.deviceID
+    store.refresh()
+    XCTAssertFalse(store.isMultiOutputActive)
+    XCTAssertEqual(store.activeDeviceUIDs, [builtIn.uid])
+    XCTAssertEqual(backend.defaultID, builtIn.deviceID)
+    XCTAssertFalse(backend.destroyedAggregateIDs.contains(systemMulti.deviceID))
+
+    // 9. CompanionLayout integration
     XCTAssertEqual(CompanionItem.audioOutput.group, .control)
     XCTAssertEqual(CompanionItem.audioOutput.slotWidth(), 24)
     let layout = try CompanionLayout.compact.placing(.audioOutput, in: .right, maxWing: 320)

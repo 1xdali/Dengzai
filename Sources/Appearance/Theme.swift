@@ -304,6 +304,17 @@ enum ThemePresets { static let lamp = ThemePreset(id: "lamp", name: "灯仔", co
         persistNow() }
     func applyPreset(_ preset: ThemePreset) { if let theme = preset.mono { mono = theme
             presetID = preset.id
+            let field = preset.colorField
+            hue = field.hue
+            radius = field.radius
+            colorCount = field.count
+            intensity = preset.intensity
+            rawGrain = preset.grain
+            grain = Self.quantize(preset.grain, steps: 20)
+            material = preset.material
+            colors = preset.colors
+            lastPolarHue = hue
+            lastPolarRadius = radius
             rebuildPalette(notifyWindow: true)
             persistNow()
             return }

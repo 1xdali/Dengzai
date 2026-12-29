@@ -13,7 +13,6 @@ struct NotchDisplaySettingsCard: View {
     @State private var musicBusy = false
     @State private var musicIconURLs: [MusicProvider: URL] = [:]
     @State private var musicIcons: [MusicProvider: NSImage] = [:]
-    @State private var use24Hour: Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionGap) {
@@ -56,14 +55,6 @@ struct NotchDisplaySettingsCard: View {
                     detail: "陪伴栏所在屏幕进入全屏时隐藏，退出全屏后恢复",
                     value: $preferences.hideInFullscreen
                 )
-                SettingsToggleRow(
-                    title: "24 小时制",
-                    detail: "与桌面时钟共用，陪伴栏仅显示小时和分钟",
-                    value: Binding(
-                        get: { use24Hour ?? model.use24Hour },
-                        set: { model.use24Hour = $0 }
-                    )
-                )
             }
 
             SettingsSection(
@@ -104,7 +95,6 @@ struct NotchDisplaySettingsCard: View {
         .tint(palette.accent)
         .toggleStyle(.switch)
         .controlSize(.regular)
-        .onReceive(model.$use24Hour.removeDuplicates()) { use24Hour = $0 }
         .onReceive(music.$provider.removeDuplicates()) { if selectedProvider != $0 { selectedProvider = $0 } }
         .onReceive(music.$busy.removeDuplicates()) { if musicBusy != $0 { musicBusy = $0 } }
         .onReceive(music.$installedApplications.removeDuplicates()) { applications in
