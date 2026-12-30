@@ -454,7 +454,8 @@ func testCompanionLayoutPresetsMigrationAndEditing() throws {
     XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 80)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).right, 108)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).left, 150); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).right, 88)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).right, 80)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).right, 72)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).right, 92)
     XCTAssertTrue(CompanionAppearanceStyle.allCases.contains(.obsidianGlass))
     XCTAssertEqual(NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, showsMusic: true, showsMarket: true, expandable: true),
                    NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .compact))

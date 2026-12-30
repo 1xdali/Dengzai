@@ -601,6 +601,7 @@ struct CompanionTimeLabel: View {
                 } else {
                     Text(time)
                         .font(.system(size: 13.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .fixedSize()
                         .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
                         .contentTransition(.numericText())
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: time)

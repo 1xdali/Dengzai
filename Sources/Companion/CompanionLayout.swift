@@ -77,7 +77,7 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .write: return L("打开创作便签")
         }
     }
-    func slotWidth(showsSeconds: Bool = false, use24Hour: Bool = true) -> CGFloat {
+    func slotWidth(showsSeconds: Bool = false, use24Hour: Bool = true, style: CompanionAppearanceStyle = .classic) -> CGFloat {
         switch self {
         case .market: return 118
         case .aiUsage: return 96
@@ -88,7 +88,11 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         case .hydration: return 58
         case .nowPlaying: return 104
         case .musicControls: return 90
-        case .time: return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
+        case .time:
+            if style == .obsidianGlass {
+                return (use24Hour ? 48 : 68) + (showsSeconds ? 22 : 0)
+            }
+            return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
         case .audioOutput, .sound, .keepAwake, .temporaryHide, .settings, .clock, .write, .notionForm, .cardToaster: return 24
         }
     }
@@ -188,14 +192,14 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         style == .braunCharcoal ? braunOuterPadding : outerPadding
     }
 
-    private static func barItemsWidth(_ items: [CompanionItem], showsSeconds: Bool, use24Hour: Bool) -> CGFloat {
-        CGFloat(max(0, items.count - 1)) * barItemSpacing + items.reduce(0) { $0 + $1.slotWidth(showsSeconds: showsSeconds, use24Hour: use24Hour) }
+    private static func barItemsWidth(_ items: [CompanionItem], showsSeconds: Bool, use24Hour: Bool, style: CompanionAppearanceStyle = .classic) -> CGFloat {
+        CGFloat(max(0, items.count - 1)) * barItemSpacing + items.reduce(0) { $0 + $1.slotWidth(showsSeconds: showsSeconds, use24Hour: use24Hour, style: style) }
     }
 
     func wingWidths(showsSeconds: Bool = false, use24Hour: Bool = true, style: CompanionAppearanceStyle = .classic) -> (left: CGFloat, right: CGFloat) {
         let base = Self.outerPadding(for: style) + Self.innerPadding
-        let l = base + Self.barItemsWidth(left, showsSeconds: showsSeconds, use24Hour: use24Hour)
-        let r = base + Self.barItemsWidth(right, showsSeconds: showsSeconds, use24Hour: use24Hour)
+        let l = base + Self.barItemsWidth(left, showsSeconds: showsSeconds, use24Hour: use24Hour, style: style)
+        let r = base + Self.barItemsWidth(right, showsSeconds: showsSeconds, use24Hour: use24Hour, style: style)
         return (max(Self.minimumWing, l), max(Self.minimumWing, r))
     }
 
