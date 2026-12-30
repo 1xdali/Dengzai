@@ -78,18 +78,19 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
     func slotWidth(showsSeconds: Bool = false, use24Hour: Bool = true, style: CompanionAppearanceStyle = .classic) -> CGFloat {
+        let glass = style == .obsidianGlass
         switch self {
-        case .market: return 118
-        case .aiUsage: return 96
-        case .weather: return 62
-        case .stock: return 116
-        case .fx: return 86
-        case .countdown: return 92
-        case .hydration: return 58
+        case .market: return glass ? 98 : 118
+        case .aiUsage: return glass ? 82 : 96
+        case .weather: return glass ? 52 : 62
+        case .stock: return glass ? 104 : 116
+        case .fx: return glass ? 72 : 86
+        case .countdown: return glass ? 80 : 92
+        case .hydration: return glass ? 42 : 58
         case .nowPlaying: return 104
         case .musicControls: return 90
         case .time:
-            if style == .obsidianGlass {
+            if glass {
                 return (use24Hour ? 48 : 68) + (showsSeconds ? 22 : 0)
             }
             return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
@@ -192,12 +193,16 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         style == .braunCharcoal ? braunOuterPadding : outerPadding
     }
 
+    static func innerPadding(hasCameraGap: Bool) -> CGFloat {
+        hasCameraGap ? 0 : innerPadding
+    }
+
     private static func barItemsWidth(_ items: [CompanionItem], showsSeconds: Bool, use24Hour: Bool, style: CompanionAppearanceStyle = .classic) -> CGFloat {
         CGFloat(max(0, items.count - 1)) * barItemSpacing + items.reduce(0) { $0 + $1.slotWidth(showsSeconds: showsSeconds, use24Hour: use24Hour, style: style) }
     }
 
-    func wingWidths(showsSeconds: Bool = false, use24Hour: Bool = true, style: CompanionAppearanceStyle = .classic) -> (left: CGFloat, right: CGFloat) {
-        let base = Self.outerPadding(for: style) + Self.innerPadding
+    func wingWidths(showsSeconds: Bool = false, use24Hour: Bool = true, style: CompanionAppearanceStyle = .classic, hasCameraGap: Bool = false) -> (left: CGFloat, right: CGFloat) {
+        let base = Self.outerPadding(for: style) + Self.innerPadding(hasCameraGap: hasCameraGap)
         let l = base + Self.barItemsWidth(left, showsSeconds: showsSeconds, use24Hour: use24Hour, style: style)
         let r = base + Self.barItemsWidth(right, showsSeconds: showsSeconds, use24Hour: use24Hour, style: style)
         return (max(Self.minimumWing, l), max(Self.minimumWing, r))

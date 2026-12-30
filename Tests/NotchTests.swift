@@ -445,17 +445,19 @@ private actor FakeMusicExecutor: MusicExecuting {
 
 func testCompanionLayoutPresetsMigrationAndEditing() throws {
     let standard = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard())
-    XCTAssertEqual(standard.wing, 306); XCTAssertEqual(standard.rightWing, 270)
+    XCTAssertEqual(standard.wing, 300); XCTAssertEqual(standard.rightWing, 264)
     let standard12h = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard(), use24Hour: false)
-    XCTAssertEqual(standard12h.wing, 334); XCTAssertEqual(standard12h.rightWing, 270)
+    XCTAssertEqual(standard12h.wing, 328); XCTAssertEqual(standard12h.rightWing, 264)
     let noMusic = CompanionLayout.standard(music: false).wingWidths()
     XCTAssertEqual(noMusic.left, 200); XCTAssertEqual(noMusic.right, 178)
     XCTAssertEqual(CompanionLayout.standard(music: false, market: false).wingWidths().left, 80)
     XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 80)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).right, 108)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).left, 150); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).right, 88)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).right, 72)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).right, 92)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).left, 122); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).right, 72)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).left, 122); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).right, 92)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).left, 116)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).right, 86)
     XCTAssertTrue(CompanionAppearanceStyle.allCases.contains(.obsidianGlass))
     XCTAssertEqual(NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, showsMusic: true, showsMarket: true, expandable: true),
                    NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .compact))

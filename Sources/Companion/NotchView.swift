@@ -29,7 +29,7 @@ struct NotchGeometry: Equatable {
     static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0, style: CompanionAppearanceStyle = .classic) -> Self {
         let gap = safeTop > 0 ? cameraGap : 0
         let height = safeTop > 0 ? safeTop : max(32, menuHeight)
-        let wings = layout.wingWidths(showsSeconds: showsSeconds, use24Hour: use24Hour, style: style)
+        let wings = layout.wingWidths(showsSeconds: showsSeconds, use24Hour: use24Hour, style: style, hasCameraGap: gap > 0)
         let limit = max(0, (width - gap - 24) / 2)
         let left = min(wings.left, limit), right = min(wings.right, limit)
         let extra = layout.expandable ? min(100, limit - max(left, right)) * compactWidth : 0
@@ -125,7 +125,15 @@ struct CompanionBarContent: View {
     }
 
     private func wing(_ layout: CompanionLayout, side: CompanionZone, width: CGFloat) -> some View {
-        CompanionWing(layout: layout, side: side, width: width, outerPadding: CompanionLayout.outerPadding(for: preferences.appearanceStyle)) { item, _, timeLeading in
+        let hasCameraGap = geometry.gap > 0
+        return CompanionWing(
+            layout: layout,
+            side: side,
+            width: width,
+            outerPadding: CompanionLayout.outerPadding(for: preferences.appearanceStyle),
+            innerPadding: CompanionLayout.innerPadding(hasCameraGap: hasCameraGap),
+            centered: hasCameraGap && geometry.expansionHeight == 0
+        ) { item, _, timeLeading in
             CompanionItemView(
                 item: item,
                 context: .bar,
@@ -147,20 +155,22 @@ struct CompanionWing<Content: View>: View {
     let side: CompanionZone
     let width: CGFloat
     var outerPadding: CGFloat = CompanionLayout.outerPadding
+    var innerPadding: CGFloat = CompanionLayout.innerPadding
+    var centered: Bool = false
     @ViewBuilder let content: (CompanionItem, Int, Bool) -> Content
 
     var body: some View {
         let items = layout[side]
         let flexible = items.contains(.nowPlaying)
         HStack(spacing: CompanionLayout.barItemSpacing) {
-            if side == .right && !flexible { Spacer(minLength: 0) }
+            if !flexible && (centered || side == .right) { Spacer(minLength: 0) }
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 content(item, index, side == .left && items == [.time])
             }
-            if side == .left && !flexible { Spacer(minLength: 0) }
+            if !flexible && (centered || side == .left) { Spacer(minLength: 0) }
         }
-        .padding(.leading, side == .left ? outerPadding : CompanionLayout.innerPadding)
-        .padding(.trailing, side == .left ? CompanionLayout.innerPadding : outerPadding)
+        .padding(.leading, side == .left ? outerPadding : innerPadding)
+        .padding(.trailing, side == .left ? innerPadding : outerPadding)
         .frame(width: width)
     }
 }
