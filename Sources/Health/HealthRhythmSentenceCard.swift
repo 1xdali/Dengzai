@@ -374,16 +374,14 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
+        .healthSettingsPopover(isPresented: popoverBinding(for: index)) {
             hourPopover(
                 title: L("开始时间"),
                 hours: HealthRhythmSentenceLogic.startHours,
                 selectedHour: hydration.reminderStart / 60
             ) { hour in
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
-                    HealthRhythmSentenceLogic.applyStartHour(hour, to: hydration)
-                }
                 activePopover = nil
+                HealthRhythmSentenceLogic.applyStartHour(hour, to: hydration)
             }
         }
     }
@@ -400,16 +398,14 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
+        .healthSettingsPopover(isPresented: popoverBinding(for: index)) {
             hourPopover(
                 title: L("结束时间"),
                 hours: HealthRhythmSentenceLogic.endHours,
                 selectedHour: hydration.reminderEnd / 60
             ) { hour in
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
-                    HealthRhythmSentenceLogic.applyEndHour(hour, to: hydration)
-                }
                 activePopover = nil
+                HealthRhythmSentenceLogic.applyEndHour(hour, to: hydration)
             }
         }
     }
@@ -447,17 +443,15 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
+        .healthSettingsPopover(isPresented: popoverBinding(for: index)) {
             habitPopover(
                 scene: .hydration,
                 options: HealthRhythmSentenceLogic.hydrationIntervals,
                 active: active,
                 selectedMinutes: hydration.reminderIntervalMinutes
             ) { minutes in
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
-                    HealthRhythmSentenceLogic.applyHydrationInterval(minutes, to: hydration)
-                }
                 activePopover = nil
+                HealthRhythmSentenceLogic.applyHydrationInterval(minutes, to: hydration)
             }
         }
     }
@@ -479,17 +473,15 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
+        .healthSettingsPopover(isPresented: popoverBinding(for: index)) {
             habitPopover(
                 scene: .lookFar,
                 options: EdgeLightPreferences.lookFarIntervals,
                 active: active,
                 selectedMinutes: light.lookFarIntervalMinutes
             ) { minutes in
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
-                    HealthRhythmSentenceLogic.applyLookFarInterval(minutes, to: light)
-                }
                 activePopover = nil
+                HealthRhythmSentenceLogic.applyLookFarInterval(minutes, to: light)
             }
         }
     }
@@ -511,17 +503,15 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
+        .healthSettingsPopover(isPresented: popoverBinding(for: index)) {
             habitPopover(
                 scene: .standUp,
                 options: EdgeLightPreferences.standUpIntervals,
                 active: active,
                 selectedMinutes: light.standUpIntervalMinutes
             ) { minutes in
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
-                    HealthRhythmSentenceLogic.applyStandUpInterval(minutes, to: light)
-                }
                 activePopover = nil
+                HealthRhythmSentenceLogic.applyStandUpInterval(minutes, to: light)
             }
         }
     }
@@ -543,17 +533,15 @@ struct HealthRhythmSentenceCard: View {
             )
         }
         .buttonStyle(HealthSentencePillButtonStyle())
-        .popover(isPresented: popoverBinding(for: index), arrowEdge: .bottom) {
+        .healthSettingsPopover(isPresented: popoverBinding(for: index)) {
             habitPopover(
                 scene: .deepBreath,
                 options: EdgeLightPreferences.deepBreathIntervals,
                 active: active,
                 selectedMinutes: light.deepBreathIntervalMinutes
             ) { minutes in
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
-                    HealthRhythmSentenceLogic.applyDeepBreathInterval(minutes, to: light)
-                }
                 activePopover = nil
+                HealthRhythmSentenceLogic.applyDeepBreathInterval(minutes, to: light)
             }
         }
     }

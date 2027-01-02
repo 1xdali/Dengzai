@@ -171,12 +171,11 @@ struct HealthSettingsPage: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .popover(
+        .healthSettingsPopover(
             isPresented: Binding(
                 get: { colorPickerScene == scene },
                 set: { open in colorPickerScene = open ? scene : (colorPickerScene == scene ? nil : colorPickerScene) }
-            ),
-            arrowEdge: .bottom
+            )
         ) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -192,10 +191,10 @@ struct HealthSettingsPage: View {
                         let selected = preset == swatch
                         let c = Color(hex: swatch.primaryHex)
                         Button {
+                            colorPickerScene = nil
                             light.setColor(swatch, for: scene)
                             EdgeLightOverlayController.shared.updateColor(swatch, for: scene)
                             EdgeLightToastController.shared.updateColor(swatch, for: scene)
-                            colorPickerScene = nil
                         } label: {
                             ZStack {
                                 Circle()
