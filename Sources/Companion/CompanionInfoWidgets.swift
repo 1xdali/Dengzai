@@ -539,10 +539,20 @@ struct CompanionCountdownLabel: View, Equatable {
     var body: some View {
         let color: Color? = reached ? (style == .braunCharcoal ? Color(hex: 0x4ADE80) : Color(hex: 0x34D399)) : nil
         HStack(spacing: 6) {
-            CompanionThemedTagText(text: title, style: style)
+            ViewThatFits(in: .horizontal) {
+                CompanionThemedTagText(text: title, style: style)
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.76))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             CompanionThemedMetricText(text: value, style: style, color: color)
+                .layoutPriority(1)
         }
         .frame(minHeight: 26).padding(.horizontal, 4).contentShape(Rectangle())
+        .frame(maxWidth: CompanionItem.countdown.slotWidth(style: style))
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 

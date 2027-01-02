@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SQLite3
+import SwiftUI
 
 final class NotchTests: XCTestCase {
     @MainActor func testRefreshingUnchangedPlayerInstallationsDoesNotPublish() {
@@ -443,32 +444,35 @@ private actor FakeMusicExecutor: MusicExecuting {
     }
 }
 
+@MainActor
 func testCompanionLayoutPresetsMigrationAndEditing() throws {
     let standard = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard())
-    XCTAssertEqual(standard.wing, 300); XCTAssertEqual(standard.rightWing, 264)
+    XCTAssertEqual(standard.wing, 308); XCTAssertEqual(standard.rightWing, 272)
     let standard12h = NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .standard(), use24Hour: false)
-    XCTAssertEqual(standard12h.wing, 328); XCTAssertEqual(standard12h.rightWing, 264)
+    XCTAssertEqual(standard12h.wing, 336); XCTAssertEqual(standard12h.rightWing, 272)
     let noMusic = CompanionLayout.standard(music: false).wingWidths()
     XCTAssertEqual(noMusic.left, 200); XCTAssertEqual(noMusic.right, 178)
     XCTAssertEqual(CompanionLayout.standard(music: false, market: false).wingWidths().left, 80)
     XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 80)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).right, 108)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).left, 152); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).right, 90)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).left, 152); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).right, 94)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).left, 122); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).right, 72)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).left, 122); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).right, 92)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).left, 116)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).right, 86)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).left, 124)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).right, 94)
     let measuredTray = [CompanionZone.trayLeft: TrayWingMeasure(content: 30, edgeInset: 0), .trayRight: TrayWingMeasure(content: 40, edgeInset: 0)]
     for style in CompanionAppearanceStyle.allCases {
         let inset = CompanionLayout.outerPadding(for: style)
         let layout = CompanionLayout(left: [.hydration], right: [.weather])
         XCTAssertEqual(layout.trayDividerRange(width: 560, measured: measuredTray, style: style), (inset + 38)...(560 - inset - 48))
         // Drag-and-drop must use the same capacity as the live bar in the selected theme and time format.
-        let width = inset + CompanionItem.time.slotWidth(use24Hour: false, style: style)
+        let width = inset + CompanionLayout.innerPadding(hasCameraGap: true) + CompanionItem.time.slotWidth(use24Hour: false, style: style)
         let timeOnly = CompanionLayout(left: [.time], right: [.weather])
         let exactFit = try timeOnly.placing(.time, in: .left, maxWing: width, style: style, hasCameraGap: true, use24Hour: false)
         XCTAssertEqual(exactFit, timeOnly)
         XCTAssertThrowsError(try timeOnly.placing(.time, in: .left, maxWing: width - 1, style: style, hasCameraGap: true, use24Hour: false))
+        try verifyCompanionBarAlignment(layout: layout, style: style)
+        try verifyCompanionComponentWidths(style: style)
     }
     XCTAssertTrue(CompanionAppearanceStyle.allCases.contains(.obsidianGlass))
     XCTAssertEqual(NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, showsMusic: true, showsMarket: true, expandable: true),
@@ -510,6 +514,70 @@ func testCompanionLayoutPresetsMigrationAndEditing() throws {
     XCTAssertEqual(prefs.layout, .standard())
     prefs.allowsExpansion = true
     XCTAssertEqual(prefs.layout, .compact)
+}
+
+@MainActor
+private func verifyCompanionComponentWidths(style: CompanionAppearanceStyle) throws {
+    let stock = CompanionStockLabel(label: "AAPL", price: 123.3, changePercent: 3.4, style: style)
+    let weather = CompanionWeatherLabel(symbol: "cloud.sun.fill", temperature: "设城市", style: style)
+    let market = CompanionMarketLabel(asset: .btc, price: 123_456.78, style: style)
+    let aiUsage = CompanionAIUsageLabel(provider: .codex, readout: "100%", displayPercent: 100, style: style)
+    let longCountdown = CompanionCountdownLabel(title: "Next week's project deadline", value: "23h59m", style: style)
+    let nowPlaying = CompanionNowPlaying(image: nil, title: "Hi", artist: "", context: .bar, scrollsOnHover: false)
+        .companionMusicSlot(.bar)
+    let controls = CompanionSampleItem(item: .musicControls, context: .bar, asset: .btc, provider: .appleMusic, style: style)
+    let trayControls = CompanionSampleItem(item: .musicControls, context: .tray, asset: .btc, provider: .appleMusic, style: style)
+
+    func renderedWidth<V: View>(_ view: V) throws -> CGFloat {
+        let renderer = ImageRenderer(content: view.fixedSize())
+        return CGFloat(try XCTUnwrap(renderer.cgImage).width)
+    }
+
+    XCTAssertTrue(try renderedWidth(stock) <= CompanionItem.stock.slotWidth(style: style))
+    XCTAssertTrue(try renderedWidth(weather) <= CompanionItem.weather.slotWidth(style: style))
+    XCTAssertTrue(try renderedWidth(market) <= CompanionItem.market.slotWidth(style: style))
+    XCTAssertTrue(try renderedWidth(aiUsage) <= CompanionItem.aiUsage.slotWidth(style: style))
+    XCTAssertTrue(try renderedWidth(longCountdown) <= CompanionItem.countdown.slotWidth(style: style))
+    XCTAssertTrue(try renderedWidth(nowPlaying) < CompanionItem.nowPlaying.slotWidth(style: style))
+    XCTAssertTrue(try renderedWidth(controls) <= CompanionItem.musicControls.slotWidth(style: style))
+    XCTAssertTrue(try renderedWidth(trayControls) <= CompanionItem.musicControls.traySlotWidth(style: style))
+}
+
+@MainActor
+private func verifyCompanionBarAlignment(layout: CompanionLayout, style: CompanionAppearanceStyle) throws {
+    for cameraGap: CGFloat in [0, 180] {
+        let hasCameraGap = cameraGap > 0
+        for expanded in [false, true] {
+            let geometry = NotchGeometry.metrics(width: 1440, cameraGap: cameraGap, safeTop: hasCameraGap ? 32 : 0,
+                                                menuHeight: 32, layout: layout, style: style)
+                .expanded(expanded, layout: layout, style: style)
+            let markers = HStack(spacing: 0) {
+                CompanionWing(layout: layout, side: .left, width: geometry.wing, style: style, hasCameraGap: hasCameraGap) { _, _, _ in
+                    Color.white.frame(width: 14, height: 10)
+                }
+                Color.clear.frame(width: cameraGap)
+                CompanionWing(layout: layout, side: .right, width: geometry.rightWing ?? geometry.wing, style: style, hasCameraGap: hasCameraGap) { _, _, _ in
+                    Color.white.frame(width: 32, height: 10)
+                }
+            }
+            .frame(height: 20)
+            .background(Color.black)
+            let image = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: markers).cgImage))
+            let ink = (0..<image.pixelsWide).filter { (image.colorAt(x: $0, y: 10)?.redComponent ?? 0) > 0.9 }
+            if hasCameraGap {
+                let leftEdge = Int(geometry.wing)
+                let rightEdge = leftEdge + Int(cameraGap)
+                let inset = Int(CompanionLayout.innerPadding(hasCameraGap: true))
+                XCTAssertEqual(ink.last(where: { $0 < leftEdge }), leftEdge - 1 - inset)
+                XCTAssertEqual(ink.first(where: { $0 >= rightEdge }), rightEdge + inset)
+                XCTAssertFalse(ink.contains(where: { (leftEdge..<rightEdge).contains($0) }))
+            } else {
+                let inset = Int(CompanionLayout.outerPadding(for: style))
+                XCTAssertEqual(ink.first, inset)
+                XCTAssertEqual(ink.last, image.pixelsWide - 1 - inset)
+            }
+        }
+    }
 }
 
 @MainActor

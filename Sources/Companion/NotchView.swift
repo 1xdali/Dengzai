@@ -160,12 +160,14 @@ struct CompanionWing<Content: View>: View {
         let items = layout[side]
         let outer = CompanionLayout.outerPadding(for: style)
         let inner = CompanionLayout.innerPadding(hasCameraGap: hasCameraGap)
+        // On a notched display, align the content to the physical camera opening.
+        let alignLeading = side.isLeft != hasCameraGap
         return HStack(spacing: CompanionLayout.barItemSpacing) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 content(item, index, side == .left && items == [.time])
             }
         }
-        .frame(width: max(0, width - outer - inner), alignment: side.isLeft ? .leading : .trailing)
+        .frame(width: max(0, width - outer - inner), alignment: alignLeading ? .leading : .trailing)
         .padding(.leading, side.isLeft ? outer : inner)
         .padding(.trailing, side.isLeft ? inner : outer)
         .frame(width: width, alignment: side.isLeft ? .leading : .trailing)
@@ -213,7 +215,7 @@ struct CompanionItemView: View {
                             HStack(spacing: bar ? 6 : 7) {
                                 MusicArtworkView(image: myGoIcon).accessibilityHidden(true)
                                 Text(waitingLabel).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.8)
-                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }.frame(maxWidth: bar ? nil : .infinity, alignment: .leading).contentShape(Rectangle())
                         } else {
                             CompanionNowPlaying(image: music.artwork, title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title, artist: music.snapshot.artist, context: context)
                         }
@@ -223,7 +225,7 @@ struct CompanionItemView: View {
                         HStack(spacing: 4) {
                             Image(systemName: music.busy ? "hourglass" : "headphones").accessibilityHidden(true)
                             Text(music.busy ? L("连接中") : LF("连接 %@", music.provider.name)).lineLimit(1).minimumScaleFactor(0.82)
-                        }.frame(maxWidth: .infinity, minHeight: 18).contentShape(Rectangle())
+                        }.frame(minHeight: 18).contentShape(Rectangle())
                     }.buttonStyle(CompanionPressStyle()).font(.system(size: 11, weight: .medium)).disabled(music.busy).help(music.message ?? LF("连接 %@", music.provider.name))
                 }
             }.companionMusicSlot(context)
@@ -341,16 +343,19 @@ struct CompanionNowPlaying: View {
     var body: some View {
         HStack(spacing: context == .bar ? 6 : 7) {
             MusicArtworkView(image: image)
-            MarqueeSongTitle(title: title, artist: artist, scrollsOnHover: scrollsOnHover)
+            MarqueeSongTitle(title: title, artist: artist, scrollsOnHover: scrollsOnHover, fitsContent: context == .bar)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: title)
-        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.frame(maxWidth: context == .bar ? nil : .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
 
 extension View {
-    func companionMusicSlot(_ context: CompanionItemView.Context) -> some View {
-        frame(minWidth: context == .bar ? CompanionItem.nowPlaying.slotWidth() - 8 : 64, maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, context == .bar ? 4 : 0).clipped()
+    @ViewBuilder func companionMusicSlot(_ context: CompanionItemView.Context) -> some View {
+        if context == .bar {
+            padding(.horizontal, 4).clipped()
+        } else {
+            frame(minWidth: 64, maxWidth: .infinity, alignment: .leading).clipped()
+        }
     }
 }
 
@@ -520,18 +525,30 @@ struct CompanionMarketLabel: View {
         HStack(spacing: style == .obsidianGlass ? 6 : 7) {
             if style == .obsidianGlass {
                 MarketAssetIcon(asset: asset, size: 17, artwork: artwork)
-                Text(formatted)
-                    .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.95))
+                priceText(formatted, size: 12.5, design: .rounded)
                     .shadow(color: .black.opacity(0.45), radius: 1.5, y: 0.6)
                     .contentTransition(.numericText())
                     .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: formatted)
-                    .fixedSize()
             } else {
                 NotchPixelAssetIcon(asset: asset, size: 17, artwork: artwork)
-                PixelClockText(text: formatted, pixel: dotMatrix ? 1.6 : 1.5, dotMatrix: dotMatrix).fixedSize()
+                ViewThatFits(in: .horizontal) {
+                    PixelClockText(text: formatted, pixel: dotMatrix ? 1.6 : 1.5, dotMatrix: dotMatrix).fixedSize()
+                    priceText(formatted, size: 11.5, design: .monospaced)
+                }
             }
-        }.padding(.horizontal, 3).frame(minHeight: 26).contentShape(Rectangle())
+        }
+        .padding(.horizontal, 3)
+        .frame(maxWidth: CompanionItem.market.slotWidth(style: style), minHeight: 26)
+        .fixedSize(horizontal: true, vertical: false)
+        .contentShape(Rectangle())
+    }
+
+    private func priceText(_ value: String, size: CGFloat, design: Font.Design) -> some View {
+        Text(value)
+            .font(.system(size: size, weight: .semibold, design: design).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.95))
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
     }
 }
 

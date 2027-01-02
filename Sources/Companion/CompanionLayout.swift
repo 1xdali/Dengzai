@@ -81,20 +81,36 @@ enum CompanionItem: String, Codable, CaseIterable, Identifiable, Sendable {
         let glass = style == .obsidianGlass
         switch self {
         case .market: return glass ? 98 : 118
-        case .aiUsage: return glass ? 82 : 96
-        case .weather: return glass ? 52 : 62
-        case .stock: return glass ? 104 : 116
+        case .aiUsage: return glass ? 90 : 96
+        case .weather: return 72
+        case .stock: return style == .braunCharcoal ? 154 : 144
         case .fx: return glass ? 72 : 86
-        case .countdown: return glass ? 80 : 92
+        case .countdown: return style == .braunCharcoal ? 102 : 96
         case .hydration: return glass ? 42 : 58
         case .nowPlaying: return 104
-        case .musicControls: return 90
+        case .musicControls: return Self.musicControlsWidth(style: style, inBar: true)
         case .time:
             if glass {
                 return (use24Hour ? 48 : 68) + (showsSeconds ? 22 : 0)
             }
-            return (use24Hour ? 56 : 84) + (showsSeconds ? 28 : 0)
+            return (use24Hour ? (style == .braunCharcoal ? 60 : 56) : 84) + (showsSeconds ? 28 : 0)
         case .audioOutput, .sound, .keepAwake, .temporaryHide, .settings, .clock, .write, .notionForm, .cardToaster: return 24
+        }
+    }
+
+    private static func musicControlsWidth(style: CompanionAppearanceStyle, inBar: Bool) -> CGFloat {
+        switch style {
+        case .classic: return inBar ? 90 : 96
+        case .braunCharcoal: return inBar ? 93 : 99
+        case .obsidianGlass: return inBar ? 91 : 97
+        }
+    }
+
+    func traySlotWidth(style: CompanionAppearanceStyle) -> CGFloat {
+        switch self {
+        case .nowPlaying: return 64
+        case .musicControls: return Self.musicControlsWidth(style: style, inBar: false)
+        default: return slotWidth(style: style)
         }
     }
     var isMusic: Bool { self == .nowPlaying || self == .musicControls }
@@ -187,7 +203,8 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     static let braunGrilleColumns = 3
     private static let braunOuterPadding = ceil(braunGrilleInset + CGFloat(braunGrilleColumns) * braunGrilleDotSize
         + CGFloat(braunGrilleColumns - 1) * braunGrilleColumnSpacing + 6)
-    static let innerPadding: CGFloat = 6
+    private static let barCenterPadding: CGFloat = 6
+    private static let cameraEdgePadding: CGFloat = 8
     static let barItemSpacing: CGFloat = 2
     static let trayDividerGap: CGFloat = 8
     static let minimumWing: CGFloat = 48
@@ -197,7 +214,7 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     }
 
     static func innerPadding(hasCameraGap: Bool) -> CGFloat {
-        hasCameraGap ? 0 : innerPadding
+        hasCameraGap ? cameraEdgePadding : barCenterPadding
     }
 
     private static func barItemsWidth(_ items: [CompanionItem], showsSeconds: Bool, use24Hour: Bool, style: CompanionAppearanceStyle = .classic) -> CGFloat {
@@ -277,13 +294,8 @@ struct CompanionLayout: Codable, Equatable, Sendable {
 
     func trayWidth(_ zone: CompanionZone, style: CompanionAppearanceStyle = .classic) -> CGFloat {
         let items = self[zone]
-        return Self.outerPadding(for: style) + Self.trayDividerGap + CGFloat(max(0, items.count - 1)) * Self.barItemSpacing + items.reduce(0) { width, item in
-            switch item {
-            case .nowPlaying: return width + 64
-            case .musicControls: return width + 4 * 24
-            default: return width + item.slotWidth(style: style)
-            }
-        }
+        return Self.outerPadding(for: style) + Self.trayDividerGap + CGFloat(max(0, items.count - 1)) * Self.barItemSpacing
+            + items.reduce(0) { $0 + $1.traySlotWidth(style: style) }
     }
 
     var sanitized: Self {
