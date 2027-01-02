@@ -9,15 +9,15 @@ struct NotchGeometry: Equatable {
     var expansionHeight: CGFloat = 0
     var size: NSSize { NSSize(width: wing + (rightWing ?? wing) + gap, height: height + expansionHeight) }
 
-    func expanded(_ expanded: Bool, layout: CompanionLayout? = nil, panelHeight: CGFloat = 32) -> Self {
+    func expanded(_ expanded: Bool, layout: CompanionLayout? = nil, panelHeight: CGFloat = 32, style: CompanionAppearanceStyle = .classic) -> Self {
         guard expanded else { return self }
         let right = rightWing ?? wing
         let targetWing = max(
             wing,
             right,
             (560 - gap) / 2,
-            (layout?.trayWidth(.trayLeft) ?? 0) - gap / 2,
-            (layout?.trayWidth(.trayRight) ?? 0) - gap / 2
+            (layout?.trayWidth(.trayLeft, style: style) ?? 0) - gap / 2,
+            (layout?.trayWidth(.trayRight, style: style) ?? 0) - gap / 2
         )
         return .init(gap: gap, height: height, wing: targetWing, rightWing: targetWing, expansionHeight: panelHeight)
     }
@@ -125,14 +125,12 @@ struct CompanionBarContent: View {
     }
 
     private func wing(_ layout: CompanionLayout, side: CompanionZone, width: CGFloat) -> some View {
-        let hasCameraGap = geometry.gap > 0
-        return CompanionWing(
+        CompanionWing(
             layout: layout,
             side: side,
             width: width,
-            outerPadding: CompanionLayout.outerPadding(for: preferences.appearanceStyle),
-            innerPadding: CompanionLayout.innerPadding(hasCameraGap: hasCameraGap),
-            centered: hasCameraGap && geometry.expansionHeight == 0
+            style: preferences.appearanceStyle,
+            hasCameraGap: geometry.gap > 0
         ) { item, _, timeLeading in
             CompanionItemView(
                 item: item,
@@ -154,24 +152,23 @@ struct CompanionWing<Content: View>: View {
     let layout: CompanionLayout
     let side: CompanionZone
     let width: CGFloat
-    var outerPadding: CGFloat = CompanionLayout.outerPadding
-    var innerPadding: CGFloat = CompanionLayout.innerPadding
-    var centered: Bool = false
+    var style: CompanionAppearanceStyle = .classic
+    var hasCameraGap = false
     @ViewBuilder let content: (CompanionItem, Int, Bool) -> Content
 
     var body: some View {
         let items = layout[side]
-        let flexible = items.contains(.nowPlaying)
-        HStack(spacing: CompanionLayout.barItemSpacing) {
-            if !flexible && (centered || side == .right) { Spacer(minLength: 0) }
+        let outer = CompanionLayout.outerPadding(for: style)
+        let inner = CompanionLayout.innerPadding(hasCameraGap: hasCameraGap)
+        return HStack(spacing: CompanionLayout.barItemSpacing) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 content(item, index, side == .left && items == [.time])
             }
-            if !flexible && (centered || side == .left) { Spacer(minLength: 0) }
         }
-        .padding(.leading, side == .left ? outerPadding : innerPadding)
-        .padding(.trailing, side == .left ? innerPadding : outerPadding)
-        .frame(width: width)
+        .frame(width: max(0, width - outer - inner), alignment: side.isLeft ? .leading : .trailing)
+        .padding(.leading, side.isLeft ? outer : inner)
+        .padding(.trailing, side.isLeft ? inner : outer)
+        .frame(width: width, alignment: side.isLeft ? .leading : .trailing)
     }
 }
 

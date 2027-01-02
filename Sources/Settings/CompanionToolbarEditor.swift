@@ -5,6 +5,7 @@ struct CompanionToolbarEditor: View {
     @ObservedObject var preferences: NotchPreferences = .shared
     let provider: MusicProvider
     let palette: ThemePalette
+    var use24Hour = true
     var marketArtwork: CGImage? = nil
     @State private var drag = DragSession()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -165,7 +166,9 @@ struct CompanionToolbarEditor: View {
     private var well: some View {
         GeometryReader { proxy in
             let shown = insertion?.layout ?? shownLayout
-            let geometry = NotchGeometry.resolve(screen: screen, layout: shown).expanded(shown.expandable, layout: shown)
+            let style = preferences.appearanceStyle
+            let geometry = NotchGeometry.resolve(screen: screen, layout: shown, use24Hour: use24Hour, style: style)
+                .expanded(shown.expandable, layout: shown, style: style)
             let total = geometry.size.width
             let previewWidth = shown.expandable ? total : max(280, total)
             let previewHeight = geometry.size.height + (shown.expandable ? 0 : 10 + Self.emptyTrayHeight)
@@ -174,13 +177,13 @@ struct CompanionToolbarEditor: View {
             VStack(spacing: 10) {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        zone(.left, layout: shown, width: geometry.wing, height: geometry.height)
+                        zone(.left, layout: shown, geometry: geometry)
                         if geometry.gap > 0 {
                             Color.clear
                                 .frame(width: geometry.gap)
                                 .accessibilityLabel(L("摄像头避让区域"))
                         }
-                        zone(.right, layout: shown, width: geometry.rightWing ?? geometry.wing, height: geometry.height)
+                        zone(.right, layout: shown, geometry: geometry)
                     }
                     if shown.expandable {
                         trayRow(layout: shown, width: total, baseline: geometry.wing + geometry.gap / 2, scale: scale)
@@ -188,7 +191,7 @@ struct CompanionToolbarEditor: View {
                 }
                 .frame(width: total, height: geometry.size.height)
                 .foregroundStyle(preferences.appearanceStyle.barForegroundColor(expandable: shown.expandable))
-                .companionSilhouette(style: preferences.appearanceStyle, liveBackdrop: false)
+                .companionSilhouette(style: style, barHeight: geometry.height, liveBackdrop: false)
                 .shadow(color: .black.opacity(0.14), radius: 8, y: 4)
                 .environment(\.colorScheme, .dark)
 
@@ -227,11 +230,12 @@ struct CompanionToolbarEditor: View {
 
     private static let emptyTrayHeight: CGFloat = 34
 
-    private func zone(_ zone: CompanionZone, layout: CompanionLayout, width: CGFloat, height: CGFloat) -> some View {
-        CompanionWing(layout: layout, side: zone, width: width, outerPadding: CompanionLayout.outerPadding(for: preferences.appearanceStyle)) { item, _, timeLeading in
+    private func zone(_ zone: CompanionZone, layout: CompanionLayout, geometry: NotchGeometry) -> some View {
+        let width = zone.isLeft ? geometry.wing : geometry.rightWing ?? geometry.wing
+        return CompanionWing(layout: layout, side: zone, width: width, style: preferences.appearanceStyle, hasCameraGap: geometry.gap > 0) { item, _, timeLeading in
             chip(item, context: .bar, zone: zone, timeLeading: timeLeading)
         }
-        .frame(height: height)
+        .frame(height: geometry.height)
         .background(insertion?.zone == zone ? Color.white.opacity(0.18) : .clear)
         .overlay {
             if layout[zone].isEmpty { emptyLabel(zone, color: .white.opacity(0.5)) }
@@ -242,36 +246,23 @@ struct CompanionToolbarEditor: View {
     }
 
     private func trayRow(layout: CompanionLayout, width: CGFloat, baseline: CGFloat, scale: CGFloat) -> some View {
-        let saved = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: trayContentWidths)
+        let style = preferences.appearanceStyle
+        let saved = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: trayContentWidths, style: style)
         let save: (CGFloat) -> Void = {
-            preferences.setTrayDividerFraction(layout.trayDividerFraction(for: $0, width: width, measured: trayContentWidths))
+            preferences.setTrayDividerFraction(layout.trayDividerFraction(for: $0, width: width, measured: trayContentWidths, style: style))
         }
-        let range = layout.trayDividerRange(width: width, measured: trayContentWidths)
+        let range = layout.trayDividerRange(width: width, measured: trayContentWidths, style: style)
         let clamped: (CGFloat) -> CGFloat = { min(range.upperBound, max(range.lowerBound, $0)) }
         let delta: (DragGesture.Value) -> CGFloat = { $0.translation.width / max(scale, 0.01) }
         let divider = layout.expandable ? clamped(saved + (dividerDrag ?? 0)) : baseline
 
-        let style = preferences.appearanceStyle
         return HStack(spacing: 0) {
             trayWing(.trayLeft, layout: layout, width: divider, style: style)
             trayWing(.trayRight, layout: layout, width: width - divider, style: style)
         }
         .overlay(alignment: .top) {
-            if layout.expandable && style == .braunCharcoal {
-                VStack(spacing: 0) {
-                    Rectangle().fill(Color.black.opacity(0.45)).frame(height: 0.6)
-                    Rectangle().fill(Color(hex: 0xF2F0E8).opacity(0.075)).frame(height: 0.5)
-                }
-                .padding(.horizontal, 16)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            } else if layout.expandable && style == .obsidianGlass {
-                Rectangle()
-                    .fill(Color.white.opacity(0.14))
-                    .frame(height: 0.5)
-                    .padding(.horizontal, 14)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+            if layout.expandable && style != .classic {
+                CompanionDrawerTopSeparator(style: style)
             }
         }
         .overlay(alignment: .leading) {
@@ -357,6 +348,7 @@ struct CompanionToolbarEditor: View {
             provider: provider,
             style: preferences.appearanceStyle,
             timeLeading: timeLeading,
+            use24Hour: use24Hour,
             marketArtwork: marketArtwork
         )
         .opacity(reserved ? 0.35 : 1)
@@ -470,7 +462,7 @@ struct CompanionToolbarEditor: View {
     }
 
     private func add(_ item: CompanionItem, to zone: CompanionZone) {
-        commit { try layout.placing(item, in: zone, maxWing: maxWing) }
+        commit { try layoutPlacing(item, in: zone) }
     }
     private func remove(_ item: CompanionItem) {
         commit { try layout.removing(item) }
@@ -515,7 +507,12 @@ struct CompanionToolbarEditor: View {
     private func proposedLayout(for item: CompanionItem, at drop: Landing) throws -> CompanionLayout {
         let neighbours = layout[drop.zone].filter { $0 != item }
         let index = drop.before.flatMap { neighbours.firstIndex(of: $0) }
-        return try layout.placing(item, in: drop.zone, at: index, maxWing: maxWing)
+        return try layoutPlacing(item, in: drop.zone, at: index)
+    }
+
+    private func layoutPlacing(_ item: CompanionItem, in zone: CompanionZone, at index: Int? = nil) throws -> CompanionLayout {
+        try layout.placing(item, in: zone, at: index, maxWing: maxWing,
+                           style: preferences.appearanceStyle, hasCameraGap: cameraGap > 0, use24Hour: use24Hour)
     }
 
     private func moveDrag(_ payload: Payload, _ point: CGPoint) {
@@ -787,6 +784,7 @@ struct CompanionSampleItem: View {
     let provider: MusicProvider
     var style: CompanionAppearanceStyle = .classic
     var timeLeading = false
+    var use24Hour = true
     var marketArtwork: CGImage? = nil
 
     private var bar: Bool { context == .bar }
@@ -911,7 +909,7 @@ struct CompanionSampleItem: View {
             case .classic: Color(hex: NotchMinuteColor.colors[0])
             }
             CompanionTimeLabel(
-                time: "09:41",
+                time: use24Hour ? "09:41" : "9:41 AM",
                 color: color,
                 alignment: timeLeading ? .leading : .trailing,
                 style: style

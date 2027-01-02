@@ -453,11 +453,23 @@ func testCompanionLayoutPresetsMigrationAndEditing() throws {
     XCTAssertEqual(CompanionLayout.standard(music: false, market: false).wingWidths().left, 80)
     XCTAssertEqual(CompanionLayout.compact.wingWidths().left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths().right, 80)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).left, 142); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false).right, 108)
-    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).left, 150); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).right, 88)
+    XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).left, 152); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .braunCharcoal).right, 90)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).left, 122); XCTAssertEqual(CompanionLayout.compact.wingWidths(style: .obsidianGlass).right, 72)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).left, 122); XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass).right, 92)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).left, 116)
     XCTAssertEqual(CompanionLayout.compact.wingWidths(use24Hour: false, style: .obsidianGlass, hasCameraGap: true).right, 86)
+    let measuredTray = [CompanionZone.trayLeft: TrayWingMeasure(content: 30, edgeInset: 0), .trayRight: TrayWingMeasure(content: 40, edgeInset: 0)]
+    for style in CompanionAppearanceStyle.allCases {
+        let inset = CompanionLayout.outerPadding(for: style)
+        let layout = CompanionLayout(left: [.hydration], right: [.weather])
+        XCTAssertEqual(layout.trayDividerRange(width: 560, measured: measuredTray, style: style), (inset + 38)...(560 - inset - 48))
+        // Drag-and-drop must use the same capacity as the live bar in the selected theme and time format.
+        let width = inset + CompanionItem.time.slotWidth(use24Hour: false, style: style)
+        let timeOnly = CompanionLayout(left: [.time], right: [.weather])
+        let exactFit = try timeOnly.placing(.time, in: .left, maxWing: width, style: style, hasCameraGap: true, use24Hour: false)
+        XCTAssertEqual(exactFit, timeOnly)
+        XCTAssertThrowsError(try timeOnly.placing(.time, in: .left, maxWing: width - 1, style: style, hasCameraGap: true, use24Hour: false))
+    }
     XCTAssertTrue(CompanionAppearanceStyle.allCases.contains(.obsidianGlass))
     XCTAssertEqual(NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, showsMusic: true, showsMarket: true, expandable: true),
                    NotchGeometry.metrics(width: 1512, cameraGap: 180, safeTop: 37, menuHeight: 24, layout: .compact))

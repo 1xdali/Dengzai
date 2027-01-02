@@ -154,22 +154,23 @@ struct ClockSurfaceLayout: Equatable {
 
     func currentNotchGeometry() -> NotchGeometry {
         let layout = NotchPreferences.shared.layout
+        let style = NotchPreferences.shared.appearanceStyle
         let base = NotchGeometry.resolve(
             screen: companionScreen,
             layout: layout,
             use24Hour: glint.model.use24Hour,
             compactWidth: notchExpansion.mode == .collapsed ? NotchPreferences.shared.compactWidth.fraction : 0,
-            style: NotchPreferences.shared.appearanceStyle
+            style: style
         )
         switch notchExpansion.mode {
         case .collapsed: return base
-        case .tray: return base.expanded(layout.expandable, layout: layout, panelHeight: 32)
+        case .tray: return base.expanded(layout.expandable, layout: layout, panelHeight: 32, style: style)
         case .audio:
             let trayHeight: CGFloat = layout.expandable ? 32 : 0
-            return base.expanded(true, layout: layout, panelHeight: trayHeight + notchExpansion.audioDrawerHeight)
+            return base.expanded(true, layout: layout, panelHeight: trayHeight + notchExpansion.audioDrawerHeight, style: style)
         case .countdown:
             let trayHeight: CGFloat = layout.expandable ? 32 : 0
-            return base.expanded(true, layout: layout, panelHeight: trayHeight + notchExpansion.countdownDrawerHeight)
+            return base.expanded(true, layout: layout, panelHeight: trayHeight + notchExpansion.countdownDrawerHeight, style: style)
         }
     }
 

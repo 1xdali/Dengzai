@@ -181,12 +181,15 @@ struct CompanionLayout: Codable, Equatable, Sendable {
     func contains(_ item: CompanionItem) -> Bool { all.contains(item) }
 
     static let outerPadding: CGFloat = 18
-    static let braunOuterPadding: CGFloat = 26
+    static let braunGrilleInset: CGFloat = 14
+    static let braunGrilleDotSize: CGFloat = 1.2
+    static let braunGrilleColumnSpacing: CGFloat = 2
+    static let braunGrilleColumns = 3
+    private static let braunOuterPadding = ceil(braunGrilleInset + CGFloat(braunGrilleColumns) * braunGrilleDotSize
+        + CGFloat(braunGrilleColumns - 1) * braunGrilleColumnSpacing + 6)
     static let innerPadding: CGFloat = 6
     static let barItemSpacing: CGFloat = 2
     static let trayDividerGap: CGFloat = 8
-    static let leftBase: CGFloat = outerPadding + innerPadding
-    static let rightBase: CGFloat = innerPadding + outerPadding
     static let minimumWing: CGFloat = 48
 
     static func outerPadding(for style: CompanionAppearanceStyle) -> CGFloat {
@@ -219,14 +222,15 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         }
     }
 
-    func placing(_ item: CompanionItem, in zone: CompanionZone, at index: Int? = nil, maxWing: CGFloat) throws -> Self {
+    func placing(_ item: CompanionItem, in zone: CompanionZone, at index: Int? = nil, maxWing: CGFloat,
+                 style: CompanionAppearanceStyle = .classic, hasCameraGap: Bool = false, use24Hour: Bool = true) throws -> Self {
         var next = self
         for z in CompanionZone.allCases { next[z].removeAll { $0 == item } }
         var items = next[zone]
         let position = min(max(0, index ?? items.count), items.count)
         items.insert(item, at: position)
         next[zone] = items
-        try next.validate(maxWing: maxWing, changed: zone)
+        try next.validate(maxWing: maxWing, changed: zone, style: style, hasCameraGap: hasCameraGap, use24Hour: use24Hour)
         return next
     }
 
@@ -237,29 +241,29 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         return next
     }
 
-    func validate(maxWing: CGFloat, changed: CompanionZone?) throws {
+    private func validate(maxWing: CGFloat, changed: CompanionZone?, style: CompanionAppearanceStyle = .classic,
+                          hasCameraGap: Bool = false, use24Hour: Bool = true) throws {
         if left.isEmpty && right.isEmpty && !expandable { throw EditError.emptyBar }
         guard let changed else { return }
-        let width = changed.isTray
-            ? trayWidth(changed)
-            : (changed.isLeft ? Self.leftBase : Self.rightBase) + Self.barItemsWidth(self[changed], showsSeconds: false, use24Hour: true)
+        let wings = wingWidths(use24Hour: use24Hour, style: style, hasCameraGap: hasCameraGap)
+        let width = changed.isTray ? trayWidth(changed, style: style) : (changed.isLeft ? wings.left : wings.right)
         if width > maxWing { throw EditError.wingFull(changed) }
     }
 
-    func trayDivider(width: CGFloat, fraction: CGFloat?, measured: [CompanionZone: TrayWingMeasure] = [:]) -> CGFloat {
-        let range = trayDividerRange(width: width, measured: measured)
+    func trayDivider(width: CGFloat, fraction: CGFloat?, measured: [CompanionZone: TrayWingMeasure] = [:], style: CompanionAppearanceStyle = .classic) -> CGFloat {
+        let range = trayDividerRange(width: width, measured: measured, style: style)
         return min(range.upperBound, max(range.lowerBound, fraction.map { $0 * width } ?? range.upperBound)).rounded()
     }
 
-    func trayDividerFraction(for position: CGFloat, width: CGFloat, measured: [CompanionZone: TrayWingMeasure] = [:]) -> CGFloat {
-        let range = trayDividerRange(width: width, measured: measured)
+    func trayDividerFraction(for position: CGFloat, width: CGFloat, measured: [CompanionZone: TrayWingMeasure] = [:], style: CompanionAppearanceStyle = .classic) -> CGFloat {
+        let range = trayDividerRange(width: width, measured: measured, style: style)
         return position >= range.upperBound - 0.5 ? 1 : max(0, min(1, position / max(width, 1)))
     }
 
-    func trayDividerRange(width: CGFloat, measured: [CompanionZone: TrayWingMeasure] = [:]) -> ClosedRange<CGFloat> {
+    func trayDividerRange(width: CGFloat, measured: [CompanionZone: TrayWingMeasure] = [:], style: CompanionAppearanceStyle = .classic) -> ClosedRange<CGFloat> {
         func extent(_ zone: CompanionZone) -> CGFloat {
-            guard !self[zone].contains(.nowPlaying), let content = measured[zone]?.content else { return trayWidth(zone) }
-            return Self.outerPadding + content + Self.trayDividerGap
+            guard !self[zone].contains(.nowPlaying), let content = measured[zone]?.content else { return trayWidth(zone, style: style) }
+            return Self.outerPadding(for: style) + content + Self.trayDividerGap
         }
         let left = extent(.trayLeft)
         let optical = (measured[.trayRight]?.edgeInset ?? 0) - (measured[.trayLeft]?.edgeInset ?? 0)
@@ -271,13 +275,13 @@ struct CompanionLayout: Codable, Equatable, Sendable {
         return left...(width - right)
     }
 
-    func trayWidth(_ zone: CompanionZone) -> CGFloat {
+    func trayWidth(_ zone: CompanionZone, style: CompanionAppearanceStyle = .classic) -> CGFloat {
         let items = self[zone]
-        return 30 + CGFloat(max(0, items.count - 1)) * Self.barItemSpacing + items.reduce(0) { width, item in
+        return Self.outerPadding(for: style) + Self.trayDividerGap + CGFloat(max(0, items.count - 1)) * Self.barItemSpacing + items.reduce(0) { width, item in
             switch item {
             case .nowPlaying: return width + 64
             case .musicControls: return width + 4 * 24
-            default: return width + item.slotWidth()
+            default: return width + item.slotWidth(style: style)
             }
         }
     }

@@ -100,11 +100,11 @@ private struct BraunMicroGrill: View {
     var body: some View {
         VStack(spacing: 2.3) {
             ForEach(0..<4, id: \.self) { _ in
-                HStack(spacing: 2.0) {
-                    ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: CompanionLayout.braunGrilleColumnSpacing) {
+                    ForEach(0..<CompanionLayout.braunGrilleColumns, id: \.self) { _ in
                         Circle()
                             .fill(Color.black.opacity(0.88))
-                            .frame(width: 1.2, height: 1.2)
+                            .frame(width: CompanionLayout.braunGrilleDotSize, height: CompanionLayout.braunGrilleDotSize)
                             .overlay(
                                 Circle()
                                     .fill(Color(hex: 0xF2F0E8).opacity(0.32))
@@ -134,12 +134,12 @@ private struct BraunCharcoalShell: View {
         )
         .overlay(alignment: .topLeading) {
             BraunMicroGrill()
-                .padding(.leading, 14)
+                .padding(.leading, CompanionLayout.braunGrilleInset)
                 .padding(.top, grillTop)
         }
         .overlay(alignment: .topTrailing) {
             BraunMicroGrill()
-                .padding(.trailing, 14)
+                .padding(.trailing, CompanionLayout.braunGrilleInset)
                 .padding(.top, grillTop)
         }
         .overlay {

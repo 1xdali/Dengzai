@@ -3,7 +3,7 @@ import Combine
 
 struct NotchDisplaySettingsCard: View {
     let palette: ThemePalette
-    let model: ClockModel
+    @ObservedObject var model: ClockModel
     var market: MarketStore? = nil
 
     @State private var artworks: [MarketAsset: CGImage] = [:]
@@ -29,6 +29,7 @@ struct NotchDisplaySettingsCard: View {
                     preferences: preferences,
                     provider: selectedProvider ?? music.provider,
                     palette: palette,
+                    use24Hour: model.use24Hour,
                     marketArtwork: artworks[preferences.marketAsset]
                 )
                 .onReceive(market?.$artworks.removeDuplicates().eraseToAnyPublisher() ?? Just([:]).eraseToAnyPublisher()) {

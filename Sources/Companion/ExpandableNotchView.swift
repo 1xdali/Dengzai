@@ -193,15 +193,15 @@ struct NotchExpandedPanel: View {
 
     var body: some View {
         let layout = preferences.layout.expandable ? preferences.layout : .compact
-        let divider = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: contentWidths)
         let style = preferences.appearanceStyle
+        let divider = layout.trayDivider(width: width, fraction: preferences.trayDividerFraction, measured: contentWidths, style: style)
         HStack(spacing: 0) {
             trayWing(.trayLeft, layout: layout, width: divider, style: style)
             trayWing(.trayRight, layout: layout, width: width - divider, style: style)
         }
         .overlay(alignment: .top) {
             if style != .classic {
-                CompanionDrawerTopSeparator(style: style, inset: style == .braunCharcoal ? 16 : 14)
+                CompanionDrawerTopSeparator(style: style)
             }
         }
         .overlay(alignment: .leading) {
@@ -265,7 +265,6 @@ struct CompanionActiveDrawer: View {
 
 struct CompanionDrawerTopSeparator: View {
     let style: CompanionAppearanceStyle
-    let inset: CGFloat
 
     var body: some View {
         Group {
@@ -280,7 +279,7 @@ struct CompanionDrawerTopSeparator: View {
                     .frame(height: 0.5)
             }
         }
-        .padding(.horizontal, inset)
+        .padding(.horizontal, CompanionLayout.outerPadding(for: style))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -306,7 +305,7 @@ extension View {
             .padding(.top, 9)
             .padding(.bottom, 12)
             .frame(width: width, alignment: .topLeading)
-            .overlay(alignment: .top) { CompanionDrawerTopSeparator(style: style, inset: outer) }
+            .overlay(alignment: .top) { CompanionDrawerTopSeparator(style: style) }
             .background(style == .classic ? Color.black : Color.clear)
             .background(
                 GeometryReader { proxy in
