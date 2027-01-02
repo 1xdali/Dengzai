@@ -39,6 +39,7 @@ import Combine
     let notchExpansion = NotchExpansionState()
     var renderedNotch = false
     var renderedNotchGeometry: NotchGeometry?
+    var measuredCompanionBar: CompanionBarMeasurement?
     var renderedClockLayout: ClockSurfaceLayout?
     var classicClockFrame: NSRect?
     var screenObserver: NSObjectProtocol?

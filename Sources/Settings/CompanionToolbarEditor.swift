@@ -232,7 +232,8 @@ struct CompanionToolbarEditor: View {
 
     private func zone(_ zone: CompanionZone, layout: CompanionLayout, geometry: NotchGeometry) -> some View {
         let width = zone.isLeft ? geometry.wing : geometry.rightWing ?? geometry.wing
-        return CompanionWing(layout: layout, side: zone, width: width, style: preferences.appearanceStyle, hasCameraGap: geometry.gap > 0) { item, _, timeLeading in
+        return CompanionWing(layout: layout, side: zone, width: width, style: preferences.appearanceStyle,
+                             hasCameraGap: geometry.gap > 0, isExpanded: geometry.expansionHeight > 0) { item, _, timeLeading in
             chip(item, context: .bar, zone: zone, timeLeading: timeLeading)
         }
         .frame(height: geometry.height)

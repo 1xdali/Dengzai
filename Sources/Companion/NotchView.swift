@@ -26,12 +26,17 @@ struct NotchGeometry: Equatable {
         metrics(width: width, cameraGap: cameraGap, safeTop: safeTop, menuHeight: menuHeight, layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
     }
 
-    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0, style: CompanionAppearanceStyle = .classic) -> Self {
+    static func metrics(width: CGFloat, cameraGap: CGFloat, safeTop: CGFloat, menuHeight: CGFloat, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0, style: CompanionAppearanceStyle = .classic, contentWidths: [CompanionZone: CGFloat] = [:]) -> Self {
         let gap = safeTop > 0 ? cameraGap : 0
         let height = safeTop > 0 ? safeTop : max(32, menuHeight)
         let wings = layout.wingWidths(showsSeconds: showsSeconds, use24Hour: use24Hour, style: style, hasCameraGap: gap > 0)
         let limit = max(0, (width - gap - 24) / 2)
-        let left = min(wings.left, limit), right = min(wings.right, limit)
+        let insets = CompanionLayout.outerPadding(for: style) + CompanionLayout.innerPadding(hasCameraGap: gap > 0)
+        func wingWidth(_ side: CompanionZone, fallback: CGFloat) -> CGFloat {
+            guard gap > 0, !layout[side].contains(.nowPlaying), let content = contentWidths[side] else { return min(fallback, limit) }
+            return min(max(CompanionLayout.minimumWing, content + insets), limit)
+        }
+        let left = wingWidth(.left, fallback: wings.left), right = wingWidth(.right, fallback: wings.right)
         let extra = layout.expandable ? min(100, limit - max(left, right)) * compactWidth : 0
         return .init(gap: gap, height: height, wing: left + extra, rightWing: right + extra)
     }
@@ -40,11 +45,11 @@ struct NotchGeometry: Equatable {
         resolve(screen: screen, layout: expandable ? .compact : .standard(music: showsMusic, market: showsMarket), showsSeconds: showsSeconds, use24Hour: use24Hour)
     }
 
-    static func resolve(screen: NSScreen?, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0, style: CompanionAppearanceStyle = .classic) -> Self {
+    static func resolve(screen: NSScreen?, layout: CompanionLayout, showsSeconds: Bool = false, use24Hour: Bool = true, compactWidth: Double = 0, style: CompanionAppearanceStyle = .classic, contentWidths: [CompanionZone: CGFloat] = [:]) -> Self {
         guard let screen else {
             return metrics(width: 1440, cameraGap: 0, safeTop: 0, menuHeight: 32, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth, style: style)
         }
-        return metrics(width: screen.frame.width, cameraGap: cameraGap(screen), safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth, style: style)
+        return metrics(width: screen.frame.width, cameraGap: cameraGap(screen), safeTop: screen.safeAreaInsets.top, menuHeight: NSStatusBar.system.thickness, layout: layout, showsSeconds: showsSeconds, use24Hour: use24Hour, compactWidth: compactWidth, style: style, contentWidths: contentWidths)
     }
 
     static func cameraGap(_ screen: NSScreen) -> CGFloat {
@@ -130,7 +135,8 @@ struct CompanionBarContent: View {
             side: side,
             width: width,
             style: preferences.appearanceStyle,
-            hasCameraGap: geometry.gap > 0
+            hasCameraGap: geometry.gap > 0,
+            isExpanded: geometry.expansionHeight > 0
         ) { item, _, timeLeading in
             CompanionItemView(
                 item: item,
@@ -154,17 +160,24 @@ struct CompanionWing<Content: View>: View {
     let width: CGFloat
     var style: CompanionAppearanceStyle = .classic
     var hasCameraGap = false
+    var isExpanded = false
     @ViewBuilder let content: (CompanionItem, Int, Bool) -> Content
 
     var body: some View {
         let items = layout[side]
         let outer = CompanionLayout.outerPadding(for: style)
         let inner = CompanionLayout.innerPadding(hasCameraGap: hasCameraGap)
-        // On a notched display, align the content to the physical camera opening.
-        let alignLeading = side.isLeft != hasCameraGap
+        let alignLeading = side.isLeft != (hasCameraGap && !isExpanded)
         return HStack(spacing: CompanionLayout.barItemSpacing) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 content(item, index, side == .left && items == [.time])
+            }
+        }
+        .background {
+            if hasCameraGap && !isExpanded {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: CompanionBarContentWidths.self, value: [side: ceil(proxy.size.width)])
+                }
             }
         }
         .frame(width: max(0, width - outer - inner), alignment: alignLeading ? .leading : .trailing)
@@ -172,6 +185,19 @@ struct CompanionWing<Content: View>: View {
         .padding(.trailing, side.isLeft ? inner : outer)
         .frame(width: width, alignment: side.isLeft ? .leading : .trailing)
     }
+}
+
+struct CompanionBarContentWidths: PreferenceKey {
+    static let defaultValue: [CompanionZone: CGFloat] = [:]
+    static func reduce(value: inout [CompanionZone: CGFloat], nextValue: () -> [CompanionZone: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
+    }
+}
+
+struct CompanionBarMeasurement: Equatable {
+    let layout: CompanionLayout
+    let style: CompanionAppearanceStyle
+    let widths: [CompanionZone: CGFloat]
 }
 
 struct CompanionItemView: View {
@@ -186,6 +212,7 @@ struct CompanionItemView: View {
     let write: () -> Void
     let settings: () -> Void
     let close: () -> Void
+    var followsNowPlaying = false
     private var bar: Bool { context == .bar }
 
     var body: some View {
@@ -217,7 +244,9 @@ struct CompanionItemView: View {
                                 Text(waitingLabel).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.85)).lineLimit(1).minimumScaleFactor(0.8)
                             }.frame(maxWidth: bar ? nil : .infinity, alignment: .leading).contentShape(Rectangle())
                         } else {
-                            CompanionNowPlaying(image: music.artwork, title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title, artist: music.snapshot.artist, context: context)
+                            CompanionNowPlaying(image: music.artwork, title: music.snapshot.title.isEmpty ? music.provider.name : music.snapshot.title,
+                                                artist: music.snapshot.artist, context: context,
+                                                scrollsOnHover: music.connected, fitsTrayContent: !music.connected)
                         }
                     }.buttonStyle(.plain).accessibilityLabel(waiting ? waitingLabel : LF("在 %@ 中打开当前音乐", music.provider.name))
                 } else {
@@ -228,11 +257,15 @@ struct CompanionItemView: View {
                         }.frame(minHeight: 18).contentShape(Rectangle())
                     }.buttonStyle(CompanionPressStyle()).font(.system(size: 11, weight: .medium)).disabled(music.busy).help(music.message ?? LF("连接 %@", music.provider.name))
                 }
-            }.companionMusicSlot(context)
+            }.companionMusicSlot(context, stretchesInTray: music.connected)
         case .musicControls:
             if !bar && !music.connected {
-                Button(music.busy ? L("连接中") : LF("连接 %@", music.provider.name)) { music.connect() }
-                    .buttonStyle(CompanionPressStyle()).font(.system(size: 11)).disabled(music.busy).help(music.message ?? LF("连接 %@", music.provider.name))
+                let actionLabel = music.busy ? L("连接中") : LF("连接 %@", music.provider.name)
+                Button(followsNowPlaying && !music.busy ? L("连接") : actionLabel) { music.connect() }
+                    .buttonStyle(CompanionPressStyle()).font(.system(size: 11)).disabled(music.busy)
+                    .help(music.message ?? actionLabel)
+                    .accessibilityLabel(actionLabel)
+                    .padding(.leading, followsNowPlaying ? 6 : 0)
             } else if preferences.appearanceStyle == .braunCharcoal {
                 HStack(spacing: 3) {
                     BraunMusicKeyGroup {
@@ -339,22 +372,24 @@ struct CompanionNowPlaying: View {
     let artist: String
     let context: CompanionItemView.Context
     var scrollsOnHover = true
+    var fitsTrayContent = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
+        let fitsContent = context == .bar || fitsTrayContent
         HStack(spacing: context == .bar ? 6 : 7) {
             MusicArtworkView(image: image)
-            MarqueeSongTitle(title: title, artist: artist, scrollsOnHover: scrollsOnHover, fitsContent: context == .bar)
+            MarqueeSongTitle(title: title, artist: artist, scrollsOnHover: scrollsOnHover, fitsContent: fitsContent)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: title)
-        }.frame(maxWidth: context == .bar ? nil : .infinity, alignment: .leading).contentShape(Rectangle())
+        }.frame(maxWidth: fitsContent ? nil : .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
 
 extension View {
-    @ViewBuilder func companionMusicSlot(_ context: CompanionItemView.Context) -> some View {
+    @ViewBuilder func companionMusicSlot(_ context: CompanionItemView.Context, stretchesInTray: Bool = true) -> some View {
         if context == .bar {
             padding(.horizontal, 4).clipped()
         } else {
-            frame(minWidth: 64, maxWidth: .infinity, alignment: .leading).clipped()
+            frame(minWidth: 64, maxWidth: stretchesInTray ? .infinity : nil, alignment: .leading).clipped()
         }
     }
 }

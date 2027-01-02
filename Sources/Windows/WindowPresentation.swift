@@ -155,12 +155,14 @@ struct ClockSurfaceLayout: Equatable {
     func currentNotchGeometry() -> NotchGeometry {
         let layout = NotchPreferences.shared.layout
         let style = NotchPreferences.shared.appearanceStyle
+        let measured = measuredCompanionBar.flatMap { $0.layout == layout && $0.style == style ? $0 : nil }
         let base = NotchGeometry.resolve(
             screen: companionScreen,
             layout: layout,
             use24Hour: glint.model.use24Hour,
             compactWidth: notchExpansion.mode == .collapsed ? NotchPreferences.shared.compactWidth.fraction : 0,
-            style: style
+            style: style,
+            contentWidths: notchExpansion.mode == .collapsed ? measured?.widths ?? [:] : [:]
         )
         switch notchExpansion.mode {
         case .collapsed: return base
@@ -207,7 +209,16 @@ struct ClockSurfaceLayout: Equatable {
                 expansion: notchExpansion,
                 autoHide: companionAutoHide,
                 write: { [weak self] in self?.modes.showText() },
-                settings: { [weak self] in self?.modes.openPreferences(.companion) }
+                settings: { [weak self] in self?.modes.openPreferences(.companion) },
+                onBarMeasure: { [weak self] measurement in
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.measuredCompanionBar != measurement,
+                              NotchPreferences.shared.layout == measurement.layout,
+                              NotchPreferences.shared.appearanceStyle == measurement.style else { return }
+                        self.measuredCompanionBar = measurement
+                        self.resizeCompactBar()
+                    }
+                }
             ))
             host.sizingOptions = []
             if #available(macOS 13.3, *) { host.safeAreaRegions = [] }

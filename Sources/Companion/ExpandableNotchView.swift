@@ -76,6 +76,7 @@ struct NotchPresentationView: View {
     @ObservedObject var autoHide = CompanionAutoHide()
     let write: () -> Void
     let settings: () -> Void
+    var onBarMeasure: (CompanionBarMeasurement) -> Void = { _ in }
 
     var body: some View {
         Group {
@@ -108,6 +109,10 @@ struct NotchPresentationView: View {
         .clipped()
         .accessibilityHidden(autoHide.retracted)
         .ignoresSafeArea()
+        .onPreferenceChange(CompanionBarContentWidths.self) { widths in
+            guard !widths.isEmpty else { return }
+            onBarMeasure(CompanionBarMeasurement(layout: preferences.layout, style: preferences.appearanceStyle, widths: widths))
+        }
     }
 }
 
@@ -218,7 +223,7 @@ struct NotchExpandedPanel: View {
             width: width,
             style: style,
             measured: { if $0.differs(from: contentWidths[zone]) { contentWidths[zone] = $0 } }
-        ) { item, _ in
+        ) { item, index in
             CompanionItemView(
                 item: item,
                 context: .tray,
@@ -228,7 +233,8 @@ struct NotchExpandedPanel: View {
                 market: market,
                 write: write,
                 settings: settings,
-                close: close
+                close: close,
+                followsNowPlaying: index > 0 && layout[zone][index - 1] == .nowPlaying
             )
         }
     }
@@ -352,7 +358,7 @@ struct CompanionTrayWing<Content: View>: View {
             let edge = zone.isLeft ? metrics.last?.trailing : metrics.first?.leading
             measured(TrayWingMeasure(content: flexible ? nil : content, edgeInset: edge ?? 0))
         }
-        .frame(width: width, height: 32)
+        .frame(width: width, height: 32, alignment: zone.isLeft ? .leading : .trailing)
         .foregroundStyle(style.trayForegroundColor)
         .buttonStyle(.plain)
     }

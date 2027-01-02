@@ -514,6 +514,7 @@ func testCompanionLayoutPresetsMigrationAndEditing() throws {
     XCTAssertEqual(prefs.layout, .standard())
     prefs.allowsExpansion = true
     XCTAssertEqual(prefs.layout, .compact)
+    try verifyDisconnectedSpotifyTray()
 }
 
 @MainActor
@@ -548,36 +549,65 @@ private func verifyCompanionBarAlignment(layout: CompanionLayout, style: Compani
     for cameraGap: CGFloat in [0, 180] {
         let hasCameraGap = cameraGap > 0
         for expanded in [false, true] {
+            let fitted = hasCameraGap && !expanded
+            let contentWidths: [CompanionZone: CGFloat] = fitted ? [.left: 32, .right: 54] : [:]
+            let leftMarker = contentWidths[.left] ?? 14
+            let rightMarker = contentWidths[.right] ?? 32
             let geometry = NotchGeometry.metrics(width: 1440, cameraGap: cameraGap, safeTop: hasCameraGap ? 32 : 0,
-                                                menuHeight: 32, layout: layout, style: style)
+                                                menuHeight: 32, layout: layout, style: style, contentWidths: contentWidths)
                 .expanded(expanded, layout: layout, style: style)
             let markers = HStack(spacing: 0) {
-                CompanionWing(layout: layout, side: .left, width: geometry.wing, style: style, hasCameraGap: hasCameraGap) { _, _, _ in
-                    Color.white.frame(width: 14, height: 10)
+                CompanionWing(layout: layout, side: .left, width: geometry.wing, style: style, hasCameraGap: hasCameraGap, isExpanded: expanded) { _, _, _ in
+                    Color.white.frame(width: leftMarker, height: 10)
                 }
                 Color.clear.frame(width: cameraGap)
-                CompanionWing(layout: layout, side: .right, width: geometry.rightWing ?? geometry.wing, style: style, hasCameraGap: hasCameraGap) { _, _, _ in
-                    Color.white.frame(width: 32, height: 10)
+                CompanionWing(layout: layout, side: .right, width: geometry.rightWing ?? geometry.wing, style: style, hasCameraGap: hasCameraGap, isExpanded: expanded) { _, _, _ in
+                    Color.white.frame(width: rightMarker, height: 10)
                 }
             }
             .frame(height: 20)
             .background(Color.black)
             let image = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: markers).cgImage))
             let ink = (0..<image.pixelsWide).filter { (image.colorAt(x: $0, y: 10)?.redComponent ?? 0) > 0.9 }
-            if hasCameraGap {
+            let outer = Int(CompanionLayout.outerPadding(for: style))
+            if fitted {
                 let leftEdge = Int(geometry.wing)
                 let rightEdge = leftEdge + Int(cameraGap)
                 let inset = Int(CompanionLayout.innerPadding(hasCameraGap: true))
                 XCTAssertEqual(ink.last(where: { $0 < leftEdge }), leftEdge - 1 - inset)
                 XCTAssertEqual(ink.first(where: { $0 >= rightEdge }), rightEdge + inset)
                 XCTAssertFalse(ink.contains(where: { (leftEdge..<rightEdge).contains($0) }))
-            } else {
-                let inset = Int(CompanionLayout.outerPadding(for: style))
-                XCTAssertEqual(ink.first, inset)
-                XCTAssertEqual(ink.last, image.pixelsWide - 1 - inset)
             }
+            XCTAssertEqual(ink.first, outer)
+            XCTAssertEqual(ink.last, image.pixelsWide - 1 - outer)
         }
     }
+}
+
+@MainActor
+private func verifyDisconnectedSpotifyTray() throws {
+    let domain = "companion-spotify-tray-\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    defaults.set(MusicProvider.spotify.rawValue, forKey: "musicProvider")
+    let music = AppleMusicStore(defaults: defaults, installedURL: { provider in
+        provider == .spotify ? URL(fileURLWithPath: "/Applications/Spotify.app") : nil
+    })
+    XCTAssertFalse(music.connected)
+    XCTAssertEqual(music.provider, .spotify)
+    let preferences = NotchPreferences(defaults: defaults)
+    preferences.appearanceStyle = .obsidianGlass
+    let model = ClockModel(defaults: defaults)
+    let wing = CompanionTrayWing(items: [.nowPlaying, .musicControls], zone: .trayLeft, width: 380, style: .obsidianGlass) { item, index in
+        CompanionItemView(item: item, context: .tray, model: model, preferences: preferences,
+                          music: music, market: nil, write: {}, settings: {}, close: {}, followsNowPlaying: index == 1)
+    }
+    let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: wing.background(Color.black)).cgImage))
+    let ink = (0..<bitmap.pixelsWide).filter { x in
+        (8..<24).contains { y in (bitmap.colorAt(x: x, y: y)?.redComponent ?? 0) > 0.45 }
+    }
+    let last = try XCTUnwrap(ink.last)
+    XCTAssertTrue((95..<170).contains(last))
 }
 
 @MainActor
