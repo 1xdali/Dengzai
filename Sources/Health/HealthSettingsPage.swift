@@ -96,8 +96,6 @@ struct HealthSettingsPage: View {
                     SettingsRow(title: "光晕强度", detail: "\(Int((light.intensity * 100).rounded()))%") {
                         Slider(value: $light.intensity, in: 0.25...1.0, step: 0.05)
                             .frame(width: 150)
-                            .disabled(!light.enabled)
-                            .opacity(light.enabled ? 1 : 0.45)
                             .onChange(of: light.intensity) { newValue in
                                 EdgeLightOverlayController.shared.updateIntensity(newValue)
                             }

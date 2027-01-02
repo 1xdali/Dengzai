@@ -42,13 +42,18 @@ struct CompanionAudioOutputGlyph: View {
             switch style {
             case .classic:
                 ZStack {
-                    PixelMatrixShape(rows: Self.speakerRows, dotMatrix: false)
-                        .fill(multiActive ? Color(hex: 0xFF7A29) : Color.primary)
-                    PixelMatrixShape(rows: Self.innerWaveRows, dotMatrix: false)
-                        .fill(multiActive ? Color(hex: 0xFFA25B) : Color.primary.opacity(0.85))
                     if multiActive {
+                        PixelMatrixShape(rows: Self.speakerRows, dotMatrix: false)
+                            .fill(Color(hex: 0xFF7A29))
+                        PixelMatrixShape(rows: Self.innerWaveRows, dotMatrix: false)
+                            .fill(Color(hex: 0xFFA25B))
                         PixelMatrixShape(rows: Self.outerWaveRows, dotMatrix: false)
                             .fill(Color(hex: 0xFF7A29))
+                    } else {
+                        PixelMatrixShape(rows: Self.speakerRows, dotMatrix: false)
+                            .fill(.primary)
+                        PixelMatrixShape(rows: Self.innerWaveRows, dotMatrix: false)
+                            .fill(.primary.opacity(0.85))
                     }
                 }
             case .braunCharcoal:

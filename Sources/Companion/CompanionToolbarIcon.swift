@@ -185,11 +185,14 @@ struct CompanionKeepAwakeGlyph: View {
             switch style {
             case .classic:
                 ZStack {
-                    PixelMatrixShape(rows: Self.frameRows, dotMatrix: false)
-                        .fill(active ? Color(hex: 0xFBBF24) : Color.primary)
                     if active {
+                        PixelMatrixShape(rows: Self.frameRows, dotMatrix: false)
+                            .fill(Color(hex: 0xFBBF24))
                         PixelMatrixShape(rows: Self.dotRows, dotMatrix: false)
                             .fill(Color(hex: 0xFDE68A))
+                    } else {
+                        PixelMatrixShape(rows: Self.frameRows, dotMatrix: false)
+                            .fill(.primary)
                     }
                 }
             case .braunCharcoal:
@@ -274,7 +277,7 @@ struct CompanionTemporaryHideGlyph: View {
             switch style {
             case .classic:
                 PixelMatrixShape(rows: Self.rows, dotMatrix: false)
-                    .fill(Color.primary)
+                    .fill(.primary)
                     .frame(width: w, height: h)
             case .braunCharcoal:
                 PixelMatrixShape(rows: Self.rows, dotMatrix: true)

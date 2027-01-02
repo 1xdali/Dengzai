@@ -481,7 +481,7 @@ struct ClockSurfaceLayout: Equatable {
 
         if !modeTransitioning { feedbackToast.reposition(below: window) }
         if !companionFullscreen.isFullscreen {
-            window.deminiaturize(nil)
+            if window.isMiniaturized { window.deminiaturize(nil) }
             if clock {
                 if autoHide && !NSApp.isHidden {
                     companionAutoHide.start(window: window, didHide: { [weak self] in
